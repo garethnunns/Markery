@@ -1,6 +1,6 @@
 # The project format
 
-**A draft: nothing reads or writes it yet.** It's written down so that other programs, and markery on the web and Windows, can open the same projects.
+**It can change until 1.0.0, and projects already made will still open.** It's written down so that other programs, and markery on the web and Windows, can open the same projects.
 
 A project is a folder ending in `.markery`, which the Mac shows as one file:
 
@@ -8,16 +8,14 @@ A project is a folder ending in `.markery`, which the Mac shows as one file:
 Show.markery/
   project.json                  {"format": 1, "id": "<uuid>"}
   history/<writer>/0001.jsonl   the edits
-  media/<sha256>.<extension>    audio, as it was imported
-  snapshot.json                 the project as it stands, to open quickly
+  media/<sha256>.<extension>    audio and video copied into the project
 ```
 
 It's made to sit in a folder that Dropbox, Google Drive or a NAS shares between people, who may be editing at the same time or offline.
 
 - **A file has one writer.** A computer only adds to its own folder in `history`, so two never change the same file.
 - **History is only added to.** Undoing adds an edit that puts the old values back.
-- **Media never changes.** Its name is its contents' SHA-256, so the same file is stored once.
-- **`snapshot.json` can be deleted.** It's made again from the history.
+- **Media never changes.** A copy's name is its contents' SHA-256, so the same file is stored once. Media can also be [linked](#media) where it is.
 
 ## Edits
 
@@ -25,8 +23,8 @@ A line in the history is one edit, and one undo step. It takes effect whole or n
 
 ```json
 {"n": 41, "at": [1798574400000, 0], "by": "<person>", "label": "Move 2 markers", "set": [
-  {"id": "<uuid>", "kind": "marker", "time": 7056000000},
-  {"id": "<uuid>", "kind": "marker", "time": 7408800000}
+  {"id": "<uuid>", "time": 7056000000},
+  {"id": "<uuid>", "time": 7408800000}
 ]}
 ```
 
@@ -36,10 +34,10 @@ A line in the history is one edit, and one undo step. It takes effect whole or n
 | `at` | When: milliseconds since 1970, then a counter for edits in the same millisecond. It's never earlier than an edit the writer has already seen, even if the computer's clock is wrong. |
 | `by` | The person who made it. |
 | `label` | What the history and the Undo menu call it. |
-| `undoes` | The writer and `n` of the edit this one undoes, if it does. |
+| `undoes` | The edit this one undoes, if it does: `{"writer": "<writer>", "n": 40}`. |
 | `set` | The things it changes, each with only the fields that change. |
 
-There's no separate way to add or remove. Setting fields on a new `id` adds it, and `"removed": true` removes it, so it can be put back.
+There's no separate way to add or remove. Setting fields on a new `id`, with its `kind`, adds it, and `"removed": true` removes it, so it can be put back. `null` clears a field.
 
 **Putting them together.** Edits are applied in order of `at`, then by the writer's name. The last to set a field wins, field by field: if one person renames a marker while another moves it, both happen. The order files arrive in makes no difference.
 
@@ -51,21 +49,36 @@ Lengths and moments are whole numbers of ticks, 705,600,000 a second, from the s
 
 | Kind | Fields |
 | --- | --- |
-| `project` | `name`, `frameRate` |
+| `project` | `name`, `frameRate` (`24`, `25`, `29.97df` or `30`, as text). Its `id` is the one in `project.json`. |
 | `person` | `name` |
 | `list` | `name`, `order` |
 | `item` | `list`, `song`, `order`: a song's place in a list. A song can be in several. |
 | `song` | `name`, `artist`, `startTimecode` (`01:00:00:00`), `version` (the one in use) |
 | `version` | `song`, `name`, `order` |
 | `track` | `song`, `name`, `stemType`, `order`, `gain`, `muted`, `solo`, `output` |
-| `clip` | `track`, `version`, `media`, `time`: the audio a track plays in one version of the song |
-| `media` | `sha256`, `extension`, `name` (as imported), `length`, `sampleRate`, `channels` |
+| `clip` | `track`, `version`, `media`, `time`: what a track plays in one version of the song. `mediaStart` is where in the file it starts and `length` how much it plays, or all of it if they're left out. |
+| `media` | `name` (as imported), `extension`, `size` in bytes, `sample`, `sha256` if copied, `path` if linked, `length`, `sampleRate`, `channels` |
 | `stemType` | `name`, `icon`, `colour`, `order` |
 | `lane` | `name`, `colour`, `stemType`, `order`: shared by the whole project, so Kick is the same lane in each song |
 | `marker` | `song`, `lane`, `time`, `length`, `name`, `number`, `note`, `colour` (the lane's, if left out) |
 | `section` | `song`, `time`, `name`, `colour`: lasts until the next |
 | `tempo` | `song`, `time`, `bpm`, `ramp` (moves steadily to the next one's), `beats`, `unit` |
 | `note` | `song`, `time` (left out for the whole song), `text`, `done` |
+
+## Media
+
+A file is copied into `media`, or linked where it is with a `path`. A project can have some of each, and one that's linked can be copied in later.
+
+- **`path`** is from the folder the project is in (`../Stems/Kick.wav`), so both can be moved together. A file on another drive has its whole path, which only finds it on a computer where the drive has the same name.
+- **A copy is used before a link**, if there are both.
+- **`sample`** is the SHA-256 of three pieces of 1,048,576 bytes: from the start, from half the size (rounded down), and the end. For a file no longer than the three, it's the SHA-256 of all of it. With `size` it tells whether a linked file has changed, and finds one that has moved, without reading a recording of a whole show from end to end.
+- **One recording can be in many songs**: each has a clip that plays its own part of it.
+
+## Syncing with a server
+
+Nothing here is a server, but the history is made so that one can hold it as another computer does. As a writer's edits are counted, two copies are brought together by each sending the edits the other lacks. Edits made on a website have a writer of their own. A copied file is sent once, by its `sha256`; a linked one has to be sent too before it can be played anywhere else.
+
+`by` says who made an edit, but doesn't prove it: a server checks who's sending.
 
 ## Opening one safely
 

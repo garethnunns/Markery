@@ -5,10 +5,11 @@ markery has only just been started, so please open an issue to talk something th
 ## How it's put together
 
 - `Packages/MarkeryKit` is nearly all of it, a Swift package:
-  - `MarkeryModel` is the project: time, timecode, edits and history. It has no screen, sound or network in it.
+  - `MarkeryModel` is the project: time, timecode, edits, history and where its media is ([docs/format.md](docs/format.md)). It has no screen, sound or network in it.
   - `MarkeryEngineCore` is the C++ that runs on the audio thread: mixing, loops and LTC.
   - `MarkeryEngine` feeds it: devices, reading files, and the transport.
   - `playback-soak` and `timeline-spike` are tools for measuring playback and drawing on a real Mac.
+- `fixtures` has made-up projects in each version of the format, which have to keep opening.
 - `docs/roadmap.md` is what is being built, in order.
 
 ## Checking a change

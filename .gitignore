@@ -11,9 +11,9 @@ dist/
 # Claude Code's own, per person
 .claude/settings.local.json
 
-# real shows and music never go in git: fixtures are made up, in Tests/
+# real shows and music never go in git: fixtures are made up, in fixtures/
 *.markery
-!Packages/MarkeryKit/Tests/**/*.markery
+!fixtures/**/*.markery
 *.wav
 *.aif
 *.aiff
