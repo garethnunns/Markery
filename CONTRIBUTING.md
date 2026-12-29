@@ -8,7 +8,10 @@ Markery has only just been started, so please open an issue to talk something th
   - `MarkeryModel` is the project: time, timecode, edits, history, where its media is ([docs/format.md](docs/format.md)), and working out songs and stems from files' names. It has no screen, sound or network in it.
   - `MarkeryEngineCore` is the C++ that runs on the audio thread: mixing, loops and LTC.
   - `MarkeryEngine` feeds it: devices, finding and reading files, and the transport.
+  - `Markery` is the app: its windows and menus are AppKit, and what's in them SwiftUI. `Document` is an open project and makes all its changes, and `Transport` plays the chosen song.
   - `playback-soak` and `timeline-spike` are tools for measuring playback and drawing on a real Mac.
+- `App` has the app's `Info.plist` and icon. There's no Xcode project: `scripts/app` builds the package and puts the app together round it.
+- `assets/logo.svg` is the logo. `App/Markery.icon` is the same drawing for the Mac's icon, which adds its own shading: change both.
 - `fixtures` has made-up projects in each version of the format, which have to keep opening.
 - `docs/roadmap.md` is what is being built, in order.
 
@@ -16,6 +19,7 @@ Markery has only just been started, so please open an issue to talk something th
 
 ```sh
 scripts/verify                            # everything, its parts side by side
+scripts/app                               # builds dist/Markery.app
 scripts/swift test --filter LTC           # some of the tests
 scripts/swift run -c release playback-soak --minutes 1
 scripts/swift run -c release timeline-spike --seconds 20

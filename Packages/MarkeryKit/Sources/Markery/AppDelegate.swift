@@ -1,0 +1,174 @@
+import AppKit
+import MarkeryModel
+import SwiftUI
+import UniformTypeIdentifiers
+
+extension UTType {
+    static let markeryProject = UTType(exportedAs: "app.markery.project", conformingTo: .package)
+}
+
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private var windows: [ProjectWindow] = []
+    private var welcome: NSWindow?
+
+    /// Outside any project: which writer this Mac was in each.
+    private static let memory = URL.applicationSupportDirectory.appending(path: "Markery/writers")
+
+    /// Who makes the edits here, the same in all projects.
+    private static let person: String = {
+        if let known = UserDefaults.standard.string(forKey: "person") { return known }
+        let new = UUID().uuidString.lowercased()
+        UserDefaults.standard.set(new, forKey: "person")
+        return new
+    }()
+
+    // MARK: The app
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        if windows.isEmpty { showWelcome() }
+        NSApp.activate()
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !hasVisibleWindows { showWelcome() }
+        return true
+    }
+
+    func applicationWillTerminate(_ notification: Notification) { for window in windows { window.project.close() } }
+
+    /// Projects are opened. Anything else is imported into the project in
+    /// front.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let projects = urls.filter { $0.pathExtension.lowercased() == "markery" }
+        for url in projects { open(url) }
+        let files = urls.filter { !projects.contains($0) }
+        guard !files.isEmpty else { return }
+        if let window = NSApp.mainWindow?.windowController as? ProjectWindow ?? windows.last {
+            window.project.offer(files)
+        } else {
+            Self.show("Open or make a project first, then drop them in.", title: "There's no project to import into")
+        }
+    }
+
+    // MARK: Projects
+
+    @objc func newProject(_ sender: Any?) {
+        let panel = NSSavePanel()
+        panel.title = "New Project"
+        panel.prompt = "Create"
+        panel.nameFieldStringValue = "Untitled"
+        panel.allowedContentTypes = [.markeryProject]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard !FileManager.default.fileExists(atPath: url.path) else {
+            // whatever the panel said about replacing it
+            return Self.show(
+                "Choose another name, or move the old one to the Bin first.",
+                title: "\(url.lastPathComponent) is already there")
+        }
+        do {
+            let file = try ProjectFile.create(
+                at: url, name: url.deletingPathExtension().lastPathComponent, person: Self.person,
+                memory: Self.memory)
+            try file.start(as: NSFullUserName())
+            show(file)
+        } catch { Self.show(Document.say(error), title: "The project couldn't be made") }
+    }
+
+    @objc func openProject(_ sender: Any?) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.markeryProject]
+        panel.allowsMultipleSelection = true
+        if panel.runModal() == .OK { for url in panel.urls { open(url) } }
+    }
+
+    func open(_ url: URL) {
+        let url = url.standardizedFileURL
+        if let window = windows.first(where: { $0.project.url.standardizedFileURL == url }) {
+            window.showWindow(nil)
+            return
+        }
+        do { show(try ProjectFile(opening: url, person: Self.person, memory: Self.memory)) } catch {
+            Self.show(Document.say(error), title: "\(url.lastPathComponent) couldn't be opened")
+        }
+    }
+
+    private func show(_ file: ProjectFile) {
+        let window = ProjectWindow(Document(file)) { [weak self] closed in self?.windows.removeAll { $0 === closed } }
+        windows.append(window)
+        window.showWindow(nil)
+        welcome?.close()
+        NSDocumentController.shared.noteNewRecentDocumentURL(file.url)
+    }
+
+    static func show(_ text: String, title: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = text
+        alert.runModal()
+    }
+
+    private func showWelcome() {
+        if welcome == nil {
+            let view = WelcomeView(
+                recent: NSDocumentController.shared.recentDocumentURLs, new: { [weak self] in self?.newProject(nil) },
+                open: { [weak self] url in if let url { self?.open(url) } else { self?.openProject(nil) } })
+            let host = NSHostingController(rootView: view)
+            let window = NSWindow(contentViewController: host)
+            window.title = "Markery"
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            window.setContentSize(host.view.fittingSize)
+            window.center()
+            welcome = window
+            NotificationCenter.default.addObserver(
+                forName: NSWindow.willCloseNotification, object: window, queue: .main
+            ) { [weak self] _ in MainActor.assumeIsolated { self?.welcome = nil } }
+        }
+        welcome?.makeKeyAndOrderFront(nil)
+    }
+
+    // MARK: Open Recent
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.items = NSDocumentController.shared.recentDocumentURLs.map { url in
+            let item = NSMenuItem(
+                title: url.deletingPathExtension().lastPathComponent, action: #selector(openRecent(_:)),
+                keyEquivalent: "")
+            item.representedObject = url
+            item.toolTip = url.path
+            return item
+        }
+    }
+
+    @objc private func openRecent(_ sender: NSMenuItem) { if let url = sender.representedObject as? URL { open(url) } }
+}
+
+private struct WelcomeView: View {
+    let recent: [URL]
+    let new: () -> Void
+    let open: (URL?) -> Void
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 96, height: 96)
+                .accessibilityHidden(true)
+            Text("Markery").font(.largeTitle.bold())
+            HStack {
+                Button("Open…") { open(nil) }
+                Button("New Project…", action: new).keyboardShortcut(.defaultAction)
+            }
+            .controlSize(.large)
+            if !recent.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Recent").font(.headline)
+                    ForEach(recent.prefix(5), id: \.self) { url in
+                        Button(url.deletingPathExtension().lastPathComponent) { open(url) }
+                            .buttonStyle(.link).help(url.path)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(32).frame(width: 380)
+    }
+}

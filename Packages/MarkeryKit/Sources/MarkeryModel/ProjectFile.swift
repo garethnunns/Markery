@@ -181,6 +181,19 @@ public final class ProjectFile {
         return edit
     }
 
+    /// Says who `person` is, if the project doesn't know yet. It isn't an undo
+    /// step, as it's not something anyone did.
+    public func introduce(as name: String) throws {
+        guard project[person]?[.name] == nil else { return }
+        _ = try commit("Join", [Change(new: .person, id: person).setting(.name, name)])
+    }
+
+    /// What a new project starts with: a list for its songs to go in.
+    public func start(as name: String) throws {
+        try introduce(as: name)
+        _ = try commit("New project", [Change(new: .list).setting(.name, "Set List").setting(.order, Order.start(0))])
+    }
+
     /// Undoes the last edit made here, as a new edit. Whatever somebody else
     /// has changed since is left as they made it.
     @discardableResult public func undo() throws -> Edit? { try goBack(&undoSteps, &redoSteps) }

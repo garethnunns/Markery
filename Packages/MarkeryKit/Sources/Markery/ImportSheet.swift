@@ -1,0 +1,123 @@
+import MarkeryModel
+import SwiftUI
+
+/// What an import would add, to check and change first.
+struct ImportSheet: View {
+    @Bindable var document: Document
+
+    private var songs: [ImportPlan.Song] { document.plan?.songs ?? [] }
+    private var count: Int { songs.reduce(0) { $0 + $1.stems.count } }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Import").font(.title2.bold())
+                Spacer()
+                if songs.count > 1 {
+                    Button("Make One Song") { document.plan?.join() }.help("Use all of these as one song's stems")
+                }
+            }
+            .padding()
+            Divider()
+            if let plan = Binding($document.plan) {
+                List {
+                    ForEach(plan.songs) { song in
+                        Section { SongPlan(document: document, song: song) }
+                    }
+                }
+                .listStyle(.inset)
+            }
+            Divider()
+            footer.padding()
+        }
+        .frame(width: 680, height: 520)
+        .interactiveDismissDisabled(document.isImporting)
+    }
+
+    @ViewBuilder private var footer: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !document.unreadable.isEmpty {
+                Label(
+                    "Couldn't read \(document.unreadable.map(\.lastPathComponent).formatted(.list(type: .and)))",
+                    systemImage: "exclamationmark.triangle"
+                )
+                .foregroundStyle(.secondary).lineLimit(2)
+            }
+            HStack {
+                if let done = document.imported {
+                    ProgressView(value: Double(min(done, count)), total: Double(max(1, count))).frame(width: 220)
+                    Text("\(done) of \(count)").monospacedDigit().foregroundStyle(.secondary)
+                } else {
+                    Text("Copied files are kept in the project. Linked ones stay where they are.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Cancel", role: .cancel) { document.cancelImport() }.keyboardShortcut(.cancelAction)
+                Button("Import") { document.performImport() }.keyboardShortcut(.defaultAction)
+                    .disabled(document.isImporting || count == 0)
+            }
+        }
+    }
+}
+
+private struct SongPlan: View {
+    let document: Document
+    @Binding var song: ImportPlan.Song
+
+    var body: some View {
+        HStack {
+            Image(systemName: "music.note").foregroundStyle(.secondary)
+            if song.existing == nil {
+                TextField("Song name", text: $song.name).font(.headline)
+            } else {
+                Text("Add to").font(.headline)
+                Spacer()
+            }
+            Picker("Song", selection: $song.existing) {
+                Text("New Song").tag(String?.none)
+                Divider()
+                ForEach(document.project.all(.song).sorted(by: .name)) {
+                    Text($0[.name] ?? "Untitled").tag(String?.some($0.id))
+                }
+            }
+            .labelsHidden().fixedSize()
+            if song.stems.count > 1 {
+                Button("Split") { document.plan?.split(song.id) }.help("Make each of these a song")
+            }
+            RemoveButton { document.plan?.songs.removeAll { $0.id == song.id } }
+        }
+        .disabled(document.isImporting)
+        ForEach($song.stems) { $stem in
+            HStack {
+                Picker("Type", selection: $stem.stemType) {
+                    Text("No Type").tag(String?.none)
+                    Divider()
+                    ForEach(StemType.all, id: \.id) { type in
+                        Label(type.name, systemImage: type.icon).tag(String?.some(type.id))
+                    }
+                }
+                .labelsHidden().frame(width: 160)
+                TextField("Stem name", text: $stem.name)
+                Text(clock(stem.file.length.seconds)).monospacedDigit().foregroundStyle(.secondary)
+                Picker("Copy or link", selection: $stem.copies) {
+                    Text("Copy").tag(true)
+                    Text("Link").tag(false)
+                }
+                .labelsHidden().fixedSize()
+                RemoveButton { song.stems.removeAll { $0.id == stem.id } }
+            }
+            .help(stem.file.url.lastPathComponent)
+            .padding(.leading, 22)
+            .disabled(document.isImporting)
+        }
+    }
+}
+
+private struct RemoveButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button("Leave Out", systemImage: "xmark.circle.fill", action: action)
+            .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary).help("Leave this out")
+    }
+}

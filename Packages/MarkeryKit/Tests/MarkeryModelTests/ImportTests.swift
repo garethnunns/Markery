@@ -112,3 +112,17 @@ func stemTypesFromNames(name: String, type: String?) {
     try show.redo()
     #expect(show.project.all(.song).count == 3)
 }
+
+@Test func aPlanCanBeJoinedAndSplit() {
+    var plan = ImportPlan(files: ["Lanterns Kick", "Lanterns Strings", "Lanterns Mix"].map { file("/Show/\($0).wav") })
+    #expect(plan.songs.count == 3)
+    plan.songs[0].stems[0].copies = false
+    plan.join()
+    #expect(plan.songs.map(\.name) == ["Lanterns Kick"])
+    #expect(plan.songs[0].stems.map(\.name) == ["Kick", "Mix", "Strings"])
+    #expect(plan.songs[0].stems.map(\.stemType) == ["kick", nil, nil])
+    #expect(plan.songs[0].stems.map(\.copies) == [false, true, true])
+    plan.split(plan.songs[0].id)
+    #expect(plan.songs.map(\.name) == ["Lanterns Kick", "Lanterns Mix", "Lanterns Strings"])
+    #expect(plan.songs.map { $0.stems[0].copies } == [false, true, true])
+}

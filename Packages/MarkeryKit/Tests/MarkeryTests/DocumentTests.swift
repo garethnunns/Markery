@@ -1,0 +1,186 @@
+import AVFoundation
+import AppKit
+import MarkeryModel
+import Testing
+
+@testable import Markery
+
+@Test func fadersGoBothWays() {
+    #expect(Fader.gain(at: 0) == 0 && Fader.travel(for: 0) == 0)
+    #expect(abs(Fader.gain(at: Fader.travel(for: 1)) - 1) < 1e-9)
+    #expect(abs(Fader.gain(at: 1) - 1.995) < 0.001)
+    #expect([0, 1, 0.5].map(Fader.text) == ["-∞", "0.0", "-6.0"])
+}
+
+@Test func clocks() {
+    #expect([0, 59.99, 187.46].map { clock($0) } == ["0:00", "0:59", "3:07"])
+    #expect(clock(187.46, tenths: true) == "3:07.4")
+}
+
+/// A project with a folder of songs beside it, to import.
+@MainActor private func withDocument(_ body: @MainActor (Document, URL) async throws -> Void) async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "markery-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    for name in ["One/Kick", "One/Bass", "Two", "Three"] {
+        let url = folder.appending(path: "Songs/\(name).wav")
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 24_000)!
+        buffer.frameLength = 24_000
+        try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
+    }
+    let file = try ProjectFile.create(
+        at: folder.appending(path: "Show.markery"), name: "Show", person: "ann",
+        memory: folder.appending(path: "memory"))
+    try file.start(as: "Ann")
+    let document = Document(file)
+    defer { document.close() }
+    try await body(document, folder.appending(path: "Songs"))
+}
+
+@MainActor private func wait(while isBusy: () -> Bool) async throws {
+    while isBusy() { try await Task.sleep(for: .milliseconds(5)) }
+}
+
+@MainActor @Test func songsGoInAndCanBeChanged() async throws {
+    try await withDocument { document, songs in
+        #expect(document.undoLabel == nil && document.song == nil)
+        document.offer([songs])
+        try await wait { document.isScanning }
+        #expect(document.plan?.songs.map(\.name) == ["One", "Three", "Two"])
+        document.performImport()
+        try await wait { document.isImporting }
+        #expect(document.plan == nil && document.error == nil)
+        let list = try #require(document.lists.first)
+        @MainActor func names() -> [String?] { document.rows(in: list).map { $0.song[.name] } }
+        #expect(names() == ["One", "Three", "Two"])
+        #expect(document.song?[.name] == "One" && document.stems.map(\.name) == ["Bass", "Kick"])
+        #expect(document.stems.allSatisfy { $0.url != nil } && document.length == 0.5)
+
+        document.move([0], to: 3, in: list)
+        #expect(names() == ["Three", "Two", "One"])
+        document.move([1, 2], to: 0, in: list)
+        #expect(names() == ["Two", "One", "Three"])
+        #expect(document.undoLabel == "Move 2 songs")
+        document.undo()
+        document.undo()
+        #expect(names() == ["One", "Three", "Two"])
+
+        document.set(.muted, true, of: document.stems[1], "Mute")
+        #expect(document.stems.map(\.isMuted) == [false, true])
+        document.remove(try #require(document.song))
+        #expect(names() == ["Three", "Two"] && document.song == nil && document.stems.isEmpty)
+        document.undo()
+        #expect(names() == ["One", "Three", "Two"] && document.stems.count == 2)
+    }
+}
+
+/// A drag, as AppKit tells a view about one.
+@MainActor private final class Drag: NSObject, NSDraggingInfo {
+    let draggingDestinationWindow: NSWindow?
+    let draggingLocation: NSPoint
+    let draggingPasteboard = NSPasteboard(name: .init(UUID().uuidString))
+    let draggingSourceOperationMask: NSDragOperation = [.copy, .generic]
+    let draggingSource: Any? = nil
+    let draggingSequenceNumber = 1
+    let draggedImage: NSImage? = nil
+    var draggedImageLocation: NSPoint { draggingLocation }
+    var draggingFormation = NSDraggingFormation.default
+    var animatesToDestination = false
+    var numberOfValidItemsForDrop = 1
+    let springLoadingHighlight = NSSpringLoadingHighlight.none
+
+    init(_ url: URL, at place: NSPoint, in window: NSWindow) {
+        draggingDestinationWindow = window
+        draggingLocation = place
+        super.init()
+        draggingPasteboard.clearContents()
+        draggingPasteboard.writeObjects([url as NSURL])
+    }
+
+    func slideDraggedImage(to screenPoint: NSPoint) {}
+    func resetSpringLoading() {}
+    func enumerateDraggingItems(
+        options: NSDraggingItemEnumerationOptions, for view: NSView?, classes: [AnyClass],
+        searchOptions: [NSPasteboard.ReadingOptionKey: Any],
+        using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void
+    ) {}
+
+    /// Drops it on the front view there that wants it, and answers whether one
+    /// did.
+    func drop() -> Bool {
+        func views(in view: NSView) -> [NSView] { view.subviews.reversed().flatMap(views) + [view] }
+        let all = draggingDestinationWindow?.contentView.map(views) ?? []
+        for view in all
+        where !view.registeredDraggedTypes.isEmpty && view.convert(view.bounds, to: nil).contains(draggingLocation) {
+            if !view.draggingEntered(self).isEmpty, !view.draggingUpdated(self).isEmpty,
+                view.prepareForDragOperation(self)
+            {
+                let done = view.performDragOperation(self)
+                view.concludeDragOperation(self)
+                return done
+            }
+        }
+        return false
+    }
+}
+
+@MainActor @Test func filesCanBeDroppedOnTheWindow() async throws {
+    _ = NSApplication.shared
+    try await withDocument { document, songs in
+        let window = ProjectWindow(document) { _ in }
+        let frame = try #require(window.window)
+        @MainActor func settle() async throws {
+            frame.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(300))
+        }
+        let sidebar = NSPoint(x: 100, y: 200)
+        let middle = NSPoint(x: 1100, y: 100)
+
+        // an empty project, then onto the list, then onto a song
+        for (place, existing) in [(middle, false), (sidebar, false), (middle, true)] {
+            try await settle()
+            #expect(Drag(songs.appending(path: "One"), at: place, in: frame).drop())
+            // the files are handed over a moment later
+            let end = ContinuousClock.now + .seconds(5)
+            try await wait { document.plan == nil && .now < end }
+            let plan = try #require(document.plan)
+            #expect((plan.songs[0].existing != nil) == existing)
+            #expect(plan.songs[0].stems.map(\.name) == ["Bass", "Kick"])
+            document.performImport()
+            try await wait { document.isImporting }
+        }
+        #expect(document.project.all(.song).count == 2 && document.stems.count == 4)
+    }
+}
+
+@MainActor @Test func spaceIsTheTextsWhileANameIsTyped() async throws {
+    _ = NSApplication.shared
+    try await withDocument { document, songs in
+        document.offer([songs])
+        try await wait { document.isScanning }
+        document.performImport()
+        try await wait { document.isImporting }
+        let window = ProjectWindow(document) { _ in }
+        let frame = try #require(window.window)
+        let menu = MainMenu.make()
+        let playback = try #require(menu.item(withTitle: "Playback")?.submenu)
+        // no window is in front in a test, so the menu is told which to ask
+        for item in playback.items { item.target = window }
+        @MainActor func press(_ key: String) throws -> Bool {
+            let event = try #require(
+                NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: frame.windowNumber,
+                    context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false,
+                    keyCode: key == " " ? 49 : 36))
+            return menu.performKeyEquivalent(with: event)
+        }
+        #expect(try press("\r"))
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
+        frame.contentView?.addSubview(field)
+        #expect(frame.makeFirstResponder(field) && frame.firstResponder is NSText)
+        #expect(try !press(" ") && !press("\r"))
+        #expect(frame.makeFirstResponder(nil))
+        #expect(try press("\r"))
+    }
+}

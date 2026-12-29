@@ -18,6 +18,14 @@ Measured with `timeline-spike`: 16 waveforms and 2,000 markers, 1600 by 860 poin
 - Keep the old zoom's tiles on screen, stretched, until the new ones are all ready, and draw the next zoom as it comes near. Swapping at once left 5% of tiles blank.
 - Use the same layers again rather than adding and removing them, and give tiles on screen priority over those nearby.
 
+## The app
+
+- SwiftUI's `dropDestination` only takes drops on what its view draws. On a `ContentUnavailableView` that was 400 by 200 in the middle of the window, so give it the whole space and a `contentShape` first. `DocumentTests` drops files on the real window, as AppKit would.
+- A drop is accepted before its files are handed over, so what it starts hasn't started yet when `performDragOperation` returns.
+- A menu takes the key of an item that's turned off, and does nothing with it. A shortcut with no modifier (Space to play) has to be passed over in the menu bar's `performKeyEquivalent` while text is being typed.
+- `actool` turns an Icon Composer `.icon` into both `Assets.car` and an `.icns`, from the command line, so the app needs no Xcode project.
+- System Events only lists windows on the Space in front, so a script that drives the app loses it when somebody changes Space, and its keystrokes go to whatever they're using.
+
 ## Swift
 
 - With only the command line tools, `swift test` can't find `Testing` until its framework folder is on the search paths. `scripts/swift` does that.

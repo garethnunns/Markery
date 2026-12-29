@@ -1,8 +1,15 @@
 # Markery
 
+<img src="assets/logo.svg" alt="Markery logo" width="80" align="left">
+
+### Mark up music for live shows
+[![Checks](https://github.com/garethnunns/markery/actions/workflows/ci.yml/badge.svg)](https://github.com/garethnunns/markery/actions/workflows/ci.yml) [![macOS](https://img.shields.io/badge/macOS-15%2B-1fc98b)](#building-it) [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
+
+<br clear="left">
+
 A Mac app for marking up music for live shows. Import the songs and stems, set up the beat grid, add markers and cues, then send them to grandMA3, Reaper or a CSV file, with timecode to match.
 
-> **Status:** just started, with nothing to download yet. [The roadmap](docs/roadmap.md) has what's coming, and in what order.
+> **Status:** just started, with nothing to download yet. The app can make a project, import songs and stems, and play them. [The roadmap](docs/roadmap.md) has what's coming, and in what order.
 
 - A project is a folder. Keep it on your Mac, Dropbox, Google Drive or a NAS, with no account.
 - Changes are kept in the project's history, with who made them and when.
@@ -13,10 +20,11 @@ It will need macOS 15 or later, on Apple silicon.
 
 ## Building it
 
-You'll need Xcode, or only its command line tools for now, as there's no app yet. [CONTRIBUTING.md](CONTRIBUTING.md) explains how it's put together.
+You'll need Xcode 26 or later. [CONTRIBUTING.md](CONTRIBUTING.md) explains how it's put together.
 
 ```sh
-scripts/verify
+scripts/app      # builds dist/Markery.app
+scripts/verify   # runs the checks
 ```
 
 ## Licence

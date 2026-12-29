@@ -52,8 +52,8 @@ public struct StemType: Hashable, Sendable {
         timecode,
     ]
 
-    /// Its place in the project, to use or to change.
-    var change: Change {
+    /// The change that adds it to a project.
+    public var change: Change {
         let place = Self.all.firstIndex(of: self)!
         return Change(new: .stemType, id: id).setting(.name, name).setting(.icon, icon)
             .setting(.colour, Colours.stems[id]).setting(.order, Order.start(place))

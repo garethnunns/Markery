@@ -19,6 +19,16 @@ public struct AudioDevice: Identifiable, Hashable, Sendable {
         return ids.compactMap(AudioDevice.init).filter { $0.outputs > 0 }
     }
 
+    /// The one chosen in System Settings.
+    public static func system() -> AudioDevice? {
+        var address = Self.address(kAudioHardwarePropertyDefaultOutputDevice)
+        var id = AudioDeviceID(0)
+        var size = UInt32(MemoryLayout.size(ofValue: id))
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &id) == noErr else { return nil }
+        return AudioDevice(id: id)
+    }
+
     init?(id: AudioDeviceID) {
         var name: Unmanaged<CFString>?
         var size = UInt32(MemoryLayout.size(ofValue: name))

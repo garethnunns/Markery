@@ -1,0 +1,227 @@
+import Foundation
+import MarkeryEngine
+import MarkeryModel
+import Observation
+
+/// Plays the song that's chosen.
+@MainActor @Observable final class Transport {
+    private struct Source: Equatable {
+        var song: String?
+        var urls: [URL]
+        var device: AudioDevice?
+    }
+
+    private(set) var isPlaying = false
+    /// Why it stopped, or can't start.
+    private(set) var problem: String?
+    /// In seconds.
+    private(set) var length = 0.0
+    private(set) var devices: [AudioDevice] = []
+    private(set) var system: AudioDevice?
+    /// The name of the output that was chosen, or nil to follow the Mac's.
+    var chosen: String? = UserDefaults.standard.string(forKey: "output") {
+        didSet {
+            UserDefaults.standard.set(chosen, forKey: "output")
+            reload()
+        }
+    }
+    /// Where the playhead is being dragged to.
+    var scrub: Double?
+
+    /// Where it is while it isn't playing.
+    private var resting = 0.0
+    @ObservationIgnored private var player: Player?
+    @ObservationIgnored private var source = Source(song: nil, urls: [], device: nil)
+    @ObservationIgnored private var stems: [Document.Stem] = []
+    /// The stems being played, in the player's order.
+    @ObservationIgnored private var tracks: [String] = []
+    @ObservationIgnored private var hasOutput = false
+    /// Counts up, so a player that took too long to make isn't used.
+    @ObservationIgnored private var loads = 0
+    @ObservationIgnored private var playsWhenLoaded = false
+    @ObservationIgnored private var stopped = 0
+    @ObservationIgnored private var timer: Timer?
+
+    init() { refreshDevices() }
+
+    var device: AudioDevice? { chosen.map { name in devices.first { $0.name == name } } ?? system }
+
+    func close() {
+        loads += 1
+        letGo()
+    }
+
+    // MARK: Loading
+
+    func load(_ stems: [Document.Stem], song: String?) {
+        self.stems = stems
+        reload(song: song)
+    }
+
+    func refreshDevices() {
+        let found = AudioDevice.all()
+        if found != devices { devices = found }
+        let system = AudioDevice.system()
+        if system != self.system { self.system = system }
+        let lost = isPlaying ? source.device.flatMap { was in found.contains { $0.id == was.id } ? nil : was } : nil
+        if lost != nil { pause() }
+        reload()
+        if let lost { problem = "\(lost.name) was disconnected." }
+    }
+
+    private func reload(song: String? = nil) {
+        let song = song ?? source.song
+        let new = Source(song: stems.isEmpty ? nil : song, urls: stems.compactMap(\.url), device: device)
+        guard new != source else { return setMix() }
+        // The Mac's output changing doesn't interrupt what's playing.
+        if isPlaying, new.song == source.song, new.urls == source.urls, chosen == nil { return setMix() }
+        if new.song != source.song { resting = 0 }
+        let at = isPlaying ? position : resting
+        source = new
+        letGo()
+        resting = at
+        length = 0
+        problem = nil
+        loads += 1
+        let load = loads
+        guard !new.urls.isEmpty else { return }
+        guard let device = new.device else {
+            problem = "\(chosen ?? "An output") isn't connected."
+            return
+        }
+        let wanted = stems.compactMap { stem in stem.url.map { (id: stem.id, url: $0) } }
+        Task {
+            let result = await Task.detached { () -> Result<(Player?, [String]), Error> in
+                Result {
+                    let playable = wanted.filter { Peaks.canPlay($0.url) }
+                    if playable.isEmpty { return (nil, []) }
+                    let player = try Player(
+                        stems: playable.map(\.url), sampleRate: device.sampleRate, outputs: device.outputs)
+                    return (player, playable.map(\.id))
+                }
+            }.value
+            guard load == loads else {
+                if case .success((let player?, _)) = result { Self.close(player) }
+                return
+            }
+            switch result {
+            case .failure(let error): problem = "This song can't be played: \(error)"
+            case .success((let player, let tracks)):
+                self.player = player
+                self.tracks = tracks
+                length = player.map { Double($0.length) / Double($0.sampleRate) } ?? 0
+                if tracks.isEmpty { problem = "None of this song's files can be played." }
+                setMix()
+                seek(to: resting)
+                if playsWhenLoaded { play() }
+            }
+            playsWhenLoaded = false
+        }
+    }
+
+    private func letGo() {
+        timer?.invalidate()
+        isPlaying = false
+        playsWhenLoaded = false
+        hasOutput = false
+        tracks = []
+        scrub = nil
+        if let player { Self.close(player) }
+        player = nil
+    }
+
+    /// Waits for the thread that's reading, so not on the main one.
+    private static func close(_ player: Player) { DispatchQueue.global().async { player.close() } }
+
+    // MARK: Mixing
+
+    private func setMix() { for stem in stems { setGain(stem.gain, of: stem) } }
+
+    /// Straight to the engine, for while a fader is moving.
+    func setGain(_ gain: Double, of stem: Document.Stem) {
+        guard let track = tracks.firstIndex(of: stem.id), let player else { return }
+        let isHeard = !stem.isMuted && (stem.isSolo || !stems.contains(where: \.isSolo))
+        player.setGain(isHeard ? Float(gain) : 0, track: track)
+        // Not played at all if the device hasn't got the output, rather than
+        // turning up somewhere it wasn't sent.
+        player.setOutput(stem.output < source.device?.outputs ?? 0 ? stem.output : nil, track: track)
+    }
+
+    // MARK: Playing
+
+    /// Where the playhead is, in seconds. Not watched while it's playing: ask
+    /// again for each frame.
+    var position: Double {
+        if let scrub { return scrub }
+        guard isPlaying, let player else { return resting }
+        let status = player.status
+        guard status.isPlaying else { return resting }
+        let ahead = (Double(mach_absolute_time()) - Double(status.hostTime)) * Self.secondsPerTick
+        return min(max(0, Double(status.position) / Double(player.sampleRate) + ahead), length)
+    }
+
+    private static let secondsPerTick: Double = {
+        var base = mach_timebase_info()
+        mach_timebase_info(&base)
+        return Double(base.numer) / Double(base.denom) / 1e9
+    }()
+
+    func toggle() { if isPlaying { pause() } else { play() } }
+
+    func play() {
+        guard let player, let device = source.device else {
+            playsWhenLoaded = !source.urls.isEmpty && problem == nil
+            return
+        }
+        if resting >= length { seek(to: 0) }
+        if !hasOutput {
+            do { try player.startOutput(on: device) } catch {
+                problem = "\(error)"
+                return
+            }
+            hasOutput = true
+        }
+        problem = nil
+        player.play()
+        isPlaying = true
+        stopped = 0
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.check() }
+        }
+    }
+
+    func pause() { stop(nil) }
+
+    private func stop(_ reason: String?) {
+        resting = position
+        player?.pause()
+        isPlaying = false
+        problem = reason
+        timer?.invalidate()
+    }
+
+    func seek(to seconds: Double) {
+        resting = min(max(0, seconds), length)
+        guard let player else { return }
+        player.seek(to: Int64(resting * Double(player.sampleRate)))
+    }
+
+    /// Notices the end of the song, or a file that has gone.
+    private func check() {
+        guard isPlaying, let player else { return }
+        let status = player.status
+        if let failure = status.failure { return stop(failure) }
+        if status.isPlaying {
+            resting = position
+            stopped = 0
+            return
+        }
+        // Just after a jump it hasn't started again yet, so it's asked twice.
+        stopped += 1
+        if stopped > 1, status.position >= player.length {
+            stop(nil)
+            resting = length
+        }
+    }
+}

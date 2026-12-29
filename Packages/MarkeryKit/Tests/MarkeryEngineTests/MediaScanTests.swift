@@ -27,3 +27,13 @@ import Testing
     #expect(plan.songs.map(\.name) == ["Song"])
     #expect(plan.songs[0].stems.map(\.stemType) == ["bass", "kick"])
 }
+
+@Test func peaksFollowTheFile() async throws {
+    let url = try makeStem(seconds: 2.001, rate: 44_100)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let peaks = try await Peaks.read(url)
+    #expect(peaks.values.count == 345 && abs(peaks.length - 2.001) < 0.0001)
+    #expect(peaks.values[10] == stemValue(256 * 11 - 1))
+    #expect(peaks.loudest(from: 0, to: 256.0 / 44_100) == stemValue(255))
+    #expect(peaks.loudest(from: 3, to: 4) == 0)
+}

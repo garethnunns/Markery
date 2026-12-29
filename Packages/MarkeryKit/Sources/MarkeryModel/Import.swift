@@ -20,7 +20,8 @@ public struct MediaFile: Hashable, Sendable {
 /// What an import would add, worked out from the files' names and folders, to
 /// be looked over and changed before it happens.
 public struct ImportPlan: Hashable, Sendable {
-    public struct Stem: Hashable, Sendable {
+    public struct Stem: Hashable, Identifiable, Sendable {
+        public let id = UUID()
         public var file: MediaFile
         public var name: String
         /// The id of a stem type, or nil for none, as for a full mix.
@@ -29,7 +30,8 @@ public struct ImportPlan: Hashable, Sendable {
         public var copies: Bool
     }
 
-    public struct Song: Hashable, Sendable {
+    public struct Song: Hashable, Identifiable, Sendable {
+        public let id = UUID()
         public var name: String
         /// A song that's already in the project, to add the stems to.
         public var existing: String?
@@ -63,22 +65,46 @@ public struct ImportPlan: Hashable, Sendable {
             let files = folder.files.sorted {
                 $0.url.lastPathComponent.localizedStandardCompare($1.url.lastPathComponent) == .orderedAscending
             }
-            let names = files.map { $0.url.deletingPathExtension().lastPathComponent }
-            let own = Self.withoutShared(names)
-            let types = own.map(StemType.guess(from:))
-            if files.count > 1, types.count(where: { $0 != nil }) * 2 >= files.count {
-                let stems = zip(files, zip(own, types)).map { file, about in
-                    Stem(file: file, name: Self.tidy(about.0), stemType: about.1?.id, copies: !file.isVideo)
-                }
-                return [Song(name: Self.tidy(folder.url.lastPathComponent), existing: nil, stems: stems)]
-            }
-            return zip(files, names).map { file, name in
-                let name = Self.tidy(name)
-                return Song(
-                    name: name, existing: nil,
-                    stems: [Stem(file: file, name: name, stemType: nil, copies: !file.isVideo)])
-            }
+            let song = Self.song(files, named: Self.tidy(folder.url.lastPathComponent))
+            let known = song.stems.count { $0.stemType != nil }
+            return files.count > 1 && known * 2 >= files.count ? [song] : files.map(Self.song)
         }
+    }
+
+    /// Makes all the files one song's stems, for when they were taken for a
+    /// song each.
+    public mutating func join() {
+        guard let first = songs.first else { return }
+        let copies = Dictionary(songs.flatMap(\.stems).map { ($0.file, $0.copies) }) { first, _ in first }
+        var song = Self.song(songs.flatMap { $0.stems.map(\.file) }, named: first.name)
+        song.existing = first.existing
+        for index in song.stems.indices { song.stems[index].copies = copies[song.stems[index].file] ?? true }
+        songs = [song]
+    }
+
+    /// Makes a song's stems a song each, for the opposite.
+    public mutating func split(_ id: Song.ID) {
+        guard let place = songs.firstIndex(where: { $0.id == id }) else { return }
+        let parts = songs[place].stems.map { stem in
+            var song = Self.song(stem.file)
+            song.stems[0].copies = stem.copies
+            return song
+        }
+        songs.replaceSubrange(place...place, with: parts)
+    }
+
+    private static func song(_ files: [MediaFile], named name: String) -> Song {
+        let own = withoutShared(files.map { $0.url.deletingPathExtension().lastPathComponent })
+        let stems = zip(files, own).map { file, name in
+            Stem(file: file, name: tidy(name), stemType: StemType.guess(from: name)?.id, copies: !file.isVideo)
+        }
+        return Song(name: name, existing: nil, stems: stems)
+    }
+
+    private static func song(_ file: MediaFile) -> Song {
+        let name = tidy(file.url.deletingPathExtension().lastPathComponent)
+        return Song(
+            name: name, existing: nil, stems: [Stem(file: file, name: name, stemType: nil, copies: !file.isVideo)])
     }
 
     /// Takes off what all the names start with, which is the song's:
