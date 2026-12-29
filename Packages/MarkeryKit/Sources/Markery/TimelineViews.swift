@@ -32,7 +32,7 @@ class TimelinePart: NSView {
     private var popover: NSPopover?
 
     /// The details of something, pointing at where it is.
-    func showDetails(at place: NSRect, _ details: (_ close: @escaping () -> Void) -> Details) {
+    func showDetails(at place: NSRect, _ details: (_ close: @escaping () -> Void) -> some View) {
         popover?.close()
         let popover = NSPopover()
         popover.behavior = .transient
@@ -91,7 +91,13 @@ class TimelinePart: NSView {
 
     @objc func delete(_ sender: Any?) { removeChosen() }
     func removeChosen() {
-        if document.chosenSection != nil { document.removeSection() } else { document.removeMarkers() }
+        if document.chosenTempo != nil {
+            document.removeTempo()
+        } else if document.chosenSection != nil {
+            document.removeSection()
+        } else {
+            document.removeMarkers()
+        }
     }
     override func selectAll(_ sender: Any?) { document.chooseAllMarkers() }
 
@@ -105,6 +111,7 @@ class TimelinePart: NSView {
             if event.keyCode == 53 {
                 document.chosenMarkers = []
                 document.chosenSection = nil
+                document.chosenTempo = nil
             } else {
                 super.keyDown(with: event)
             }

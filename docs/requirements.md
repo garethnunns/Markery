@@ -31,10 +31,10 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Markers in lanes with colours, which can follow a stem | Done |
 | Sections (Intro, Verse) | Done |
 | Notes, for a moment or the whole song | Done |
-| Loop all or part of a song, snapping to markers and sections | Done. Beats come with the grid. |
-| Waveforms kept in the project, coloured by stem or by frequency | Done |
+| Loop all or part of a song, snapping to markers and sections | Done, and to beats |
+| Waveforms kept in the project, coloured by stem, or by frequency as on a DJ player | Done |
 | Two fingers to scroll and zoom, with some give at the ends | Done |
-| The beat grid is the cornerstone: BPM, time signatures, ramps, tap tempo. Everything can snap to it, and it's exported. When it changes, offer to move the markers on it too. | 0.1 |
+| The beat grid is the cornerstone: BPM, time signatures, ramps, tap tempo. Everything can snap to it, and it's exported. When it changes, offer to move the markers on it too. | Done, but for exporting it |
 | Find the BPM and key, on the Mac | 0.3 |
 | Find transients, and make markers of them | 0.3 |
 | MIDI and OSC cues | 0.2 |

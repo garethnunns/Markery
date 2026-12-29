@@ -354,3 +354,91 @@ import Testing
         #expect(!transport.isPlaying && transport.position == transport.length)
     }
 }
+
+@MainActor @Test func theBeatGrid() async throws {
+    try await withSong { document in
+        document.addMarker(at: 0.25)
+        document.addMarker(at: 0.33)
+        document.addTempo(at: 0)
+        #expect(document.tempo.points.map(\.bpm) == [120] && document.undoLabel == "Add beat grid")
+        #expect(document.chosenTempo != nil && document.tempoAsked == document.chosenTempo)
+        #expect(document.chosenMarkers.isEmpty, "Delete would take both")
+
+        // what's on the grid goes with it, and the rest stays, in one step
+        var point = document.tempo.points[0]
+        point.bpm = 240
+        document.change(point, keepsBeats: true)
+        #expect(document.markers.map(\.time) == [Ticks(seconds: 0.125), Ticks(seconds: 0.33)])
+        document.undo()
+        #expect(document.markers[0].time == Ticks(seconds: 0.25) && document.tempo.points[0].bpm == 120)
+
+        // things snap to the lines that can be seen
+        document.view.resize(100)
+        #expect(document.step == .beats(4))
+        #expect(document.snap(Ticks(seconds: 0.13), within: 0.02) == Ticks(seconds: 0.125))
+        #expect(document.snap(Ticks(seconds: 0.13), within: 0.02, toGrid: false) == Ticks(seconds: 0.13))
+        document.chooseAllMarkers()
+        document.snapMarkersToGrid()
+        #expect(document.markers.map(\.time) == [Ticks(seconds: 0.25), Ticks(seconds: 0.375)])
+        #expect(document.undoLabel == "Snap marker to grid")
+
+        // a second goes on the nearest beat, and only the first has to have a
+        // time signature
+        document.addTempo(at: 0.45)
+        #expect(document.tempo.points.map(\.time) == [Ticks(0), Ticks(seconds: 0.5)])
+        #expect(document.tempo.points[1].signature == nil && document.undoLabel == "Add tempo change")
+        document.removeTempo()
+        #expect(document.tempo.points.count == 1)
+    }
+}
+
+@MainActor @Test func tappingSetsTheGrid() async throws {
+    try await withSong { document in
+        @MainActor func tap(_ start: Double, _ bpm: Double) {
+            document.taps = Taps()
+            for i in 0..<8 { document.taps.tap(at: start + Double(i) * 60 / bpm) }
+            document.finishTapping(isPlaying: true)
+        }
+        // from the third bar: bar 1 is before it
+        tap(4.1, 120)
+        #expect(document.tempo.points.count == 1 && document.tempo.points[0].bpm == 120)
+        #expect(abs(document.tempo.points[0].time.seconds - 0.1) < 1e-6)
+        // tapping again puts it right, without moving which beat is the first
+        tap(4.62, 120)
+        #expect(abs(document.tempo.points[0].time.seconds - 0.12) < 1e-6 && document.tempo.points.count == 1)
+        document.undo()
+        #expect(abs(document.tempo.points[0].time.seconds - 0.1) < 1e-6)
+    }
+}
+
+@MainActor @Test func theMouseWorksOnTempos() async throws {
+    try await withSong { document in
+        document.addTempo(at: 0)
+        document.view.resize(500)
+        let strip = TempoView(document)
+        strip.frame = NSRect(x: 0, y: 0, width: 500, height: TempoView.height)
+        let window = NSWindow(contentRect: strip.frame, styleMask: [], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = strip
+        var scrubbed: Double?
+        @MainActor func drag(_ from: Double, _ to: Double, _ flags: NSEvent.ModifierFlags = []) {
+            @MainActor func mouse(_ type: NSEvent.EventType, _ x: Double) -> NSEvent {
+                NSEvent.mouseEvent(
+                    with: type, location: NSPoint(x: x, y: 10), modifierFlags: flags, timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            }
+            strip.mouseDown(with: mouse(.leftMouseDown, from))
+            strip.mouseDragged(with: mouse(.leftMouseDragged, to))
+            scrubbed = document.transport.scrub
+            strip.mouseUp(with: mouse(.leftMouseUp, to))
+        }
+        // half a second across 500 points: the second sixteenth is at 125
+        drag(125, 100, [.option, .command])
+        #expect(document.tempo.points[0].bpm == 150 && document.undoLabel == "Change tempo")
+        drag(10, 60, .command)
+        #expect(abs(document.tempo.points[0].time.seconds - 0.05) < 1e-6 && document.undoLabel == "Move tempo")
+        // anywhere else moves the playhead
+        drag(300, 400)
+        #expect(scrubbed.map { abs($0 - 0.4) < 1e-3 } == true && document.undoLabel == "Move tempo")
+    }
+}

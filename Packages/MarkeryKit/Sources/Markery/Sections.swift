@@ -85,11 +85,13 @@ extension Document {
 
     // MARK: Snapping
 
-    /// The playhead, or a marker or section that isn't being moved, if one's
-    /// near.
-    func snap(_ time: Ticks, within seconds: Double) -> Ticks {
+    /// The playhead, a line of the beat grid, or a marker or section that isn't
+    /// being moved, if one's near.
+    func snap(_ time: Ticks, within seconds: Double, toGrid: Bool = true) -> Ticks {
+        let line = toGrid && snapsToBeats ? tempo.nearest(to: time.seconds, step) : nil
         let still =
-            markers.filter { !chosenMarkers.contains($0.id) }.map(\.time)
+            [line.map { max(Ticks(0), Ticks(seconds: $0.seconds)) }].compactMap(\.self)
+            + markers.filter { !chosenMarkers.contains($0.id) }.map(\.time)
             + sections.filter { $0.id != chosenSection }.map(\.time) + [Ticks(seconds: transport.position)]
         let near = still.min { abs($0.value - time.value) < abs($1.value - time.value) }
         guard let near, abs((near - time).seconds) < seconds else { return time }

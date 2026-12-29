@@ -9,7 +9,7 @@ What's being built, in order. Plans change: this is the current one. [Requiremen
 - [x] The project and its [file format](format.md)
 - [ ] Songs, lists, and importing audio and stems (audio is copied into the project and video linked, unless you choose otherwise). Importing, playing and mixing work, with one list; making more lists is still to do.
 - [x] The timeline: marker lanes, sections, notes and loops, with the drums grouped and the offset of any LTC shown
-- [ ] The beat grid: BPM, time signatures, ramps and snapping
+- [x] The beat grid: BPM, time signatures, ramps, tapping along and snapping
 - [ ] Timecode out: LTC, MTC and Art-Net
 - [ ] Reaper, grandMA3 (through [MAson](https://github.com/garethnunns/MAson)) and CSV
 - [ ] Layouts to save and recall

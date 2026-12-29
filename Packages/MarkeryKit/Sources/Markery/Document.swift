@@ -47,9 +47,21 @@ import Observation
     /// time.
     private(set) var lanes: [Lane] = []
     private(set) var markers: [Marker] = []
-    var chosenMarkers: Set<String> = [] { didSet { if !chosenMarkers.isEmpty { chosenSection = nil } } }
+    var chosenMarkers: Set<String> = [] {
+        didSet { if !chosenMarkers.isEmpty { (chosenSection, chosenTempo) = (nil, nil) } }
+    }
+    private(set) var tempo = TempoMap()
+    var chosenTempo: String? { didSet { if chosenTempo != nil { (chosenMarkers, chosenSection) = ([], nil) } } }
+    /// One that has just been added, for its details to be shown.
+    var tempoAsked: String?
+    var taps = Taps()
+    @ObservationIgnored var tapping: Task<Void, Never>?
+    /// It's for this Mac, not the project.
+    var snapsToBeats = UserDefaults.standard.object(forKey: "snapsToBeats") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(snapsToBeats, forKey: "snapsToBeats") }
+    }
     private(set) var sections: [SongSection] = []
-    var chosenSection: String? { didSet { if chosenSection != nil { chosenMarkers = [] } } }
+    var chosenSection: String? { didSet { if chosenSection != nil { (chosenMarkers, chosenTempo) = ([], nil) } } }
     /// The whole song's first, then in order of time.
     private(set) var notes: [Note] = []
     var chosenNote: String?
@@ -242,6 +254,9 @@ import Observation
             shown = song?.id
             chosenMarkers = []
             chosenSection = nil
+            chosenTempo = nil
+            tempoAsked = nil
+            taps = Taps()
             chosenNote = nil
             noteTime = nil
             lastLoop = nil
@@ -301,6 +316,9 @@ import Observation
             } ?? []
         chosenMarkers.formIntersection(markers.map(\.id))
         if chosenLane.map(known.contains) != true { chosenLane = lanes.first?.id }
+        let map = TempoMap(song.map { project.all(.tempo, of: .song, $0.id).compactMap(Tempo.init) } ?? [])
+        if map != tempo { tempo = map }
+        if let chosen = chosenTempo, !tempo.points.contains(where: { $0.id == chosen }) { chosenTempo = nil }
         readSections(of: song)
         // Room to see one that's past the end of the audio.
         let last = max(markers.last?.time.seconds ?? 0, sections.last?.time.seconds ?? 0)

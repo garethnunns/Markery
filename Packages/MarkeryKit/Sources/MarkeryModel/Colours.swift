@@ -10,11 +10,15 @@ public enum Colours {
 
     public static let loop = "#3E8BFF"
     public static let note = "#FFD60A"
+    public static let tempo = "#12A594"
+    /// A name along the top of a stem's block.
+    public static let regionName = "#FFFFFF"
     public static let warning = "#F2555A"
-    /// What a waveform is made of, when it's coloured by that.
-    public static let low = "#FF453A"
-    public static let middle = "#34D27B"
-    public static let high = "#4D8DFF"
+    /// What a waveform is made of, when it's coloured by that, as on a DJ
+    /// player. All three together are nearly white.
+    public static let low = "#FF5A1E"
+    public static let middle = "#E070D8"
+    public static let high = "#2FCBFF"
     /// Letters on a button that's lit.
     public static let onLit = "#000000"
 
@@ -30,6 +34,20 @@ public enum Colours {
         "crash": "#F5E147", "bass": "#8E4EC6", "guitar": "#30A46C", "keys": "#12A594", "synth": "#00A2C7",
         "vocals": "#E93D82", "backing-vocals": "#D6409F", "timecode": "#8B8D98",
     ]
+
+    /// A colour made darker, for what's behind a waveform. 1 leaves it as it is.
+    public static func shade(_ hex: String, _ amount: Double) -> String { mix(hex, amount, with: 0) }
+    /// A colour made paler, for a waveform on its own dark shade.
+    public static func tint(_ hex: String) -> String { mix(hex, 0.35, with: 255) }
+
+    private static func mix(_ hex: String, _ amount: Double, with other: Double) -> String {
+        let value = Int(hex.dropFirst(), radix: 16) ?? 0x808080
+        return [16, 8, 0].reduce("#") { text, shift in
+            let part = Int((Double(value >> shift & 0xFF) * amount + other * (1 - amount)).rounded())
+            let digits = String(part, radix: 16, uppercase: true)
+            return text + (digits.count == 1 ? "0" : "") + digits
+        }
+    }
 
     /// A stem type's, for one the project hasn't used yet.
     public static func stem(_ type: String) -> String? { stems[type] }

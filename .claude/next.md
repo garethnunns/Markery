@@ -4,11 +4,10 @@ What somebody carrying on needs that isn't in the code. `docs/requirements.md` i
 
 ## Next, for 0.1
 
-1. The beat grid. The format has `tempo` already; `Document.snap` is where beats join markers and sections.
-2. Timecode out. The engine makes LTC (`mk_set_ltc`); MTC, Art-Net, the song's `startTimecode` and all of the screen for it are to do.
-3. Reaper, grandMA3 and CSV. Gareth's Marker Manager for After Effects has Reaper's web interface, CSV and timecode in `src/core`, with tests to port. grandMA3 needs nothing more of MAson, but does need the version after 0.5.0.
-4. More than one list, a project's own stem types, and layouts.
-5. The release: help, pictures, a made-up demo project, signing.
+1. Timecode out. The engine makes LTC (`mk_set_ltc`); MTC, Art-Net, the song's `startTimecode` and all of the screen for it are to do.
+2. Reaper, grandMA3 and CSV. Gareth's Marker Manager for After Effects has Reaper's web interface, CSV and timecode in `src/core`, with tests to port. Reaper's tempo markers should fit `TempoMap`, but check how it ramps and what a beat is in 6/8. grandMA3 needs nothing more of MAson, but does need the version after 0.5.0.
+3. More than one list, a project's own stem types, and layouts.
+4. The release: help, pictures, a made-up demo project, signing.
 
 ## Only Gareth can do
 

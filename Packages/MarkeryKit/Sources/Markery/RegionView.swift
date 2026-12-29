@@ -1,0 +1,87 @@
+import AppKit
+import MarkeryModel
+import SwiftUI
+
+/// The block a stem's waveform sits in, as long as its audio, with its name
+/// along the top.
+final class RegionView: SeekingView {
+    static let titleHeight = 16.0
+
+    private let body = CALayer()
+    private let title = CALayer()
+    private let name = CATextLayer()
+    private var text = ""
+    private var colour = Colours.plain
+    private var length = 0.0
+    /// Nearly black, for a waveform with colours of its own.
+    private var isDark = false
+
+    override init(_ document: Document) {
+        super.init(document)
+        body.cornerRadius = 4
+        body.borderWidth = 1
+        body.masksToBounds = true
+        name.font = NSFont.systemFont(ofSize: 11, weight: .semibold)
+        name.fontSize = 11
+        name.truncationMode = .end
+        name.foregroundColor = .hex(Colours.regionName)
+        body.addSublayer(title)
+        body.addSublayer(name)
+        layer?.addSublayer(body)
+    }
+
+    func show(_ text: String, colour: String, length: Double, isDark: Bool) {
+        (self.text, self.colour, self.length, self.isDark) = (text, colour, length, isDark)
+        refresh()
+    }
+
+    override func layout() {
+        super.layout()
+        refresh()
+    }
+
+    private func refresh() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        // Its ends are kept just out of sight, so a song that's zoomed in on
+        // isn't a layer a mile long.
+        let start = max(view.x(0), -20)
+        let end = min(view.x(length), bounds.width + 20)
+        body.isHidden = length <= 0 || end <= start
+        guard !body.isHidden else { return }
+        body.frame = CGRect(x: start, y: 1, width: max(2, end - start), height: bounds.height - 2)
+        body.backgroundColor = .hex(Colours.shade(colour, isDark ? 0.1 : 0.32))
+        body.borderColor = CGColor.hex(colour).copy(alpha: 0.8)
+        let hasTitle = !text.isEmpty
+        title.isHidden = !hasTitle
+        name.isHidden = !hasTitle
+        title.frame = CGRect(x: 0, y: 0, width: body.bounds.width, height: Self.titleHeight)
+        title.backgroundColor = .hex(Colours.shade(colour, 0.6))
+        // The name stays in sight while any of it is.
+        let left = max(start, 0) - start + 7
+        name.string = text
+        name.contentsScale = window?.backingScaleFactor ?? 2
+        name.frame = CGRect(x: left, y: 1, width: max(0, min(end, bounds.width) - start - left - 4), height: 14)
+    }
+
+    // The stem's name is beside it already.
+    override func isAccessibilityElement() -> Bool { false }
+}
+
+struct Region: View {
+    let document: Document
+    let name: String
+    let colour: String
+    let length: Double
+
+    var body: some View {
+        let view = document.view
+        let isDark = document.isColoured
+        Part(place: [view.start, view.perPoint, view.length]) {
+            RegionView(document)
+        } update: {
+            $0.show(name, colour: colour, length: length, isDark: isDark)
+        }
+    }
+}

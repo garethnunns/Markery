@@ -63,8 +63,19 @@ Lengths and moments are whole numbers of ticks, 705,600,000 a second, from the s
 | `lane` | `name`, `colour`, `stemType`, `order`: shared by the whole project, so Kick is the same lane in each song |
 | `marker` | `song`, `lane`, `time`, `length`, `name`, `number`, `note`, `colour` (the lane's, if left out) |
 | `section` | `song`, `time`, `name`, `colour`: lasts until the next |
-| `tempo` | `song`, `time`, `bpm`, `ramp` (moves steadily to the next one's), `beats`, `unit` |
+| `tempo` | `song`, `time`, `bpm`, `ramp`, `beats`, `unit`: see [the beat grid](#the-beat-grid) |
 | `note` | `song`, `time` (left out for the whole song), `text`, `done` |
+
+### The beat grid
+
+A song's `tempo`s, in order of `time`, make its grid. The first is the start of bar 1, and before it the beats carry on backwards at the same speed.
+
+- **`bpm`** is quarter notes a minute whatever the time signature, from 10 to 999. In 6/8 at 120, there are 240 beats a minute.
+- **`ramp`** moves the tempo in a straight line over time to the next one's `bpm`, arriving at its `time`. Without it, the tempo changes there.
+- **`beats` and `unit`** are a time signature, 6 and 8 for 6/8. One that has them starts a new bar, even part way through the last. One without them only changes the tempo: the beats are counted on through it. The first is in 4/4 if it has none.
+- One with no `time`, or a `bpm` out of range, is left out.
+
+Markers, sections and notes have times of their own, and nothing in them says they're on a beat. The app moves them if it's asked to when the grid changes.
 
 ## Media
 

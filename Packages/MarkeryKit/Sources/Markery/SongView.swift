@@ -20,6 +20,11 @@ struct SongView: View {
                 }
                 .padding(.leading, Self.headerWidth)
             HStack(spacing: 0) {
+                TempoHeader(document: document).padding(.horizontal, 10).frame(width: Self.headerWidth)
+                TempoStrip(document: document)
+            }
+            .frame(height: TempoView.height)
+            HStack(spacing: 0) {
                 HStack {
                     Text("Sections").foregroundStyle(.secondary)
                     Spacer()
@@ -65,6 +70,7 @@ struct SongView: View {
                     }
                 }
             }
+            .overlay { Grid(document: document).padding(.leading, Self.headerWidth) }
             ScrollBar(view: document.view).padding(.leading, Self.headerWidth)
         }
         .overlay { Playhead(document: document).padding(.leading, Self.headerWidth) }
@@ -219,14 +225,18 @@ private struct DrumsRow: View {
             .padding(.horizontal, 10).frame(width: SongView.headerWidth)
             ZStack {
                 if document.foldsDrums {
+                    let drums = Colours.stem("drums") ?? Colours.plain
+                    let length = stems.compactMap { $0.media?[.length]?.seconds }.max() ?? 0
+                    Region(document: document, name: "Drums", colour: drums, length: length)
                     ForEach(stems) { stem in
                         if stem.media != nil { StemWave(document: document, stem: stem).opacity(0.75) }
                     }
+                    .padding(.top, RegionView.titleHeight)
                 }
             }
             .frame(maxWidth: .infinity)
         }
-        .frame(height: document.foldsDrums ? 64 : 30)
+        .frame(height: document.foldsDrums ? StemRow.height : 30)
     }
 }
 
@@ -236,11 +246,14 @@ private struct StemWave: View {
     let stem: Document.Stem
 
     var body: some View {
-        Waveform(document: document, media: stem.media?.id ?? "", colour: document.isColoured ? nil : stem.colour)
-            .opacity(stem.isMuted || stem.url == nil ? 0.3 : 1)
-            .padding(.vertical, 4)
-            .task(id: "\(stem.media?.id ?? "") \(stem.url?.path ?? "")") { await document.readPeaks(of: stem) }
-            .accessibilityHidden(true)
+        Waveform(
+            document: document, media: stem.media?.id ?? "",
+            colour: document.isColoured ? nil : Colours.tint(stem.colour)
+        )
+        .opacity(stem.isMuted || stem.url == nil ? 0.3 : 1)
+        .padding(.vertical, 4)
+        .task(id: "\(stem.media?.id ?? "") \(stem.url?.path ?? "")") { await document.readPeaks(of: stem) }
+        .accessibilityHidden(true)
     }
 }
 
@@ -248,6 +261,7 @@ private struct StemRow: View {
     let document: Document
     let stem: Document.Stem
     var isInGroup = false
+    static let height = 76.0
     @State private var isRenaming = false
     /// Where the fader is, while it's being moved.
     @State private var moving: Double?
@@ -259,7 +273,7 @@ private struct StemRow: View {
             header.padding(.leading, isInGroup ? 26 : 10).padding(.trailing, 10).frame(width: SongView.headerWidth)
             waveform.frame(maxWidth: .infinity)
         }
-        .frame(height: stem.isTimecode ? 32 : 64)
+        .frame(height: stem.isTimecode ? 32 : Self.height)
         .contextMenu { menu }
     }
 
@@ -344,7 +358,15 @@ private struct StemRow: View {
 
     @ViewBuilder private var waveform: some View {
         ZStack {
-            if stem.media != nil { StemWave(document: document, stem: stem) }
+            if stem.media != nil {
+                Region(
+                    document: document, name: stem.isTimecode ? "" : stem.name, colour: stem.colour,
+                    length: stem.media?[.length]?.seconds ?? 0
+                )
+                .opacity(stem.isMuted || stem.url == nil ? 0.4 : 1)
+                StemWave(document: document, stem: stem)
+                    .padding(.top, stem.isTimecode ? 0 : RegionView.titleHeight)
+            }
             if stem.isTimecode, stem.url != nil { TimecodeOffsets(document: document, stem: stem) }
             if stem.url == nil {
                 Label(missing, systemImage: "exclamationmark.triangle")

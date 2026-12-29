@@ -90,8 +90,14 @@ struct ProjectView: View {
         }
         ToolbarItem(placement: .principal) {
             TimelineView(.animation(minimumInterval: 1 / 30, paused: !transport.isPlaying)) { _ in
-                Text("\(clock(transport.position, places: 1)) / \(clock(document.length))")
-                    .font(.body.monospacedDigit()).padding(.horizontal, 10).frame(minWidth: 110)
+                HStack(spacing: 10) {
+                    if let place = document.tempo.place(at: transport.position) {
+                        Text("\(place.bar).\(place.beat)").frame(minWidth: 40, alignment: .trailing)
+                            .help("Bar and beat")
+                    }
+                    Text("\(clock(transport.position, places: 1)) / \(clock(document.length))")
+                }
+                .font(.body.monospacedDigit()).padding(.horizontal, 10).frame(minWidth: 110)
             }
         }
         ToolbarItem(placement: .primaryAction) {

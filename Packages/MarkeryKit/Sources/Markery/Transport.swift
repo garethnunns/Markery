@@ -34,6 +34,8 @@ import Observation
 
     /// Where it is while it isn't playing.
     private var resting = 0.0
+    /// Where it was the last time somebody asked while it was playing.
+    @ObservationIgnored private var seen = 0.0
     @ObservationIgnored private var player: Player?
     @ObservationIgnored private var source = Source(song: nil, urls: [], device: nil)
     @ObservationIgnored private var stems: [Document.Stem] = []
@@ -189,11 +191,12 @@ import Observation
             let (first, end) = (loop.lowerBound, loop.upperBound)
             if start < end, now >= end {
                 now = first + (now - first).truncatingRemainder(dividingBy: end - first)
-            } else if start >= first, start < end, now < first, resting > first {
+            } else if start >= first, start < end, now < first, seen > first {
                 now = max(first, now + end - first)
             }
         }
-        return min(max(0, now), length)
+        seen = min(max(0, now), length)
+        return seen
     }
 
     private static let secondsPerTick: Double = {
@@ -239,6 +242,7 @@ import Observation
 
     func seek(to seconds: Double) {
         resting = min(max(0, seconds), length)
+        seen = resting
         moved(resting)
         guard let player else { return }
         player.seek(to: Int64((resting * Double(player.sampleRate)).rounded()))

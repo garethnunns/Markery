@@ -73,6 +73,10 @@ private final class MenuBar: NSMenu {
                 .separator(),
                 item("Add Note", #selector(ProjectWindow.addNote(_:)), "n", []),
                 .separator(),
+                item("Tap Tempo", #selector(ProjectWindow.tapTempo(_:)), "t", []),
+                item("Set Tempo…", #selector(ProjectWindow.addTempo(_:)), "b", []),
+                item("Snap Markers to Grid", #selector(ProjectWindow.snapMarkers(_:)), "q", []),
+                .separator(),
                 item("New Lane", #selector(ProjectWindow.newLane(_:)), "l", [.command, .shift]),
             ])
         // ⌘= too, as + is Shift and = on most keyboards
@@ -87,6 +91,7 @@ private final class MenuBar: NSMenu {
                 item("Zoom Out", #selector(ProjectWindow.zoomOut(_:)), "-"),
                 item("Show All of the Song", #selector(ProjectWindow.zoomToFit(_:)), "0"),
                 .separator(),
+                item("Snap to Beats", #selector(ProjectWindow.snapToBeats(_:)), "b", [.command, .option]),
                 item("Show Notes", #selector(ProjectWindow.toggleNotes(_:)), "n", [.command, .option]),
                 item("Colour Waveforms by Frequency", #selector(ProjectWindow.colourWaveforms(_:))),
             ])

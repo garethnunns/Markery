@@ -60,6 +60,10 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func addNote(_ sender: Any?) { project.askForNote() }
     @objc func toggleNotes(_ sender: Any?) { project.showsNotes.toggle() }
     @objc func toggleLoop(_ sender: Any?) { project.toggleLoop() }
+    @objc func tapTempo(_ sender: Any?) { project.tap() }
+    @objc func addTempo(_ sender: Any?) { project.addTempo(at: project.transport.position) }
+    @objc func snapMarkers(_ sender: Any?) { project.snapMarkersToGrid() }
+    @objc func snapToBeats(_ sender: Any?) { project.snapsToBeats.toggle() }
     @objc func newLane(_ sender: Any?) { project.addLane() }
     @objc func zoomIn(_ sender: Any?) { project.view.zoom(2) }
     @objc func zoomOut(_ sender: Any?) { project.view.zoom(0.5) }
@@ -93,8 +97,14 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             #selector(nextSection(_:)), #selector(previousSection(_:)),
             #selector(zoomIn(_:)), #selector(zoomOut(_:)), #selector(zoomToFit(_:)):
             return project.song != nil
-        case #selector(addMarker(_:)), #selector(addSection(_:)), #selector(addNote(_:)):
+        case #selector(addMarker(_:)), #selector(addSection(_:)), #selector(addNote(_:)),
+            #selector(tapTempo(_:)), #selector(addTempo(_:)):
             return project.song != nil && project.canEdit
+        case #selector(snapMarkers(_:)):
+            return project.canEdit && !project.tempo.isEmpty && !project.chosenMarkers.isEmpty
+        case #selector(snapToBeats(_:)):
+            item.state = project.snapsToBeats ? .on : .off
+            return true
         case #selector(newLane(_:)): return project.canEdit
         case #selector(addToLane(_:)):
             let lane = project.lanes.indices.contains(item.tag) ? project.lanes[item.tag] : nil
