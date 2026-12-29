@@ -1,0 +1,214 @@
+import MarkeryFormats
+import MarkeryModel
+import SwiftUI
+
+/// Reads the markers of the project that's open in Reaper.
+struct ReaperSheet: View {
+    let document: Document
+    @AppStorage("reaperAddress") private var address = "localhost:8080"
+    @State private var problem: String?
+    @State private var reading: Task<Void, Never>?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Import from Reaper").font(.title2.bold())
+            Text(
+                "Brings in the markers and regions of the project that's open. In Reaper, turn on a web browser interface in Settings > Control/OSC/Web first."
+            )
+            .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            TextField("Address", text: $address, prompt: Text("localhost:8080")).onSubmit(read)
+            if let problem { Label(problem, systemImage: "exclamationmark.triangle") }
+            HStack {
+                if reading != nil { ProgressView().controlSize(.small) }
+                Spacer()
+                Button("Cancel", role: .cancel) { document.exchange = nil }.keyboardShortcut(.cancelAction)
+                Button("Import", action: read).keyboardShortcut(.defaultAction).disabled(reading != nil)
+            }
+        }
+        .padding(20).frame(width: 440)
+        .onDisappear { reading?.cancel() }
+    }
+
+    private func read() {
+        guard reading == nil else { return }
+        problem = nil
+        reading = Task {
+            defer { reading = nil }
+            let parts = address.split(separator: ":")
+            do {
+                var sheet = try await ReaperWeb.read(
+                    host: parts.first.map(String.init) ?? "localhost", port: parts.last.flatMap { Int($0) } ?? 8080)
+                guard !Task.isCancelled else { return }
+                guard !sheet.parts.isEmpty else {
+                    problem = "The project that's open in Reaper has no markers."
+                    return
+                }
+                sheet.name = "From Reaper"
+                document.exchange = nil
+                // one sheet has to go before the next can come
+                try? await Task.sleep(for: .milliseconds(400))
+                document.offer([sheet], to: document.song)
+            } catch FormatError.unreadable(let why) {
+                problem = why
+            } catch {
+                problem = "Reaper doesn't answer at \(address)."
+            }
+        }
+    }
+}
+
+/// Sends the song to grandMA3, once it has said what that would change.
+struct GrandMA3Sheet: View {
+    let document: Document
+    @AppStorage("grandMA3Address") private var address = "127.0.0.1"
+    @AppStorage("grandMA3Slot") private var slot = 1
+    /// How each lane goes, by its id. It's for this Mac.
+    @State private var styles = UserDefaults.standard.dictionary(forKey: "grandMA3Lanes") as? [String: String] ?? [:]
+    @State private var plan: GrandMA3.Plan?
+    @State private var about: GrandMA3.About?
+    @State private var problem: String?
+    @State private var progress: Double?
+    @State private var isDone = false
+    @State private var sending: Task<Void, Never>?
+
+    private var lanes: [Lane] {
+        let used = Set(document.markers.map(\.lane))
+        return document.lanes.filter { used.contains($0.id) }
+    }
+
+    private func style(_ lane: Lane) -> String {
+        styles[lane.id] ?? (StemType.kit.contains(lane.item[.stemType] ?? "") ? "hits" : "cues")
+    }
+
+    private var chosen: [String: GrandMA3.Style] {
+        Dictionary(lanes.compactMap { lane in GrandMA3.Style(rawValue: style(lane)).map { (lane.name, $0) } }) { $1 }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Send to grandMA3").font(.title2.bold()).padding([.horizontal, .top], 20)
+            Form {
+                Section {
+                    TextField("Address", text: $address, prompt: Text("127.0.0.1"))
+                    Picker("Follows timecode slot", selection: $slot) {
+                        Text("Selected").tag(0)
+                        ForEach(1...8, id: \.self) { Text("\($0)").tag($0) }
+                    }
+                } footer: {
+                    Text("Needs the [MAson](https://github.com/garethnunns/MAson) plugin running in grandMA3.")
+                        .foregroundStyle(.secondary)
+                }
+                Section("Lanes") {
+                    ForEach(lanes) { lane in
+                        Picker(
+                            selection: Binding(
+                                get: { style(lane) },
+                                set: {
+                                    styles[lane.id] = $0
+                                    UserDefaults.standard.set(styles, forKey: "grandMA3Lanes")
+                                })
+                        ) {
+                            Text("A cue for each marker").tag("cues")
+                            Text("One cue, for all songs").tag("hits")
+                            Text("Leave out").tag("none")
+                        } label: {
+                            Label {
+                                Text(lane.name)
+                            } icon: {
+                                Image(systemName: "circle.fill").foregroundStyle(Color(hex: lane.colour))
+                            }
+                        }
+                    }
+                    if lanes.isEmpty { Text("This song has no markers.").foregroundStyle(.secondary) }
+                }
+                Section("What it will do") {
+                    if let problem {
+                        Label(problem, systemImage: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor)
+                    } else if let plan {
+                        ForEach(Self.lines(plan), id: \.self) { Text($0) }
+                    } else {
+                        ProgressView().controlSize(.small)
+                    }
+                }
+            }
+            .formStyle(.grouped).disabled(progress != nil)
+            HStack {
+                if let progress { ProgressView(value: progress).frame(width: 160) }
+                if isDone { Label("Sent", systemImage: "checkmark.circle.fill").foregroundStyle(.secondary) }
+                Spacer()
+                Button(isDone ? "Done" : "Cancel", role: .cancel) {
+                    sending?.cancel()
+                    document.exchange = nil
+                }
+                .keyboardShortcut(.cancelAction)
+                Button(isDone ? "Send Again" : "Send", action: send).keyboardShortcut(.defaultAction)
+                    .disabled(plan == nil || problem != nil || progress != nil || chosen.isEmpty)
+            }
+            .padding(20)
+        }
+        .frame(width: 520, height: 600)
+        .task(id: "\(address) \(slot) \(chosen.sorted { $0.key < $1.key })") {
+            try? await Task.sleep(for: .milliseconds(400))
+            await look()
+        }
+    }
+
+    private func look() async {
+        guard !Task.isCancelled, let sheet = document.sheet else { return }
+        problem = nil
+        plan = nil
+        do {
+            let desk = try GrandMA3(address: address)
+            let about = try await desk.about()
+            let needed = ["create", "update", "delete"].filter { !about.allows($0) }
+            guard needed.isEmpty else {
+                problem = "Turn on Create, Update and Delete in MAson's window in grandMA3."
+                return
+            }
+            let made = try await desk.plan(sheet, styles: chosen, slot: slot)
+            guard !Task.isCancelled else { return }
+            plan = made
+        } catch { if !Task.isCancelled { problem = error.localizedDescription } }
+    }
+
+    private func send() {
+        guard let sheet = document.sheet, progress == nil else { return }
+        progress = 0
+        isDone = false
+        sending = Task {
+            defer { progress = nil }
+            do {
+                let desk = try GrandMA3(address: address)
+                // Somebody may have changed something since it was looked up.
+                let now = try await desk.plan(sheet, styles: chosen, slot: slot)
+                try await desk.send(now) { done in await MainActor.run { progress = done } }
+                isDone = true
+                plan = try await desk.plan(sheet, styles: chosen, slot: slot)
+            } catch { if !Task.isCancelled { problem = error.localizedDescription } }
+        }
+    }
+
+    static func lines(_ plan: GrandMA3.Plan) -> [String] {
+        func count(_ number: Int, _ what: String) -> String { "\(number) \(what)\(number == 1 ? "" : "s")" }
+        var lines = [
+            plan.number.map { "Change timecode \($0), \(plan.timecode)" } ?? "Add a timecode, \(plan.timecode)"
+        ]
+        if plan.oldEvents > 0 {
+            lines.append("Replace the \(count(plan.oldEvents, "event")) in its tracks for these lanes")
+        }
+        for track in plan.tracks {
+            let events = count(track.events.count, "event")
+            if let number = track.number {
+                var parts = [events]
+                if !track.newCues.isEmpty { parts.append(count(track.newCues.count, "new cue")) }
+                if !track.renamed.isEmpty { parts.append(count(track.renamed.count, "cue") + " renamed") }
+                lines.append("Sequence \(number), \(track.sequence): \(parts.formatted(.list(type: .and)))")
+            } else {
+                lines.append(
+                    "Add a sequence, \(track.sequence): \(count(track.newCues.count, "cue")) and \(events)")
+            }
+        }
+        if !plan.sections.isEmpty { lines.append("Put \(count(plan.sections.count, "section")) in its marker track") }
+        return lines.map { $0 + "." }
+    }
+}

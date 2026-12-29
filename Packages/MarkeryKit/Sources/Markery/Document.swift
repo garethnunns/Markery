@@ -99,6 +99,12 @@ import Observation
     /// Only touched on the main thread, apart from an import, and then nothing
     /// here touches it until that's finished.
     @ObservationIgnored private nonisolated(unsafe) let file: ProjectFile
+    /// What's being sent or read, to another program.
+    enum Exchange: String, Identifiable {
+        case reaper, grandMA3
+        var id: String { rawValue }
+    }
+    var exchange: Exchange?
     @ObservationIgnored private var shown: String?
     @ObservationIgnored private var importing: Task<Void, Never>?
 
@@ -394,6 +400,8 @@ import Observation
             error = Self.say(ProjectError.readOnly)
             return
         }
+        let sheets = urls.filter { Self.isSheet($0) }
+        guard sheets.isEmpty else { return offer(sheets: sheets, to: song) }
         isScanning = true
         Task {
             let scan = await MediaScan(urls)
@@ -408,6 +416,28 @@ import Observation
                 plan.songs[0].existing = song.id
             }
             unreadable = scan.unreadable
+            self.plan = plan
+        }
+    }
+
+    /// Looks for the audio of what's been read from another program, then shows
+    /// it all.
+    func offer(_ sheets: [SongSheet], to song: Item?) {
+        guard !isScanning, !isImporting, plan == nil, !sheets.isEmpty else { return }
+        isScanning = true
+        Task {
+            var plan = ImportPlan(songs: [])
+            unreadable = []
+            for sheet in sheets {
+                let scan = await MediaScan(sheet.stems.map(\.url))
+                unreadable += scan.unreadable
+                // With audio of its own it's a song of its own.
+                plan.songs +=
+                    ImportPlan(
+                        sheet: sheet, files: scan.files, into: sheet.stems.isEmpty && sheets.count == 1 ? song : nil
+                    ).songs
+            }
+            isScanning = false
             self.plan = plan
         }
     }

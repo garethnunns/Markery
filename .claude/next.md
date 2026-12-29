@@ -4,7 +4,7 @@ What somebody carrying on needs that isn't in the code. `docs/requirements.md` i
 
 ## Next, for 0.1
 
-1. Reaper, grandMA3 and CSV. Gareth's Marker Manager for After Effects has Reaper's web interface, CSV and timecode in `src/core`, with tests to port. Reaper's tempo markers should fit `TempoMap`, but check how it ramps and what a beat is in 6/8. grandMA3 needs nothing more of MAson, but does need the version after 0.5.0.
+1. Analysis, brought forward from 0.3 as Gareth is keenest on it: transients to markers, BPM and key first, as they need no models, then splitting stems (check the licence of a model's weights).
 2. More than one list, a project's own stem types, and layouts.
 3. The release: help, pictures, signing. `demo-project` makes the project to use in them.
 
@@ -16,6 +16,8 @@ What somebody carrying on needs that isn't in the code. `docs/requirements.md` i
 
 `markery.app` is registered with Cloudflare, and the trademark check is done.
 
+To test against grandMA3, run `GrandMA3Tests` with `MASON=127.0.0.1:8089`: it adds its own things to the show and deletes them.
+
 ## Not tried yet
 
 - An interface with more than two outputs, and unplugging one while it plays
@@ -23,4 +25,4 @@ What somebody carrying on needs that isn't in the code. `docs/requirements.md` i
 - Dragging files in from Finder by hand
 - Two hours of playback with the Mac sleeping part way, before 0.1
 
-Gareth has real Reaper projects to test against. Ask where they are: they're real shows, so only counts and errors come out of them.
+60 of Gareth's real Reaper projects were read without an error, up to 2,998 markers in 62 ms. Ask where they are: they're real shows, so only counts and errors come out of them.

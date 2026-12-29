@@ -75,7 +75,8 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func importFiles(_ sender: Any?) {
         guard let window else { return }
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.audiovisualContent, .folder]
+        panel.allowedContentTypes =
+            [.audiovisualContent, .folder] + Document.sheetTypes.compactMap { UTType(filenameExtension: $0) }
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
         panel.prompt = "Import"
@@ -127,7 +128,11 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         case #selector(colourWaveforms(_:)):
             item.state = project.isColoured ? .on : .off
             return true
-        case #selector(importFiles(_:)): return project.canEdit && !project.isImporting && project.plan == nil
+        case #selector(exportReaper(_:)): return project.song != nil
+        case #selector(exportTable(_:)), #selector(sendToGrandMA3(_:)):
+            return !project.markers.isEmpty || !project.sections.isEmpty
+        case #selector(importFiles(_:)), #selector(importFromReaper(_:)):
+            return project.canEdit && !project.isImporting && project.plan == nil
         default: return true
         }
     }

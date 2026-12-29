@@ -1,0 +1,242 @@
+import Foundation
+
+/// A song as other programs' files can hold it: what's read from one before it
+/// goes in a project, and what's taken from a project to write one. Times are
+/// from the start of the song.
+public struct SongSheet: Hashable, Sendable {
+    public struct Marker: Hashable, Sendable {
+        public var number = ""
+        public var name: String
+        public var note = ""
+        /// Nil for its lane's.
+        public var colour: String?
+        public var time: Ticks
+        public var length: Ticks?
+
+        public init(
+            number: String = "", name: String, note: String = "", colour: String? = nil, time: Ticks,
+            length: Ticks? = nil
+        ) {
+            (self.number, self.name, self.note, self.colour) = (number, name, note, colour)
+            (self.time, self.length) = (time, length)
+        }
+
+        /// Its number, then its name.
+        public var label: String { [number, name].filter { !$0.isEmpty }.joined(separator: " ") }
+    }
+
+    public struct Lane: Hashable, Sendable {
+        public var name: String
+        public var colour: String?
+        /// The stem type it follows.
+        public var stemType: String?
+        public var markers: [Marker]
+
+        public init(name: String, colour: String? = nil, stemType: String? = nil, markers: [Marker] = []) {
+            (self.name, self.colour, self.stemType, self.markers) = (name, colour, stemType, markers)
+        }
+    }
+
+    public struct Section: Hashable, Sendable {
+        public var name: String
+        public var colour: String?
+        public var time: Ticks
+        public var end: Ticks
+
+        public init(name: String, colour: String? = nil, time: Ticks, end: Ticks) {
+            (self.name, self.colour, self.time, self.end) = (name, colour, time, end)
+        }
+    }
+
+    public struct Stem: Hashable, Sendable {
+        public var name: String
+        public var colour: String?
+        public var url: URL
+        /// Kept in the project, under a name nobody would know.
+        public var isInProject = false
+        public var length = Ticks(0)
+        public var gain = 1.0
+        public var isMuted = false
+        public var isSolo = false
+
+        public init(name: String, url: URL) { (self.name, self.url) = (name, url) }
+    }
+
+    public var name: String
+    /// The timecode at the start of the song, as a time.
+    public var start: Ticks?
+    public var rate: TimecodeRate?
+    /// The times were timecode, so in a song that starts somewhere else they
+    /// move to stay at the same timecode.
+    public var countsTimecode = false
+    public var length = Ticks(0)
+    public var tempo: [Tempo] = []
+    public var sections: [Section] = []
+    public var lanes: [Lane] = []
+    public var stems: [Stem] = []
+    /// What couldn't be read, in sentences.
+    public var notices: [String] = []
+
+    public init(name: String) { self.name = name }
+
+    public var markerCount: Int { lanes.reduce(0) { $0 + $1.markers.count } }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(name)
+        hasher.combine(lanes)
+        hasher.combine(sections)
+    }
+}
+
+extension SongSheet {
+    /// What's in a project's song. `find` says where a stem's file is, if it's
+    /// there.
+    public init(_ song: Item, in project: Project, length: Ticks, find: (Item) -> URL?) {
+        self.init(name: song[.name] ?? "Untitled")
+        let rate = project.all(.project).first?[.frameRate] ?? .fps25
+        self.rate = rate
+        start = Timecode(saved: song[.startTimecode] ?? "", rate: rate).time
+        self.length = length
+        tempo = TempoMap(project.all(.tempo, of: .song, song.id).compactMap(Tempo.init)).points
+        let starts = project.all(.section, of: .song, song.id).filter { $0[.time] != nil }.sorted(by: .time)
+        sections = starts.enumerated().map { place, section in
+            let time = section[.time]!
+            let next = place + 1 < starts.count ? starts[place + 1][.time]! : max(length, time)
+            return Section(name: section[.name] ?? "", colour: section[.colour], time: time, end: next)
+        }
+        let markers = Dictionary(grouping: project.all(.marker, of: .song, song.id)) { $0[.lane] ?? "" }
+        lanes = project.all(.lane).sorted(by: .order).map { lane in
+            let type = lane[.stemType]
+            return Lane(
+                name: lane[.name] ?? "Untitled",
+                colour: lane[.colour] ?? type.flatMap { project[$0]?[.colour] ?? Colours.stem($0) }, stemType: type,
+                markers: (markers[lane.id] ?? []).filter { $0[.time] != nil }.sorted(by: .time).map {
+                    Marker(
+                        number: $0[.number] ?? "", name: $0[.name] ?? "", note: $0[.note] ?? "", colour: $0[.colour],
+                        time: $0[.time]!, length: $0[.length])
+                })
+        }
+        let clips = Dictionary(
+            project.all(.clip, of: .version, song[.version] ?? "").map { ($0[.track] ?? "", $0) }
+        ) { first, _ in first }
+        stems = project.all(.track, of: .song, song.id).sorted(by: .order).compactMap { track in
+            guard let media = clips[track.id]?[.media].flatMap({ project[$0] }), let url = find(media) else {
+                return nil
+            }
+            var stem = Stem(name: track[.name] ?? "Untitled", url: url)
+            stem.colour = track[.stemType].flatMap { project[$0]?[.colour] }
+            stem.isInProject = media[.sha256] != nil
+            stem.length = media[.length] ?? Ticks(0)
+            stem.gain = track[.gain] ?? 1
+            stem.isMuted = track[.muted] == true
+            stem.isSolo = track[.solo] == true
+            return stem
+        }
+    }
+
+    public enum Part: CaseIterable, Sendable { case markers, sections, tempo, start }
+
+    /// Which there's anything of.
+    public var parts: Set<Part> {
+        Set(
+            Part.allCases.filter {
+                switch $0 {
+                case .markers: markerCount > 0
+                case .sections: !sections.isEmpty
+                case .tempo: !tempo.isEmpty
+                case .start: start != nil
+                }
+            })
+    }
+
+    /// The changes that put it in a song. What the song has already is left
+    /// alone and not added twice, unless it's being replaced. A song has one
+    /// beat grid, so that always is.
+    ///
+    /// `lanes` are those that are being added at the same time, by name, with
+    /// their ids: songs share them.
+    public func changes(
+        for song: String, in project: Project, taking parts: Set<Part>, replacing: Bool,
+        lanes made: inout [String: String]
+    ) -> [Change] {
+        var changes: [Change] = []
+        let about = project.all(.project).first
+        var rate = about?[.frameRate] ?? .fps25
+        // The first song to have one says what it is.
+        if parts.contains(.start), let own = self.rate, let about, about[.frameRate] == nil {
+            changes.append(Change(about.id).setting(.frameRate, own))
+            rate = own
+        }
+        // Already there, so its own timecode is the one that counts.
+        var shift = Ticks(0)
+        if let start, let there = project[song] {
+            let own = there[.startTimecode].map { Timecode(saved: $0, rate: rate) }
+            if countsTimecode, !parts.contains(.start) { shift = start - (own?.time ?? Ticks(0)) }
+        }
+        if parts.contains(.start), let start {
+            let half = Ticks(rate.ticksPerFrame / 2)
+            changes.append(
+                Change(song).setting(.startTimecode, Timecode(at: start + half, rate: rate).description))
+        }
+        func near(_ a: Ticks, _ b: Ticks) -> Bool { abs((a - b).value) < Ticks.perSecond / 1000 }
+
+        if parts.contains(.markers) {
+            let there = project.all(.marker, of: .song, song)
+            if replacing { changes += there.map { .remove($0.id) } }
+            var last = project.all(.lane).compactMap { $0[.order] }.max()
+            for _ in made { last = Order.between(last, nil) }
+            for lane in lanes where !lane.markers.isEmpty {
+                let known = project.all(.lane).sorted(by: .order).first {
+                    ($0[.name] ?? "").localizedCaseInsensitiveCompare(lane.name) == .orderedSame
+                }
+                let id: String
+                if let known {
+                    id = known.id
+                } else if let new = made[lane.name.lowercased()] {
+                    id = new
+                } else {
+                    last = Order.between(last, nil)
+                    let new = Change(new: .lane).setting(.name, lane.name).setting(.order, last)
+                        .setting(.colour, lane.colour ?? Colours.lanes[made.count % Colours.lanes.count].1)
+                    changes.append(new)
+                    made[lane.name.lowercased()] = new.id
+                    id = new.id
+                }
+                let own = replacing ? [] : there.filter { $0[.lane] == id }
+                for marker in lane.markers {
+                    let time = marker.time + shift
+                    guard time >= Ticks(0) else { continue }
+                    if own.contains(where: { near($0[.time] ?? Ticks(-1), time) && ($0[.name] ?? "") == marker.name }) {
+                        continue
+                    }
+                    changes.append(
+                        Change(new: .marker).setting(.song, song).setting(.lane, id).setting(.time, time)
+                            .setting(.length, marker.length).setting(.name, marker.name.isEmpty ? nil : marker.name)
+                            .setting(.number, marker.number.isEmpty ? nil : marker.number)
+                            .setting(.note, marker.note.isEmpty ? nil : marker.note).setting(.colour, marker.colour))
+                }
+            }
+        }
+        if parts.contains(.sections) {
+            let there = project.all(.section, of: .song, song)
+            if replacing { changes += there.map { .remove($0.id) } }
+            for (place, section) in sections.enumerated() {
+                let time = section.time + shift
+                guard time >= Ticks(0), replacing || !there.contains(where: { near($0[.time] ?? Ticks(-1), time) })
+                else { continue }
+                changes.append(
+                    Change(new: .section).setting(.song, song).setting(.time, time).setting(.name, section.name)
+                        .setting(.colour, section.colour ?? Colours.lanes[place % Colours.lanes.count].1))
+            }
+        }
+        if parts.contains(.tempo), !tempo.isEmpty {
+            changes += project.all(.tempo, of: .song, song).map { .remove($0.id) }
+            for point in tempo {
+                var point = point
+                point.time = point.time + shift
+                changes.append(point.setting(Change(new: .tempo).setting(.song, song)))
+            }
+        }
+        return changes
+    }
+}

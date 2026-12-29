@@ -147,6 +147,20 @@ public struct TempoMap: Equatable, Sendable {
         return (now.bar + Int(bar) + 1, beat - Int(bar) * now.signature.beats + 1)
     }
 
+    /// Where a beat of a bar is, the first being 1 and 1, or nil with no grid.
+    /// Beats can have parts: 1.5 is half way to the second.
+    public func seconds(bar: Int, beat: Double) -> Double? {
+        guard let first = segments.first else { return nil }
+        var found = first
+        var place = 0.0
+        for now in segments {
+            let here = Double(bar - 1 - now.bar) * Double(now.signature.beats) + beat - 1
+            if now.start > first.start, here < now.beat - 1e-6 { break }
+            (found, place) = (now, here)
+        }
+        return found.seconds(at: place)
+    }
+
     /// "12.3", or "12.3.50" half way to the next beat.
     public func text(at seconds: Double) -> String? {
         guard let place = place(at: seconds) else { return nil }

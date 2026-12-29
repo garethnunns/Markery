@@ -6,6 +6,7 @@ struct ImportSheet: View {
     @Bindable var document: Document
 
     private var songs: [ImportPlan.Song] { document.plan?.songs ?? [] }
+    private var hasAnything: Bool { count > 0 || songs.contains { !$0.parts.isEmpty } }
     private var count: Int { songs.reduce(0) { $0 + $1.stems.count } }
 
     var body: some View {
@@ -48,13 +49,15 @@ struct ImportSheet: View {
                     ProgressView(value: Double(min(done, count)), total: Double(max(1, count))).frame(width: 220)
                     Text("\(done) of \(count)").monospacedDigit().foregroundStyle(.secondary)
                 } else {
-                    Text("Copied files are kept in the project. Linked ones stay where they are.")
-                        .font(.callout).foregroundStyle(.secondary)
+                    if count > 0 {
+                        Text("Copied files are kept in the project. Linked ones stay where they are.")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
                 }
                 Spacer()
                 Button("Cancel", role: .cancel) { document.cancelImport() }.keyboardShortcut(.cancelAction)
                 Button("Import") { document.performImport() }.keyboardShortcut(.defaultAction)
-                    .disabled(document.isImporting || count == 0)
+                    .disabled(document.isImporting || !hasAnything)
             }
         }
     }
@@ -87,6 +90,7 @@ private struct SongPlan: View {
             RemoveButton { document.plan?.songs.removeAll { $0.id == song.id } }
         }
         .disabled(document.isImporting)
+        if let sheet = song.sheet { SheetParts(document: document, sheet: sheet, song: $song) }
         ForEach($song.stems) { $stem in
             HStack {
                 Picker("Type", selection: $stem.stemType) {
@@ -109,6 +113,59 @@ private struct SongPlan: View {
             .help(stem.file.url.lastPathComponent)
             .padding(.leading, 22)
             .disabled(document.isImporting)
+        }
+    }
+}
+
+/// What there is besides audio, to take or leave.
+private struct SheetParts: View {
+    let document: Document
+    let sheet: SongSheet
+    @Binding var song: ImportPlan.Song
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 16) {
+                ForEach(SongSheet.Part.allCases.filter(sheet.parts.contains), id: \.self) { part in
+                    Toggle(
+                        name(part),
+                        isOn: Binding(
+                            get: { song.parts.contains(part) },
+                            set: { isOn in if isOn { song.parts.insert(part) } else { song.parts.remove(part) } }))
+                }
+            }
+            if let id = song.existing, let there = document.project[id] {
+                if hasOwn(id), !song.parts.isDisjoint(with: [.markers, .sections]) {
+                    Toggle("Replace those that \(there[.name] ?? "the song") has", isOn: $song.replaces)
+                }
+                if song.parts.contains(.tempo), !document.project.all(.tempo, of: .song, id).isEmpty {
+                    Text("Its beat grid will be replaced.").foregroundStyle(.secondary)
+                }
+            }
+            ForEach(sheet.notices, id: \.self) { notice in
+                Label(notice, systemImage: "info.circle").foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.leading, 22).padding(.vertical, 4).disabled(document.isImporting)
+    }
+
+    private func hasOwn(_ id: String) -> Bool {
+        (song.parts.contains(.markers) && !document.project.all(.marker, of: .song, id).isEmpty)
+            || (song.parts.contains(.sections) && !document.project.all(.section, of: .song, id).isEmpty)
+    }
+
+    private func name(_ part: SongSheet.Part) -> String {
+        switch part {
+        case .markers: sheet.markerCount == 1 ? "1 marker" : "\(sheet.markerCount) markers"
+        case .sections: sheet.sections.count == 1 ? "1 section" : "\(sheet.sections.count) sections"
+        case .tempo: "Beat grid"
+        case .start:
+            "Starts at "
+                + Timecode(
+                    at: sheet.start! + Ticks(document.frameRate.ticksPerFrame / 2),
+                    rate: document.project.all(.project).first?[.frameRate] ?? sheet.rate ?? .fps25
+                ).description
         }
     }
 }

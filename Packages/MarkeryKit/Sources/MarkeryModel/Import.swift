@@ -28,6 +28,9 @@ public struct ImportPlan: Hashable, Sendable {
         public var stemType: String?
         /// Into the project, or linked where it is.
         public var copies: Bool
+        public var gain = 1.0
+        public var isMuted = false
+        public var isSolo = false
     }
 
     public struct Song: Hashable, Identifiable, Sendable {
@@ -36,11 +39,34 @@ public struct ImportPlan: Hashable, Sendable {
         /// A song that's already in the project, to add the stems to.
         public var existing: String?
         public var stems: [Stem]
+        /// Markers and the like, from another program.
+        public var sheet: SongSheet?
+        /// Which of what's in it to take.
+        public var parts: Set<SongSheet.Part> = []
+        /// Takes away the song's own first.
+        public var replaces = false
     }
 
     public var songs: [Song]
 
     public init(songs: [Song]) { self.songs = songs }
+
+    /// A song from another program. `files` are those of its stems that can be
+    /// read.
+    public init(sheet: SongSheet, files: [MediaFile], into existing: Item?) {
+        let known = Dictionary(files.map { ($0.url.standardizedFileURL, $0) }) { first, _ in first }
+        let stems = sheet.stems.compactMap { stem -> Stem? in
+            guard let file = known[stem.url.standardizedFileURL] else { return nil }
+            return Stem(
+                file: file, name: stem.name, stemType: StemType.guess(from: stem.name)?.id, copies: !file.isVideo,
+                gain: stem.gain, isMuted: stem.isMuted, isSolo: stem.isSolo)
+        }
+        var song = Song(name: sheet.name, existing: existing?.id, stems: stems, sheet: sheet)
+        // A song that's there keeps its own start, and its grid if it has one.
+        song.parts = sheet.parts
+        if existing != nil { song.parts.formIntersection([.markers, .sections]) }
+        songs = [song]
+    }
 
     /// Folders that say what's in them, rather than which song it is.
     private static let plain: Set = [
@@ -144,7 +170,9 @@ extension ProjectFile {
         var done = 0
         var last = list.flatMap { project.all(.item, of: .list, $0).compactMap { $0[.order] }.max() }
 
-        for song in plan.songs where !song.stems.isEmpty {
+        var lanes: [String: String] = [:]
+
+        for song in plan.songs where !song.stems.isEmpty || song.sheet != nil {
             let id: String
             let version: String
             if let existing = song.existing {
@@ -185,19 +213,25 @@ extension ProjectFile {
                 order = Order.between(order, nil)
                 let track = Change(new: .track).setting(.song, id).setting(.name, stem.name).setting(.order, order)
                     .setting(.stemType, stem.stemType)
-                    // nobody wants to hear it
-                    .setting(.muted, stem.stemType == StemType.timecode.id ? true : nil)
+                    // nobody wants to hear timecode
+                    .setting(.muted, stem.isMuted || stem.stemType == StemType.timecode.id ? true : nil)
+                    .setting(.solo, stem.isSolo ? true : nil).setting(.gain, stem.gain == 1 ? nil : stem.gain)
                 changes.append(track)
                 changes.append(
                     Change(new: .clip).setting(.track, track.id).setting(.version, version).setting(.media, media)
                         .setting(.time, Ticks(0)))
                 done += 1
             }
+            if let sheet = song.sheet {
+                changes += sheet.changes(
+                    for: id, in: project, taking: song.parts, replacing: song.replaces, lanes: &lanes)
+            }
         }
         try progress(done)
         let new = plan.songs.filter { $0.existing == nil }
         let label =
             switch (new.count, plan.songs.count) {
+            case (0, _) where done == 0: "Import markers"
             case (0, _): done == 1 ? "Add stem" : "Add \(done) stems"
             case (1, 1): "Import \(new[0].name)"
             default: "Import \(new.count) songs"

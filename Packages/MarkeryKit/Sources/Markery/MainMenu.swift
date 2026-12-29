@@ -27,6 +27,12 @@ private final class MenuBar: NSMenu {
         let recent = item("Open Recent", nil)
         recent.submenu = NSMenu(title: "Open Recent")
         recent.submenu?.delegate = NSApp.delegate as? NSMenuDelegate
+        let export = item("Export", nil)
+        export.submenu = NSMenu(title: "Export")
+        export.submenu?.items = [
+            item("Reaper Project…", #selector(ProjectWindow.exportReaper(_:)), "e", [.command, .shift]),
+            item("Markers as a Table…", #selector(ProjectWindow.exportTable(_:))),
+        ]
         add(
             "File", to: main,
             [
@@ -35,6 +41,10 @@ private final class MenuBar: NSMenu {
                 recent,
                 .separator(),
                 item("Import…", #selector(ProjectWindow.importFiles(_:)), "i"),
+                item("Import from Reaper…", #selector(ProjectWindow.importFromReaper(_:))),
+                .separator(),
+                export,
+                item("Send to grandMA3…", #selector(ProjectWindow.sendToGrandMA3(_:)), "g", [.command, .shift]),
                 .separator(),
                 item("Close", #selector(NSWindow.performClose(_:)), "w"),
             ])

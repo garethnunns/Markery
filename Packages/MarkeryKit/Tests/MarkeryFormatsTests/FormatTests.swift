@@ -1,0 +1,202 @@
+import Foundation
+import MarkeryModel
+import Testing
+
+@testable import MarkeryFormats
+
+private func seconds(_ value: Double) -> Ticks { Ticks(seconds: value) }
+
+/// A song with some of everything, and names that are hard to quote.
+func sample() -> SongSheet {
+    var sheet = SongSheet(name: "Paper Lanterns")
+    sheet.start = seconds(3_600)
+    sheet.rate = .fps25
+    sheet.length = seconds(60)
+    sheet.tempo = [
+        Tempo(id: "a", time: seconds(3), bpm: 120, signature: .init(4, 4)),
+        Tempo(id: "b", time: seconds(11), bpm: 120, ramps: true),
+        Tempo(id: "c", time: seconds(20.5), bpm: 134, signature: .init(6, 8)),
+    ]
+    sheet.sections = [
+        .init(name: "Intro", colour: "#F76B15", time: seconds(0), end: seconds(11)),
+        .init(name: "Verse 1", colour: "#3E8BFF", time: seconds(11), end: seconds(60)),
+    ]
+    sheet.lanes = [
+        .init(
+            name: "Lighting", colour: "#E93D82",
+            markers: [
+                .init(number: "1", name: "House out", time: seconds(0.5)),
+                .init(number: "2", name: #"Say "go""#, colour: "#30A46C", time: seconds(3)),
+                .init(number: "3", name: #"It's `all` "three""#, time: seconds(11)),
+            ]),
+        .init(
+            name: "Video", colour: "#30A46C",
+            markers: [.init(name: "Lanterns, rising", time: seconds(5), length: seconds(6))]),
+    ]
+    return sheet
+}
+
+@Test func tables() {
+    #expect(CSV.rows("a,b\r\n\"c, d\",\"e \"\"f\"\"\"\r\n\r\n") == [["a", "b"], ["c, d", "e \"f\""]])
+    #expect(CSV.rows("\u{FEFF}a;b,c;d\n1;2;3") == [["a", "b,c", "d"], ["1", "2", "3"]])
+    #expect(CSV.rows("a\t\"b\nc\"\rd\te") == [["a", "b\nc"], ["d", "e"]])
+    #expect(CSV.text([["a, b", "c"], ["\"", ""]]) == "\"a, b\",c\r\n\"\"\"\",\r\n")
+    let odd = [["x", "a \"b\", c\nd", "é"], ["", "y", "\t"]]
+    #expect(CSV.rows(CSV.text(odd)) == odd && CSV.rows(CSV.text(odd, separator: "\t")) == odd)
+}
+
+@Test(arguments: TimeStyle.allCases) func aTableComesBack(_ style: TimeStyle) throws {
+    let sheet = sample()
+    let back = try SongSheet(csv: sheet.csv(style), name: "Paper Lanterns", rate: .fps25)
+    #expect(back.sections.map(\.name) == ["Intro", "Verse 1"] && back.sections[1].end == seconds(60))
+    #expect(back.lanes.map(\.name) == ["Lighting", "Video"])
+    #expect(back.lanes[0].markers.map(\.number) == ["1", "2", "3"])
+    #expect(back.lanes[0].markers.map(\.name) == sheet.lanes[0].markers.map(\.name))
+    #expect(
+        back.lanes[1].markers == [
+            .init(name: "Lanterns, rising", colour: "#30A46C", time: seconds(5), length: seconds(6))
+        ])
+    #expect(back.lanes[0].markers[0].time.seconds == (style == .timecode ? 0.52 : 0.5), "0.5 s isn't on a frame")
+    #expect(back.start == (style == .timecode ? seconds(3_600) : nil) && back.notices.isEmpty)
+}
+
+@Test func tablesFromOtherPrograms() throws {
+    // Reaper's own, with its ruler in minutes and seconds
+    let reaper = "#,Name,Start,End,Length\r\nM1,Hit,0:12.500,,\r\nR1,Chorus,1:00.000,1:30.000,0:30.000\r\n"
+    let one = try SongSheet(csv: reaper, name: "One", rate: .fps25)
+    #expect(one.lanes[0].markers == [.init(name: "Hit", time: seconds(12.5))])
+    #expect(one.sections == [.init(name: "Chorus", time: seconds(60), end: seconds(90))])
+    // no titles, and a row that isn't one
+    let two = try SongSheet(csv: "1.5;Go\nwhat;is this\n3;Stop", name: "Two", rate: .fps25)
+    #expect(two.lanes[0].markers.map(\.name) == ["Go", "Stop"] && two.notices.count == 1)
+    // in bars, which only a grid can place
+    let bars = "#,Name,Start\nM1,Hit,2.3.50"
+    #expect(throws: FormatError.self) { try SongSheet(csv: bars, name: "Three", rate: .fps25) }
+    let grid = TempoMap([Tempo(id: "a", time: Ticks(0), bpm: 120, signature: .init(4, 4))])
+    #expect(try SongSheet(csv: bars, name: "Three", rate: .fps25, grid: grid).lanes[0].markers[0].time == seconds(3.25))
+    #expect(throws: FormatError.self) { try SongSheet(csv: "", name: "", rate: .fps25) }
+    #expect(throws: FormatError.self) { try SongSheet(csv: "Name,Lane\nx,y", name: "", rate: .fps25) }
+}
+
+@Test func reaperWords() {
+    #expect(
+        ReaperChunk.words(#"MARKER 1 "a b" 'c "d"' `e'f"g` "" h"#) == [
+            "MARKER", "1", "a b", "c \"d\"", "e'f\"g", "", "h",
+        ])
+    for text in ["a", "a b", #"say "x""#, "it's", #"it's "x""#, "", "two\nlines"] {
+        let there = ReaperChunk.words(Substring(ReaperChunk.quoted(text)))
+        #expect(there == [text.replacing("\n", with: " ")])
+    }
+}
+
+@Test func aReaperProjectComesBack() throws {
+    var sheet = sample()
+    var stem = SongSheet.Stem(name: "Kick \"in\"", url: URL(filePath: "/tmp/Kick in.wav"))
+    (stem.gain, stem.isMuted, stem.length) = (0.5, true, seconds(60))
+    sheet.stems = [stem]
+    let text = sheet.reaper()
+    let back = try SongSheet(reaper: text, at: URL(filePath: "/tmp/Paper Lanterns.rpp")) { _ in true }
+    #expect(back.name == "Paper Lanterns" && back.start == seconds(3_600) && back.rate == .fps25)
+    #expect(back.tempo.map(\.time) == sheet.tempo.map(\.time) && back.tempo.map(\.bpm) == [120, 120, 134])
+    #expect(back.tempo.map(\.ramps) == [false, true, false])
+    #expect(back.tempo.map(\.signature) == sheet.tempo.map(\.signature))
+    #expect(back.sections == sheet.sections)
+    #expect(back.lanes.map(\.name) == ["Lighting", "Video"] && back.lanes.map(\.colour) == ["#E93D82", "#30A46C"])
+    #expect(back.lanes[0].markers.map(\.number) == ["1", "2", "3"])
+    #expect(back.lanes[0].markers.map(\.time) == sheet.lanes[0].markers.map(\.time))
+    #expect(back.lanes[0].markers.map(\.name)[1] == #"Say "go""#)
+    #expect(back.lanes[1].markers.map(\.length) == [seconds(6)])
+    #expect(back.stems.map(\.name) == ["Kick \"in\""] && back.stems[0].gain == 0.5 && back.stems[0].isMuted)
+    #expect(back.stems[0].url.path == "/tmp/Kick in.wav" && back.notices.isEmpty)
+}
+
+@Test func olderReaperProjects() throws {
+    let text = """
+        <REAPER_PROJECT 0.1 "6.80/win64" 1
+          PROJOFFS 0 0
+          TEMPO 98.5 3 4
+          MARKER 9 40 Late 0 0 1
+          MARKER 1 12 "Verse 1" 1 20876287 1
+          MARKER 1 30 "" 1
+          MARKER 4 14 Early 0 0 1
+          MARKER 5 2 "Count in" 0 0 1
+          <TRACK
+            NAME Bass
+            <ITEM
+              POSITION 10
+              LENGTH 60
+              <SOURCE WAVE
+                FILE "Audio\\Bass.wav"
+              >
+            >
+          >
+          <TRACK
+            NAME Keys
+            <ITEM
+              POSITION 10
+              <SOURCE WAVE
+                FILE "Audio/gone.wav"
+              >
+            >
+          >
+          <TRACK
+            NAME Bits
+            <ITEM
+              POSITION 10
+              <SOURCE WAVE
+                FILE a.wav
+              >
+            >
+            <ITEM
+              POSITION 20
+              <SOURCE WAVE
+                FILE a.wav
+              >
+            >
+          >
+        >
+        """
+    let sheet = try SongSheet(reaper: text, at: URL(filePath: "/Shows/Old.RPP")) { !$0.path.contains("gone") }
+    // the song starts where its audio does
+    #expect(sheet.start == seconds(10) && sheet.stems.map(\.url.path) == ["/Shows/Audio/Bass.wav"])
+    #expect(sheet.sections == [.init(name: "Verse 1", colour: "#3E8BFF", time: seconds(2), end: seconds(20))])
+    #expect(sheet.lanes.map(\.name) == ["Markers"] && sheet.lanes[0].markers.map(\.name) == ["Early", "Late"])
+    #expect(sheet.lanes[0].markers.map(\.number) == ["", ""], "they're numbered out of order")
+    #expect(sheet.tempo.map(\.bpm) == [98.5] && sheet.tempo[0].signature == .init(3, 4))
+    #expect(sheet.notices.count == 3)
+    #expect(throws: FormatError.self) { try SongSheet(reaper: "RIFF....", at: URL(filePath: "/a.rpp")) }
+    #expect(throws: FormatError.self) {
+        try SongSheet(reaper: "<REAPER_PROJECT 0.1\n  <TRACK", at: URL(filePath: "/a.rpp"))
+    }
+}
+
+@Test func reaperAnswers() throws {
+    let text =
+        "MARKER_LIST\nMARKER\tHouse out\t1\t1.5\t32992021\nMARKER\t\t2\t4\t0\nMARKER_LIST_END\nREGION_LIST\nREGION\tVerse\t1\t2\t8\t0\nREGION_LIST_END\nTRANSPORT\t0\t0\t0\t0\t1.1.00\n"
+    let sheet = try ReaperWeb.sheet(from: text)
+    #expect(
+        sheet.lanes[0].markers.map(\.colour) == ["#F76B15", nil] && sheet.lanes[0].markers.map(\.number) == ["1", "2"])
+    #expect(sheet.sections == [.init(name: "Verse", time: seconds(2), end: seconds(8))])
+    #expect(throws: FormatError.self) { try ReaperWeb.sheet(from: "<html>") }
+}
+
+@Test func barsAreFoundAgain() {
+    let map = TempoMap(sample().tempo)
+    for time in stride(from: 0.0, to: 40, by: 0.37) {
+        guard let place = map.place(at: time), let bar = map.seconds(bar: place.bar, beat: Double(place.beat)),
+            let next = map.seconds(bar: place.bar, beat: Double(place.beat) + 1)
+        else { return #expect(Bool(false)) }
+        #expect(bar <= time + 1e-6 && next > time - 1e-6)
+    }
+}
+
+/// For trying in Reaper itself.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["REAPER_OUT"] != nil)) func writeOneForReaper() throws {
+    var sheet = sample()
+    let audio = URL(filePath: ProcessInfo.processInfo.environment["REAPER_AUDIO"] ?? "/tmp/a.wav")
+    var stem = SongSheet.Stem(name: "Kick", url: audio)
+    (stem.length, stem.colour, stem.gain) = (seconds(60), "#F2555A", 0.5)
+    sheet.stems = [stem]
+    try sheet.reaper().write(
+        toFile: ProcessInfo.processInfo.environment["REAPER_OUT"]!, atomically: true, encoding: .utf8)
+}

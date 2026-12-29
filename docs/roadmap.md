@@ -11,7 +11,7 @@ What's being built, in order. Plans change: this is the current one. [Requiremen
 - [x] The timeline: marker lanes, sections, notes and loops, a list of the markers, following the playhead, with the drums grouped and the offset of any LTC shown
 - [x] The beat grid: BPM, time signatures, ramps, tapping along and snapping
 - [x] Timecode out: LTC, MTC and Art-Net
-- [ ] Reaper, grandMA3 (through [MAson](https://github.com/garethnunns/MAson)) and CSV
+- [x] Reaper, grandMA3 (through [MAson](https://github.com/garethnunns/MAson)) and CSV
 - [ ] Layouts to save and recall
 
 ## After that

@@ -29,6 +29,12 @@ struct ProjectView: View {
         .sheet(isPresented: Binding(get: { document.plan != nil }, set: { if !$0 { document.cancelImport() } })) {
             ImportSheet(document: document)
         }
+        .sheet(item: $document.exchange) {
+            switch $0 {
+            case .reaper: ReaperSheet(document: document)
+            case .grandMA3: GrandMA3Sheet(document: document)
+            }
+        }
         .alert(
             "Something went wrong",
             isPresented: Binding(get: { document.error != nil }, set: { if !$0 { document.error = nil } })

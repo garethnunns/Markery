@@ -1,0 +1,122 @@
+import AppKit
+import MarkeryFormats
+import MarkeryModel
+import UniformTypeIdentifiers
+
+/// Songs to and from other programs' files.
+extension Document {
+    static let sheetTypes = ["rpp", "csv", "tsv", "txt"]
+    static func isSheet(_ url: URL) -> Bool { sheetTypes.contains(url.pathExtension.lowercased()) }
+
+    /// Reads Reaper projects and tables, then shows what they'd add.
+    func offer(sheets urls: [URL], to song: Item?) {
+        var sheets: [SongSheet] = []
+        for url in urls {
+            do { sheets.append(try read(url)) } catch FormatError.unreadable(let why) {
+                error = "\(url.lastPathComponent) couldn't be read. \(why)"
+                return
+            } catch {
+                self.error = "\(url.lastPathComponent) couldn't be read. \(error.localizedDescription)"
+                return
+            }
+        }
+        offer(sheets, to: song ?? self.song)
+    }
+
+    private func read(_ url: URL) throws -> SongSheet {
+        let data = try Data(contentsOf: url)
+        // Excel still writes them in the Mac's or Windows' old ways.
+        guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1252) else {
+            throw FormatError.unreadable("It isn't text.")
+        }
+        if url.pathExtension.lowercased() == "rpp" { return try SongSheet(reaper: text, at: url) }
+        return try SongSheet(
+            csv: text, name: url.deletingPathExtension().lastPathComponent, rate: frameRate, grid: tempo)
+    }
+
+    /// The song that's chosen, to write.
+    var sheet: SongSheet? {
+        song.map { song in
+            SongSheet(song, in: project, length: Ticks(seconds: length)) { media in
+                stems.first { $0.media?.id == media.id }?.url
+            }
+        }
+    }
+
+    /// Writes a Reaper project. Audio that's kept in this project goes in a
+    /// folder beside it, and the rest is used from where it is.
+    func exportReaper(to url: URL) throws {
+        guard let sheet else { return }
+        let folder = url.deletingPathExtension().lastPathComponent + " Audio"
+        let there = url.deletingLastPathComponent().appending(path: folder)
+        var used: Set<String> = []
+        var paths: [URL: String] = [:]
+        for stem in sheet.stems where stem.isInProject && paths[stem.url] == nil {
+            try FileManager.default.createDirectory(at: there, withIntermediateDirectories: true)
+            let plain = stem.name.map { "/:\\\"".contains($0) || $0.isNewline ? "-" : String($0) }.joined()
+            var name = "\(plain).\(stem.url.pathExtension)"
+            var count = 1
+            // One that's there already may be this song's from the last time,
+            // which will do, or somebody's own, which is left alone.
+            func isTaken() -> Bool {
+                let path = there.appending(path: name).path
+                return !used.insert(name.lowercased()).inserted
+                    || FileManager.default.fileExists(atPath: path)
+                        && !FileManager.default.contentsEqual(atPath: stem.url.path, andPath: path)
+            }
+            while isTaken() {
+                count += 1
+                name = "\(plain) \(count).\(stem.url.pathExtension)"
+            }
+            let to = there.appending(path: name)
+            if !FileManager.default.fileExists(atPath: to.path) {
+                try FileManager.default.copyItem(at: stem.url, to: to)
+            }
+            paths[stem.url] = "\(folder)/\(name)"
+        }
+        try Data(sheet.reaper { paths[$0.url] ?? $0.url.path }.utf8).write(to: url, options: .atomic)
+    }
+
+    func exportTable(to url: URL, _ style: TimeStyle) throws {
+        guard let sheet else { return }
+        let isTabbed = url.pathExtension.lowercased() == "tsv"
+        // Excel takes it for something older than UTF-8 without the mark.
+        try Data("\u{FEFF}\(sheet.csv(style, separator: isTabbed ? "\t" : ","))".utf8).write(to: url, options: .atomic)
+    }
+}
+
+/// The panels that ask where a file goes.
+extension ProjectWindow {
+    private func save(_ type: String, _ accessory: NSView? = nil, _ write: @escaping (URL) throws -> Void) {
+        guard let window, let song = project.song else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "\(song[.name] ?? "Song").\(type)"
+        panel.allowedContentTypes = [UTType(filenameExtension: type) ?? .data]
+        panel.prompt = "Export"
+        panel.accessoryView = accessory
+        panel.beginSheetModal(for: window) { [project] answer in
+            guard answer == .OK, let url = panel.url else { return }
+            do { try write(url) } catch { project.error = "It couldn't be exported. \(error.localizedDescription)" }
+        }
+    }
+
+    @objc func exportReaper(_ sender: Any?) { save("rpp") { [project] in try project.exportReaper(to: $0) } }
+
+    @objc func exportTable(_ sender: Any?) {
+        let styles: [(String, TimeStyle)] = [
+            ("Hours, minutes and seconds", .clock), ("Timecode", .timecode), ("Seconds", .seconds),
+        ]
+        let menu = NSPopUpButton()
+        menu.addItems(withTitles: styles.map(\.0))
+        menu.selectItem(at: UserDefaults.standard.integer(forKey: "tableTimes"))
+        let row = NSStackView(views: [NSTextField(labelWithString: "Times:"), menu])
+        row.edgeInsets = NSEdgeInsets(top: 12, left: 20, bottom: 12, right: 20)
+        save("csv", row) { [project] url in
+            UserDefaults.standard.set(menu.indexOfSelectedItem, forKey: "tableTimes")
+            try project.exportTable(to: url, styles[max(0, menu.indexOfSelectedItem)].1)
+        }
+    }
+
+    @objc func importFromReaper(_ sender: Any?) { project.exchange = .reaper }
+    @objc func sendToGrandMA3(_ sender: Any?) { project.exchange = .grandMA3 }
+}

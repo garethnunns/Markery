@@ -72,9 +72,9 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 
 | Program | In | Out | Live | Status |
 | --- | --- | --- | --- | --- |
-| Reaper | ✓ | ✓ | ✓ | 0.1: `.RPP` both ways (tracks, tempo, markers and regions), and reading an open project through its web interface. The rest of the link is 0.5. |
-| grandMA3 | ✓ | ✓ | ✓ | 0.1 sends songs through [MAson](https://github.com/garethnunns/MAson). Reading and the live link are 0.5. |
-| CSV and TSV | ✓ | ✓ | | 0.1, laid out as Reaper's |
+| Reaper | ✓ | ✓ | ✓ | `.RPP` both ways (tracks, tempo, markers and regions), and reading the markers of an open project through its web interface, are done. The rest of the link is 0.5. |
+| grandMA3 | ✓ | ✓ | ✓ | Sending songs through [MAson](https://github.com/garethnunns/MAson) is done. Reading and the live link are 0.5. |
+| CSV and TSV | ✓ | ✓ | | Done, laid out as Reaper's |
 | Premiere, After Effects | | ✓ | | 0.4 |
 | Disguise, Pixera | ✓ | ✓ | ✓ | 0.5 |
 | Ableton, Logic, LiveEdit, CuePilot | ✓ | | | 0.5 |

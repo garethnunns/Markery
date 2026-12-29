@@ -49,6 +49,17 @@ Measured with `timeline-spike`: 16 waveforms and 2,000 markers, 1600 by 860 poin
 - The thread sanitiser crashed once (29 December 2026, one run in about twenty beside two other test runs): `SEGV` in `memmove` while a test joined two arrays, at the start of a block of the sanitiser's own memory that was mapped and writable again by the time of the crash report. 12 more runs with it and 25 with the address sanitiser were clean, so it looks like its allocator and not ours. If it happens again with anything of ours in the trace, look harder.
 - The sanitisers run on an optimised build (`-c release -Xswiftc -enable-testing`): most of their time was the tests' own unoptimised loops.
 
+## Reaper's project files
+
+Worked out from Reaper 7.73's own files, and by opening ours in it:
+
+- `PT <time> <bpm> <shape> <signature> <selected> <flags>`: BPM is always in quarter notes, so 6/8 at 134 dotted crotchets isn't 134 here. Shape 0 ramps in a straight line over time, as `TempoMap` does, and 1 holds. A signature is `beats + 65536 * unit`, and needs flag 1. It starts a new bar wherever it is.
+- `PROJOFFS <seconds> <bars>` is the time and bar at the start. `TIMEMODE`'s fourth and fifth words are the frame rate and drop frame, with 29.97 drop written as `30 1`.
+- `MARKER <id> <time> <name> <is region> <colour> 1 B "" 0 <lane>`: the lane is the tenth word after `MARKER`. A region is two lines, the second with its end and no name. `RULERLANE`'s flag 4 is where new regions go and 8 where new markers go.
+- Marker colours are `0x1RRGGBB` and a track's `PEAKCOL` is `0x1BBGGRR`.
+- A name goes in whichever of `"`, `'` and `` ` `` it doesn't have in it. With all three, Reaper changes the backticks.
+- A Reaper started with its own `-cfgfile` still loads the plugins in `/Library/Application Support/REAPER`, and macOS asks about the ones it doesn't trust.
+
 ## grandMA3, through MAson
 
 MAson's own `.claude/LEARNINGS.md` has grandMA3's quirks. What Markery has needed of it:
@@ -56,4 +67,5 @@ MAson's own `.claude/LEARNINGS.md` has grandMA3's quirks. What Markery has neede
 - 0.5.0 can't add an event to a timecode track with no events yet, or rename a cue. The version after it can, and takes a sequence with its cues (`POST /sequences`), a timecode with its offset and slot (`POST /timecodes`), and a track's events as a list, so a song is about four requests: 200 cues took 0.25 s and 500 events 0.5 s on onPC 2.5.1.1.
 - To send a song again, empty the track (`DELETE /timecodes/<no>/tracks/<key>/events`) and send its events again. The cues are changed or added one by one, as somebody may have programmed them.
 - grandMA3's timecodes read out at 24, 25, 30 or 60 fps, with no 29.97. Times are in seconds, so events still land right.
+- Double quotes are dropped from names, so ours are sent as single ones.
 - Which routes have been tried on which grandMA3 is in MAson's `docs/compatibility.md`.

@@ -1,0 +1,327 @@
+import Foundation
+import MarkeryModel
+
+/// Sends a song to grandMA3 as a timecode with a track for each lane, through
+/// MAson (https://github.com/garethnunns/MAson) running in it.
+public struct GrandMA3: Sendable {
+    public struct About: Decodable, Equatable, Sendable {
+        public var version: String
+        public var grandMA3: String
+        public var show: String?
+        public var allowed: [String: Bool]
+
+        public func allows(_ what: String) -> Bool { allowed[what] == true }
+    }
+
+    /// What a lane becomes.
+    public enum Style: String, CaseIterable, Sendable {
+        /// A cue for each marker, in a sequence for the song.
+        case cues
+        /// One cue fired by each marker, in a sequence all songs share: a kick.
+        case hits
+    }
+
+    /// What will be sent for a lane.
+    public struct Track: Equatable, Sendable {
+        public struct Cue: Equatable, Sendable {
+            public var number: Double
+            public var name: String
+        }
+        public struct Event: Equatable, Sendable {
+            public var time: Double
+            public var cue: Double
+        }
+        public var lane: String
+        public var sequence: String
+        /// Its number, if grandMA3 has it already.
+        public var number: Int?
+        public var newCues: [Cue] = []
+        /// Those whose names have changed.
+        public var renamed: [Cue] = []
+        public var events: [Event] = []
+        /// The track to use again, if the timecode has it.
+        public var key: String?
+    }
+
+    /// What sending would do, looked up before it's done.
+    public struct Plan: Equatable, Sendable {
+        public var show: String?
+        public var timecode: String
+        /// Its number, if grandMA3 has it already.
+        public var number: Int?
+        /// How many events there will be replaced.
+        public var oldEvents = 0
+        public var tracks: [Track] = []
+        /// For its marker track.
+        public var sections: [SongSheet.Section] = []
+        var change = TimecodeChange()
+    }
+
+    struct TimecodeChange: Codable, Equatable, Sendable {
+        var no: Int?
+        var name: String?
+        var offsetSeconds: Double?
+        var slot: Int?
+        var durationSeconds: Double?
+        var frameReadout: String?
+    }
+
+    public struct Failure: LocalizedError, Equatable {
+        public var errorDescription: String?
+    }
+
+    private let base: URL
+    private let session: URLSession
+
+    /// An address, with a port if it isn't MAson's usual 8089.
+    public init(address: String) throws {
+        let address = address.trimmingCharacters(in: .whitespaces)
+        let whole = address.contains(":") ? address : address + ":8089"
+        guard !address.isEmpty, let url = URL(string: "http://\(whole)/api/v1/"), url.host() != nil else {
+            throw Failure(errorDescription: "\(address.isEmpty ? "That" : address) isn't an address.")
+        }
+        base = url
+        let settings = URLSessionConfiguration.ephemeral
+        settings.timeoutIntervalForRequest = 15
+        session = URLSession(configuration: settings)
+    }
+
+    // MARK: Planning
+
+    public func about() async throws -> About { try await get("info") }
+
+    /// Looks up what's there. Things are matched by name, so sending a song
+    /// again changes what was sent before. A slot is 1 to 8, or 0 for the
+    /// selected one.
+    public func plan(_ sheet: SongSheet, styles: [String: Style], slot: Int) async throws -> Plan {
+        let name = Self.tidy(sheet.name)
+        async let info = about()
+        async let timecodes: Timecodes = get("timecodes")
+        async let sequences: Sequences = get("sequences")
+        let there = try await timecodes.timecodes.first { $0.name == name }
+        let known = try await sequences.sequences
+
+        var plan = Plan(show: try await info.show, timecode: name, number: there?.no)
+        plan.change = TimecodeChange(
+            name: name, offsetSeconds: sheet.start?.seconds ?? 0, slot: slot,
+            durationSeconds: sheet.length.seconds, frameReadout: Self.readout(sheet.rate))
+        plan.sections = sheet.sections
+        for var track in Self.tracks(sheet, styles: styles) {
+            if let sequence = known.first(where: { $0.name == track.sequence }) {
+                track.number = sequence.no
+                let own: Sequence = try await get("sequences/\(sequence.no)")
+                let cues = Dictionary((own.cues ?? []).map { ($0.key, $0.name ?? "") }) { first, _ in first }
+                track.renamed = track.newCues.filter { cue in
+                    cues[Self.key(cue.number)].map { $0 != cue.name } ?? false
+                }
+                track.newCues.removeAll { cues[Self.key($0.number)] != nil }
+                let old = there?.tracks?.first { $0.target?.no == sequence.no }
+                track.key = old?.key
+                plan.oldEvents += old?.eventCount ?? 0
+            }
+            plan.tracks.append(track)
+        }
+        return plan
+    }
+
+    /// The lanes that have a style, with their cues and events.
+    static func tracks(_ sheet: SongSheet, styles: [String: Style]) -> [Track] {
+        sheet.lanes.compactMap { lane in
+            guard let style = styles[lane.name], !lane.markers.isEmpty else { return nil }
+            let markers = lane.markers.sorted { $0.time < $1.time }
+            switch style {
+            case .hits:
+                var track = Track(lane: lane.name, sequence: tidy(lane.name))
+                track.newCues = [.init(number: 1, name: tidy(lane.name))]
+                track.events = markers.map { .init(time: $0.time.seconds, cue: 1) }
+                return track
+            case .cues:
+                var track = Track(lane: lane.name, sequence: tidy("\(sheet.name) \(lane.name)"))
+                for (marker, number) in zip(markers, numbers(for: markers.map(\.number))) {
+                    let name = marker.name.isEmpty ? "Cue \(key(number))" : tidy(marker.name)
+                    // the same number twice is the same cue, fired again
+                    if !track.newCues.contains(where: { $0.number == number }) {
+                        track.newCues.append(.init(number: number, name: name))
+                    }
+                    track.events.append(.init(time: marker.time.seconds, cue: number))
+                }
+                return track
+            }
+        }
+    }
+
+    /// The cue numbers for some markers: their own if they have ones grandMA3
+    /// can use, and the next free whole one if not.
+    static func numbers(for own: [String]) -> [Double] {
+        let known = own.map { text -> Double? in
+            guard let number = Double(text), (0.001...9999.999).contains(number) else { return nil }
+            return (number * 1000).rounded() / 1000
+        }
+        let taken = Set(known.compactMap(\.self))
+        var last = 0.0
+        return known.map { own in
+            var number = own ?? last.rounded(.down) + 1
+            if own == nil { while taken.contains(number) { number += 1 } }
+            last = max(last, number)
+            return number
+        }
+    }
+
+    private static func readout(_ rate: TimecodeRate?) -> String {
+        switch rate {
+        case .fps24: "24 fps"
+        case .fps30, .fps2997Drop: "30 fps"
+        case .fps25, nil: "25 fps"
+        }
+    }
+
+    /// As grandMA3 keeps a name: it loses double quotes.
+    static func tidy(_ name: String) -> String {
+        String(name.map { $0 == "\"" ? "'" : $0.isNewline ? " " : $0 }).trimmingCharacters(in: .whitespaces)
+    }
+
+    /// 5, or 5.25: a number as it's written.
+    static func key(_ number: Double) -> String { String(format: "%.7g", (number * 1000).rounded() / 1000) }
+
+    // MARK: Sending
+
+    /// Does what a plan says. Cues are added and renamed but never deleted, as
+    /// somebody may have programmed them. The events are replaced.
+    public func send(_ plan: Plan, progress: @Sendable (Double) async -> Void = { _ in }) async throws {
+        let steps = Double(plan.tracks.count + 1)
+        let timecode: Int
+        if let number = plan.number {
+            let _: Numbered = try await send("PATCH", "timecodes/\(number)", plan.change)
+            timecode = number
+        } else {
+            let new: Numbered = try await send("POST", "timecodes", plan.change)
+            timecode = new.no
+        }
+        for (done, track) in plan.tracks.enumerated() {
+            await progress(Double(done + 1) / steps)
+            let cues = track.newCues.map { NewCue(number: $0.number, name: $0.name) }
+            let sequence: Int
+            if let number = track.number {
+                sequence = number
+                if !cues.isEmpty {
+                    let _: Ignored = try await send("POST", "sequences/\(number)/cues", ["cues": cues])
+                }
+                for cue in track.renamed {
+                    let _: Ignored = try await send(
+                        "PATCH", "sequences/\(number)/cues/\(Self.key(cue.number))", ["name": cue.name])
+                }
+            } else {
+                let new: Numbered = try await send("POST", "sequences", NewSequence(name: track.sequence, cues: cues))
+                sequence = new.no
+            }
+            let key: String
+            if let old = track.key {
+                let _: Ignored = try await send("DELETE", "timecodes/\(timecode)/tracks/\(old)/events", Nothing?.none)
+                key = old
+            } else {
+                let new: NewTrack = try await send("POST", "timecodes/\(timecode)/tracks", ["sequence": sequence])
+                key = new.key
+            }
+            for start in stride(from: 0, to: track.events.count, by: 500) {
+                let some = track.events[start..<min(start + 500, track.events.count)]
+                let _: Ignored = try await send(
+                    "POST", "timecodes/\(timecode)/tracks/\(key)/events",
+                    ["events": some.map { NewEvent(timeSeconds: $0.time, cue: $0.cue) }])
+            }
+        }
+        if !plan.sections.isEmpty {
+            // It comes with the first track.
+            let now: Timecode = try await get("timecodes/\(timecode)")
+            if let markers = now.tracks?.first(where: { $0.target == nil && $0.name == "Marker" }) {
+                let path = "timecodes/\(timecode)/tracks/\(markers.key)/events"
+                let _: Ignored = try await send("DELETE", path, Nothing?.none)
+                let new = plan.sections.map {
+                    let length = ($0.end - $0.time).seconds
+                    return NewMarker(
+                        timeSeconds: $0.time.seconds, name: Self.tidy($0.name),
+                        durationSeconds: length > 0 ? length : nil)
+                }
+                let _: Ignored = try await send("POST", path, ["events": new])
+            }
+        }
+        await progress(1)
+    }
+
+    // MARK: Asking
+
+    private struct Timecodes: Decodable { var timecodes: [Timecode] }
+    private struct Timecode: Decodable {
+        struct Track: Decodable {
+            var key: String
+            var name: String?
+            var eventCount: Int?
+            var target: Target?
+        }
+        struct Target: Decodable { var no: Int? }
+        var no: Int
+        var name: String?
+        var tracks: [Track]?
+    }
+    private struct Sequences: Decodable { var sequences: [Sequence] }
+    private struct Sequence: Decodable {
+        struct Cue: Decodable {
+            var number: Double?
+            var name: String?
+            var key: String { number.map(GrandMA3.key) ?? "" }
+        }
+        var no: Int
+        var name: String?
+        var cues: [Cue]?
+    }
+    private struct Numbered: Decodable { var no: Int }
+    private struct NewTrack: Decodable { var key: String }
+    private struct Ignored: Decodable { init(from decoder: Decoder) {} }
+    private struct Nothing: Encodable {}
+    private struct NewCue: Encodable {
+        var number: Double
+        var name: String
+    }
+    private struct NewSequence: Encodable {
+        var name: String
+        var cues: [NewCue]
+    }
+    private struct NewEvent: Encodable {
+        var timeSeconds: Double
+        var cue: Double
+    }
+    private struct NewMarker: Encodable {
+        var timeSeconds: Double
+        var name: String
+        var durationSeconds: Double?
+    }
+    private struct Problem: Decodable { var error: String? }
+
+    private func get<T: Decodable>(_ path: String) async throws -> T { try await send("GET", path, Nothing?.none) }
+
+    private func send<T: Decodable, B: Encodable>(_ method: String, _ path: String, _ body: B?) async throws -> T {
+        var request = URLRequest(url: base.appending(path: path))
+        request.httpMethod = method
+        if let body {
+            request.httpBody = try JSONEncoder().encode(body)
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        let data: Data
+        let response: URLResponse
+        do { (data, response) = try await session.data(for: request) } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw Failure(
+                errorDescription:
+                    "Nothing answers at \(base.host() ?? ""):\(base.port ?? 0). Is MAson running in grandMA3?")
+        }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else {
+            let said = (try? JSONDecoder().decode(Problem.self, from: data))?.error
+            throw Failure(errorDescription: said ?? "MAson said no (\(status)).")
+        }
+        do { return try JSONDecoder().decode(T.self, from: data) } catch {
+            throw Failure(
+                errorDescription: "What's at that address isn't MAson, or it's a version Markery doesn't know.")
+        }
+    }
+}

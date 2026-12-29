@@ -1,0 +1,97 @@
+import AVFoundation
+import AppKit
+import MarkeryFormats
+import MarkeryModel
+import Testing
+
+@testable import Markery
+
+@MainActor private func take(_ document: Document, _ urls: [URL], into song: Item? = nil) async throws {
+    document.offer(urls, to: song)
+    try await wait { document.isScanning }
+}
+
+private func longer(_ url: URL) throws {
+    let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
+    let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 28_800)!
+    buffer.frameLength = 28_800
+    try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
+}
+
+@MainActor private func finish(_ document: Document) async throws {
+    document.performImport()
+    try await wait { document.isImporting }
+    #expect(document.plan == nil && document.error == nil)
+}
+
+@MainActor @Test func aSongGoesOutAndComesBack() async throws {
+    _ = NSApplication.shared
+    try await withDocument { document, songs in
+        // the same silence twice would only be kept once
+        try longer(songs.appending(path: "One/Kick.wav"))
+        try await take(document, [songs.appending(path: "One")])
+        try await finish(document)
+        document.addMarker(at: 0.1)
+        document.addMarker(at: 0.3)
+        document.addSection(at: 0)
+        document.setStartTimecode("01:00:00:00")
+        let first = try #require(document.song)
+
+        // the audio goes beside it, under its own names
+        let out = songs.deletingLastPathComponent().appending(path: "Out/One.rpp")
+        try FileManager.default.createDirectory(
+            at: out.deletingLastPathComponent().appending(path: "One Audio"), withIntermediateDirectories: true)
+        let own = out.deletingLastPathComponent().appending(path: "One Audio/Kick.wav")
+        try Data("somebody's own".utf8).write(to: own)
+        try document.exportReaper(to: out)
+        try document.exportReaper(to: out)
+        let there = try FileManager.default.contentsOfDirectory(atPath: own.deletingLastPathComponent().path).sorted()
+        #expect(there == ["Bass.wav", "Kick 2.wav", "Kick.wav"], "written twice, kept once")
+        #expect(try Data(contentsOf: own) == Data("somebody's own".utf8))
+
+        // with audio it's a song of its own
+        try await take(document, [out])
+        let song = try #require(document.plan?.songs.first)
+        #expect(document.unreadable.isEmpty && song.existing == nil && song.stems.count == 2)
+        #expect(song.parts.isSuperset(of: [.markers, .sections, .start]))
+        try await finish(document)
+        let new = try #require(document.song)
+        #expect(new.id != first.id && new[.startTimecode] == first[.startTimecode])
+        #expect(document.stems.map(\.name) == ["Bass", "Kick"] && document.stems.allSatisfy { $0.url != nil })
+        #expect(document.markers.map { ($0.time.seconds * 1_000).rounded() } == [100, 300])
+        #expect(document.lanes.count == 1 && document.sections.count == 1)
+        document.undo()
+        #expect(document.project[new.id]?.isRemoved == true && document.project.all(.marker).count == 2, "one step")
+    }
+}
+
+@MainActor @Test func aTableGoesIntoTheSongThatIsOpen() async throws {
+    _ = NSApplication.shared
+    try await withDocument { document, songs in
+        try await take(document, [songs.appending(path: "One")])
+        try await finish(document)
+        document.addMarker(at: 0.1)
+        let song = try #require(document.song)
+        let table = songs.deletingLastPathComponent().appending(path: "Cues.csv")
+        try document.exportTable(to: table, .seconds)
+
+        // the same again adds nothing
+        try await take(document, [table])
+        #expect(document.plan?.songs.first?.existing == song.id && document.plan?.songs.first?.stems.isEmpty == true)
+        try await finish(document)
+        #expect(document.markers.count == 1)
+
+        try Data("Name,Start,Lane\nGo,0.2,Video\nStop,0.4,Video\n".utf8).write(to: table)
+        try await take(document, [table])
+        document.plan?.songs[0].replaces = true
+        try await finish(document)
+        #expect(document.song?.id == song.id && document.markers.map(\.time) == [0.2, 0.4].map { Ticks(seconds: $0) })
+        #expect(document.lanes.map(\.name) == ["Cues", "Video"] && document.undoLabel == "Import markers")
+        document.undo()
+        #expect(document.markers.count == 1)
+
+        try Data("nothing of use".utf8).write(to: table)
+        document.offer([table])
+        #expect(document.plan == nil && document.error?.hasPrefix("Cues.csv couldn't be read.") == true)
+    }
+}
