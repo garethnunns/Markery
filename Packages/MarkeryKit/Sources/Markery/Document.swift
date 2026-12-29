@@ -248,15 +248,18 @@ import Observation
         let before = Set(project.all(.song).map(\.id))
         let person = NSFullUserName()
         importing = Task {
-            let result = await Task.detached { [file] in
+            nonisolated(unsafe) let file = file
+            let finished = { @MainActor @Sendable (done: Int) in if self.imported != nil { self.imported = done } }
+            let work = Task.detached { () -> Result<Void, Error> in
                 Result {
                     try file.introduce(as: person)
                     _ = try file.perform(plan, into: list) { done in
                         try Task.checkCancellation()
-                        Task { @MainActor in if self.imported != nil { self.imported = done } }
+                        Task { await finished(done) }
                     }
                 }
-            }.cancellable()
+            }
+            let result = await work.cancellable()
             imported = nil
             importing = nil
             self.plan = nil
