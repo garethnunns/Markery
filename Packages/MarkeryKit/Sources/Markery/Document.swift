@@ -263,7 +263,7 @@ import Observation
             update()
             switch result {
             case .success:
-                let rows = lists.flatMap { rows(in: $0) } + loose
+                let rows: [Row] = lists.flatMap { self.rows(in: $0) } + loose
                 let added =
                     rows.first { !before.contains($0.song.id) }
                     ?? rows.first { $0.song.id == plan.songs.first?.existing }
