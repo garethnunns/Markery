@@ -82,7 +82,7 @@ struct ProjectView: View {
         }
         ToolbarItem(placement: .principal) {
             TimelineView(.animation(minimumInterval: 1 / 30, paused: !transport.isPlaying)) { _ in
-                Text("\(clock(transport.position, tenths: true)) / \(clock(document.length))")
+                Text("\(clock(transport.position, places: 1)) / \(clock(document.length))")
                     .font(.body.monospacedDigit()).padding(.horizontal, 10).frame(minWidth: 110)
             }
         }

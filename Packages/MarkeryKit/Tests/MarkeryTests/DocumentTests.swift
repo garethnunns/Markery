@@ -14,11 +14,11 @@ import Testing
 
 @Test func clocks() {
     #expect([0, 59.99, 187.46].map { clock($0) } == ["0:00", "0:59", "3:07"])
-    #expect(clock(187.46, tenths: true) == "3:07.4")
+    #expect(clock(187.46, places: 1) == "3:07.4")
 }
 
 /// A project with a folder of songs beside it, to import.
-@MainActor private func withDocument(_ body: @MainActor (Document, URL) async throws -> Void) async throws {
+@MainActor func withDocument(_ body: @MainActor (Document, URL) async throws -> Void) async throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: "markery-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: folder) }
     for name in ["One/Kick", "One/Bass", "Two", "Three"] {
@@ -38,7 +38,7 @@ import Testing
     try await body(document, folder.appending(path: "Songs"))
 }
 
-@MainActor private func wait(while isBusy: () -> Bool) async throws {
+@MainActor func wait(while isBusy: () -> Bool) async throws {
     while isBusy() { try await Task.sleep(for: .milliseconds(5)) }
 }
 

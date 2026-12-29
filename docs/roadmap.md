@@ -8,7 +8,7 @@ What's being built, in order. Plans change: this is the current one.
 - [ ] Prove the risky parts: playback that never drops out, a timeline that scrolls smoothly, and a timecode show made in grandMA3
 - [x] The project and its [file format](format.md)
 - [ ] Songs, lists, and importing audio and stems (audio is copied into the project and video linked, unless you choose otherwise). Importing, playing and mixing work, with one list; making more lists is still to do.
-- [ ] The timeline: marker lanes, sections, notes and loops
+- [ ] The timeline: marker lanes, sections, notes and loops. Zooming, waveforms, lanes and markers work; sections, notes and loops are still to do.
 - [ ] The beat grid: BPM, time signatures, ramps and snapping
 - [ ] Timecode out: LTC, MTC and Art-Net
 - [ ] Reaper, grandMA3 (through [MAson](https://github.com/garethnunns/MAson)) and CSV

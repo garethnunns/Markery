@@ -1,0 +1,179 @@
+import Foundation
+import MarkeryModel
+
+struct Lane: Identifiable {
+    let item: Item
+    let colour: String
+    var id: String { item.id }
+    var name: String { item[.name] ?? "Untitled" }
+}
+
+struct Marker: Identifiable {
+    let item: Item
+    let lane: String
+    let time: Ticks
+    let name: String
+    /// Its number, then its name.
+    let label: String
+    /// Its own, or nil for the lane's.
+    let colour: String?
+    /// In seconds.
+    let length: Double
+    var id: String { item.id }
+
+    init(_ item: Item, lane: String, time: Ticks) {
+        self.item = item
+        self.lane = lane
+        self.time = time
+        name = item[.name] ?? ""
+        label = [item[.number], item[.name]].compactMap { $0 }.joined(separator: " ")
+        colour = item[.colour]
+        length = item[.length]?.seconds ?? 0
+    }
+}
+
+/// Lanes and markers, and the changes to them.
+extension Document {
+    // MARK: Lanes
+
+    @discardableResult func addLane(following type: StemType? = nil) -> String? {
+        let (id, changes) = newLane(following: type)
+        edit("Add lane", changes)
+        guard project[id] != nil else { return nil }
+        chosenLane = id
+        return id
+    }
+
+    private func newLane(following type: StemType? = nil) -> (String, [Change]) {
+        let lane = Change(new: .lane)
+        let colour = type == nil ? Colours.lanes[lanes.count % Colours.lanes.count].1 : nil
+        return (
+            lane.id,
+            [
+                lane.setting(.name, type?.name ?? (lanes.isEmpty ? "Cues" : "Lane \(lanes.count + 1)"))
+                    .setting(.colour, colour).setting(.stemType, type?.id)
+                    .setting(.order, Order.between(lanes.last?.item[.order], nil))
+            ]
+        )
+    }
+
+    func setColour(_ colour: String, of lane: Lane) {
+        edit("Change colour of \(lane.name)", [Change(lane.id).setting(.colour, colour)])
+    }
+
+    /// The lane has the stem type's colour from now on, whatever that becomes.
+    func follow(_ type: StemType, lane: Lane) {
+        edit("Link \(lane.name) to \(type.name)", [Change(lane.id).setting(.colour, nil).setting(.stemType, type.id)])
+    }
+
+    func move(_ lane: Lane, by places: Int) {
+        guard let from = lanes.firstIndex(where: { $0.id == lane.id }) else { return }
+        let to = from + places
+        guard lanes.indices.contains(to) else { return }
+        let order = { (place: Int) in
+            self.lanes.indices.contains(place) ? self.lanes[place].item[.order] : nil
+        }
+        let new = places < 0 ? Order.between(order(to - 1), order(to)) : Order.between(order(to), order(to + 1))
+        edit("Move \(lane.name)", [Change(lane.id).setting(.order, new)])
+    }
+
+    // MARK: Markers
+
+    /// Adds a marker and chooses it. Without a lane it goes in the one that's
+    /// chosen, or a new one if there are none.
+    func addMarker(at seconds: Double, in lane: String? = nil) {
+        guard let song, !isImporting else { return }
+        let time = Ticks(seconds: max(0, seconds))
+        var changes: [Change] = []
+        let place: String
+        if let known = lane ?? chosenLane {
+            place = known
+        } else {
+            (place, changes) = newLane()
+        }
+        if let there = markers.first(where: { $0.lane == place && $0.time == time }) {
+            chosenMarkers = [there.id]
+            return
+        }
+        let marker = Change(new: .marker).setting(.song, song.id).setting(.lane, place).setting(.time, time)
+        edit("Add marker", changes + [marker])
+        if markers.contains(where: { $0.id == marker.id }) { chosenMarkers = [marker.id] }
+    }
+
+    func addMarker(inLane place: Int) {
+        guard lanes.indices.contains(place) else { return }
+        chosenLane = lanes[place].id
+        addMarker(at: transport.position, in: lanes[place].id)
+    }
+
+    private var chosen: [Marker] { markers.filter { chosenMarkers.contains($0.id) } }
+
+    private func count(_ markers: [Marker]) -> String { markers.count == 1 ? "marker" : "\(markers.count) markers" }
+
+    /// The most the chosen markers can move: none goes before the song starts.
+    func limit(_ by: Ticks) -> Ticks { max(by, Ticks(0) - (chosen.map(\.time).min() ?? Ticks(0))) }
+
+    /// Moves the chosen markers together, and to another lane if there's one.
+    func moveMarkers(by: Ticks, to lane: String? = nil) {
+        let chosen = chosen
+        let by = limit(by)
+        edit(
+            "Move \(count(chosen))",
+            chosen.map { Change($0.id).setting(.time, $0.time + by).setting(.lane, lane ?? $0.lane) })
+    }
+
+    func nudgeMarkers(frames: Int64) {
+        let rate = project.all(.project).first?[.frameRate] ?? .fps25
+        moveMarkers(by: Ticks(frames * rate.ticksPerFrame))
+    }
+
+    func removeMarkers() {
+        let chosen = chosen
+        edit("Delete \(count(chosen))", chosen.map { .remove($0.id) })
+    }
+
+    func change(_ marker: Marker, name: String, number: String, note: String, time: Ticks) {
+        let tidy = { (text: String) in
+            let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return text.isEmpty ? nil : text
+        }
+        edit(
+            "Edit marker",
+            [
+                Change(marker.id).setting(.name, tidy(name)).setting(.number, tidy(number))
+                    .setting(.note, tidy(note)).setting(.time, time)
+            ])
+    }
+
+    func chooseAllMarkers() { chosenMarkers = Set(markers.map(\.id)) }
+
+    /// Goes to the next marker in any lane, or the one before, and chooses it.
+    func goToMarker(_ direction: Int) {
+        let now = transport.position
+        // While it plays, the one just passed isn't the one before.
+        let near = transport.isPlaying ? 0.5 : 0.0005
+        let there =
+            direction > 0
+            ? markers.first { $0.time.seconds > now + 0.0005 } : markers.last { $0.time.seconds < now - near }
+        guard let there else { return }
+        transport.seek(to: there.time.seconds)
+        chosenMarkers = [there.id]
+    }
+}
+
+/// "1:02.345", as it's typed: minutes and hours can be left out.
+func moment(_ text: String) -> Ticks? {
+    let parts = text.split(separator: ":", omittingEmptySubsequences: false).map {
+        Double($0.trimmingCharacters(in: .whitespaces))
+    }
+    guard (1...3).contains(parts.count), !parts.contains(where: { $0 == nil || !$0!.isFinite || $0! < 0 }) else {
+        return nil
+    }
+    let seconds = parts.reduce(0) { $0 * 60 + $1! }
+    return seconds < 86_400 ? Ticks(seconds: seconds) : nil
+}
+
+func text(_ time: Ticks) -> String {
+    let thousandths = Int((time.seconds * 1000).rounded())
+    return String(format: "%d:%02d.%03d", thousandths / 60_000, thousandths / 1000 % 60, thousandths % 1000)
+}

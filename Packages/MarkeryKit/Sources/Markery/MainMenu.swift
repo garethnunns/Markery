@@ -50,6 +50,39 @@ private final class MenuBar: NSMenu {
                 item("Delete", #selector(NSText.delete(_:))),
                 item("Select All", #selector(NSText.selectAll(_:)), "a"),
             ])
+        let into = item("Add to Lane", nil)
+        into.submenu = NSMenu(title: "Add to Lane")
+        into.submenu?.items = (1...9).map { place in
+            let item = item("Lane \(place)", #selector(ProjectWindow.addToLane(_:)), "\(place)", [])
+            item.tag = place - 1
+            return item
+        }
+        add(
+            "Markers", to: main,
+            [
+                item("Add Marker", #selector(ProjectWindow.addMarker(_:)), "m", []),
+                into,
+                item("Edit Marker…", #selector(LanesView.editMarker(_:)), "e"),
+                .separator(),
+                item("Next Marker", #selector(ProjectWindow.nextMarker(_:)), "k", []),
+                item("Previous Marker", #selector(ProjectWindow.previousMarker(_:)), "j", []),
+                .separator(),
+                item("New Lane", #selector(ProjectWindow.newLane(_:)), "l", [.command, .shift]),
+            ])
+        // ⌘= too, as + is Shift and = on most keyboards
+        let zoomIn = item("Zoom In", #selector(ProjectWindow.zoomIn(_:)), "=")
+        zoomIn.isHidden = true
+        zoomIn.allowsKeyEquivalentWhenHidden = true
+        add(
+            "View", to: main,
+            [
+                item("Zoom In", #selector(ProjectWindow.zoomIn(_:)), "+"),
+                zoomIn,
+                item("Zoom Out", #selector(ProjectWindow.zoomOut(_:)), "-"),
+                item("Show All of the Song", #selector(ProjectWindow.zoomToFit(_:)), "0"),
+                .separator(),
+                item("Colour Waveforms by Frequency", #selector(ProjectWindow.colourWaveforms(_:))),
+            ])
         add(
             "Playback", to: main,
             [

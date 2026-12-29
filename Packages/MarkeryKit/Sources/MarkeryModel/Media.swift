@@ -88,6 +88,12 @@ extension ProjectFile {
         return size == media[.size] ? .found(file) : .changed(file)
     }
 
+    /// Where a file's waveform is kept, for everyone who opens the project, even
+    /// without the file. It may not have been made yet.
+    public func waveform(of media: Item) -> URL? {
+        media[.sample].map { url.appending(path: "waveforms/\($0).peaks") }
+    }
+
     /// Whether media is still what was added: to the last byte if it's been
     /// copied, or going by its sample if it's only linked.
     public func check(_ media: Item) throws -> MediaState {

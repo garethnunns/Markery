@@ -50,6 +50,16 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func playOrPause(_ sender: Any?) { project.transport.toggle() }
     @objc func goToStart(_ sender: Any?) { project.transport.seek(to: 0) }
 
+    @objc func addMarker(_ sender: Any?) { project.addMarker(at: project.transport.position) }
+    @objc func addToLane(_ sender: NSMenuItem) { project.addMarker(inLane: sender.tag) }
+    @objc func nextMarker(_ sender: Any?) { project.goToMarker(1) }
+    @objc func previousMarker(_ sender: Any?) { project.goToMarker(-1) }
+    @objc func newLane(_ sender: Any?) { project.addLane() }
+    @objc func zoomIn(_ sender: Any?) { project.view.zoom(2) }
+    @objc func zoomOut(_ sender: Any?) { project.view.zoom(0.5) }
+    @objc func zoomToFit(_ sender: Any?) { project.view.fit() }
+    @objc func colourWaveforms(_ sender: Any?) { project.isColoured.toggle() }
+
     @objc func importFiles(_ sender: Any?) {
         guard let window else { return }
         let panel = NSOpenPanel()
@@ -73,7 +83,18 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         case #selector(playOrPause(_:)):
             item.title = project.transport.isPlaying ? "Pause" : "Play"
             return project.song != nil
-        case #selector(goToStart(_:)): return project.song != nil
+        case #selector(goToStart(_:)), #selector(nextMarker(_:)), #selector(previousMarker(_:)),
+            #selector(zoomIn(_:)), #selector(zoomOut(_:)), #selector(zoomToFit(_:)):
+            return project.song != nil
+        case #selector(addMarker(_:)): return project.song != nil && project.canEdit
+        case #selector(newLane(_:)): return project.canEdit
+        case #selector(addToLane(_:)):
+            let lane = project.lanes.indices.contains(item.tag) ? project.lanes[item.tag] : nil
+            item.title = lane?.name ?? "Lane \(item.tag + 1)"
+            return lane != nil && project.song != nil && project.canEdit
+        case #selector(colourWaveforms(_:)):
+            item.state = project.isColoured ? .on : .off
+            return true
         case #selector(importFiles(_:)): return project.canEdit && !project.isImporting && project.plan == nil
         default: return true
         }

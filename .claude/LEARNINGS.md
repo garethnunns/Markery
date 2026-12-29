@@ -26,6 +26,10 @@ Measured with `timeline-spike`: 16 waveforms and 2,000 markers, 1600 by 860 poin
 - `actool` turns an Icon Composer `.icon` into both `Assets.car` and an `.icns`, from the command line, so the app needs no Xcode project.
 - System Events only lists windows on the Space in front, so a script that drives the app loses it when somebody changes Space, and its keystrokes go to whatever they're using.
 
+- An `NSView` isn't clipped to its bounds unless `clipsToBounds` is set, so a timeline scrolled along draws over whatever is to its left.
+- Stroking one path made of 2,000 small shapes took 200 ms. Drawing the shape once to an image and stamping it took 26 ms, and `drawsAsynchronously` moves that off the main thread.
+- `open -n -g -a Markery.app --args -colouredWaveforms YES` tries a setting without saving it, and doesn't take over the screen.
+
 ## Swift
 
 - With only the command line tools, `swift test` can't find `Testing` until its framework folder is on the search paths. `scripts/swift` does that.

@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import MarkeryModel
 import Testing
@@ -29,11 +30,41 @@ import Testing
 }
 
 @Test func peaksFollowTheFile() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "markery-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: folder) }
     let url = try makeStem(seconds: 2.001, rate: 44_100)
-    defer { try? FileManager.default.removeItem(at: url) }
-    let peaks = try await Peaks.read(url)
-    #expect(peaks.values.count == 345 && abs(peaks.length - 2.001) < 0.0001)
-    #expect(peaks.values[10] == stemValue(256 * 11 - 1))
-    #expect(peaks.loudest(from: 0, to: 256.0 / 44_100) == stemValue(255))
+    let saved = folder.appending(path: "waveforms/a.peaks")
+    let peaks = try await Peaks.read(url, saved: saved, saves: true)
+    #expect(peaks.values.count == 1379 && peaks.low.count == 345 && abs(peaks.length - 2.001) < 0.0001)
+    let expected = stemValue(64 * 41 - 1)
+    #expect(peaks.loudest(from: 0, to: 64.0 * 41 / 44_100) >= expected)
+    #expect(peaks.loudest(from: 0, to: 64.0 * 41 / 44_100) <= expected + 1 / 255)
     #expect(peaks.loudest(from: 3, to: 4) == 0)
+
+    // the second time there's no need of the file
+    try FileManager.default.removeItem(at: url)
+    let again = try await Peaks.read(nil, saved: saved, saves: false)
+    #expect(again.data == peaks.data && again.length == peaks.length)
+    // one that's cut short isn't used, nor is a folder made for a project that isn't there
+    #expect(Peaks(peaks.data.dropLast()) == nil && Peaks(Data("MKPEAKS1".utf8)) == nil)
+    await #expect(throws: CocoaError.self) { try await Peaks.read(nil, saved: nil, saves: false) }
+}
+
+@Test func peaksKnowLowFromHigh() async throws {
+    for (frequency, band) in [(60.0, 0), (700, 1), (8_000, 2)] {
+        let url = FileManager.default.temporaryDirectory.appending(path: "markery-\(UUID().uuidString).wav")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 48_000)!
+        buffer.frameLength = 48_000
+        for i in 0..<48_000 {
+            buffer.floatChannelData![0][i] = Float(sin(2 * Double.pi * frequency * Double(i) / 48_000)) / 2
+        }
+        try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
+        let bands = try Peaks(url).bands(from: 0.5, to: 0.9)
+        let found = [bands.low, bands.middle, bands.high]
+        #expect(found.firstIndex(of: found.max()!) == band)
+        #expect(found[band] > 0.35)
+    }
 }

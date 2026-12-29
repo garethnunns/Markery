@@ -12,12 +12,13 @@ extension Color {
     }
 }
 
-/// "3:07", or "3:07.4".
-func clock(_ seconds: Double, tenths: Bool = false) -> String {
-    let total = Int((max(0, seconds) * 10).rounded(.down))
-    let (minutes, rest) = (total / 600, total % 600)
-    let text = "\(minutes):" + (rest < 100 ? "0" : "") + "\(rest / 10)"
-    return tenths ? text + ".\(rest % 10)" : text
+/// "3:07", or "3:07.4" with places.
+func clock(_ seconds: Double, places: Int = 0) -> String {
+    let parts = places == 0 ? 1 : places == 1 ? 10 : 100
+    // a hair more, as 0.29 is a little less than that when it's multiplied
+    let total = Int((max(0, seconds) * Double(parts) + 1e-6).rounded(.down))
+    let text = String(format: "%d:%02d", total / parts / 60, total / parts % 60)
+    return places == 0 ? text : text + String(format: ".%0\(places)d", total % parts)
 }
 
 /// A fader's travel, from 0 to 1, and the gain it stands for: 6 dB at the top,
@@ -64,27 +65,5 @@ struct Name: View {
         guard isEditing else { return }
         isEditing = false
         if draft != text { rename(draft) }
-    }
-}
-
-struct Waveform: View {
-    let peaks: Peaks?
-    let colour: Color
-    /// The whole width, in seconds.
-    let length: Double
-
-    var body: some View {
-        Canvas { context, size in
-            guard let peaks, length > 0, size.width > 0 else { return }
-            let perPoint = length / size.width
-            var path = Path()
-            for x in stride(from: 0, to: size.width, by: 1) {
-                let start = x * perPoint
-                if start >= peaks.length { break }
-                let tall = max(1, min(1, Double(peaks.loudest(from: start, to: start + perPoint))) * size.height)
-                path.addRect(CGRect(x: x, y: (size.height - tall) / 2, width: 1, height: tall))
-            }
-            context.fill(path, with: .color(colour))
-        }
     }
 }

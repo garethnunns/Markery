@@ -9,6 +9,7 @@ Show.markery/
   project.json                  {"format": 1, "id": "<uuid>"}
   history/<writer>/0001.jsonl   the edits
   media/<sha256>.<extension>    audio and video copied into the project
+  waveforms/<sample>.peaks      what to draw for each file, linked ones too
 ```
 
 It's made to sit in a folder that Dropbox, Google Drive or a NAS shares between people, who may be editing at the same time or offline.
@@ -73,6 +74,18 @@ A file is copied into `media`, or linked where it is with a `path`. A project ca
 - **A copy is used before a link**, if there are both.
 - **`sample`** is the SHA-256 of three pieces of 1,048,576 bytes: from the start, from half the size (rounded down), and the end. For a file no longer than the three, it's the SHA-256 of all of it. With `size` it tells whether a linked file has changed, and finds one that has moved, without reading a recording of a whole show from end to end.
 - **One recording can be in many songs**: each has a clip that plays its own part of it.
+
+### Waveforms
+
+A file's waveform is kept in `waveforms`, named after its media's `sample`, so that it's only worked out once and still shows for somebody who hasn't got the file. One that's missing or can't be read is made again. Numbers are little-endian:
+
+| Bytes | |
+| --- | --- |
+| 8 | `MKPEAKS1` |
+| 8 | The file's length in seconds, as a double |
+| 8 | How many of the next there are in a second, as a double: a 64th of the sample rate |
+| 1 each | The loudest sample on either side in each 64, 255 being full scale |
+| 1 each, three times | The same in each 256, of the two sides mixed: the lows (below 200 Hz), then the middles, then the highs (above 2,500 Hz) |
 
 ## Syncing with a server
 

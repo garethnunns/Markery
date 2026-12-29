@@ -25,6 +25,8 @@ import Observation
             reload()
         }
     }
+    /// Told where it is a few times a second while it plays, and after a jump.
+    @ObservationIgnored var moved: (Double) -> Void = { _ in }
     /// Where the playhead is being dragged to.
     var scrub: Double?
 
@@ -203,6 +205,7 @@ import Observation
 
     func seek(to seconds: Double) {
         resting = min(max(0, seconds), length)
+        moved(resting)
         guard let player else { return }
         player.seek(to: Int64(resting * Double(player.sampleRate)))
     }
@@ -214,6 +217,7 @@ import Observation
         if let failure = status.failure { return stop(failure) }
         if status.isPlaying {
             resting = position
+            moved(resting)
             stopped = 0
             return
         }

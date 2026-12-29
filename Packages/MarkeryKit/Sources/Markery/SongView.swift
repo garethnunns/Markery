@@ -2,7 +2,8 @@ import MarkeryEngine
 import MarkeryModel
 import SwiftUI
 
-/// The chosen song's stems, with a playhead across them.
+/// The chosen song: its ruler, the lanes and the stems, with a playhead across
+/// them all.
 struct SongView: View {
     let document: Document
     let song: Item
@@ -10,53 +11,67 @@ struct SongView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Ruler(length: document.length)
+            Ruler(document: document)
                 .frame(height: 24)
-                .contentShape(Rectangle())
-                .modifier(Seeks(document: document))
+                .onGeometryChange(for: Double.self) {
+                    $0.size.width
+                } action: {
+                    document.view.resize($0)
+                }
                 .padding(.leading, Self.headerWidth)
             Divider()
             ScrollView {
-                LazyVStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    lanes
+                    Divider()
+                    if document.stems.isEmpty {
+                        ContentUnavailableView(
+                            "No Stems", systemImage: "waveform",
+                            description: Text("Drop audio here to add it to this song.")
+                        )
+                        .frame(minHeight: 260)
+                    }
                     ForEach(document.stems) { stem in
                         StemRow(document: document, stem: stem)
                         Divider()
                     }
                 }
             }
+            ScrollBar(view: document.view).padding(.leading, Self.headerWidth)
         }
         .overlay { Playhead(document: document).padding(.leading, Self.headerWidth) }
-        .overlay {
-            if document.stems.isEmpty {
-                ContentUnavailableView(
-                    "No Stems", systemImage: "waveform", description: Text("Drop audio here to add it to this song."))
+    }
+
+    private var lanes: some View {
+        HStack(alignment: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                ForEach(Array(document.lanes.enumerated()), id: \.element.id) { place, lane in
+                    LaneHeader(document: document, lane: lane, place: place).frame(height: LanesView.rowHeight)
+                }
+                Menu {
+                    Button("New Lane") { document.addLane() }
+                    Divider()
+                    ForEach(StemType.all, id: \.id) { type in
+                        Button(type.name, systemImage: type.icon) { document.addLane(following: type) }
+                    }
+                } label: {
+                    Label("Add Lane", systemImage: "plus")
+                } primaryAction: {
+                    document.addLane()
+                }
+                .menuStyle(.button).buttonStyle(.borderless).controlSize(.small).fixedSize()
+                .padding(.horizontal, 10).frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: 26).disabled(!document.canEdit)
+            }
+            .frame(width: Self.headerWidth)
+            if document.lanes.isEmpty {
+                Text("Press M to add a marker at the playhead.").font(.callout).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity).frame(height: 26)
+            } else {
+                Lanes(document: document).frame(height: Double(document.lanes.count) * LanesView.rowHeight)
             }
         }
     }
-}
-
-/// Moves the playhead to where it's clicked or dragged.
-private struct Seeks: ViewModifier {
-    let document: Document
-    @State private var width = 1.0
-
-    func body(content: Content) -> some View {
-        content
-            .onGeometryChange(for: Double.self) {
-                $0.size.width
-            } action: {
-                width = max(1, $0)
-            }
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { document.transport.scrub = place($0.location.x) }
-                    .onEnded {
-                        document.transport.scrub = nil
-                        document.transport.seek(to: place($0.location.x))
-                    })
-    }
-
-    private func place(_ x: Double) -> Double { min(max(0, x / width), 1) * document.length }
 }
 
 private struct Playhead: View {
@@ -64,11 +79,14 @@ private struct Playhead: View {
 
     var body: some View {
         let transport = document.transport
+        let view = document.view
         TimelineView(.animation(paused: !transport.isPlaying)) { _ in
-            GeometryReader { space in
-                let length = document.length
-                Rectangle().fill(Color(hex: Colours.playhead)).frame(width: 1.5)
-                    .offset(x: length > 0 ? transport.position / length * space.size.width : 0)
+            Canvas { context, size in
+                let x = view.x(transport.position)
+                guard x >= 0, x <= size.width else { return }
+                context.fill(
+                    Path(CGRect(x: min(x, size.width - 1.5), y: 0, width: 1.5, height: size.height)),
+                    with: .color(Color(hex: Colours.playhead)))
             }
         }
         .allowsHitTesting(false)
@@ -76,25 +94,33 @@ private struct Playhead: View {
     }
 }
 
-private struct Ruler: View {
-    let length: Double
+/// Which part of the song is on screen, once it's zoomed in.
+private struct ScrollBar: View {
+    let view: Viewport
+    @State private var held: Double?
 
     var body: some View {
-        Canvas { context, size in
-            guard length > 0 else { return }
-            let perPoint = length / size.width
-            let steps = [1.0, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600]
-            let step = steps.first { $0 / perPoint > 64 } ?? 7200
-            for time in stride(from: 0, to: length, by: step) {
-                let x = time / perPoint
-                context.fill(Path(CGRect(x: x, y: 14, width: 1, height: 10)), with: .style(.tertiary))
-                let text = context.resolve(
-                    Text(clock(time)).font(.system(size: 10).monospacedDigit()).foregroundStyle(.secondary))
-                if x + 5 + text.measure(in: size).width < size.width {
-                    context.draw(text, at: CGPoint(x: x + 5, y: 11), anchor: .leading)
-                }
+        GeometryReader { space in
+            let whole = max(view.length, 0.001)
+            let width = max(24, view.span / whole * space.size.width)
+            let travel = max(1, space.size.width - width)
+            let room = max(0.001, whole - view.span)
+            if view.isZoomed {
+                Capsule().fill(held == nil ? .tertiary : .secondary)
+                    .frame(width: width, height: 7).padding(.vertical, 2).contentShape(Rectangle())
+                    .offset(x: view.start / room * travel)
+                    .gesture(
+                        DragGesture(minimumDistance: 0, coordinateSpace: .named("bar"))
+                            .onChanged {
+                                let from = held ?? view.start
+                                held = from
+                                view.scroll(to: from + $0.translation.width / travel * room)
+                            }
+                            .onEnded { _ in held = nil })
             }
         }
+        .coordinateSpace(.named("bar"))
+        .frame(height: 11)
         .accessibilityHidden(true)
     }
 }
@@ -187,18 +213,18 @@ private struct StemRow: View {
     }
 
     @ViewBuilder private var waveform: some View {
-        if let url = stem.url {
-            Waveform(
-                peaks: document.peaks[url], colour: colour.opacity(stem.isMuted ? 0.3 : 0.9), length: document.length
-            )
-            .padding(.vertical, 4)
-            .contentShape(Rectangle())
-            .modifier(Seeks(document: document))
-            .task(id: url) { await document.readPeaks(url) }
-            .accessibilityHidden(true)
-        } else {
-            Label(missing, systemImage: "exclamationmark.triangle")
-                .foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+        ZStack {
+            if let media = stem.media {
+                Waveform(document: document, media: media.id, colour: document.isColoured ? nil : stem.colour)
+                    .opacity(stem.isMuted || stem.url == nil ? 0.3 : 1)
+                    .padding(.vertical, 4)
+                    .task(id: "\(media.id) \(stem.url?.path ?? "")") { await document.readPeaks(of: stem) }
+                    .accessibilityHidden(true)
+            }
+            if stem.url == nil {
+                Label(missing, systemImage: "exclamationmark.triangle")
+                    .padding(.horizontal, 8).padding(.vertical, 4).background(.regularMaterial, in: .capsule)
+            }
         }
     }
 

@@ -33,8 +33,19 @@ import Observation
     private(set) var project: Project
     private(set) var problems: Set<ProjectProblem>
     private(set) var stems: [Stem] = []
-    private(set) var peaks: [URL: Peaks] = [:]
+    /// By the id of the media they're of.
+    private(set) var peaks: [String: Peaks] = [:]
     let transport: Transport
+
+    /// The part of the song that's on screen.
+    let view = Viewport()
+    /// The lanes, which all songs share, and this song's markers in order of
+    /// time.
+    private(set) var lanes: [Lane] = []
+    private(set) var markers: [Marker] = []
+    var chosenMarkers: Set<String> = []
+    /// The lane new markers go in.
+    var chosenLane: String?
 
     var selection: String? { didSet { if selection != oldValue { songChanged() } } }
     var error: String?
@@ -49,6 +60,7 @@ import Observation
     /// Only touched on the main thread, apart from an import, and then nothing
     /// here touches it until that's finished.
     @ObservationIgnored private nonisolated(unsafe) let file: ProjectFile
+    @ObservationIgnored private var shown: String?
     @ObservationIgnored private var importing: Task<Void, Never>?
 
     init(_ file: ProjectFile, transport: Transport = Transport()) {
@@ -59,6 +71,7 @@ import Observation
         problems = file.problems
         selection = lists.lazy.flatMap { self.rows(in: $0) }.first?.id ?? loose.first?.id
         songChanged()
+        transport.moved = { [view] in view.follow($0) }
     }
 
     var name: String { url.deletingPathExtension().lastPathComponent }
@@ -141,14 +154,28 @@ import Observation
         edit("Change type of \(stem.name)", changes)
     }
 
-    /// Reads a stem's waveform, if it hasn't been.
-    func readPeaks(_ url: URL) async {
-        guard peaks[url] == nil, let read = try? await Peaks.read(url) else { return }
-        peaks[url] = read
+    /// Whether waveforms are coloured by what's low, middle and high, rather
+    /// than by stem. It's for this Mac, not the project.
+    var isColoured = UserDefaults.standard.bool(forKey: "colouredWaveforms") {
+        didSet { UserDefaults.standard.set(isColoured, forKey: "colouredWaveforms") }
+    }
+
+    /// Reads a stem's waveform, if it hasn't been. The project keeps it, so
+    /// it's only made once.
+    func readPeaks(of stem: Stem) async {
+        guard let media = stem.media, peaks[media.id] == nil else { return }
+        let saved = file.waveform(of: media)
+        guard let read = try? await Peaks.read(stem.url, saved: saved, saves: canEdit) else { return }
+        peaks[media.id] = read
     }
 
     private func songChanged() {
         let song = song
+        if song?.id != shown {
+            shown = song?.id
+            chosenMarkers = []
+            view.fit()
+        }
         stems =
             song.map { song in
                 let clips = Dictionary(
@@ -163,7 +190,31 @@ import Observation
                         state: media.map(file.find) ?? .missing)
                 }
             } ?? []
+        readMarkers(of: song)
         transport.load(stems, song: song?.id)
+    }
+
+    private func readMarkers(of song: Item?) {
+        lanes = project.all(.lane).sorted(by: .order).map { lane in
+            let type = lane[.stemType]
+            let stem = type.flatMap { project[$0]?[.colour] ?? Colours.stem($0) }
+            return Lane(item: lane, colour: lane[.colour] ?? stem ?? Colours.plain)
+        }
+        let known = Set(lanes.map(\.id))
+        markers =
+            song.map { song in
+                project.all(.marker, of: .song, song.id).compactMap { item in
+                    // One whose lane hasn't synced yet waits for it, and one
+                    // whose lane was removed went with it.
+                    guard let time = item[.time], let lane = item[.lane], known.contains(lane) else { return nil }
+                    return Marker(item, lane: lane, time: time)
+                }.sorted { ($0.time, $0.id) < ($1.time, $1.id) }
+            } ?? []
+        chosenMarkers.formIntersection(markers.map(\.id))
+        if chosenLane.map(known.contains) != true { chosenLane = lanes.first?.id }
+        // Room to see one that's past the end of the audio.
+        let last = markers.last?.time.seconds ?? 0
+        view.length = last > length ? last + 1 : length
     }
 
     // MARK: Changes
@@ -174,7 +225,7 @@ import Observation
     func undo() { change { _ = try file.undo() } }
     func redo() { change { _ = try file.redo() } }
 
-    private func edit(_ label: String, _ changes: [Change]) {
+    func edit(_ label: String, _ changes: [Change]) {
         change {
             try file.introduce(as: NSFullUserName())
             _ = try file.perform(label, changes)
