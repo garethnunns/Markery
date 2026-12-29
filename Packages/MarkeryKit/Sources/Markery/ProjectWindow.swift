@@ -54,6 +54,12 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func addToLane(_ sender: NSMenuItem) { project.addMarker(inLane: sender.tag) }
     @objc func nextMarker(_ sender: Any?) { project.goToMarker(1) }
     @objc func previousMarker(_ sender: Any?) { project.goToMarker(-1) }
+    @objc func addSection(_ sender: Any?) { project.addSection(at: project.transport.position) }
+    @objc func nextSection(_ sender: Any?) { project.goToSection(1) }
+    @objc func previousSection(_ sender: Any?) { project.goToSection(-1) }
+    @objc func addNote(_ sender: Any?) { project.askForNote() }
+    @objc func toggleNotes(_ sender: Any?) { project.showsNotes.toggle() }
+    @objc func toggleLoop(_ sender: Any?) { project.toggleLoop() }
     @objc func newLane(_ sender: Any?) { project.addLane() }
     @objc func zoomIn(_ sender: Any?) { project.view.zoom(2) }
     @objc func zoomOut(_ sender: Any?) { project.view.zoom(0.5) }
@@ -84,14 +90,22 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             item.title = project.transport.isPlaying ? "Pause" : "Play"
             return project.song != nil
         case #selector(goToStart(_:)), #selector(nextMarker(_:)), #selector(previousMarker(_:)),
+            #selector(nextSection(_:)), #selector(previousSection(_:)),
             #selector(zoomIn(_:)), #selector(zoomOut(_:)), #selector(zoomToFit(_:)):
             return project.song != nil
-        case #selector(addMarker(_:)): return project.song != nil && project.canEdit
+        case #selector(addMarker(_:)), #selector(addSection(_:)), #selector(addNote(_:)):
+            return project.song != nil && project.canEdit
         case #selector(newLane(_:)): return project.canEdit
         case #selector(addToLane(_:)):
             let lane = project.lanes.indices.contains(item.tag) ? project.lanes[item.tag] : nil
             item.title = lane?.name ?? "Lane \(item.tag + 1)"
             return lane != nil && project.song != nil && project.canEdit
+        case #selector(toggleLoop(_:)):
+            item.state = project.transport.loop == nil ? .off : .on
+            return project.song != nil
+        case #selector(toggleNotes(_:)):
+            item.title = project.showsNotes ? "Hide Notes" : "Show Notes"
+            return project.song != nil
         case #selector(colourWaveforms(_:)):
             item.state = project.isColoured ? .on : .off
             return true

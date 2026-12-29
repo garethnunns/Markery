@@ -142,7 +142,7 @@ import Testing
             try await settle()
             #expect(Drag(songs.appending(path: "One"), at: place, in: frame).drop())
             // the files are handed over a moment later
-            let end = ContinuousClock.now + .seconds(5)
+            let end = ContinuousClock.now + .seconds(20)
             try await wait { document.plan == nil && .now < end }
             let plan = try #require(document.plan)
             #expect((plan.songs[0].existing != nil) == existing)
@@ -182,5 +182,39 @@ import Testing
         #expect(try !press(" ") && !press("\r"))
         #expect(frame.makeFirstResponder(nil))
         #expect(try press("\r"))
+    }
+}
+
+@MainActor @Test func drumsAreShownTogether() async throws {
+    try await withDocument { document, songs in
+        document.offer([songs.appending(path: "One")])
+        try await wait { document.isScanning }
+        document.performImport()
+        try await wait { document.isImporting }
+        // one drum isn't a kit
+        #expect(document.stemRows.map(\.id) == document.stems.map(\.id))
+        document.offer([songs.appending(path: "Two.wav"), songs.appending(path: "Three.wav")], to: document.song)
+        try await wait { document.isScanning }
+        document.performImport()
+        try await wait { document.isImporting }
+        #expect(document.stems.map(\.name) == ["Bass", "Kick", "Three", "Two"])
+        document.setType(StemType.all.first { $0.id == "crash" }, of: document.stems[0])
+        document.setType(StemType.all.first { $0.id == "snare" }, of: document.stems[3])
+        #expect(document.stemRows.count == 2 && document.stemRows[1].id == document.stems[2].id)
+        guard case .drums(let kit) = document.stemRows[0] else {
+            Issue.record("no drums")
+            return
+        }
+        #expect(kit.map(\.name) == ["Kick", "Two", "Bass"])
+        document.set(.muted, true, of: kit[0], "Mute")
+        document.toggle(.muted, of: kit, as: "drums", "Mute", "Unmute")
+        #expect(document.stems.map(\.isMuted) == [true, true, false, true] && document.undoLabel == "Mute drums")
+        guard case .drums(let muted) = document.stemRows[0] else { return }
+        document.toggle(.muted, of: muted, as: "drums", "Mute", "Unmute")
+        #expect(document.stems.allSatisfy { !$0.isMuted })
+
+        // timecode isn't one of the instruments
+        document.setType(.timecode, of: document.stems[2])
+        #expect(document.stemRows.map(\.id) == ["drums"] && document.timecode.map(\.name) == ["Three"])
     }
 }

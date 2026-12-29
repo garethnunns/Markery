@@ -22,6 +22,8 @@ import Observation
         var icon: String { type?[.icon] ?? "waveform" }
         var colour: String { type?[.colour] ?? Colours.plain }
         var url: URL? { if case .found(let url) = state { url } else { nil } }
+        /// It has a row of its own, above the music.
+        var isTimecode: Bool { type?.id == StemType.timecode.id }
         var isMuted: Bool { track[.muted] == true }
         var isSolo: Bool { track[.solo] == true }
         var gain: Double { track[.gain] ?? 1 }
@@ -35,6 +37,8 @@ import Observation
     private(set) var stems: [Stem] = []
     /// By the id of the media they're of.
     private(set) var peaks: [String: Peaks] = [:]
+    /// What timecode there is in the timecode stems, the same way.
+    private(set) var timecodeRuns: [String: [TimecodeRun]] = [:]
     let transport: Transport
 
     /// The part of the song that's on screen.
@@ -43,7 +47,21 @@ import Observation
     /// time.
     private(set) var lanes: [Lane] = []
     private(set) var markers: [Marker] = []
-    var chosenMarkers: Set<String> = []
+    var chosenMarkers: Set<String> = [] { didSet { if !chosenMarkers.isEmpty { chosenSection = nil } } }
+    private(set) var sections: [SongSection] = []
+    var chosenSection: String? { didSet { if chosenSection != nil { chosenMarkers = [] } } }
+    /// The whole song's first, then in order of time.
+    private(set) var notes: [Note] = []
+    var chosenNote: String?
+    var showsNotes = UserDefaults.standard.bool(forKey: "showsNotes") {
+        didSet { UserDefaults.standard.set(showsNotes, forKey: "showsNotes") }
+    }
+    /// Counts up to ask for the cursor to go in the new note.
+    var noteAsked = 0
+    /// Where the next note goes, once it has been asked for.
+    var noteTime: Double?
+    /// The last loop here, to turn on again.
+    @ObservationIgnored var lastLoop: Range<Double>?
     /// The lane new markers go in.
     var chosenLane: String?
 
@@ -148,6 +166,48 @@ import Observation
         edit("\(label) \(stem.name)", [Change(stem.id).setting(field, value)])
     }
 
+    /// Whether the drums are folded into one row. It's for this Mac, not the
+    /// project.
+    var foldsDrums = UserDefaults.standard.bool(forKey: "foldsDrums") {
+        didSet { UserDefaults.standard.set(foldsDrums, forKey: "foldsDrums") }
+    }
+
+    /// A row in the list of stems: one, or all the drums where the first of
+    /// them is.
+    enum StemGroup: Identifiable {
+        case stem(Stem)
+        case drums([Stem])
+        var id: String {
+            switch self {
+            case .stem(let stem): stem.id
+            case .drums: "drums"
+            }
+        }
+    }
+
+    var timecode: [Stem] { stems.filter(\.isTimecode) }
+
+    /// All but the timecode.
+    var stemRows: [StemGroup] {
+        let stems = stems.filter { !$0.isTimecode }
+        let place = { (stem: Stem) in stem.type.flatMap { StemType.kit.firstIndex(of: $0.id) } }
+        let kit = stems.enumerated().filter { place($0.element) != nil }
+            .sorted { (place($0.element)!, $0.offset) < (place($1.element)!, $1.offset) }.map(\.element)
+        guard kit.count > 1 else { return stems.map(StemGroup.stem) }
+        var hasKit = false
+        return stems.compactMap { stem in
+            guard place(stem) != nil else { return .stem(stem) }
+            defer { hasKit = true }
+            return hasKit ? nil : .drums(kit)
+        }
+    }
+
+    /// Mutes or solos some stems together, or undoes that if they all are.
+    func toggle(_ field: Field<Bool>, of stems: [Stem], as name: String, _ on: String, _ off: String) {
+        let isOn = stems.allSatisfy { $0.track[field] == true }
+        edit("\(isOn ? off : on) \(name)", stems.map { Change($0.id).setting(field, isOn ? nil : true) })
+    }
+
     func setType(_ type: StemType?, of stem: Stem) {
         var changes = [Change(stem.id).setting(.stemType, type?.id)]
         if let type, project[type.id] == nil { changes.append(type.change) }
@@ -169,11 +229,23 @@ import Observation
         peaks[media.id] = read
     }
 
+    /// Reads the timecode in a stem, if it hasn't been.
+    func readTimecode(of stem: Stem) async {
+        guard let media = stem.media, let url = stem.url, timecodeRuns[media.id] == nil else { return }
+        guard let runs = try? await TimecodeRun.read(url) else { return }
+        timecodeRuns[media.id] = runs
+    }
+
     private func songChanged() {
         let song = song
         if song?.id != shown {
             shown = song?.id
             chosenMarkers = []
+            chosenSection = nil
+            chosenNote = nil
+            noteTime = nil
+            lastLoop = nil
+            transport.loop = nil
             view.fit()
         }
         stems =
@@ -194,6 +266,23 @@ import Observation
         transport.load(stems, song: song?.id)
     }
 
+    private func readSections(of song: Item?) {
+        guard let song else {
+            (sections, notes) = ([], [])
+            return
+        }
+        let starts = project.all(.section, of: .song, song.id).compactMap { item in item[.time].map { (item, $0) } }
+            .sorted { ($0.1, $0.0.id) < ($1.1, $1.0.id) }
+        sections = starts.enumerated().map { place, start in
+            let next = place + 1 < starts.count ? starts[place + 1].1 : Ticks(seconds: length)
+            return SongSection(item: start.0, time: start.1, end: max(start.1, next))
+        }
+        notes = project.all(.note, of: .song, song.id).map(Note.init).sorted {
+            ($0.time ?? Ticks(-1), $0.id) < ($1.time ?? Ticks(-1), $1.id)
+        }
+        if let chosen = chosenSection, !sections.contains(where: { $0.id == chosen }) { chosenSection = nil }
+    }
+
     private func readMarkers(of song: Item?) {
         lanes = project.all(.lane).sorted(by: .order).map { lane in
             let type = lane[.stemType]
@@ -212,8 +301,9 @@ import Observation
             } ?? []
         chosenMarkers.formIntersection(markers.map(\.id))
         if chosenLane.map(known.contains) != true { chosenLane = lanes.first?.id }
+        readSections(of: song)
         // Room to see one that's past the end of the audio.
-        let last = markers.last?.time.seconds ?? 0
+        let last = max(markers.last?.time.seconds ?? 0, sections.last?.time.seconds ?? 0)
         view.length = last > length ? last + 1 : length
     }
 

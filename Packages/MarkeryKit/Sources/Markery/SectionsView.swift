@@ -1,0 +1,226 @@
+import AppKit
+import MarkeryModel
+import SwiftUI
+
+/// The song's sections, end to end.
+final class SectionsView: TimelinePart, NSMenuItemValidation {
+    static let height = 24.0
+    /// The section whose start is being dragged, and where to.
+    private var moving: (section: SongSection, to: Ticks)?
+
+    private var chosen: SongSection? { document.sections.first { $0.id == document.chosenSection } }
+
+    func refresh() {
+        needsDisplay = true
+        window?.invalidateCursorRects(for: self)
+    }
+
+    /// Where each starts and ends on screen, with the one that's being dragged
+    /// where it has got to.
+    private var places: [(section: SongSection, start: Double, end: Double)] {
+        let starts = document.sections.map { view.x((moving?.section.id == $0.id ? moving!.to : $0.time).seconds) }
+        return document.sections.enumerated().map { place, section in
+            (section, starts[place], place + 1 < starts.count ? starts[place + 1] : view.x(section.end.seconds))
+        }
+    }
+
+    override func draw(_ dirty: NSRect) {
+        for (section, start, end) in places where end > 0 && start < bounds.width {
+            let colour = NSColor(cgColor: .hex(section.colour))!
+            let isChosen = section.id == document.chosenSection
+            colour.withAlphaComponent(isChosen ? 0.65 : 0.35).setFill()
+            NSRect(x: start, y: 1, width: max(1, end - start - 1), height: bounds.height - 2).fill()
+            colour.setFill()
+            NSRect(x: start, y: 1, width: 2, height: bounds.height - 2).fill()
+            // Its name stays in sight while any of it is.
+            let left = max(start, 0) + 7
+            guard end - left > 12 else { continue }
+            let style = NSMutableParagraphStyle()
+            style.lineBreakMode = .byTruncatingTail
+            (section.name as NSString).draw(
+                in: NSRect(x: left, y: 5, width: end - left - 4, height: 15),
+                withAttributes: [
+                    .font: NSFont.systemFont(ofSize: 11, weight: isChosen ? .semibold : .regular),
+                    .foregroundColor: NSColor.labelColor, .paragraphStyle: style,
+                ])
+        }
+    }
+
+    override func resetCursorRects() {
+        guard document.canEdit else { return }
+        for (_, start, _) in places {
+            addCursorRect(NSRect(x: start - 4, y: 0, width: 8, height: bounds.height), cursor: .resizeLeftRight)
+        }
+    }
+
+    // MARK: The mouse
+
+    override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
+        let x = x(of: event)
+        let edge = places.last { abs($0.start - x) <= 4 }?.section
+        let section = edge ?? places.last { $0.start <= x && x < $0.end }?.section
+        document.chosenSection = section?.id
+        if section == nil { document.chosenMarkers = [] }
+        if event.clickCount == 2, document.canEdit {
+            if section == nil { document.addSection(at: min(max(0, view.seconds(x)), document.length)) }
+            if let chosen { edit(chosen) }
+        } else if let edge, document.canEdit {
+            moving = (edge, edge.time)
+        } else if section == nil {
+            document.transport.seek(to: view.seconds(x))
+        }
+        refresh()
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let section = moving?.section else { return }
+        var time = Ticks(seconds: view.seconds(x(of: event)))
+        if !event.modifierFlags.contains(.command) { time = document.snap(time, within: 6 * view.perPoint) }
+        moving = (section, document.limit(time, of: section))
+        needsDisplay = true
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        if let moving, moving.to != moving.section.time { document.change(moving.section, time: moving.to) }
+        moving = nil
+        refresh()
+    }
+
+    private func edit(_ section: SongSection) {
+        let start = max(0, view.x(section.time.seconds))
+        showDetails(at: NSRect(x: start, y: 2, width: 20, height: bounds.height - 4)) { close in
+            Details(name: section.name, time: section.time, close: close) { [document] in
+                document.change(section, name: $0.name, time: $0.time == section.time ? nil : $0.time)
+            }
+        }
+    }
+
+    // MARK: Its menu
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let x = x(of: event)
+        guard let section = places.last(where: { $0.start <= x && x < $0.end })?.section else { return nil }
+        document.chosenSection = section.id
+        refresh()
+        let menu = NSMenu()
+        let name = NSMenuItem(title: "Name", action: nil, keyEquivalent: "")
+        name.submenu = NSMenu()
+        for text in SongSection.names { name.submenu?.addItem(item(text, #selector(setName(_:)), text)) }
+        let colour = NSMenuItem(title: "Colour", action: nil, keyEquivalent: "")
+        colour.submenu = NSMenu()
+        for (text, value) in Colours.lanes {
+            let item = item(text, #selector(setColour(_:)), value)
+            item.image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(paletteColors: [NSColor(cgColor: .hex(value))!]))
+            colour.submenu?.addItem(item)
+        }
+        menu.items = [
+            item("Edit…", #selector(editSection(_:))), name, colour, .separator(),
+            item("Loop", #selector(loopSection(_:))), .separator(), item("Delete", #selector(delete(_:))),
+        ]
+        return menu
+    }
+
+    private func item(_ title: String, _ action: Selector, _ value: String? = nil) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        item.representedObject = value
+        return item
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(selectAll(_:)): !document.markers.isEmpty
+        case #selector(loopSection(_:)): chosen != nil
+        default: document.canEdit && (chosen != nil || !document.chosenMarkers.isEmpty)
+        }
+    }
+
+    @objc private func editSection(_ sender: Any?) { if let chosen { edit(chosen) } }
+    @objc private func loopSection(_ sender: Any?) { if let chosen { document.loop(chosen.range) } }
+    @objc private func setName(_ item: NSMenuItem) {
+        if let chosen, let name = item.representedObject as? String { document.change(chosen, name: name) }
+    }
+    @objc private func setColour(_ item: NSMenuItem) {
+        if let chosen, let colour = item.representedObject as? String { document.change(chosen, colour: colour) }
+    }
+
+    // MARK: VoiceOver
+
+    override func isAccessibilityElement() -> Bool { false }
+    override func accessibilityChildren() -> [Any]? {
+        places.filter { $0.end > 0 && $0.start < bounds.width }.map { section, start, end in
+            element(
+                "\(section.name.isEmpty ? "Section" : section.name), \(text(section.time))",
+                NSRect(x: max(0, start), y: 0, width: min(end, bounds.width) - max(0, start), height: bounds.height))
+        }
+    }
+}
+
+struct Sections: View {
+    let document: Document
+
+    var body: some View {
+        let view = document.view
+        let _ = (document.sections.count, document.chosenSection)
+        Part(place: [view.start, view.perPoint, view.length]) {
+            SectionsView(document)
+        } update: {
+            $0.refresh()
+        }
+    }
+}
+
+/// The name and time of a marker or a section, and a marker's number and note.
+/// It's kept when it closes.
+struct Details: View {
+    struct Answer {
+        var name: String
+        var time: Ticks
+        var number: String?
+        var note: String?
+    }
+
+    @State private var answer: Answer
+    @State private var time: String
+    @State private var isCancelled = false
+    @FocusState private var isNaming: Bool
+    private let before: Ticks
+    private let close: () -> Void
+    private let save: (Answer) -> Void
+
+    init(
+        name: String, time: Ticks, number: String? = nil, note: String? = nil, close: @escaping () -> Void,
+        save: @escaping (Answer) -> Void
+    ) {
+        _answer = State(initialValue: Answer(name: name, time: time, number: number, note: note))
+        _time = State(initialValue: text(time))
+        before = time
+        self.close = close
+        self.save = save
+    }
+
+    var body: some View {
+        Form {
+            TextField("Name", text: $answer.name).focused($isNaming)
+            if let number = Binding($answer.number) { TextField("Number", text: number) }
+            TextField("Time", text: $time).foregroundStyle(
+                moment(time) == nil ? Color(hex: Colours.warning) : Color.primary)
+            if let note = Binding($answer.note) { TextField("Note", text: note, axis: .vertical).lineLimit(2...5) }
+        }
+        .onSubmit(close)
+        .onExitCommand {
+            isCancelled = true
+            close()
+        }
+        .padding().frame(width: 280)
+        .onAppear { isNaming = true }
+        .onDisappear {
+            guard !isCancelled else { return }
+            // It's only written to the thousandth, so left alone it isn't set.
+            if time != text(before), let moved = moment(time) { answer.time = moved }
+            save(answer)
+        }
+    }
+}

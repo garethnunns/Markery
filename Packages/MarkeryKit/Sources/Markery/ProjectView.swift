@@ -41,6 +41,9 @@ struct ProjectView: View {
     @ViewBuilder private var detail: some View {
         if let song = document.song {
             SongView(document: document, song: song).id(song.id)
+                .inspector(isPresented: $document.showsNotes) {
+                    NotesPanel(document: document).inspectorColumnWidth(min: 200, ideal: 260, max: 420)
+                }
         } else if document.project.all(.song).isEmpty {
             ContentUnavailableView {
                 Label("Drop Songs or Stems Here", systemImage: "waveform.badge.plus")
@@ -79,6 +82,11 @@ struct ProjectView: View {
                 transport.isPlaying ? "Pause" : "Play", systemImage: transport.isPlaying ? "pause.fill" : "play.fill"
             ) { transport.toggle() }
             .help(transport.isPlaying ? "Pause" : "Play")
+            Toggle(
+                "Loop", systemImage: "repeat",
+                isOn: Binding(get: { transport.loop != nil }, set: { _ in document.toggleLoop() })
+            )
+            .help("Go round the section or markers you've chosen").disabled(document.song == nil)
         }
         ToolbarItem(placement: .principal) {
             TimelineView(.animation(minimumInterval: 1 / 30, paused: !transport.isPlaying)) { _ in
@@ -101,6 +109,9 @@ struct ProjectView: View {
                 Label(transport.device?.name ?? transport.chosen ?? "Output", systemImage: "hifispeaker.fill")
             }
             .help("Where the sound goes")
+        }
+        ToolbarItem(placement: .primaryAction) {
+            Toggle("Notes", systemImage: "note.text", isOn: $document.showsNotes).help("This song's notes")
         }
         ToolbarItem(placement: .primaryAction) {
             if document.isScanning {

@@ -67,6 +67,12 @@ private final class MenuBar: NSMenu {
                 item("Next Marker", #selector(ProjectWindow.nextMarker(_:)), "k", []),
                 item("Previous Marker", #selector(ProjectWindow.previousMarker(_:)), "j", []),
                 .separator(),
+                item("Add Section", #selector(ProjectWindow.addSection(_:)), "s", []),
+                item("Next Section", #selector(ProjectWindow.nextSection(_:)), "k", .shift),
+                item("Previous Section", #selector(ProjectWindow.previousSection(_:)), "j", .shift),
+                .separator(),
+                item("Add Note", #selector(ProjectWindow.addNote(_:)), "n", []),
+                .separator(),
                 item("New Lane", #selector(ProjectWindow.newLane(_:)), "l", [.command, .shift]),
             ])
         // ⌘= too, as + is Shift and = on most keyboards
@@ -81,6 +87,7 @@ private final class MenuBar: NSMenu {
                 item("Zoom Out", #selector(ProjectWindow.zoomOut(_:)), "-"),
                 item("Show All of the Song", #selector(ProjectWindow.zoomToFit(_:)), "0"),
                 .separator(),
+                item("Show Notes", #selector(ProjectWindow.toggleNotes(_:)), "n", [.command, .option]),
                 item("Colour Waveforms by Frequency", #selector(ProjectWindow.colourWaveforms(_:))),
             ])
         add(
@@ -88,6 +95,7 @@ private final class MenuBar: NSMenu {
             [
                 item("Play", #selector(ProjectWindow.playOrPause(_:)), " ", []),
                 item("Go to Start", #selector(ProjectWindow.goToStart(_:)), "\r", []),
+                item("Loop", #selector(ProjectWindow.toggleLoop(_:)), "l", []),
             ])
         NSApp.windowsMenu = add(
             "Window", to: main,

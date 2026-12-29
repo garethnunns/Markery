@@ -3,7 +3,7 @@ import MarkeryModel
 import SwiftUI
 
 /// The lanes and their markers.
-final class LanesView: TimelinePart, NSMenuItemValidation, NSPopoverDelegate {
+final class LanesView: TimelinePart, NSMenuItemValidation {
     static let rowHeight = 30.0
 
     private enum Drag {
@@ -16,7 +16,6 @@ final class LanesView: TimelinePart, NSMenuItemValidation, NSPopoverDelegate {
     private var drag: Drag?
     /// Pressed on nothing: a click moves the playhead, a drag chooses.
     private var pressed: NSPoint?
-    private var popover: NSPopover?
     private var tabs: [String: CGImage] = [:]
     /// Laying out text is most of the work of drawing it.
     private var lines: [String: (line: CTLine, width: Double)] = [:]
@@ -216,7 +215,7 @@ final class LanesView: TimelinePart, NSMenuItemValidation, NSPopoverDelegate {
             // A click that slips a little isn't a move.
             if by == Ticks(0), lane == nil, abs(point.x - from.x) + abs(point.y - from.y) < 4 { return }
             var time = held.time + Ticks(seconds: (point.x - from.x) * view.perPoint)
-            if !event.modifierFlags.contains(.command) { time = snapped(time) }
+            if !event.modifierFlags.contains(.command) { time = document.snap(time, within: 6 * view.perPoint) }
             let chosen = document.markers.filter { document.chosenMarkers.contains($0.id) }
             let isOneLane = chosen.allSatisfy { $0.lane == held.lane }
             drag = .moving(
@@ -248,17 +247,6 @@ final class LanesView: TimelinePart, NSMenuItemValidation, NSPopoverDelegate {
         pressed = nil
         drag = nil
         needsDisplay = true
-    }
-
-    /// To the playhead, or a marker that isn't being moved, within a few
-    /// points. ⌘ stops it.
-    private func snapped(_ time: Ticks) -> Ticks {
-        let still = document.markers.filter { !document.chosenMarkers.contains($0.id) }.map(\.time)
-        let near = (still + [Ticks(seconds: document.transport.position)]).min {
-            abs($0.value - time.value) < abs($1.value - time.value)
-        }
-        guard let near, abs((near - time).seconds) < 6 * view.perPoint else { return time }
-        return near
     }
 
     // MARK: Its menu
@@ -304,16 +292,15 @@ final class LanesView: TimelinePart, NSMenuItemValidation, NSPopoverDelegate {
         guard document.canEdit, let row = lanes.firstIndex(where: { $0.id == marker.lane }), window != nil else {
             return
         }
-        popover?.close()
-        let popover = NSPopover()
-        popover.behavior = .transient
-        popover.contentViewController = NSHostingController(
-            rootView: MarkerDetails(document: document, marker: marker) { [weak popover] in popover?.close() })
-        let x = min(max(5, view.x(marker.time.seconds)), bounds.width - 5)
-        popover.show(
-            relativeTo: NSRect(x: x - 5, y: Double(row) * Self.rowHeight + 7, width: 10, height: 16), of: self,
-            preferredEdge: .maxY)
-        self.popover = popover
+        let x = view.x(marker.time.seconds)
+        showDetails(at: NSRect(x: x - 5, y: Double(row) * Self.rowHeight + 7, width: 10, height: 16)) { close in
+            Details(
+                name: marker.name, time: marker.time, number: marker.item[.number] ?? "",
+                note: marker.item[.note] ?? "", close: close
+            ) { [document] in
+                document.change(marker, name: $0.name, number: $0.number ?? "", note: $0.note ?? "", time: $0.time)
+            }
+        }
     }
 
     // MARK: VoiceOver
@@ -325,55 +312,9 @@ final class LanesView: TimelinePart, NSMenuItemValidation, NSPopoverDelegate {
             let x = view.x(marker.time.seconds)
             guard x >= 0, x <= bounds.width else { return nil }
             let name = marker.label.isEmpty ? "Marker" : marker.label
-            let element = NSAccessibilityElement()
-            element.setAccessibilityRole(.staticText)
-            element.setAccessibilityLabel("\(name), \(text(marker.time)), \(lanes[row].name)")
-            element.setAccessibilityParent(self)
-            element.setAccessibilityFrameInParentSpace(
+            return element(
+                "\(name), \(text(marker.time)), \(lanes[row].name)",
                 NSRect(x: x - 5, y: Double(row) * Self.rowHeight, width: 10, height: Self.rowHeight))
-            return element
-        }
-    }
-}
-
-/// A marker's name, number, note and time. It's kept when it closes.
-private struct MarkerDetails: View {
-    let document: Document
-    let marker: Marker
-    let close: () -> Void
-    @State private var name = ""
-    @State private var number = ""
-    @State private var note = ""
-    @State private var time = ""
-    @State private var isCancelled = false
-    @FocusState private var isNaming: Bool
-
-    var body: some View {
-        Form {
-            TextField("Name", text: $name).focused($isNaming)
-            TextField("Number", text: $number)
-            TextField("Time", text: $time).foregroundStyle(
-                moment(time) == nil ? Color(hex: Colours.warning) : Color.primary)
-            TextField("Note", text: $note, axis: .vertical).lineLimit(2...5)
-        }
-        .onSubmit(close)
-        .onExitCommand {
-            isCancelled = true
-            close()
-        }
-        .padding().frame(width: 280)
-        .onAppear {
-            name = marker.name
-            number = marker.item[.number] ?? ""
-            note = marker.item[.note] ?? ""
-            time = text(marker.time)
-            isNaming = true
-        }
-        .onDisappear {
-            guard !isCancelled else { return }
-            // It's only written to the thousandth, so left alone it's not set.
-            let moved = time == text(marker.time) ? nil : moment(time)
-            document.change(marker, name: name, number: number, note: note, time: moved ?? marker.time)
         }
     }
 }

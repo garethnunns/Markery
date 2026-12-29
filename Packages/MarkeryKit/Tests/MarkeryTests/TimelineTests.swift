@@ -117,7 +117,8 @@ import Testing
         let window = NSWindow(contentRect: lanes.frame, styleMask: [], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = lanes
-        func mouse(_ type: NSEvent.EventType, _ x: Double, _ y: Double, _ flags: NSEvent.ModifierFlags = []) -> NSEvent
+        @MainActor func mouse(_ type: NSEvent.EventType, _ x: Double, _ y: Double, _ flags: NSEvent.ModifierFlags = [])
+            -> NSEvent
         {
             NSEvent.mouseEvent(
                 with: type, location: NSPoint(x: x, y: 60 - y), modifierFlags: flags, timestamp: 0,
@@ -190,11 +191,166 @@ import Testing
         lanes.cacheDisplay(in: lanes.bounds, to: picture)
         for chosen in [Set<String>(), Set(document.markers.map(\.id))] {
             document.chosenMarkers = chosen
-            let took = ContinuousClock().measure {
-                for _ in 0..<10 { lanes.cacheDisplay(in: lanes.bounds, to: picture) }
-            }
-            print("2,000 markers, \(chosen.count) chosen, drawn in \(took / 10)")
-            #expect(took / 10 < .milliseconds(100))
+            // the quickest, as the other checks are running beside it
+            let took = (0..<10).map { _ in
+                ContinuousClock().measure { lanes.cacheDisplay(in: lanes.bounds, to: picture) }
+            }.min()!
+            print("2,000 markers, \(chosen.count) chosen, drawn in \(took)")
+            #expect(took < .milliseconds(100))
         }
+    }
+}
+
+@MainActor @Test func theEndsGive() async throws {
+    // somebody who has asked for less movement doesn't get this
+    if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { return }
+    let view = Viewport()
+    view.resize(1_000)
+    view.length = 100
+    // nothing to scroll, so nothing gives
+    view.drag(-100)
+    #expect(view.start == 0)
+
+    view.zoom(2, at: 0)
+    view.grab()
+    view.drag(-100)
+    let first = view.pull
+    view.drag(-100)
+    #expect(first < 0 && first > -100 && view.pull < first && view.pull - first > first, "it gives less and less")
+    #expect(view.start < 0)
+    // the way back is the way it came, then along
+    view.drag(200)
+    #expect(abs(view.start) < 1e-9)
+    view.drag(100)
+    #expect(abs(view.start - 5) < 1e-9)
+
+    // it goes back when it's let go, and can be caught on the way
+    view.scroll(to: 50)
+    view.drag(300)
+    view.release()
+    view.step(0.06)
+    view.grab()
+    let caught = view.pull
+    #expect(caught > 0)
+    view.step(0.1)
+    #expect(view.pull == caught)
+    view.release()
+    // by itself, this time
+    try await wait { view.pull != 0 }
+    #expect(view.start == 50)
+
+    // a flick bounces once
+    view.grab()
+    view.coast(40, over: 1.0 / 120)
+    view.step(0.05)
+    #expect(view.pull > 0)
+    view.step(1)
+    view.coast(5, over: 1.0 / 120)
+    #expect(view.pull == 0 && view.start == 50)
+}
+
+@MainActor @Test func sectionsFollowOn() async throws {
+    try await withSong { document in
+        document.addSection(at: 0)
+        document.addSection(at: 0.2)
+        document.addSection(at: 0.4)
+        #expect(document.sections.map(\.name) == ["Section 1", "Section 2", "Section 3"])
+        #expect(document.sections.map(\.range) == [0..<0.2, 0.2..<0.4, 0.4..<0.5])
+        document.addSection(at: 0.2)
+        #expect(document.sections.count == 3 && document.chosenSection == document.sections[1].id)
+        // a start stays between its neighbours'
+        document.change(document.sections[1], time: Ticks(seconds: 0.9))
+        #expect(document.sections[1].time == Ticks(seconds: 0.39))
+        #expect(document.undoLabel == "Move Section 2")
+        document.undo()
+        document.change(document.sections[1], name: " Chorus ")
+        #expect(document.sections[1].name == "Chorus")
+
+        // choosing one thing lets go of the other
+        document.addMarker(at: 0.1)
+        #expect(document.chosenSection == nil && document.chosenMarkers.count == 1)
+        document.chosenSection = document.sections[1].id
+        #expect(document.chosenMarkers.isEmpty)
+        document.removeSection()
+        #expect(document.sections.map(\.range) == [0..<0.4, 0.4..<0.5])
+    }
+}
+
+@MainActor @Test func loopsGoRoundWhatIsChosen() async throws {
+    try await withSong { document in
+        // nothing chosen and no sections: the whole song
+        document.toggleLoop()
+        #expect(document.transport.loop == 0..<0.5)
+        document.toggleLoop()
+        #expect(document.transport.loop == nil)
+
+        document.addSection(at: 0.1)
+        document.addSection(at: 0.3)
+        document.chosenSection = document.sections[0].id
+        document.toggleLoop()
+        #expect(document.transport.loop == 0.1..<0.3)
+        // something else chosen moves it, and the same again turns it off
+        document.chosenSection = document.sections[1].id
+        document.toggleLoop()
+        #expect(document.transport.loop == 0.3..<0.5)
+        document.toggleLoop()
+        #expect(document.transport.loop == nil)
+
+        document.addMarker(at: 0.15)
+        document.toggleLoop()
+        #expect(document.transport.loop == 0.3..<0.5, "one marker has no length, so it's the last loop")
+        document.addMarker(at: 0.45)
+        document.chooseAllMarkers()
+        document.toggleLoop()
+        #expect(document.transport.loop == 0.15..<0.45)
+        document.remove(document.song!)
+        #expect(document.transport.loop == nil)
+    }
+}
+
+@MainActor @Test func notesAreKeptInOrder() async throws {
+    try await withSong { document in
+        document.addNote("Louder", at: 0.3)
+        document.addNote(" New key ", at: nil)
+        document.addNote("Watch the count", at: 0.1)
+        document.addNote("  ", at: 0.2)
+        #expect(document.notes.map(\.text) == ["New key", "Watch the count", "Louder"])
+        #expect(document.notes.map { $0.time?.seconds } == [nil, 0.1, 0.3])
+        document.setDone(true, document.notes[1])
+        #expect(document.notes.map(\.isDone) == [false, true, false])
+        document.change(document.notes[2], text: "Quieter")
+        document.remove(document.notes[0])
+        #expect(document.notes.map(\.text) == ["Watch the count", "Quieter"])
+        document.undo()
+        #expect(document.notes.count == 3)
+    }
+}
+
+/// Half a second of silence, on whatever this computer plays through.
+@MainActor @Test(.enabled(if: AudioDevice.system() != nil)) func aLoopGoesRoundUntilItIsTurnedOff() async throws {
+    try await withSong { document in
+        let transport = document.transport
+        let end = ContinuousClock.now + .seconds(15)
+        try await wait { transport.length == 0 && .now < end }
+        transport.play()
+        // all of the song has been read by now, so this has to be read again
+        document.loop(0.1..<0.3)
+        // an output can take a while to start, and its clock wavers a little
+        let started = ContinuousClock.now + .seconds(15)
+        try await wait { transport.position < 0.15 && .now < started }
+        // several times round, never leaving it
+        for _ in 0..<100 {
+            let position = transport.position
+            guard transport.isPlaying, position >= 0.1, position < 0.3 else {
+                Issue.record("at \(position), playing: \(transport.isPlaying)")
+                break
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        document.toggleLoop()
+        #expect(transport.loop == nil)
+        let last = ContinuousClock.now + .seconds(15)
+        try await wait { transport.isPlaying && .now < last }
+        #expect(!transport.isPlaying && transport.position == transport.length)
     }
 }

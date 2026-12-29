@@ -9,6 +9,9 @@ What macOS, Core Audio, Swift and other programs have surprised us with. Add to 
 - LTC can be worked out from the position alone: the correction bit (59 at 25 fps, 27 at the rest) keeps the number of ones even, so each frame starts the same way up. No state means a jump or loop is right from its first sample.
 - `ExtAudioFile` converts sample rates as it reads, but starts its filter again after a seek. Loop points are tested to the sample only for files at the engine's rate.
 
+- LTC has no checksum, so a click can turn a frame into a different, valid one. `TimecodeRun` only believes a frame that follows on from one beside it.
+- The label in LTC can't tell 23.976 from 24, or 29.97 without drop from 30. Only how long the frames take can.
+
 ## Drawing
 
 Measured with `timeline-spike`: 16 waveforms and 2,000 markers, 1600 by 860 points, on a 120 Hz display. Core Animation layers are enough, with no Metal: 3,602 frames and none late.
@@ -25,10 +28,12 @@ Measured with `timeline-spike`: 16 waveforms and 2,000 markers, 1600 by 860 poin
 - A menu takes the key of an item that's turned off, and does nothing with it. A shortcut with no modifier (Space to play) has to be passed over in the menu bar's `performKeyEquivalent` while text is being typed.
 - `actool` turns an Icon Composer `.icon` into both `Assets.car` and an `.icns`, from the command line, so the app needs no Xcode project.
 - System Events only lists windows on the Space in front, so a script that drives the app loses it when somebody changes Space, and its keystrokes go to whatever they're using.
-
 - An `NSView` isn't clipped to its bounds unless `clipsToBounds` is set, so a timeline scrolled along draws over whatever is to its left.
 - Stroking one path made of 2,000 small shapes took 200 ms. Drawing the shape once to an image and stamping it took 26 ms, and `drawsAsynchronously` moves that off the main thread.
 - `open -n -g -a Markery.app --args -colouredWaveforms YES` tries a setting without saving it, and doesn't take over the screen.
+
+- `open -a` with a path to one build goes to whichever copy is already running, the installed one included. `-n` starts the one that was asked for.
+- SwiftUI has a `Section` and a `TimelineView` of its own, so ours are `SongSection` and `TimelinePart`.
 
 ## Swift
 

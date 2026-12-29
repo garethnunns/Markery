@@ -27,6 +27,8 @@ import Observation
     }
     /// Told where it is a few times a second while it plays, and after a jump.
     @ObservationIgnored var moved: (Double) -> Void = { _ in }
+    /// The part that goes round, in seconds. It isn't saved.
+    var loop: Range<Double>? { didSet { if loop != oldValue { setLoop(after: oldValue) } } }
     /// Where the playhead is being dragged to.
     var scrub: Double?
 
@@ -114,6 +116,7 @@ import Observation
                 length = player.map { Double($0.length) / Double($0.sampleRate) } ?? 0
                 if tracks.isEmpty { problem = "None of this song's files can be played." }
                 setMix()
+                setLoop(after: nil)
                 seek(to: resting)
                 if playsWhenLoaded { play() }
             }
@@ -142,11 +145,30 @@ import Observation
     /// Straight to the engine, for while a fader is moving.
     func setGain(_ gain: Double, of stem: Document.Stem) {
         guard let track = tracks.firstIndex(of: stem.id), let player else { return }
-        let isHeard = !stem.isMuted && (stem.isSolo || !stems.contains(where: \.isSolo))
+        // Timecode carries on whatever is soloed.
+        let isAlone = stems.contains { $0.isSolo && !$0.isTimecode }
+        let isHeard = !stem.isMuted && (stem.isTimecode || stem.isSolo || !isAlone)
         player.setGain(isHeard ? Float(gain) : 0, track: track)
         // Not played at all if the device hasn't got the output, rather than
         // turning up somewhere it wasn't sent.
         player.setOutput(stem.output < source.device?.outputs ?? 0 ? stem.output : nil, track: track)
+    }
+
+    // MARK: Looping
+
+    private func setLoop(after old: Range<Double>?) {
+        guard let player else { return }
+        let rate = Double(player.sampleRate)
+        player.setLoop(
+            loop.map { loop in
+                let end = min(Int64((loop.upperBound * rate).rounded()), player.length)
+                return min(Int64((loop.lowerBound * rate).rounded()), end)..<end
+            })
+        // It reads about two seconds ahead, so what's been read may go past the
+        // new end, or round the old one: read it again from here.
+        let at = position
+        let isNear = [old, loop].contains { $0.map { at < $0.upperBound && at + 2.5 > $0.upperBound } ?? false }
+        if !isPlaying || isNear { player.seek(to: Int64((at * rate).rounded())) }
     }
 
     // MARK: Playing
@@ -159,7 +181,19 @@ import Observation
         let status = player.status
         guard status.isPlaying else { return resting }
         let ahead = (Double(mach_absolute_time()) - Double(status.hostTime)) * Self.secondsPerTick
-        return min(max(0, Double(status.position) / Double(player.sampleRate) + ahead), length)
+        let start = Double(status.position) / Double(player.sampleRate)
+        var now = start + ahead
+        // The engine's place is a little before or after what's being heard, so
+        // only one of them may have gone round.
+        if let loop {
+            let (first, end) = (loop.lowerBound, loop.upperBound)
+            if start < end, now >= end {
+                now = first + (now - first).truncatingRemainder(dividingBy: end - first)
+            } else if start >= first, start < end, now < first, resting > first {
+                now = max(first, now + end - first)
+            }
+        }
+        return min(max(0, now), length)
     }
 
     private static let secondsPerTick: Double = {
@@ -175,7 +209,7 @@ import Observation
             playsWhenLoaded = !source.urls.isEmpty && problem == nil
             return
         }
-        if resting >= length { seek(to: 0) }
+        if resting >= length { seek(to: loop?.lowerBound ?? 0) }
         if !hasOutput {
             do { try player.startOutput(on: device) } catch {
                 problem = "\(error)"
@@ -207,7 +241,7 @@ import Observation
         resting = min(max(0, seconds), length)
         moved(resting)
         guard let player else { return }
-        player.seek(to: Int64(resting * Double(player.sampleRate)))
+        player.seek(to: Int64((resting * Double(player.sampleRate)).rounded()))
     }
 
     /// Notices the end of the song, or a file that has gone.

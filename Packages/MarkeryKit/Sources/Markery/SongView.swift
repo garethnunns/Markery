@@ -19,9 +19,25 @@ struct SongView: View {
                     document.view.resize($0)
                 }
                 .padding(.leading, Self.headerWidth)
+            HStack(spacing: 0) {
+                HStack {
+                    Text("Sections").foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Add Section", systemImage: "plus") { document.addSection(at: document.transport.position) }
+                        .labelStyle(.iconOnly).buttonStyle(.borderless).help("Start a section at the playhead")
+                        .disabled(!document.canEdit)
+                }
+                .padding(.horizontal, 10).frame(width: Self.headerWidth)
+                Sections(document: document)
+            }
+            .frame(height: SectionsView.height)
             Divider()
             ScrollView {
                 VStack(spacing: 0) {
+                    ForEach(document.timecode) { stem in
+                        StemRow(document: document, stem: stem)
+                        Divider()
+                    }
                     lanes
                     Divider()
                     if document.stems.isEmpty {
@@ -31,9 +47,21 @@ struct SongView: View {
                         )
                         .frame(minHeight: 260)
                     }
-                    ForEach(document.stems) { stem in
-                        StemRow(document: document, stem: stem)
-                        Divider()
+                    ForEach(document.stemRows) { row in
+                        switch row {
+                        case .stem(let stem):
+                            StemRow(document: document, stem: stem)
+                            Divider()
+                        case .drums(let stems):
+                            DrumsRow(document: document, stems: stems)
+                            Divider()
+                            if !document.foldsDrums {
+                                ForEach(stems) { stem in
+                                    StemRow(document: document, stem: stem, isInGroup: true)
+                                    Divider()
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -82,6 +110,12 @@ private struct Playhead: View {
         let view = document.view
         TimelineView(.animation(paused: !transport.isPlaying)) { _ in
             Canvas { context, size in
+                // the loop's ends, all the way down
+                for edge in transport.loop.map({ [$0.lowerBound, $0.upperBound] }) ?? [] {
+                    context.fill(
+                        Path(CGRect(x: view.x(edge) - 0.5, y: 0, width: 1, height: size.height)),
+                        with: .color(Color(hex: Colours.loop).opacity(0.7)))
+                }
                 let x = view.x(transport.position)
                 guard x >= 0, x <= size.width else { return }
                 context.fill(
@@ -125,65 +159,19 @@ private struct ScrollBar: View {
     }
 }
 
-private struct StemRow: View {
-    let document: Document
-    let stem: Document.Stem
-    @State private var isRenaming = false
-    /// Where the fader is, while it's being moved.
-    @State private var moving: Double?
+/// M or S.
+private struct LetterButton: View {
+    let letter: String
+    let name: String
+    let colour: String
+    let isOn: Bool
+    let action: () -> Void
 
-    private var colour: Color { Color(hex: stem.colour) }
+    init(_ letter: String, _ name: String, _ colour: String, isOn: Bool, action: @escaping () -> Void) {
+        (self.letter, self.name, self.colour, self.isOn, self.action) = (letter, name, colour, isOn, action)
+    }
 
     var body: some View {
-        HStack(spacing: 0) {
-            header.padding(.horizontal, 10).frame(width: SongView.headerWidth)
-            waveform.frame(maxWidth: .infinity)
-        }
-        .frame(height: 64)
-        .contextMenu { menu }
-    }
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Image(systemName: stem.icon).foregroundStyle(colour).frame(width: 18)
-                Name(text: stem.name, isEditing: $isRenaming) { document.rename(stem.track, to: $0) }
-                Spacer(minLength: 4)
-                toggle("M", "Mute", Colours.mute, isOn: stem.isMuted) {
-                    document.set(.muted, stem.isMuted ? nil : true, of: stem, stem.isMuted ? "Unmute" : "Mute")
-                }
-                toggle("S", "Solo", Colours.solo, isOn: stem.isSolo) {
-                    document.set(.solo, stem.isSolo ? nil : true, of: stem, stem.isSolo ? "Unsolo" : "Solo")
-                }
-            }
-            HStack(spacing: 6) {
-                Slider(
-                    value: Binding(
-                        get: { moving ?? Fader.travel(for: stem.gain) },
-                        set: {
-                            moving = $0
-                            document.transport.setGain(Fader.gain(at: $0), of: stem)
-                        }), in: 0...1
-                ) { isMoving in
-                    guard !isMoving, let place = moving else { return }
-                    document.set(.gain, Fader.gain(at: place), of: stem, "Change level of")
-                    moving = nil
-                }
-                .controlSize(.mini)
-                .accessibilityLabel("Level of \(stem.name)")
-                Text(Fader.text(moving.map(Fader.gain) ?? stem.gain))
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 36, alignment: .trailing)
-                    .onTapGesture(count: 2) { document.set(.gain, nil, of: stem, "Reset level of") }
-                    .help("Double-click for 0 dB")
-                if outputs > 2 || stem.output > 0 { outputMenu }
-            }
-        }
-        .disabled(!document.canEdit)
-    }
-
-    private func toggle(
-        _ letter: String, _ name: String, _ colour: String, isOn: Bool, action: @escaping () -> Void
-    ) -> some View {
         Button(action: action) {
             Text(letter).font(.caption.bold()).frame(width: 20, height: 18)
                 .foregroundStyle(isOn ? AnyShapeStyle(Color(hex: Colours.onLit)) : AnyShapeStyle(.secondary))
@@ -192,8 +180,150 @@ private struct StemRow: View {
         }
         .buttonStyle(.plain)
         .help(name)
-        .accessibilityLabel("\(name) \(stem.name)")
+        .accessibilityLabel(name)
         .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// All the drums together. Folded, it has their waveforms, one over another.
+private struct DrumsRow: View {
+    let document: Document
+    let stems: [Document.Stem]
+
+    var body: some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Button {
+                    document.foldsDrums.toggle()
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+                            .rotationEffect(.degrees(document.foldsDrums ? 0 : 90)).frame(width: 18)
+                        Text("Drums").fontWeight(.medium)
+                        Text("\(stems.count)").foregroundStyle(.secondary).monospacedDigit()
+                        Spacer(minLength: 4)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(document.foldsDrums ? "Show each drum" : "Fold the drums away")
+                LetterButton("M", "Mute all the drums", Colours.mute, isOn: stems.allSatisfy(\.isMuted)) {
+                    document.toggle(.muted, of: stems, as: "drums", "Mute", "Unmute")
+                }
+                .disabled(!document.canEdit)
+                LetterButton("S", "Solo all the drums", Colours.solo, isOn: stems.allSatisfy(\.isSolo)) {
+                    document.toggle(.solo, of: stems, as: "drums", "Solo", "Unsolo")
+                }
+                .disabled(!document.canEdit)
+            }
+            .padding(.horizontal, 10).frame(width: SongView.headerWidth)
+            ZStack {
+                if document.foldsDrums {
+                    ForEach(stems) { stem in
+                        if stem.media != nil { StemWave(document: document, stem: stem).opacity(0.75) }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .frame(height: document.foldsDrums ? 64 : 30)
+    }
+}
+
+/// A stem's waveform, read if it hasn't been.
+private struct StemWave: View {
+    let document: Document
+    let stem: Document.Stem
+
+    var body: some View {
+        Waveform(document: document, media: stem.media?.id ?? "", colour: document.isColoured ? nil : stem.colour)
+            .opacity(stem.isMuted || stem.url == nil ? 0.3 : 1)
+            .padding(.vertical, 4)
+            .task(id: "\(stem.media?.id ?? "") \(stem.url?.path ?? "")") { await document.readPeaks(of: stem) }
+            .accessibilityHidden(true)
+    }
+}
+
+private struct StemRow: View {
+    let document: Document
+    let stem: Document.Stem
+    var isInGroup = false
+    @State private var isRenaming = false
+    /// Where the fader is, while it's being moved.
+    @State private var moving: Double?
+
+    private var colour: Color { Color(hex: stem.colour) }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            header.padding(.leading, isInGroup ? 26 : 10).padding(.trailing, 10).frame(width: SongView.headerWidth)
+            waveform.frame(maxWidth: .infinity)
+        }
+        .frame(height: stem.isTimecode ? 32 : 64)
+        .contextMenu { menu }
+    }
+
+    @ViewBuilder private var header: some View {
+        if stem.isTimecode { timecodeHeader } else { fullHeader }
+    }
+
+    /// All on one line, with no solo: it isn't part of the mix.
+    private var timecodeHeader: some View {
+        HStack(spacing: 6) {
+            Image(systemName: stem.icon).foregroundStyle(colour).frame(width: 18)
+            Name(text: stem.name, isEditing: $isRenaming) { document.rename(stem.track, to: $0) }
+            Spacer(minLength: 4)
+            fader.frame(width: 70).help("\(Fader.text(moving.map(Fader.gain) ?? stem.gain)) dB")
+            if outputs > 2 || stem.output > 0 { outputMenu }
+            mute
+        }
+        .disabled(!document.canEdit)
+    }
+
+    private var mute: some View {
+        LetterButton("M", "Mute \(stem.name)", Colours.mute, isOn: stem.isMuted) {
+            document.set(.muted, stem.isMuted ? nil : true, of: stem, stem.isMuted ? "Unmute" : "Mute")
+        }
+    }
+
+    private var fader: some View {
+        Slider(
+            value: Binding(
+                get: { moving ?? Fader.travel(for: stem.gain) },
+                set: {
+                    moving = $0
+                    document.transport.setGain(Fader.gain(at: $0), of: stem)
+                }), in: 0...1
+        ) { isMoving in
+            guard !isMoving, let place = moving else { return }
+            document.set(.gain, Fader.gain(at: place), of: stem, "Change level of")
+            moving = nil
+        }
+        .controlSize(.mini)
+        .accessibilityLabel("Level of \(stem.name)")
+    }
+
+    private var fullHeader: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: stem.icon).foregroundStyle(colour).frame(width: 18)
+                Name(text: stem.name, isEditing: $isRenaming) { document.rename(stem.track, to: $0) }
+                Spacer(minLength: 4)
+                mute
+                LetterButton("S", "Solo \(stem.name)", Colours.solo, isOn: stem.isSolo) {
+                    document.set(.solo, stem.isSolo ? nil : true, of: stem, stem.isSolo ? "Unsolo" : "Solo")
+                }
+            }
+            HStack(spacing: 6) {
+                fader
+                Text(Fader.text(moving.map(Fader.gain) ?? stem.gain))
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 36, alignment: .trailing)
+                    .onTapGesture(count: 2) { document.set(.gain, nil, of: stem, "Reset level of") }
+                    .help("Double-click for 0 dB")
+                if outputs > 2 || stem.output > 0 { outputMenu }
+            }
+        }
+        .disabled(!document.canEdit)
     }
 
     private var outputs: Int { document.transport.device?.outputs ?? 0 }
@@ -214,13 +344,8 @@ private struct StemRow: View {
 
     @ViewBuilder private var waveform: some View {
         ZStack {
-            if let media = stem.media {
-                Waveform(document: document, media: media.id, colour: document.isColoured ? nil : stem.colour)
-                    .opacity(stem.isMuted || stem.url == nil ? 0.3 : 1)
-                    .padding(.vertical, 4)
-                    .task(id: "\(media.id) \(stem.url?.path ?? "")") { await document.readPeaks(of: stem) }
-                    .accessibilityHidden(true)
-            }
+            if stem.media != nil { StemWave(document: document, stem: stem) }
+            if stem.isTimecode, stem.url != nil { TimecodeOffsets(document: document, stem: stem) }
             if stem.url == nil {
                 Label(missing, systemImage: "exclamationmark.triangle")
                     .padding(.horizontal, 8).padding(.vertical, 4).background(.regularMaterial, in: .capsule)

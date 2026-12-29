@@ -52,6 +52,9 @@ public struct StemType: Hashable, Sendable {
         timecode,
     ]
 
+    /// The parts of a drum kit, in the order they're shown.
+    public static let kit = ["drums", "kick", "snare", "toms", "hihat", "crash"]
+
     /// The change that adds it to a project.
     public var change: Change {
         let place = Self.all.firstIndex(of: self)!

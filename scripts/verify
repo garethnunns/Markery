@@ -22,7 +22,10 @@ for check in lint tests address threads; do
     else
         failed=1
         echo "✗ $check"
-        tail -60 "$logs/$check"
+        # what failed first, as the end can be other tests that passed
+        grep -E -A12 '✘|error:|WARNING: ThreadSanitizer|ERROR: AddressSanitizer' "$logs/$check" | head -80
+        echo ...
+        tail -20 "$logs/$check"
     fi
 done
 exit $failed

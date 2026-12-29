@@ -8,6 +8,8 @@ public enum Colours {
     public static let mute = "#F76B15"
     public static let solo = "#E2B203"
 
+    public static let loop = "#3E8BFF"
+    public static let note = "#FFD60A"
     public static let warning = "#F2555A"
     /// What a waveform is made of, when it's coloured by that.
     public static let low = "#FF453A"
