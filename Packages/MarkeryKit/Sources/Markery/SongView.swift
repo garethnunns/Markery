@@ -72,13 +72,20 @@ struct SongView: View {
             }
             .overlay { Grid(document: document).padding(.leading, Self.headerWidth) }
             Divider()
+            if let finding = document.finding {
+                FindingBar(document: document, finding: finding)
+                Divider()
+            }
             HStack(spacing: 0) {
                 ZoomSlider(view: document.view).padding(.horizontal, 10).frame(width: Self.headerWidth)
                 ScrollBar(view: document.view)
             }
             .frame(height: 24)
         }
-        .overlay { Playhead(document: document).padding(.leading, Self.headerWidth) }
+        .overlay {
+            Playhead(document: document).padding(.leading, Self.headerWidth)
+                .padding(.bottom, 25 + (document.finding == nil ? 0 : FindingBar.height + 1))
+        }
     }
 
     private var lanes: some View {
@@ -237,6 +244,12 @@ private struct DrumsRow: View {
             .frame(maxWidth: .infinity)
         }
         .frame(height: document.foldsDrums ? StemRow.height : 30)
+        .contextMenu {
+            Button("Markers from Transients…") {
+                document.findTransients(in: stems, name: "Drums", type: "drums")
+            }
+            .disabled(!document.canFind)
+        }
     }
 }
 
@@ -367,6 +380,9 @@ private struct StemRow: View {
                 StemWave(document: document, stem: stem)
                     .padding(.top, stem.isTimecode ? 0 : RegionView.titleHeight)
             }
+            if document.finding?.isOf(stem) == true {
+                Found(document: document).padding(.top, RegionView.titleHeight)
+            }
             if stem.isTimecode, stem.url != nil { TimecodeOffsets(document: document, stem: stem) }
             if stem.url == nil {
                 Label(missing, systemImage: "exclamationmark.triangle")
@@ -390,6 +406,12 @@ private struct StemRow: View {
             }
         }
         .disabled(!document.canEdit)
+        if !stem.isTimecode {
+            Button("Markers from Transients…") {
+                document.findTransients(in: [stem], name: stem.name, type: stem.type?.id)
+            }
+            .disabled(!document.canFind || stem.url == nil)
+        }
         if let url = stem.url, stem.media?[.sha256] == nil {
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         }

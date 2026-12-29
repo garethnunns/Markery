@@ -105,6 +105,8 @@ import Observation
         var id: String { rawValue }
     }
     var exchange: Exchange?
+    /// What's been heard in the song, before it's used.
+    var finding: Finding?
     @ObservationIgnored private var shown: String?
     @ObservationIgnored private var importing: Task<Void, Never>?
 
@@ -276,6 +278,7 @@ import Observation
             chosenNote = nil
             noteTime = nil
             lastLoop = nil
+            cancelFinding()
             transport.loop = nil
             view.fit()
         }

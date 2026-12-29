@@ -39,8 +39,8 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Waveforms kept in the project, coloured by stem, or by frequency as on a DJ player | Done |
 | Two fingers to scroll and zoom, with some give at the ends | Done |
 | The beat grid is the cornerstone: BPM, time signatures and tap tempo. The tempo and time signature can change any number of times within a song, at once or as a ramp. Everything can snap to it, and it's exported. When it changes, offer to move the markers on it too. | Done, but for exporting it |
-| Find the BPM and key, on the Mac | 0.3 |
-| Find transients, and make markers of them | 0.3 |
+| Find the BPM and key, on the Mac | Done, with where the bars start. It's shown on the timeline to change before it's used. |
+| Find transients, and make markers of them | Done, from one stem or all the drums |
 | MIDI and OSC cues | 0.2 |
 
 ## Sound and timecode

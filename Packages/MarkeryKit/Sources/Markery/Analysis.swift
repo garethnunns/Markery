@@ -1,0 +1,386 @@
+import AppKit
+import MarkeryAnalysis
+import MarkeryEngine
+import MarkeryModel
+import SwiftUI
+
+/// Something that's been heard in the song, shown on the timeline to change
+/// before it's used.
+@MainActor @Observable final class Finding {
+    enum Kind {
+        case tempo
+        /// In these stems, which go by this name and are of this type.
+        case transients([Document.Stem], name: String, type: String?)
+    }
+
+    let kind: Kind
+    var problem: String?
+    fileprivate(set) var isLooking = true
+    @ObservationIgnored fileprivate var looking: Task<Void, Never>?
+
+    /// The tempo, and the grid it makes.
+    var tempo: FoundTempo? { didSet { map = tempo.map { TempoMap($0.tempos { "found \($0)" }) } } }
+    private(set) var map: TempoMap?
+    fileprivate(set) var keys: [Keys.Match] = []
+    var key: Key?
+
+    fileprivate var heard: [Transients.Part: Transients] = [:]
+    var part = Transients.Part.all { didSet { choose() } }
+    var sensitivity = 0.35 { didSet { choose() } }
+    /// The lane they'll go in, or nil for a new one.
+    var lane: String?
+    private(set) var times: [Double] = []
+
+    fileprivate init(_ kind: Kind) { self.kind = kind }
+
+    fileprivate func choose() {
+        times = heard[part]?.chosen(sensitivity: sensitivity, gap: 0.05).map(\.time) ?? []
+    }
+
+    var isTempo: Bool { if case .tempo = kind { true } else { false } }
+    func isOf(_ stem: Document.Stem) -> Bool {
+        if case .transients(let stems, _, _) = kind { stems.contains { $0.id == stem.id } } else { false }
+    }
+    var canBeUsed: Bool { !isLooking && (isTempo ? tempo != nil || key != nil : !times.isEmpty) }
+}
+
+extension Document {
+    private nonisolated static let analysisRate = 44_100
+
+    /// The grid that's drawn: what's been found, until it's used or not.
+    var shownTempo: TempoMap { finding?.map ?? tempo }
+
+    var key: Key? { song?[.key].flatMap(Key.init) }
+
+    func setKey(_ key: Key?) {
+        guard let song, key != self.key else { return }
+        edit(key == nil ? "Remove key" : "Set key", [Change(song.id).setting(.key, key?.code)])
+    }
+
+    private var heard: [Stem] { stems.filter { !$0.isTimecode && $0.url != nil } }
+    var canFind: Bool { canEdit && !isImporting && !heard.isEmpty }
+
+    /// Works out the tempo, the bars and the key from the song's stems.
+    func findTempo() {
+        guard canFind else { return }
+        let isDrum = { (stem: Stem) in stem.type.map { StemType.kit.contains($0.id) } ?? false }
+        let all = heard.compactMap(\.url)
+        let drums = heard.filter(isDrum).compactMap(\.url)
+        let notes = heard.filter { !isDrum($0) }.compactMap(\.url)
+        look(.tempo) { finding in
+            let work = Task.detached(priority: .userInitiated) {
+                () -> Result<(FoundTempo?, [Keys.Match]), Error> in
+                do {
+                    async let mix = Self.sound(all)
+                    async let kit = drums.isEmpty ? nil : Self.sound(drums)
+                    async let keys = Self.keys(notes.isEmpty ? all : notes)
+                    // The drums say it plainest, if they play for long enough.
+                    let whole = try await mix
+                    let beats = try await kit
+                    var best = try beats.flatMap { try BeatFinder(rhythm: $0, notes: whole).find() }
+                    if best?.changes.count != 1 {
+                        let other = try BeatFinder(rhythm: whole, notes: whole).find()
+                        let isBetter = other?.changes.count == 1 || (other?.fit ?? 0) > (best?.fit ?? 0) + 0.15
+                        if isBetter { best = other }
+                    }
+                    return .success((best, try await keys))
+                } catch { return .failure(error) }
+            }
+            switch await work.cancellable() {
+            case .success(let (tempo, keys)):
+                finding.tempo = tempo
+                finding.keys = keys
+                finding.key = keys.first.flatMap { $0.likeness > 0.5 ? $0.key : nil } ?? self.key
+                if tempo == nil { finding.problem = "There's no steady beat to find." }
+            case .failure: finding.problem = "The song couldn't be read."
+            }
+        }
+    }
+
+    /// Finds where sounds start in some stems, to make markers of.
+    func findTransients(in stems: [Stem], name: String, type: String?) {
+        let urls = stems.compactMap(\.url)
+        guard canFind, !urls.isEmpty else { return }
+        if stems.contains(where: { StemType.kit.contains($0.type?.id ?? "") }) { foldsDrums = false }
+        look(.transients(stems, name: name, type: type)) { [self] finding in
+            finding.lane = lane(for: type, name)?.id
+            let work = Task.detached(priority: .userInitiated) {
+                () -> Result<[Transients.Part: Transients], Error> in
+                do {
+                    let sound = try await Self.sound(urls)
+                    async let all = Transients(sound, .all)
+                    async let low = Transients(sound, .low)
+                    return .success([.all: try await all, .low: try await low])
+                } catch { return .failure(error) }
+            }
+            switch await work.cancellable() {
+            case .success(let heard):
+                finding.heard = heard
+                finding.choose()
+                if heard[.all]?.all.isEmpty != false { finding.problem = "There's nothing to hear in \(name)." }
+            case .failure: finding.problem = "\(name) couldn't be read."
+            }
+        }
+    }
+
+    private func look(_ kind: Finding.Kind, _ work: @escaping @MainActor (Finding) async -> Void) {
+        cancelFinding()
+        let finding = Finding(kind)
+        self.finding = finding
+        finding.looking = Task {
+            await work(finding)
+            finding.isLooking = false
+        }
+    }
+
+    private nonisolated static func sound(_ urls: [URL]) async throws -> Sound {
+        Sound(try await Mixdown.read(urls.map { ($0, 1) }, rate: analysisRate), rate: Double(analysisRate))
+    }
+
+    private nonisolated static func keys(_ urls: [URL]) async throws -> [Keys.Match] {
+        try Keys(try await sound(urls)).matches
+    }
+
+    private func lane(for type: String?, _ name: String) -> Lane? {
+        lanes.first { type != nil && $0.item[.stemType] == type }
+            ?? lanes.first { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    /// What a new lane for what's been found would be.
+    func newLane(for finding: Finding) -> (name: String, type: StemType?) {
+        guard case .transients(_, let name, let type) = finding.kind else { return ("", nil) }
+        // The lows of a whole kit are the kick.
+        let id = type == "drums" && finding.part == .low ? "kick" : type
+        let known = StemType.all.first { $0.id == id }
+        return (known?.name ?? name, known)
+    }
+
+    func cancelFinding() {
+        finding?.looking?.cancel()
+        finding = nil
+    }
+
+    func useFinding() {
+        guard let finding, finding.canBeUsed, let song else { return }
+        self.finding = nil
+        if finding.isTempo { return use(finding, for: song) }
+        var changes: [Change] = []
+        let place: String
+        if let lane = finding.lane, lanes.contains(where: { $0.id == lane }) {
+            place = lane
+        } else {
+            let (name, type) = newLane(for: finding)
+            let (id, new) = newLane(following: type, name: name)
+            (place, changes) = (id, new)
+        }
+        // One that's there already isn't added again.
+        let there = markers.filter { $0.lane == place }.map(\.time.seconds)
+        let new = finding.times.filter { time in !there.contains { abs($0 - time) < 0.01 } }
+            .map {
+                Change(new: .marker).setting(.song, song.id).setting(.lane, place).setting(.time, Ticks(seconds: $0))
+            }
+        guard !new.isEmpty else { return }
+        edit(new.count == 1 ? "Add marker" : "Add \(new.count) markers", changes + new)
+        chosenLane = place
+        chosenMarkers = Set(new.map(\.id)).intersection(markers.map(\.id))
+    }
+
+    private func use(_ finding: Finding, for song: Item) {
+        var changes: [Change] = []
+        if let found = finding.tempo {
+            changes += project.all(.tempo, of: .song, song.id).map { .remove($0.id) }
+            for point in found.tempos({ _ in "" }) {
+                changes.append(point.setting(Change(new: .tempo).setting(.song, song.id)))
+            }
+        }
+        if finding.key != key { changes.append(Change(song.id).setting(.key, finding.key?.code)) }
+        edit(finding.tempo == nil ? "Set key" : "Find tempo", changes)
+    }
+}
+
+// MARK: On screen
+
+/// What's been found, to change, use or leave.
+struct FindingBar: View {
+    static let height = 40.0
+    let document: Document
+    @Bindable var finding: Finding
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if finding.isLooking {
+                ProgressView().controlSize(.small)
+                Text("Listening…").foregroundStyle(.secondary)
+            } else {
+                if let problem = finding.problem { Label(problem, systemImage: "exclamationmark.triangle") }
+                if finding.isTempo { tempo } else if finding.problem == nil { transients }
+            }
+            Spacer(minLength: 8)
+            Button("Cancel", role: .cancel) { document.cancelFinding() }.keyboardShortcut(.cancelAction)
+            Button(finding.isTempo ? "Use" : "Add \(finding.times.count)") { document.useFinding() }
+                .buttonStyle(.borderedProminent).monospacedDigit().disabled(!finding.canBeUsed)
+        }
+        .controlSize(.small).lineLimit(1).fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 12).frame(height: Self.height).background(.bar)
+    }
+
+    // MARK: Tempo
+
+    @ViewBuilder private var tempo: some View {
+        if let found = finding.tempo {
+            Text(Self.about(found)).fontWeight(.semibold).monospacedDigit().fixedSize()
+                .help(found.fit < 0.4 ? "Not much of the song lands on this grid, so check it" : "")
+            if found.fit < 0.4 {
+                Image(systemName: "questionmark.circle").foregroundStyle(.secondary)
+                    .help("Not much of the song lands on this grid, so check it")
+            }
+            ControlGroup {
+                Button("Half") { finding.tempo = found.faster(by: 0.5) }.disabled(!allows(found, 0.5))
+                Button("Double") { finding.tempo = found.faster(by: 2) }.disabled(!allows(found, 2))
+            }
+            .fixedSize()
+            HStack(spacing: 4) {
+                Text("Bar 1").foregroundStyle(.secondary)
+                Button("A beat earlier", systemImage: "chevron.left") { finding.tempo = found.shifted(by: -1) }
+                    .help("Start the bars a beat earlier. Option-click for half a beat.")
+                    .modifier(HalfBeat { finding.tempo = found.shifted(by: -0.5) })
+                Button("A beat later", systemImage: "chevron.right") { finding.tempo = found.shifted(by: 1) }
+                    .help("Start the bars a beat later. Option-click for half a beat.")
+                    .modifier(HalfBeat { finding.tempo = found.shifted(by: 0.5) })
+            }
+            .labelStyle(.iconOnly).fixedSize()
+            Picker(
+                "Beats in a bar",
+                selection: Binding(get: { found.beats }, set: { finding.tempo = found.with(beats: $0) })
+            ) {
+                ForEach(2...7, id: \.self) { Text("\($0)/4").tag($0) }
+            }
+            .labelsHidden().fixedSize()
+        }
+        if !finding.keys.isEmpty {
+            Picker("Key", selection: $finding.key) {
+                Text("No key").tag(Key?.none)
+                Divider()
+                ForEach(finding.keys.prefix(4), id: \.key) { Text($0.key.name).tag(Key?.some($0.key)) }
+                Divider()
+                ForEach(Key.all.filter { key in !finding.keys.prefix(4).contains { $0.key == key } }, id: \.self) {
+                    Text($0.name).tag(Key?.some($0))
+                }
+            }
+            .fixedSize().help("The likeliest are first")
+        }
+    }
+
+    private func allows(_ found: FoundTempo, _ times: Double) -> Bool {
+        found.changes.allSatisfy { Tempo.range.contains($0.bpm * times) }
+    }
+
+    static func about(_ found: FoundTempo) -> String {
+        func text(_ bpm: Double, _ places: Int = 3) -> String {
+            bpm.formatted(.number.precision(.fractionLength(0...places)).grouping(.never))
+        }
+        guard found.changes.count > 1 else { return "\(text(found.changes[0].bpm)) BPM" }
+        let all = found.changes.map(\.bpm)
+        return "\(all.count) tempos, \(text(all.min()!, 0))-\(text(all.max()!, 0)) BPM"
+    }
+
+    // MARK: Transients
+
+    @ViewBuilder private var transients: some View {
+        if case .transients(_, let name, _) = finding.kind {
+            Text(name).fontWeight(.semibold)
+            Picker("Listen to", selection: $finding.part) {
+                Text("Everything").tag(Transients.Part.all)
+                Text("Lows Only").tag(Transients.Part.low)
+            }
+            .labelsHidden().fixedSize().help("The lows find a kick in a mix")
+            Slider(value: $finding.sensitivity, in: 0...0.95) {
+                Text("Sensitivity")
+            }
+            .frame(minWidth: 150, maxWidth: 260).help("Further right finds quieter ones")
+            Picker("Lane", selection: $finding.lane) {
+                Text("New: \(document.newLane(for: finding).name)").tag(String?.none)
+                if !document.lanes.isEmpty { Divider() }
+                ForEach(document.lanes) { Text($0.name).tag(String?.some($0.id)) }
+            }
+            .fixedSize()
+        }
+    }
+}
+
+/// Does something else when it's clicked with Option held.
+private struct HalfBeat: ViewModifier {
+    let action: () -> Void
+    init(_ action: @escaping () -> Void) { self.action = action }
+    func body(content: Content) -> some View {
+        content.highPriorityGesture(TapGesture().modifiers(.option).onEnded(action))
+    }
+}
+
+/// Lines over a stem, where its sounds start.
+final class FoundView: TimelinePart {
+    private let lines = CAShapeLayer()
+
+    override init(_ document: Document) {
+        super.init(document)
+        layer?.addSublayer(lines)
+        lines.fillColor = .hex(Colours.found)
+    }
+
+    /// Only to look at: the mouse goes to what's under it.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func isAccessibilityElement() -> Bool { false }
+
+    override func layout() {
+        super.layout()
+        refresh()
+    }
+
+    func refresh() {
+        let path = CGMutablePath()
+        for time in document.finding?.times ?? [] {
+            let x = view.x(time)
+            if x >= -2, x <= bounds.width + 2 {
+                path.addRect(CGRect(x: x - 0.75, y: 0, width: 1.5, height: bounds.height))
+            }
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        lines.path = path
+        CATransaction.commit()
+    }
+}
+
+struct Found: View {
+    let document: Document
+
+    var body: some View {
+        let view = document.view
+        let _ = document.finding?.times
+        Part(place: [view.start, view.perPoint, view.length]) {
+            FoundView(document)
+        } update: {
+            $0.refresh()
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// The song's key, to change.
+struct KeyMenu: View {
+    let document: Document
+
+    var body: some View {
+        Menu(document.key?.name ?? "Key") {
+            Button("No Key") { document.setKey(nil) }
+            ForEach([false, true], id: \.self) { isMinor in
+                Divider()
+                ForEach(Key.all.filter { $0.isMinor == isMinor }, id: \.self) { key in
+                    Button(key.name) { document.setKey(key) }
+                }
+            }
+        }
+        .menuStyle(.button).buttonStyle(.borderless).controlSize(.small).fixedSize()
+        .foregroundStyle(document.key == nil ? .tertiary : .secondary).accessibilityLabel("Key")
+    }
+}

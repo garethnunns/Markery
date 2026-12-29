@@ -44,13 +44,13 @@ extension Document {
         return id
     }
 
-    private func newLane(following type: StemType? = nil) -> (String, [Change]) {
+    func newLane(following type: StemType? = nil, name: String? = nil) -> (String, [Change]) {
         let lane = Change(new: .lane)
         let colour = type == nil ? Colours.lanes[lanes.count % Colours.lanes.count].1 : nil
         return (
             lane.id,
             [
-                lane.setting(.name, type?.name ?? (lanes.isEmpty ? "Cues" : "Lane \(lanes.count + 1)"))
+                lane.setting(.name, type?.name ?? name ?? (lanes.isEmpty ? "Cues" : "Lane \(lanes.count + 1)"))
                     .setting(.colour, colour).setting(.stemType, type?.id)
                     .setting(.order, Order.between(lanes.last?.item[.order], nil))
             ]

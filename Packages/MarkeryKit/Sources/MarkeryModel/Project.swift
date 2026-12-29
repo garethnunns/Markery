@@ -12,6 +12,8 @@ public struct Field<T: FieldValue>: Sendable {
 extension Field where T == String {
     public static var name: Self { .init("name") }
     public static var artist: Self { .init("artist") }
+    /// A `Key`'s code.
+    public static var key: Self { .init("key") }
     public static var order: Self { .init("order") }
     public static var colour: Self { .init("colour") }
     public static var icon: Self { .init("icon") }

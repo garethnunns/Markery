@@ -16,11 +16,20 @@ let package = Package(
             linkerSettings: [.linkedFramework("CoreAudio")]),
         .target(name: "MarkeryEngine", dependencies: ["MarkeryEngineCore", "MarkeryModel"]),
         .target(name: "MarkeryFormats", dependencies: ["MarkeryModel"]),
-        .executableTarget(name: "Markery", dependencies: ["MarkeryEngine", "MarkeryFormats", "MarkeryModel"]),
+        .target(
+            name: "MarkeryAnalysis", dependencies: ["MarkeryModel"],
+            // as above: unoptimised, a song takes minutes
+            swiftSettings: [.unsafeFlags(["-O"])]),
+        .executableTarget(
+            name: "Markery", dependencies: ["MarkeryAnalysis", "MarkeryEngine", "MarkeryFormats", "MarkeryModel"]),
         .executableTarget(name: "playback-soak", dependencies: ["MarkeryEngine"]),
         .executableTarget(name: "timeline-spike"),
         .executableTarget(name: "demo-project", dependencies: ["MarkeryEngine", "MarkeryEngineCore", "MarkeryModel"]),
         .testTarget(name: "MarkeryTests", dependencies: ["Markery"]),
+        .testTarget(
+            name: "MarkeryAnalysisTests", dependencies: ["MarkeryAnalysis", "MarkeryModel"],
+            // they make a lot of music
+            swiftSettings: [.unsafeFlags(["-O"])]),
         .testTarget(name: "MarkeryModelTests", dependencies: ["MarkeryModel"]),
         .testTarget(name: "MarkeryFormatsTests", dependencies: ["MarkeryFormats", "MarkeryModel"]),
         .testTarget(name: "MarkeryEngineTests", dependencies: ["MarkeryEngine", "MarkeryEngineCore", "MarkeryModel"]),

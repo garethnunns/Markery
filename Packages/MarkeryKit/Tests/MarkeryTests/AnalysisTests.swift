@@ -1,0 +1,71 @@
+import AVFoundation
+import AppKit
+import MarkeryModel
+import Testing
+
+@testable import Markery
+
+/// Thumps at a steady 120, each with a note, from half a second in.
+private func thumps(_ url: URL, seconds: Double = 24) throws {
+    let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
+    let count = Int(seconds * 44_100)
+    let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count))!
+    buffer.frameLength = AVAudioFrameCount(count)
+    let samples = buffer.floatChannelData![0]
+    for place in 0..<count { samples[place] = 0 }
+    for beat in 0..<Int((seconds - 1) * 2) {
+        let first = 22_050 * (beat + 1)
+        for place in 0..<9_000 {
+            let time = Double(place) / 44_100
+            // louder at the start of each bar
+            let level = beat % 4 == 0 ? 0.8 : 0.5
+            samples[first + place] = Float(level * exp(-time * 20) * sin(2 * .pi * 55 * time))
+        }
+    }
+    try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
+}
+
+@MainActor @Test func theTempoAndTransientsAreFound() async throws {
+    _ = NSApplication.shared
+    try await withDocument { document, songs in
+        #expect(!document.canFind)
+        try thumps(songs.appending(path: "One/Kick.wav"))
+        document.offer([songs.appending(path: "One")])
+        try await wait { document.isScanning }
+        document.performImport()
+        try await wait { document.isImporting }
+
+        document.findTempo()
+        try await wait { document.finding?.isLooking == true }
+        let finding = try #require(document.finding)
+        #expect(finding.tempo?.changes.map(\.bpm) == [120] && finding.problem == nil)
+        // it's only shown until it's used
+        #expect(document.tempo.isEmpty && document.shownTempo.points.count == 1)
+        finding.tempo = finding.tempo?.faster(by: 0.5)
+        finding.key = Key("Am")
+        document.useFinding()
+        #expect(document.finding == nil && document.tempo.points.map(\.bpm) == [60] && document.key == Key("Am"))
+        #expect(document.undoLabel == "Find tempo")
+        document.undo()
+        #expect(document.tempo.isEmpty && document.key == nil, "one step")
+
+        let kick = try #require(document.stems.first { $0.name == "Kick" })
+        document.findTransients(in: [kick], name: kick.name, type: kick.type?.id)
+        try await wait { document.finding?.isLooking == true }
+        #expect(document.finding?.times.count == 46 && document.markers.isEmpty)
+        document.useFinding()
+        #expect(document.lanes.map(\.name) == ["Kick"] && document.markers.count == 46)
+        #expect(document.chosenMarkers.count == 46 && document.undoLabel == "Add 46 markers")
+        #expect(zip(document.markers, 1...).allSatisfy { abs($0.time.seconds - Double($1) * 0.5) < 0.004 })
+        // again adds none twice
+        document.findTransients(in: [kick], name: kick.name, type: kick.type?.id)
+        try await wait { document.finding?.isLooking == true }
+        #expect(document.finding?.lane == document.lanes[0].id)
+        document.useFinding()
+        #expect(document.markers.count == 46 && document.lanes.count == 1)
+
+        document.findTransients(in: [kick], name: kick.name, type: kick.type?.id)
+        document.cancelFinding()
+        #expect(document.finding == nil)
+    }
+}

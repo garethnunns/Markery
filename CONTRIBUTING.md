@@ -7,6 +7,7 @@ Markery has only just been started, so please open an issue to talk something th
 - `Packages/MarkeryKit` is nearly all of it, a Swift package:
   - `MarkeryModel` is the project: time, timecode, edits, history, where its media is ([docs/format.md](docs/format.md)), and working out songs and stems from files' names. It has no screen, sound or network in it.
   - `MarkeryFormats` is other programs: Reaper, grandMA3 and tables. Each reads or writes a `SongSheet`, which `MarkeryModel` puts in a project.
+  - `MarkeryAnalysis` listens to samples: transients, the tempo and bars, and the key. It opens no files, and is optimised in debug builds too.
   - `MarkeryEngineCore` is the C++ that runs on the audio thread: mixing, loops and LTC.
   - `MarkeryEngine` feeds it: devices, finding and reading files, and the transport.
   - `Markery` is the app: its windows and menus are AppKit, and what's in them SwiftUI. `Document` is an open project and makes all its changes, and `Transport` plays the chosen song. The timeline is AppKit, for its speed: `Viewport` is the part of the song on screen, `TileStore` draws waveforms on other threads, and `LanesView` has the markers.

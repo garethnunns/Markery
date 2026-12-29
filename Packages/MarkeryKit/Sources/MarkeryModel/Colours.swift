@@ -11,6 +11,8 @@ public enum Colours {
     public static let loop = "#3E8BFF"
     public static let note = "#FFD60A"
     public static let tempo = "#12A594"
+    /// What's been found in a stem, before it's a marker.
+    public static let found = "#1FC98B"
     /// A name along the top of a stem's block.
     public static let regionName = "#FFFFFF"
     public static let warning = "#F2555A"

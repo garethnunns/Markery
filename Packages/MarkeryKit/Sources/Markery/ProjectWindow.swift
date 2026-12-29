@@ -63,6 +63,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func followPlayhead(_ sender: Any?) { project.followsPlayhead.toggle() }
     @objc func toggleLoop(_ sender: Any?) { project.toggleLoop() }
     @objc func tapTempo(_ sender: Any?) { project.tap() }
+    @objc func findTempo(_ sender: Any?) { project.findTempo() }
     @objc func addTempo(_ sender: Any?) { project.addTempo(at: project.transport.position) }
     @objc func snapMarkers(_ sender: Any?) { project.snapMarkersToGrid() }
     @objc func snapToBeats(_ sender: Any?) { project.snapsToBeats.toggle() }
@@ -108,6 +109,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         case #selector(snapToBeats(_:)):
             item.state = project.snapsToBeats ? .on : .off
             return true
+        case #selector(findTempo(_:)): return project.canFind
         case #selector(newLane(_:)): return project.canEdit
         case #selector(addToLane(_:)):
             let lane = project.lanes.indices.contains(item.tag) ? project.lanes[item.tag] : nil

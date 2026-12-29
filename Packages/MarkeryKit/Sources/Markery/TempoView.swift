@@ -27,7 +27,7 @@ final class TempoView: SeekingView, NSMenuItemValidation {
         case .fitting(var point, _, let bpm):
             point.bpm = bpm
             return document.tempo.changing(point, keepsBeats: false)
-        case nil: return document.tempo
+        case nil: return document.shownTempo
         }
     }
 
@@ -112,6 +112,8 @@ final class TempoView: SeekingView, NSMenuItemValidation {
 
     override func mouseDown(with event: NSEvent) {
         let x = x(of: event)
+        // What's been found isn't there to change until it's used.
+        if document.finding?.map != nil { return super.mouseDown(with: event) }
         if event.modifierFlags.contains(.option), document.canEdit,
             let line = document.tempo.nearest(to: view.seconds(x), document.step),
             let point = document.tempo.point(at: line.seconds),
@@ -195,6 +197,7 @@ final class TempoView: SeekingView, NSMenuItemValidation {
     // MARK: Its menu
 
     override func menu(for event: NSEvent) -> NSMenu? {
+        guard document.finding?.map == nil else { return nil }
         let x = x(of: event)
         asked = view.seconds(x)
         let menu = NSMenu()
@@ -258,8 +261,10 @@ final class GridView: TimelinePart {
 
     func refresh() {
         let (strong, faint) = (CGMutablePath(), CGMutablePath())
-        let lines = document.tempo.lines(
-            from: view.start, to: min(view.start + view.span, view.length), document.step)
+        let tempo = document.shownTempo
+        let lines = tempo.lines(
+            from: view.start, to: min(view.start + view.span, view.length),
+            tempo.step(atLeast: 12 * view.perPoint))
         let scale = window?.backingScaleFactor ?? 2
         for line in lines {
             let x = (view.x(line.seconds) * scale).rounded() / scale
@@ -283,7 +288,7 @@ struct TempoStrip: View {
 
     var body: some View {
         let view = document.view
-        let _ = (document.tempo, document.chosenTempo, document.tempoAsked)
+        let _ = (document.shownTempo, document.chosenTempo, document.tempoAsked)
         Part(place: [view.start, view.perPoint, view.length]) {
             TempoView(document)
         } update: {
@@ -297,7 +302,7 @@ struct Grid: View {
 
     var body: some View {
         let view = document.view
-        let _ = document.tempo
+        let _ = document.shownTempo
         Part(place: [view.start, view.perPoint, view.length]) {
             GridView(document)
         } update: {
@@ -315,7 +320,9 @@ struct TempoHeader: View {
         HStack(spacing: 6) {
             Text("Tempo").foregroundStyle(.secondary)
             Spacer()
-            if !document.taps.times.isEmpty {
+            if document.taps.times.isEmpty {
+                KeyMenu(document: document)
+            } else {
                 Text(document.taps.tempo.map { "\($0.bpm.formatted()) BPM" } ?? "Keep tapping")
                     .monospacedDigit().foregroundStyle(.secondary)
             }
@@ -326,6 +333,9 @@ struct TempoHeader: View {
                 .help("Click along to the beat, or press T")
                 .accessibilityLabel("Tap tempo").accessibilityAddTraits(.isButton)
                 .accessibilityAction { document.tap() }
+            Button("Find Tempo and Key", systemImage: "wand.and.sparkles") { document.findTempo() }
+                .labelStyle(.iconOnly).buttonStyle(.borderless).disabled(!document.canFind)
+                .help("Find the tempo, bars and key")
             Button("Add Tempo Change", systemImage: "plus") { document.addTempo(at: document.transport.position) }
                 .labelStyle(.iconOnly).buttonStyle(.borderless).help("Set the tempo at the playhead")
         }

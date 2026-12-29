@@ -1,0 +1,55 @@
+import Accelerate
+import Foundation
+
+/// Files mixed to one channel, to be analysed.
+public enum Mixdown {
+    /// As long as the longest. Away from the main thread, and stops if the task
+    /// it's in is cancelled.
+    public static func read(_ files: [(url: URL, gain: Double)], rate: Int) async throws -> [Float] {
+        try await withThrowingTaskGroup(of: [Float].self) { group in
+            var waiting = files[...]
+            // A few at a time, as each is all of a song.
+            for _ in 0..<min(4, files.count) {
+                let file = waiting.removeFirst()
+                group.addTask { try one(file.url, Float(file.gain), rate) }
+            }
+            var mix: [Float] = []
+            while let next = try await group.next() {
+                if let file = waiting.popFirst() { group.addTask { try one(file.url, Float(file.gain), rate) } }
+                let (long, short) = mix.count >= next.count ? (mix, next) : (next, mix)
+                mix = long
+                mix.withUnsafeMutableBufferPointer { mix in
+                    guard let to = mix.baseAddress, !short.isEmpty else { return }
+                    vDSP_vadd(to, 1, short, 1, to, 1, vDSP_Length(short.count))
+                }
+            }
+            return mix
+        }
+    }
+
+    private static func one(_ url: URL, _ gain: Float, _ rate: Int) throws -> [Float] {
+        let file = try AudioFile(url: url, sampleRate: rate)
+        var mono = [Float](repeating: 0, count: Int(file.length))
+        let size = 1 << 16
+        var (left, right) = ([Float](repeating: 0, count: size), [Float](repeating: 0, count: size))
+        var position = 0
+        while position < mono.count {
+            try Task.checkCancellation()
+            let frames = min(size, mono.count - position)
+            try left.withUnsafeMutableBufferPointer { left in
+                try right.withUnsafeMutableBufferPointer { right in
+                    try file.read(
+                        at: Int64(position), frames: frames, left: left.baseAddress!, right: right.baseAddress!)
+                    mono.withUnsafeMutableBufferPointer {
+                        var half = gain / 2
+                        vDSP_vasm(
+                            left.baseAddress!, 1, right.baseAddress!, 1, &half, $0.baseAddress! + position, 1,
+                            vDSP_Length(frames))
+                    }
+                }
+            }
+            position += frames
+        }
+        return mono
+    }
+}

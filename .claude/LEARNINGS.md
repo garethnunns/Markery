@@ -49,6 +49,16 @@ Measured with `timeline-spike`: 16 waveforms and 2,000 markers, 1600 by 860 poin
 - The thread sanitiser crashed once (29 December 2026, one run in about twenty beside two other test runs): `SEGV` in `memmove` while a test joined two arrays, at the start of a block of the sanitiser's own memory that was mapped and writable again by the time of the crash report. 12 more runs with it and 25 with the address sanitiser were clean, so it looks like its allocator and not ours. If it happens again with anything of ours in the trace, look harder.
 - The sanitisers run on an optimised build (`-c release -Xswiftc -enable-testing`): most of their time was the tests' own unoptimised loops.
 
+## Finding the tempo and transients
+
+Measured on 23 of Gareth's own Reaper projects, against the tempos and markers in them:
+
+- The BPM is right on 22, and the last has a second tempo in its project that its music doesn't change to. The bars start in the same place on 15.
+- Going by when each transient starts, and not by frames of a spectrum, is what makes the BPM exact: how well the transients line up with a tempo is a sharp peak over a whole song.
+- Following beat by beat gets lost in breakdowns. Whether a song is steady is judged 10 seconds at a time, and a stretch that no tempo fits says nothing.
+- Stems are mostly cut from the start of a bar, so when 0:00 is on the grid it's nearly always a beat, and mostly bar 1.
+- In most songs, over 90% of the markers put on a drum by hand have a transient within 30 ms, mostly about 2 ms away. In two it was half or fewer, and why hasn't been looked into. On the drum's own stem there are few others. In a mixed kit the lows alone find the kick, but nothing as simple finds the snare.
+
 ## Reaper's project files
 
 Worked out from Reaper 7.73's own files, and by opening ours in it:

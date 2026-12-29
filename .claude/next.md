@@ -4,7 +4,7 @@ What somebody carrying on needs that isn't in the code. `docs/requirements.md` i
 
 ## Next, for 0.1
 
-1. Analysis, brought forward from 0.3 as Gareth is keenest on it: transients to markers, BPM and key first, as they need no models, then splitting stems (check the licence of a model's weights).
+1. Splitting stems, brought forward from 0.3 as Gareth is keenest on the analysis: check the licence of a model's weights before using it. Finding a snare in a mixed kit needs this. A tempo that ramps is found as steps, which could become a ramp.
 2. More than one list, a project's own stem types, and layouts.
 3. The release: help, pictures, signing. `demo-project` makes the project to use in them.
 
@@ -20,6 +20,7 @@ To test against grandMA3, run `GrandMA3Tests` with `MASON=127.0.0.1:8089`: it ad
 
 ## Not tried yet
 
+- The key it finds, against songs whose key is known
 - An interface with more than two outputs, and unplugging one while it plays
 - Our LTC into a console or Reaper, and reading LTC recorded off a real machine
 - Dragging files in from Finder by hand

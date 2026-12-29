@@ -83,6 +83,7 @@ private final class MenuBar: NSMenu {
                 .separator(),
                 item("Add Note", #selector(ProjectWindow.addNote(_:)), "n", []),
                 .separator(),
+                item("Find Tempo and Key", #selector(ProjectWindow.findTempo(_:))),
                 item("Tap Tempo", #selector(ProjectWindow.tapTempo(_:)), "t", []),
                 item("Set Tempo…", #selector(ProjectWindow.addTempo(_:)), "b", []),
                 item("Snap Markers to Grid", #selector(ProjectWindow.snapMarkers(_:)), "q", []),
