@@ -116,7 +116,7 @@ public final class Player: Sendable {
         mk_set_track_output(engine, Int32(track), Int32(output ?? -1))
     }
 
-    /// LTC on one output, counting from `start` at the song's beginning.
+    /// LTC on one output, with nothing else on it, counting from `start` at the song's beginning.
     public func setLTC(output: Int?, start: Timecode, level: Float = 0.5) {
         mk_set_ltc(engine, Int32(output ?? -1), Int32(start.rate.rawValue), Int32(start.frame), level)
     }
@@ -130,6 +130,12 @@ public final class Player: Sendable {
             position: s.position, hostTime: s.hostTime, isPlaying: s.playing, underruns: Int(s.underruns),
             overloads: Int(o?.overloads ?? 0), skips: Int(o?.skips ?? 0), worstLoad: o?.worstLoad ?? 0,
             failure: state.withLock { $0.failure })
+    }
+
+    /// Where it is, and when that's heard, without the rest of `status`.
+    var place: (position: Int64, hostTime: UInt64, isPlaying: Bool) {
+        let s = mk_status(engine)
+        return (s.position, s.hostTime, s.playing)
     }
 
     /// The loudest sample since this was last asked, before muting.

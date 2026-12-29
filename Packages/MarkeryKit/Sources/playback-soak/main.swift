@@ -55,6 +55,18 @@ let pairs = max(1, device.outputs / 2)
 for stem in 0..<stemCount { player.setOutput(stem % pairs * 2, track: stem) }
 player.setLTC(output: device.outputs - 1, start: Timecode("01:00:00:00", rate: .fps25)!)
 player.setLoop(0..<player.length)
+
+// Art-Net, to this Mac only, and MTC, to measure how close each frame is to
+// the sound it goes with.
+let sender = TimecodeSender()
+let arrivals = Arrivals()
+var timecode = TimecodeSender.Settings()
+timecode.sendsArtNet = true
+timecode.sendsMTC = true
+timecode.address = "127.0.0.1"
+timecode.artNetPort = arrivals.port
+sender.use(timecode)
+sender.follow(player, start: Timecode(frame: 0, rate: .fps30))
 try player.startOutput(on: device, muted: true)
 Thread.sleep(forTimeInterval: 0.5)
 player.play()
@@ -88,6 +100,7 @@ while Date().timeIntervalSince(began) < minutes * 60 {
 }
 
 let status = player.status
+sender.follow(nil, start: Timecode(frame: 0, rate: .fps30))
 player.close()
 let good = status.underruns == 0 && status.overloads == 0 && status.skips == 0 && silent == 0 && status.failure == nil
 print(
@@ -95,6 +108,7 @@ print(
     \(good ? "✓ nothing dropped out" : "✗ playback wasn't clean") in \(minutes) minutes
       ran dry \(status.underruns), overloads \(status.overloads), skips \(status.skips), silent checks \(silent)
       the longest render took \(String(format: "%.1f", status.worstLoad * 100))% of its time
+      \(arrivals.summary)
     """)
 if let failure = status.failure { print("  \(failure)") }
 try? FileManager.default.removeItem(at: folder)

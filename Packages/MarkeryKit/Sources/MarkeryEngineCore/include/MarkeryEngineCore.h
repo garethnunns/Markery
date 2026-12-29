@@ -43,7 +43,9 @@ void mk_set_playing(MKEngine *_Nonnull engine, bool playing);
 void mk_set_track_gain(MKEngine *_Nonnull engine, int track, float gain);
 /// The first of the pair of outputs a track plays on, from 0, or -1 for none.
 void mk_set_track_output(MKEngine *_Nonnull engine, int track, int output);
-/// LTC on one output (-1 for none), where the timeline's 0 is `startFrame`.
+/// LTC on one output (-1 for none), with nothing else on it: a track on that
+/// pair plays both its sides on the other. It counts so that the timeline's 0 is
+/// `startFrame`.
 /// `rate` is 0 to 3: 24, 25, 29.97 drop, 30.
 void mk_set_ltc(MKEngine *_Nonnull engine, int output, int rate, int startFrame, float level);
 

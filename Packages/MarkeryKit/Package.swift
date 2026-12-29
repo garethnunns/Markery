@@ -18,6 +18,7 @@ let package = Package(
         .executableTarget(name: "Markery", dependencies: ["MarkeryEngine", "MarkeryModel"]),
         .executableTarget(name: "playback-soak", dependencies: ["MarkeryEngine"]),
         .executableTarget(name: "timeline-spike"),
+        .executableTarget(name: "demo-project", dependencies: ["MarkeryEngine", "MarkeryEngineCore", "MarkeryModel"]),
         .testTarget(name: "MarkeryTests", dependencies: ["Markery"]),
         .testTarget(name: "MarkeryModelTests", dependencies: ["MarkeryModel"]),
         .testTarget(name: "MarkeryEngineTests", dependencies: ["MarkeryEngine", "MarkeryEngineCore", "MarkeryModel"]),

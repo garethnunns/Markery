@@ -86,12 +86,13 @@ struct MKEngine {
         sequence.store(s + 2, release);
     }
 
-    void mix(float *const *outputs, int at, int frames, const float *block);
+    void mix(float *const *outputs, int at, int frames, const float *block, int ltcOutput);
 };
 
 /// Adds each track to its outputs, moving its gain and the transport's a
-/// little each sample so nothing clicks.
-void MKEngine::mix(float *const *outputs, int at, int frames, const float *block) {
+/// little each sample so nothing clicks. LTC has its output to itself: a track
+/// on that pair has both sides on the other.
+void MKEngine::mix(float *const *outputs, int at, int frames, const float *block, int ltcOutput) {
     const float target = playing.load(relaxed) ? 1.0f : 0.0f;
     const float from = transport;
     const float direction = target > from ? step : -step;
@@ -108,6 +109,19 @@ void MKEngine::mix(float *const *outputs, int at, int frames, const float *block
         const float *right = left + MK_BLOCK_FRAMES;
         if (output < 0 || (wanted == 0 && track.current == 0)) {
             track.current = wanted;
+            continue;
+        }
+        const bool alone = ltcOutput == output || ltcOutput == output + 1;
+        if (alone) {
+            const int other = ltcOutput == output ? output + 1 : output;
+            float *out = other < outputCount ? outputs[other] + at : nullptr;
+            float gain = track.current;
+            for (int i = 0; i < frames; i++) {
+                gain += std::clamp(wanted - gain, -step, step);
+                const float g = gain * (from == target ? target : fade(i));
+                if (out) out[i] += (left[i] + right[i]) * 0.5f * g;
+            }
+            track.current = gain;
             continue;
         }
         float *outLeft = outputs[output] + at;
@@ -233,7 +247,7 @@ void mk_render(MKEngine *e, float *const *outputs, int frames, uint64_t hostTime
                 e->show(hostTime, true);
                 shown = true;
             }
-            e->mix(outputs, done, count, e->data(read));
+            e->mix(outputs, done, count, e->data(read), ltcOutput);
             if (ltcOutput >= 0) {
                 float *out = outputs[ltcOutput] + done;
                 for (int i = 0; i < count; i++)
