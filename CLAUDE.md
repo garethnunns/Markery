@@ -1,6 +1,6 @@
 # Markery
 
-A Mac app for marking up music for live shows: songs and stems on a beat grid, marked up, with timecode out and exports to consoles, media servers and edits. Native Swift, open source (AGPL-3.0), private on GitHub until 0.1. README.md says what it is, CONTRIBUTING.md how it's put together, docs/roadmap.md what's next, and .claude/LEARNINGS.md what macOS, Core Audio and other programs have surprised us with: add to it whenever they do.
+A Mac app for marking up music for live shows: songs and stems on a beat grid, marked up, with timecode out and exports to consoles, media servers and edits. Native Swift, open source (AGPL-3.0), private on GitHub until 0.1. README.md says what it is, CONTRIBUTING.md how it's put together, docs/requirements.md all it's meant to do and what's been decided, docs/roadmap.md the order, .claude/next.md where it has got to, and .claude/LEARNINGS.md what macOS, Core Audio and other programs have surprised us with: add to it whenever they do.
 
 ## At the start of a session
 

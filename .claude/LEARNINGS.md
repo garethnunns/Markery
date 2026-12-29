@@ -37,6 +37,7 @@ Measured with `timeline-spike`: 16 waveforms and 2,000 markers, 1600 by 860 poin
 
 ## Swift
 
+- GitHub's Swift (6.3.3, in Xcode 26.6) crashes on a method given straight to a `Binding`: `set: setTimed`. A closure, `set: { setTimed($0) }`, is fine, and Xcode 27.3 takes either. The crash names no line, only the file and a kind of function (`SbScA_pSg` is a `Bool` and an actor), so look at `gh run view --log-failed` after each push.
 - With only the command line tools, `swift test` can't find `Testing` until its framework folder is on the search paths. `scripts/swift` does that.
 - `#expect` on each sample of a buffer is very slow, more so under a sanitiser. Compare the buffer, then `#expect` once.
 - The sanitisers run on an optimised build (`-c release -Xswiftc -enable-testing`): most of their time was the tests' own unoptimised loops.

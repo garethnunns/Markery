@@ -1,6 +1,6 @@
 # Roadmap
 
-What's being built, in order. Plans change: this is the current one.
+What's being built, in order. Plans change: this is the current one. [Requirements](requirements.md) has all of it in detail, and the stretch goals.
 
 ## 0.1 - mark up and export
 

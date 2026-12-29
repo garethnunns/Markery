@@ -1,0 +1,119 @@
+# Requirements
+
+All that Markery is meant to do, and what has been decided about how. [The roadmap](roadmap.md) has the order it's being built in, and a version here is the one it's planned for. "Later" has no version yet.
+
+## What it's for
+
+- A tool for live professionals to mark up music for shows. It has to be clean and easy to use, with Logic as the reference.
+- Open source. People keep their projects where they like: their Mac, Dropbox, Google Drive or a NAS.
+- The Mac app first, then the web, then Windows, which can be a separate app that feels different.
+- The only thing to be paid for is the hosted web version, by usage. Its server's code is in the repository too, so it can be self-hosted.
+
+## Songs and stems
+
+| | |
+| --- | --- |
+| Project, then lists, then songs, then markers and cues | Done, with one list |
+| More lists: set lists, or A, B and C lists for DJ shows. A song can be in several. | 0.1 |
+| Import audio, and stems with their type worked out from their name | Done |
+| Stem types with icons: Drums, Kick, Snare, Toms, Hihat, Crash, Bass, Guitar, Keys, Synth, Vocals, Backing Vocals, Timecode | Done |
+| A project's own stem types, added to that list | 0.1. The format has them, the app can't add one yet. |
+| Drums grouped together, and the timecode in a row of its own at the top | Done. The group has mute and solo, with no level of its own. |
+| Video, linked where it is unless it's copied in, and whole show records | 0.4. It can be imported, but not played. |
+| Split stems on the Mac: individual drums, vocals, bass, guitar, keys, synths and other | 0.3 |
+| Lyrics, transcribed on the Mac if possible | 0.3 |
+| Versions of a song's audio, compared when a new one arrives | 0.4. The format has them. |
+
+## The timeline
+
+| | |
+| --- | --- |
+| Markers in lanes with colours, which can follow a stem | Done |
+| Sections (Intro, Verse) | Done |
+| Notes, for a moment or the whole song | Done |
+| Loop all or part of a song, snapping to markers and sections | Done. Beats come with the grid. |
+| Waveforms kept in the project, coloured by stem or by frequency | Done |
+| Two fingers to scroll and zoom, with some give at the ends | Done |
+| The beat grid is the cornerstone: BPM, time signatures, ramps, tap tempo. Everything can snap to it, and it's exported. When it changes, offer to move the markers on it too. | 0.1 |
+| Find the BPM and key, on the Mac | 0.3 |
+| Find transients, and make markers of them | 0.3 |
+| MIDI and OSC cues | 0.2 |
+
+## Sound and timecode
+
+| | |
+| --- | --- |
+| Level, mute, solo and outputs for each stem | Done |
+| Choose the main left and right, and which stem is the timecode | Part done: by a stem's output and type |
+| A router, perhaps of nodes, with EQ and delay for each output | 0.2 |
+| Find LTC in a file, and show its offset, again after a break or a jump | Done, for stems of the Timecode type |
+| Send LTC on any output, MTC, and Art-Net over the network for other computers to follow, with a start time for each song. 24, 25, 29.97 drop and 30. | 0.1. The engine makes LTC, but the app can't turn it on yet. |
+| Follow LTC, MTC and Art-Net | 0.2 |
+
+## The app
+
+| | |
+| --- | --- |
+| Panels to arrange as wanted, with layouts to save and recall | 0.1 |
+| More than one screen | 0.2 |
+| Control it by MIDI, OSC, REST, sACN and Art-Net | 0.2 |
+| All changes kept, with who made them and when, media included | Done. Browsing and going back through them is 0.4. |
+| Tooltips throughout | As each part is made |
+| Thorough help | 0.1, with video by 1.0 |
+
+## To and from other programs
+
+"Live" is a link while both are open, rather than a file.
+
+| | In | Out | Live | |
+| --- | --- | --- | --- | --- |
+| Reaper | ✓ | ✓ | ✓ | 0.1: `.RPP` both ways (tracks, tempo, markers and regions), and reading an open project through its web interface. The rest of the link is 0.5. |
+| grandMA3 | ✓ | ✓ | ✓ | 0.1 sends songs through [MAson](https://github.com/garethnunns/MAson). Reading and the live link are 0.5. |
+| CSV and TSV | ✓ | ✓ | | 0.1, laid out as Reaper's |
+| Premiere, After Effects | | ✓ | | 0.4 |
+| Disguise, Pixera | ✓ | ✓ | ✓ | 0.5 |
+| Ableton, Logic, LiveEdit, CuePilot | ✓ | | | 0.5 |
+| CuePoints | ✓ | ✓ | | 0.5 |
+| Avolites, Chamsys, QLab | | ✓ | | Later, low priority |
+| Unreal | | ✓ | | Later, very low priority |
+
+LiveEdit, CuePilot and CuePoints need sample files to work from: nobody has looked at their formats yet.
+
+## On the web
+
+After 1.0, or beside it.
+
+- Listen, watch and leave notes at a moment.
+- An area for artists and MDs to send in tracks, and Ableton and Logic projects.
+- One owner for each project, who can add viewers and collaborators.
+- Audio, markers and cues synced between people as they work.
+- A page of what has been happening in a project.
+
+## Stretch goals
+
+None has a version yet, but nothing built before then should rule them out.
+
+- Pioneer DJ control, with timecode that follows the players. Its speed changes as they play, stop and go backwards, which is why timecode is a position and a speed throughout.
+- Camera cutting for Blackmagic ATEM and Ross
+- Recording audio, video, MIDI and OSC as they come in
+- Streaming what comes in, locally or over the web, for review live or afterwards
+- Splitting a long show record into songs by its timecode
+- Controlling HyperDecks to record, and importing what they recorded (low priority)
+- Deep control of Resolume
+- Webhooks and the like, to link to Airtable and Google Sheets
+- User scripting
+- Watermarks on videos
+- Managing share links: only some songs or lists, with a password
+- Limiting people to some songs or lists
+- grandMA3's encoders and faders on a page laid out for it
+
+## Decided
+
+- **Swift, macOS 15 or later, Apple silicon.** SwiftUI for panels and lists, AppKit for the window and timeline, and our own Core Audio output with a small C++ engine that Windows can use too.
+- **One repository** for the Mac, web and Windows. They share the file format and its fixtures.
+- **AGPL-3.0.** Others' work can't be relicensed without their agreement, so if that might be wanted, a contributor agreement comes before accepting any.
+- **Audio is copied** into a project and **video linked**, unless somebody chooses otherwise.
+- **Lanes belong to the project**, markers to the song.
+- **The latest change wins**, field by field. The earlier one stays in the history.
+- **No Mac App Store**, as its terms sit badly with the AGPL: a notarised DMG from GitHub, updated with Sparkle.
+- **Models** for splitting stems need their licences checked before they're used. Demucs does drums, bass, vocals and other. No licence was found for the best-known one for separate drums, and guitar, keys and synths need trying before they're promised.

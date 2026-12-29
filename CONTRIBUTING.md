@@ -13,7 +13,7 @@ Markery has only just been started, so please open an issue to talk something th
 - `App` has the app's `Info.plist` and icon. There's no Xcode project: `scripts/app` builds the package and puts the app together round it.
 - `assets/logo.svg` is the logo. `App/Markery.icon` is the same drawing for the Mac's icon, which adds its own shading: change both.
 - `fixtures` has made-up projects in each version of the format, which have to keep opening.
-- `docs/roadmap.md` is what is being built, in order.
+- `docs/requirements.md` is all it's meant to do, and `docs/roadmap.md` the order it's being built in.
 
 ## Checking a change
 

@@ -32,7 +32,7 @@ struct NotesPanel: View {
                 TextField("New note", text: $draft, axis: .vertical).lineLimit(1...5).textFieldStyle(.roundedBorder)
                     .focused($isWriting).onSubmit(add)
                 HStack {
-                    Toggle(isOn: Binding(get: { document.noteTime != nil }, set: setTimed)) {
+                    Toggle(isOn: Binding(get: { document.noteTime != nil }, set: { setTimed($0) })) {
                         Text(document.noteTime.map { "At \(clock($0, places: 1))" } ?? "At the playhead")
                             .monospacedDigit()
                     }
