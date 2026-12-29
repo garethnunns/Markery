@@ -10,6 +10,7 @@ Run `/pull` in full before anything else, unless it has already been run this se
 
 - Nothing on the audio thread (`mk_render` and what it calls) allocates, locks, logs, touches files or calls Swift. What it shares with other threads is atomic, or goes through the ring.
 - Time is a whole number of ticks, 705,600,000 a second (`Ticks`), never a floating point number of seconds, except where another program's format wants one.
+- Timecode, in or out, follows a position and a speed, and never assumes a second of song takes a second. Following DJ players later means the speed changes as it plays, stops and goes backwards.
 - A project's history is only ever added to, and its media never changed. A change to the file format changes `docs/format.md` and its fixtures with it, and the older projects in the fixtures still open.
 - Something missing or unreadable (a drive gone, a file half synced) is shown as that. It never leads to anything being removed.
 - An edit is one undo step, and works out all its changes before making any.

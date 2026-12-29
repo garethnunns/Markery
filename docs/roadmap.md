@@ -24,4 +24,4 @@ What's being built, in order. Plans change: this is the current one.
 | **0.5 Live links** | Reaper, grandMA3, Disguise and Pixera, and importing from more places |
 | **1.0** | The file format settled, and full documentation |
 | **On the web** | Review, notes and working together, hosted or on your own server |
-| **Later** | QLab, Avolites, Chamsys, Unreal and Windows |
+| **Later** | QLab, Avolites, Chamsys, Unreal, Windows, and timecode that follows Pioneer DJ players as their speed changes |
