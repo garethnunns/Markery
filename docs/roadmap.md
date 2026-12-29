@@ -1,0 +1,27 @@
+# Roadmap
+
+What's being built, in order. Plans change: this is the current one.
+
+## 0.1 - mark up and export
+
+- [x] The repository, its checks and its rules
+- [ ] Prove the risky parts: playback that never drops out, a timeline that scrolls smoothly, and a timecode show made in grandMA3
+- [ ] The project and its file format
+- [ ] Songs, lists, and importing audio and stems
+- [ ] The timeline: marker lanes, sections, notes and loops
+- [ ] The beat grid: BPM, time signatures, ramps and snapping
+- [ ] Timecode out: LTC, MTC and Art-Net
+- [ ] Reaper, grandMA3 (through [MAson](https://github.com/garethnunns/mason)) and CSV
+- [ ] Layouts to save and recall
+
+## After that
+
+| | |
+| --- | --- |
+| **0.2 Show control** | Timecode in, MIDI and OSC cues, remote control, routing with EQ and delay for each output, more than one screen |
+| **0.3 Analysis, on your Mac** | Transients to markers, BPM and key, splitting stems, lyrics |
+| **0.4 Video and versions** | Video, comparing versions of a song, browsing history, Premiere and After Effects |
+| **0.5 Live links** | Reaper, grandMA3, Disguise and Pixera, and importing from more places |
+| **1.0** | The file format settled, and full documentation |
+| **On the web** | Review, notes and working together, hosted or on your own server |
+| **Later** | QLab, Avolites, Chamsys, Unreal and Windows |

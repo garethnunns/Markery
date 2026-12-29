@@ -1,0 +1,24 @@
+// swift-tools-version: 6.0
+import PackageDescription
+
+let package = Package(
+    name: "MarkeryKit",
+    platforms: [.macOS(.v15)],
+    products: [
+        .library(name: "MarkeryKit", targets: ["MarkeryModel", "MarkeryEngine"])
+    ],
+    targets: [
+        .target(name: "MarkeryModel"),
+        .target(
+            name: "MarkeryEngineCore",
+            // fast in debug builds too, or a debug app can't keep up with the audio
+            cxxSettings: [.unsafeFlags(["-O2"])],
+            linkerSettings: [.linkedFramework("CoreAudio")]),
+        .target(name: "MarkeryEngine", dependencies: ["MarkeryEngineCore", "MarkeryModel"]),
+        .executableTarget(name: "playback-soak", dependencies: ["MarkeryEngine"]),
+        .executableTarget(name: "timeline-spike"),
+        .testTarget(name: "MarkeryModelTests", dependencies: ["MarkeryModel"]),
+        .testTarget(name: "MarkeryEngineTests", dependencies: ["MarkeryEngine", "MarkeryEngineCore", "MarkeryModel"]),
+    ],
+    cxxLanguageStandard: .cxx20
+)

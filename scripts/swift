@@ -1,0 +1,20 @@
+#!/bin/sh
+# swift, run in the package, from Xcode if it's installed whatever
+# xcode-select says. With only the command line tools, Swift Testing isn't on
+# the search paths, so they're added.
+#   scripts/swift test --filter LTC
+set -e
+cd "$(dirname "$0")/../Packages/MarkeryKit"
+command=$1
+shift
+tools=/Library/Developer/CommandLineTools
+xcode=/Applications/Xcode.app/Contents/Developer
+if [ -z "$DEVELOPER_DIR" ] && [ "$(xcode-select -p)" = "$tools" ] && [ -d "$xcode" ]; then
+    export DEVELOPER_DIR="$xcode"
+fi
+if [ "${DEVELOPER_DIR:-$(xcode-select -p)}" = "$tools" ]; then
+    f=$tools/Library/Developer/Frameworks
+    exec xcrun swift "$command" -Xswiftc -F$f -Xlinker -F$f -Xlinker -rpath -Xlinker $f \
+        -Xlinker -rpath -Xlinker $tools/Library/Developer/usr/lib "$@"
+fi
+exec xcrun swift "$command" "$@"

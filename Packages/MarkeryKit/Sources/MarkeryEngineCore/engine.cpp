@@ -1,0 +1,265 @@
+#include "MarkeryEngineCore.h"
+#include "ltc.hpp"
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstring>
+#include <memory>
+#include <new>
+#include <vector>
+
+namespace {
+
+constexpr auto relaxed = std::memory_order_relaxed;
+constexpr auto acquire = std::memory_order_acquire;
+constexpr auto release = std::memory_order_release;
+
+struct Block {
+    int64_t position;
+    int frames;
+    uint32_t generation;
+    bool last;
+};
+
+struct Track {
+    std::atomic<float> gain{1};
+    std::atomic<int> output{0};
+    float current = 1;  // the audio thread's own, on its way to `gain`
+};
+
+/// LTC's settings travel as one number, so they always change together.
+uint64_t packLTC(int output, int rate, int startFrame) {
+    return uint64_t(uint8_t(output + 1)) << 40 | uint64_t(rate) << 32 | uint32_t(startFrame);
+}
+
+}  // namespace
+
+struct MKEngine {
+    const int sampleRate, trackCount, outputCount;
+    const uint32_t ringBlocks;
+    const size_t blockSize;
+    const float step;  // how far a gain can move in a sample: 0 to 1 in 5 ms
+
+    std::vector<float> audio;
+    std::vector<Block> blocks;
+    std::vector<Track> tracks;
+    std::atomic<uint32_t> written{0}, read{0};
+    std::atomic<uint32_t> generation{0};
+
+    std::atomic<bool> playing{false};
+    std::atomic<uint64_t> ltc{packLTC(-1, 1, 0)};
+    std::atomic<float> ltcLevel{0.5f};
+
+    // The audio thread's own.
+    int offset = 0;
+    float transport = 0;
+    bool primed = false;  // a block of this generation has been played
+    uint32_t playedGeneration = 0;
+    int64_t position = 0;
+    LTC encoder;
+
+    // Written by the audio thread. `sequence` is odd while it does, so a
+    // reader can tell it has a position and time that belong together.
+    std::atomic<uint32_t> sequence{0};
+    std::atomic<int64_t> shownPosition{0};
+    std::atomic<uint64_t> shownTime{0};
+    std::atomic<bool> shownPlaying{false};
+    std::atomic<uint32_t> underruns{0};
+    std::atomic<uint64_t> renders{0};
+    std::atomic<float> peak{0};
+
+    MKEngine(int rate, int tracks, int outputs, int ring)
+        : sampleRate(rate), trackCount(tracks), outputCount(outputs), ringBlocks(uint32_t(ring)),
+          blockSize(size_t(tracks) * 2 * MK_BLOCK_FRAMES), step(1.0f / (0.005f * float(rate))),
+          audio(blockSize * size_t(ring)), blocks(size_t(ring)), tracks(size_t(tracks)) {}
+
+    float *data(uint32_t index) { return audio.data() + blockSize * (index % ringBlocks); }
+
+    void show(uint64_t hostTime, bool isPlaying) {
+        const uint32_t s = sequence.load(relaxed);
+        sequence.store(s + 1, relaxed);
+        // release on each, so none is seen before the odd sequence is
+        shownPosition.store(position, release);
+        shownTime.store(hostTime, release);
+        shownPlaying.store(isPlaying, release);
+        sequence.store(s + 2, release);
+    }
+
+    void mix(float *const *outputs, int at, int frames, const float *block);
+};
+
+/// Adds each track to its outputs, moving its gain and the transport's a
+/// little each sample so nothing clicks.
+void MKEngine::mix(float *const *outputs, int at, int frames, const float *block) {
+    const float target = playing.load(relaxed) ? 1.0f : 0.0f;
+    const float from = transport;
+    const float direction = target > from ? step : -step;
+    auto fade = [&](int i) {
+        const float value = from + direction * float(i + 1);
+        return direction > 0 ? std::min(value, target) : std::max(value, target);
+    };
+
+    for (int t = 0; t < trackCount; t++) {
+        Track &track = tracks[size_t(t)];
+        const float wanted = track.gain.load(relaxed);
+        const int output = track.output.load(relaxed);
+        const float *left = block + size_t(t) * 2 * MK_BLOCK_FRAMES + offset;
+        const float *right = left + MK_BLOCK_FRAMES;
+        if (output < 0 || (wanted == 0 && track.current == 0)) {
+            track.current = wanted;
+            continue;
+        }
+        float *outLeft = outputs[output] + at;
+        float *outRight = output + 1 < outputCount ? outputs[output + 1] + at : nullptr;
+        float gain = track.current;
+        const bool steady = gain == wanted && from == target;
+        for (int i = 0; i < frames; i++) {
+            float g = gain;
+            if (!steady) {
+                gain += std::clamp(wanted - gain, -step, step);
+                g = gain * (from == target ? target : fade(i));
+            }
+            outLeft[i] += left[i] * g;
+            if (outRight) outRight[i] += right[i] * g;
+        }
+        track.current = gain;
+    }
+    if (from != target) transport = fade(frames - 1);
+}
+
+MKEngine *mk_create(int sampleRate, int tracks, int outputs, int ringBlocks) {
+    if (sampleRate <= 0 || tracks < 1 || tracks > MK_MAX_TRACKS || outputs < 1 || outputs > MK_MAX_OUTPUTS ||
+        ringBlocks < 2)
+        return nullptr;
+    return new (std::nothrow) MKEngine(sampleRate, tracks, outputs, ringBlocks);
+}
+
+void mk_destroy(MKEngine *e) { delete e; }
+
+float *mk_begin_block(MKEngine *e) {
+    const uint32_t written = e->written.load(relaxed);
+    if (written - e->read.load(acquire) >= e->ringBlocks) return nullptr;
+    return e->data(written);
+}
+
+void mk_commit_block(MKEngine *e, int64_t position, int frames, uint32_t generation, bool last) {
+    const uint32_t written = e->written.load(relaxed);
+    e->blocks[written % e->ringBlocks] = {position, std::clamp(frames, 0, int(MK_BLOCK_FRAMES)), generation, last};
+    e->written.store(written + 1, release);
+}
+
+uint32_t mk_flush(MKEngine *e) { return e->generation.fetch_add(1, std::memory_order_acq_rel) + 1; }
+
+void mk_set_playing(MKEngine *e, bool playing) { e->playing.store(playing, relaxed); }
+
+void mk_set_track_gain(MKEngine *e, int track, float gain) {
+    if (track >= 0 && track < e->trackCount) e->tracks[size_t(track)].gain.store(gain, relaxed);
+}
+
+// Changing output while playing jumps rather than fades.
+void mk_set_track_output(MKEngine *e, int track, int output) {
+    if (track >= 0 && track < e->trackCount)
+        e->tracks[size_t(track)].output.store(output < e->outputCount ? std::max(output, -1) : -1, relaxed);
+}
+
+void mk_set_ltc(MKEngine *e, int output, int rate, int startFrame, float level) {
+    e->ltcLevel.store(level, relaxed);
+    e->ltc.store(
+        packLTC(output < e->outputCount ? std::max(output, -1) : -1, std::clamp(rate, 0, 3), std::max(startFrame, 0)),
+        relaxed);
+}
+
+MKStatus mk_status(MKEngine *e) {
+    MKStatus s{};
+    for (;;) {
+        const uint32_t before = e->sequence.load(acquire);
+        s.position = e->shownPosition.load(acquire);
+        s.hostTime = e->shownTime.load(acquire);
+        s.playing = e->shownPlaying.load(acquire);
+        if (!(before & 1) && e->sequence.load(relaxed) == before) break;
+    }
+    s.underruns = e->underruns.load(relaxed);
+    s.renders = e->renders.load(relaxed);
+    s.peak = e->peak.load(relaxed);
+    return s;
+}
+
+float mk_take_peak(MKEngine *e) { return e->peak.exchange(0, relaxed); }
+
+void mk_render(MKEngine *e, float *const *outputs, int frames, uint64_t hostTime) {
+    for (int o = 0; o < e->outputCount; o++) std::memset(outputs[o], 0, size_t(frames) * sizeof(float));
+
+    const uint32_t generation = e->generation.load(acquire);
+    if (generation != e->playedGeneration) {
+        e->playedGeneration = generation;
+        e->primed = false;
+        e->offset = 0;
+        e->transport = 0;  // fades in from the new place
+    }
+
+    const uint64_t ltc = e->ltc.load(relaxed);
+    const int ltcOutput = int(ltc >> 40 & 0xFF) - 1, ltcRate = int(ltc >> 32 & 0xFF), ltcStart = int(uint32_t(ltc));
+    const float ltcLevel = e->ltcLevel.load(relaxed);
+
+    int done = 0;
+    bool shown = false;
+    while (done < frames) {
+        // Blocks from before a jump go even while stopped, or the ring would
+        // stay full of them and the feeder could never put in the new ones.
+        uint32_t read = e->read.load(relaxed);
+        const uint32_t written = e->written.load(acquire);
+        while (read != written && e->blocks[read % e->ringBlocks].generation != generation) read++;
+        e->read.store(read, release);
+
+        if (read != written && !e->primed) {
+            e->primed = true;
+            e->position = e->blocks[read % e->ringBlocks].position;
+        }
+        if (!e->playing.load(relaxed) && e->transport == 0) break;
+        if (read == written) {
+            // Waiting for the first block after a jump is expected.
+            if (e->primed) e->underruns.fetch_add(1, relaxed);
+            break;
+        }
+
+        const Block &block = e->blocks[read % e->ringBlocks];
+        const int count = std::min(frames - done, block.frames - e->offset);
+        const int64_t position = block.position + e->offset;
+        if (count > 0) {
+            e->position = position;
+            if (!shown) {
+                // done is 0 here unless the first block was empty
+                e->show(hostTime, true);
+                shown = true;
+            }
+            e->mix(outputs, done, count, e->data(read));
+            if (ltcOutput >= 0) {
+                float *out = outputs[ltcOutput] + done;
+                for (int i = 0; i < count; i++)
+                    out[i] += ltcLevel * e->encoder.at(position + i, e->sampleRate, ltcRate, ltcStart);
+            }
+            done += count;
+            e->offset += count;
+            e->position = position + count;
+        }
+        if (e->offset >= block.frames) {
+            const bool last = block.last;
+            e->offset = 0;
+            e->read.store(read + 1, release);
+            if (last) {
+                e->playing.store(false, relaxed);
+                e->transport = 0;
+                e->primed = false;
+                break;
+            }
+        }
+    }
+    if (!shown) e->show(hostTime, false);
+
+    float peak = e->peak.load(relaxed);
+    for (int o = 0; o < e->outputCount; o++)
+        for (int i = 0; i < frames; i++) peak = std::max(peak, std::fabs(outputs[o][i]));
+    e->peak.store(peak, relaxed);
+    e->renders.fetch_add(1, relaxed);
+}

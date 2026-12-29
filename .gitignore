@@ -1,0 +1,23 @@
+.build/
+.build-*/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+dist/
+.DS_Store
+*.tmp
+
+# Claude Code's own, per person
+.claude/settings.local.json
+
+# real shows and music never go in git: fixtures are made up, in Tests/
+*.markery
+!Packages/MarkeryKit/Tests/**/*.markery
+*.wav
+*.aif
+*.aiff
+*.flac
+*.mp3
+*.m4a
+*.show

@@ -1,0 +1,28 @@
+#!/bin/sh
+# All the checks, side by side: each has a build folder of its own, so none
+# waits for another. Prints only what failed.
+cd "$(dirname "$0")/.." || exit 1
+logs=$(mktemp -d)
+trap 'rm -rf "$logs"' EXIT
+
+lint() { xcrun swift-format lint --strict --recursive --configuration .swift-format Packages/MarkeryKit; }
+tests() { scripts/swift test; }
+address() { scripts/swift test -c release -Xswiftc -enable-testing --scratch-path .build-address --sanitize address; }
+threads() { scripts/swift test -c release -Xswiftc -enable-testing --scratch-path .build-thread --sanitize thread; }
+
+for check in lint tests address threads; do
+    ($check >"$logs/$check" 2>&1; echo $? >"$logs/$check.status") &
+done
+wait
+
+failed=0
+for check in lint tests address threads; do
+    if [ "$(cat "$logs/$check.status")" = 0 ]; then
+        echo "✓ $check  $(grep -E 'Test run with' "$logs/$check" | sed 's/.*Test run/Test run/')"
+    else
+        failed=1
+        echo "✗ $check"
+        tail -60 "$logs/$check"
+    fi
+done
+exit $failed
