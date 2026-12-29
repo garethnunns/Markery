@@ -67,7 +67,7 @@ Lengths and moments are whole numbers of ticks, 705,600,000 a second, from the s
 
 ## Media
 
-A file is copied into `media`, or linked where it is with a `path`. A project can have some of each, and one that's linked can be copied in later.
+A file is copied into `media`, or linked where it is with a `path`. A project can have some of each, and one that's linked can be copied in later. markery copies audio and links video unless it's told otherwise.
 
 - **`path`** is from the folder the project is in (`../Stems/Kick.wav`), so both can be moved together. A file on another drive has its whole path, which only finds it on a computer where the drive has the same name.
 - **A copy is used before a link**, if there are both.
