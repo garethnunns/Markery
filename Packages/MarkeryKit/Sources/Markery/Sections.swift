@@ -124,6 +124,8 @@ extension Document {
         if let wanted { loop(wanted) }
     }
 
+    func clearLoop() { (transport.loop, lastLoop) = (nil, nil) }
+
     func loop(_ range: Range<Double>, jumps: Bool = true) {
         lastLoop = range
         transport.loop = range
@@ -140,8 +142,13 @@ extension Document {
     /// Opens the notes, ready to type one for where the playhead is now.
     func askForNote() {
         noteTime = transport.position
-        showsNotes = true
+        panel = .notes
         noteAsked += 1
+    }
+
+    func goTo(_ note: Note) {
+        chosenNote = note.id
+        if let time = note.time { transport.seek(to: time.seconds) }
     }
 
     func addNote(_ text: String, at seconds: Double?) {

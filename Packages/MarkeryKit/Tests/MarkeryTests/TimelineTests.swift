@@ -21,18 +21,57 @@ import Testing
     view.zoom(1e-9, at: 500)
     #expect(!view.isZoomed && view.start == 0)
 
-    // it keeps up with the playhead, unless somebody has looked elsewhere
+    // the slider says how far in it is, and sets it
+    #expect(view.depth == 0)
+    view.zoom(toDepth: 0.5)
+    #expect(abs(view.depth - 0.5) < 1e-9 && view.isZoomed)
+    view.zoom(toDepth: 1)
+    #expect(abs(view.perPoint - 1.0 / 1_500) < 1e-12)
+    view.zoom(toDepth: 0)
+    #expect(!view.isZoomed)
+
+    // a jump out of sight is gone to, and one that isn't leaves it alone
     view.zoom(4, at: 0)
-    view.follow(49.9)
+    view.reveal(49.9)
     #expect(view.start == 0)
-    view.follow(50.1)
-    #expect(abs(view.start - 47.6) < 1e-9)
-    view.scroll(to: 120)
-    view.follow(50.2)
-    #expect(view.start == 120)
-    // but goes with it when it jumps
-    view.follow(10)
-    #expect(view.start == 7.5)
+    view.reveal(60)
+    #expect(view.start == 57.5)
+}
+
+@MainActor @Test func theTimelineFollowsThePlayhead() {
+    // somebody who has asked for less movement gets a page at a time
+    if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { return }
+    let view = Viewport()
+    view.resize(1_000)
+    view.length = 200
+    view.zoom(4, at: 0)
+    @MainActor func play(from: Double, to: Double) {
+        for now in stride(from: from, through: to, by: 1.0 / 60) { view.keepUp(with: now, after: 1.0 / 60) }
+    }
+    // it waits for the playhead to get to the middle
+    play(from: 0, to: 20)
+    #expect(view.start == 0)
+    play(from: 20, to: 40)
+    #expect(abs(view.x(40) - 500) < 1)
+    // zooming keeps the playhead where it is, wherever the pointer is
+    view.zoom(2, at: 100)
+    #expect(abs(view.x(40) - 500) < 1)
+    // looking elsewhere stops it, until a jump
+    view.scroll(400)
+    let there = view.start
+    play(from: 40, to: 42)
+    #expect(view.start == there)
+    view.reveal(42)
+    view.keepUp(with: 42, after: 1.0 / 60)
+    #expect(abs(view.x(42) - 500) > 50, "it's eased back, not thrown")
+    play(from: 42, to: 44)
+    #expect(abs(view.x(44) - 500) < 1)
+    // and it stops at the end
+    play(from: 180, to: 200)
+    #expect(view.start == 175)
+    view.follows = false
+    play(from: 0, to: 60)
+    #expect(view.start == 175)
 }
 
 @Test func moments() {
@@ -282,7 +321,9 @@ import Testing
         document.toggleLoop()
         #expect(document.transport.loop == 0..<0.5)
         document.toggleLoop()
-        #expect(document.transport.loop == nil)
+        #expect(document.transport.loop == nil && document.lastLoop == 0..<0.5, "it's still there, in grey")
+        document.clearLoop()
+        #expect(document.lastLoop == nil)
 
         document.addSection(at: 0.1)
         document.addSection(at: 0.3)
@@ -326,6 +367,72 @@ import Testing
     }
 }
 
+@MainActor @Test func theMarkerList() async throws {
+    try await withSong { document in
+        document.addMarker(at: 0.3)
+        document.addMarker(at: 0.1)
+        document.addSection(at: 0)
+        document.addSection(at: 0.2)
+        document.chosenSection = nil
+        @MainActor func rows(_ search: String = "", markers: Bool = true) -> [MarkerRow] {
+            document.markerRows(markers: markers, sections: true, matching: search)
+        }
+        #expect(rows().map(\.isSection) == [true, false, true, false])
+        #expect(rows().map(\.bar) == [nil, nil, nil, nil] && rows(markers: false).count == 2)
+        document.change(rows()[1], .name, to: "Blackout")
+        document.change(rows()[1], .number, to: "12")
+        #expect(rows("black").map(\.number) == ["12"] && rows("cues").count == 2 && rows("x").isEmpty)
+        #expect(!document.change(rows()[1], .time, to: "soon"))
+        #expect(document.change(rows()[1], .time, to: "0:00.250"))
+        #expect(document.markers[0].time == Ticks(seconds: 0.25))
+
+        let keeper = MarkerTableKeeper(document)
+        // or it's sorted as the last run left it
+        keeper.table.autosaveName = nil
+        keeper.table.sortDescriptors = []
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 200), styleMask: [], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = keeper.scroll
+        @MainActor func show() {
+            let chosen = document.chosenMarkers.union([document.chosenSection].compactMap(\.self))
+            keeper.show(rows(), chosen: chosen, hasGrid: false)
+        }
+        // what's chosen in one is chosen in the other
+        document.chosenMarkers = [document.markers[0].id]
+        show()
+        #expect(keeper.rows.map(\.name) == ["Section 1", "Section 2", "Blackout", ""])
+        #expect(keeper.table.selectedRowIndexes == [2])
+        keeper.table.selectRowIndexes([1], byExtendingSelection: false)
+        #expect(document.chosenSection == document.sections[1].id && document.chosenMarkers.isEmpty)
+        keeper.table.selectRowIndexes([2, 3], byExtendingSelection: false)
+        #expect(document.chosenMarkers.count == 2 && document.chosenSection == nil)
+        document.setColourOfChosen("#123456")
+        #expect(rows().filter { $0.colour == "#123456" }.count == 2)
+        document.undo()
+        #expect(rows().filter { $0.colour == "#123456" }.isEmpty)
+
+        // typing in it, with something changing part way
+        keeper.edit(2, .name)
+        let field = try #require(window.firstResponder as? NSTextView)
+        field.string = "House up"
+        document.addMarker(at: 0.4)
+        show()
+        #expect(keeper.rows.count == 4)
+        window.makeFirstResponder(nil)
+        #expect(document.markers[0].name == "House up")
+        show()
+        #expect(keeper.rows.map(\.name) == ["Section 1", "Section 2", "House up", "", ""])
+
+        keeper.table.sortDescriptors = [NSSortDescriptor(key: "name", ascending: false)]
+        #expect(keeper.rows.map(\.name) == ["Section 2", "Section 1", "House up", "", ""])
+        document.chosenMarkers = [document.markers[0].id]
+        show()
+        keeper.table.delete(nil)
+        #expect(document.markers.count == 2 && document.undoLabel == "Delete marker")
+    }
+}
+
 /// Half a second of silence, on whatever this computer plays through.
 @MainActor @Test(.enabled(if: AudioDevice.system() != nil)) func aLoopGoesRoundUntilItIsTurnedOff() async throws {
     try await withSong { document in
@@ -338,6 +445,17 @@ import Testing
         // an output can take a while to start, and its clock wavers a little
         let started = ContinuousClock.now + .seconds(15)
         try await wait { transport.position < 0.15 && .now < started }
+        // the playhead moves as it plays, not only once it has stopped
+        document.view.resize(500)
+        let playhead = PlayheadView(document)
+        playhead.frame = NSRect(x: 0, y: 0, width: 500, height: 100)
+        var places: Set<Double> = []
+        for _ in 0..<5 {
+            playhead.frame(at: CACurrentMediaTime())
+            if let place = playhead.place { places.insert(place) }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(places.count > 2)
         // several times round, never leaving it
         for _ in 0..<100 {
             let position = transport.position

@@ -71,7 +71,12 @@ struct SongView: View {
                 }
             }
             .overlay { Grid(document: document).padding(.leading, Self.headerWidth) }
-            ScrollBar(view: document.view).padding(.leading, Self.headerWidth)
+            Divider()
+            HStack(spacing: 0) {
+                ZoomSlider(view: document.view).padding(.horizontal, 10).frame(width: Self.headerWidth)
+                ScrollBar(view: document.view)
+            }
+            .frame(height: 24)
         }
         .overlay { Playhead(document: document).padding(.leading, Self.headerWidth) }
     }
@@ -108,33 +113,7 @@ struct SongView: View {
     }
 }
 
-private struct Playhead: View {
-    let document: Document
-
-    var body: some View {
-        let transport = document.transport
-        let view = document.view
-        TimelineView(.animation(paused: !transport.isPlaying)) { _ in
-            Canvas { context, size in
-                // the loop's ends, all the way down
-                for edge in transport.loop.map({ [$0.lowerBound, $0.upperBound] }) ?? [] {
-                    context.fill(
-                        Path(CGRect(x: view.x(edge) - 0.5, y: 0, width: 1, height: size.height)),
-                        with: .color(Color(hex: Colours.loop).opacity(0.7)))
-                }
-                let x = view.x(transport.position)
-                guard x >= 0, x <= size.width else { return }
-                context.fill(
-                    Path(CGRect(x: min(x, size.width - 1.5), y: 0, width: 1.5, height: size.height)),
-                    with: .color(Color(hex: Colours.playhead)))
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-/// Which part of the song is on screen, once it's zoomed in.
+/// Which part of the song is on screen.
 private struct ScrollBar: View {
     let view: Viewport
     @State private var held: Double?
@@ -145,23 +124,44 @@ private struct ScrollBar: View {
             let width = max(24, view.span / whole * space.size.width)
             let travel = max(1, space.size.width - width)
             let room = max(0.001, whole - view.span)
-            if view.isZoomed {
-                Capsule().fill(held == nil ? .tertiary : .secondary)
-                    .frame(width: width, height: 7).padding(.vertical, 2).contentShape(Rectangle())
-                    .offset(x: view.start / room * travel)
-                    .gesture(
-                        DragGesture(minimumDistance: 0, coordinateSpace: .named("bar"))
-                            .onChanged {
-                                let from = held ?? view.start
-                                held = from
-                                view.scroll(to: from + $0.translation.width / travel * room)
-                            }
-                            .onEnded { _ in held = nil })
-            }
+            // All the way across, and fainter, when that's all of the song.
+            Capsule().fill(!view.isZoomed ? .quaternary : held == nil ? .tertiary : .secondary)
+                .frame(width: view.isZoomed ? width : space.size.width, height: 7)
+                .frame(maxHeight: .infinity).contentShape(Rectangle())
+                .offset(x: view.isZoomed ? view.start / room * travel : 0)
+                .gesture(
+                    DragGesture(minimumDistance: 0, coordinateSpace: .named("bar"))
+                        .onChanged {
+                            let from = held ?? view.start
+                            held = from
+                            view.lookAround()
+                            view.scroll(to: from + $0.translation.width / travel * room)
+                        }
+                        .onEnded { _ in held = nil })
         }
         .coordinateSpace(.named("bar"))
-        .frame(height: 11)
         .accessibilityHidden(true)
+    }
+}
+
+/// How far in it's zoomed: all of the song is at the left.
+private struct ZoomSlider: View {
+    let view: Viewport
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button("Show All of the Song", systemImage: "arrow.left.and.right.square") { view.fit() }
+                .labelStyle(.iconOnly).buttonStyle(.borderless).disabled(!view.isZoomed)
+                .help("Show all of the song")
+            Slider(value: Binding(get: { view.depth }, set: { view.zoom(toDepth: $0) }), in: 0...1) {
+                Text("Zoom")
+            } minimumValueLabel: {
+                Image(systemName: "minus.magnifyingglass")
+            } maximumValueLabel: {
+                Image(systemName: "plus.magnifyingglass")
+            }
+            .labelsHidden().controlSize(.mini).foregroundStyle(.secondary)
+        }
     }
 }
 

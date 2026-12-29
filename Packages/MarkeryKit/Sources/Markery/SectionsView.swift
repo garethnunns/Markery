@@ -7,6 +7,8 @@ final class SectionsView: TimelinePart, NSMenuItemValidation {
     static let height = 24.0
     /// The section whose start is being dragged, and where to.
     private var moving: (section: SongSection, to: Ticks)?
+    /// One that has been pressed. It's gone to unless its start is dragged.
+    private var pressed: SongSection?
 
     private var chosen: SongSection? { document.sections.first { $0.id == document.chosenSection } }
 
@@ -61,10 +63,12 @@ final class SectionsView: TimelinePart, NSMenuItemValidation {
         let edge = places.last { abs($0.start - x) <= 4 }?.section
         let section = edge ?? places.last { $0.start <= x && x < $0.end }?.section
         document.chosenSection = section?.id
+        pressed = section
         if section == nil { document.chosenMarkers = [] }
         if event.clickCount == 2, document.canEdit {
             if section == nil { document.addSection(at: min(max(0, view.seconds(x)), document.length)) }
-            if let chosen { edit(chosen) }
+            pressed = nil
+            if let chosen { return edit(chosen) }
         } else if let edge, document.canEdit {
             moving = (edge, edge.time)
         } else if section == nil {
@@ -82,8 +86,12 @@ final class SectionsView: TimelinePart, NSMenuItemValidation {
     }
 
     override func mouseUp(with event: NSEvent) {
-        if let moving, moving.to != moving.section.time { document.change(moving.section, time: moving.to) }
-        moving = nil
+        if let moving, moving.to != moving.section.time {
+            document.change(moving.section, time: moving.to)
+        } else if let pressed {
+            document.transport.seek(to: pressed.time.seconds)
+        }
+        (moving, pressed) = (nil, nil)
         refresh()
     }
 

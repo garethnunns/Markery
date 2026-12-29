@@ -65,15 +65,24 @@ import Observation
     /// The whole song's first, then in order of time.
     private(set) var notes: [Note] = []
     var chosenNote: String?
-    var showsNotes = UserDefaults.standard.bool(forKey: "showsNotes") {
-        didSet { UserDefaults.standard.set(showsNotes, forKey: "showsNotes") }
+    /// What's down the right. It's for this Mac, not the project.
+    enum Panel: String { case markers, notes }
+    var panel = UserDefaults.standard.string(forKey: "panel").flatMap(Panel.init) {
+        didSet { UserDefaults.standard.set(panel?.rawValue, forKey: "panel") }
+    }
+    /// The same goes for this.
+    var followsPlayhead = UserDefaults.standard.object(forKey: "followsPlayhead") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(followsPlayhead, forKey: "followsPlayhead")
+            view.follows = followsPlayhead
+        }
     }
     /// Counts up to ask for the cursor to go in the new note.
     var noteAsked = 0
     /// Where the next note goes, once it has been asked for.
     var noteTime: Double?
-    /// The last loop here, to turn on again.
-    @ObservationIgnored var lastLoop: Range<Double>?
+    /// The last loop here. It's shown in grey while it's off, to turn on again.
+    var lastLoop: Range<Double>?
     /// The lane new markers go in.
     var chosenLane: String?
 
@@ -101,7 +110,8 @@ import Observation
         problems = file.problems
         selection = lists.lazy.flatMap { self.rows(in: $0) }.first?.id ?? loose.first?.id
         songChanged()
-        transport.moved = { [view] in view.follow($0) }
+        view.follows = followsPlayhead
+        transport.moved = { [view] in view.reveal($0) }
     }
 
     var name: String { url.deletingPathExtension().lastPathComponent }
@@ -277,8 +287,9 @@ import Observation
                         state: media.map(file.find) ?? .missing)
                 }
             } ?? []
-        readMarkers(of: song)
+        // first, or the timeline is as long as the last song
         transport.load(stems, song: song?.id)
+        readMarkers(of: song)
     }
 
     private func readSections(of song: Item?) {

@@ -8,7 +8,7 @@ What's being built, in order. Plans change: this is the current one. [Requiremen
 - [ ] Prove the risky parts: playback that never drops out, a timeline that scrolls smoothly, and a timecode show made in grandMA3
 - [x] The project and its [file format](format.md)
 - [ ] Songs, lists, and importing audio and stems (audio is copied into the project and video linked, unless you choose otherwise). Importing, playing and mixing work, with one list; making more lists is still to do.
-- [x] The timeline: marker lanes, sections, notes and loops, with the drums grouped and the offset of any LTC shown
+- [x] The timeline: marker lanes, sections, notes and loops, a list of the markers, following the playhead, with the drums grouped and the offset of any LTC shown
 - [x] The beat grid: BPM, time signatures, ramps, tapping along and snapping
 - [ ] Timecode out: LTC, MTC and Art-Net
 - [ ] Reaper, grandMA3 (through [MAson](https://github.com/garethnunns/MAson)) and CSV
@@ -16,9 +16,9 @@ What's being built, in order. Plans change: this is the current one. [Requiremen
 
 ## After that
 
-| | |
+| Version | What |
 | --- | --- |
-| **0.2 Show control** | Timecode in, MIDI and OSC cues, remote control, routing with EQ and delay for each output, more than one screen |
+| **0.2 Show control** | Timecode in, MIDI and OSC cues, remote control (an MCP server included), routing with EQ and delay for each output, more than one screen |
 | **0.3 Analysis, on your Mac** | Transients to markers, BPM and key, splitting stems, lyrics |
 | **0.4 Video and versions** | Video, comparing versions of a song, browsing history, Premiere and After Effects |
 | **0.5 Live links** | Reaper, grandMA3, Disguise and Pixera, and importing from more places |

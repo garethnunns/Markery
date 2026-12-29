@@ -11,7 +11,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 
 ## Songs and stems
 
-| | |
+| What | Status |
 | --- | --- |
 | Project, then lists, then songs, then markers and cues | Done, with one list |
 | More lists: set lists, or A, B and C lists for DJ shows. A song can be in several. | 0.1 |
@@ -26,12 +26,16 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 
 ## The timeline
 
-| | |
+| What | Status |
 | --- | --- |
 | Markers in lanes with colours, which can follow a stem | Done |
 | Sections (Intro, Verse) | Done |
 | Notes, for a moment or the whole song | Done |
-| Loop all or part of a song, snapping to markers and sections | Done, and to beats |
+| A list of all the markers and sections, to search, sort, go to and change, as in Reaper's marker manager | Done |
+| Follow the playhead, or leave the timeline where it is | Done |
+| See how far in it's zoomed, with a slider to change it | Done |
+| Go to the start of the song or the section | Done |
+| Loop all or part of a song, snapping to markers and sections. Turned off, it stays in grey to turn on again. | Done, and to beats |
 | Waveforms kept in the project, coloured by stem, or by frequency as on a DJ player | Done |
 | Two fingers to scroll and zoom, with some give at the ends | Done |
 | The beat grid is the cornerstone: BPM, time signatures and tap tempo. The tempo and time signature can change any number of times within a song, at once or as a ramp. Everything can snap to it, and it's exported. When it changes, offer to move the markers on it too. | Done, but for exporting it |
@@ -41,7 +45,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 
 ## Sound and timecode
 
-| | |
+| What | Status |
 | --- | --- |
 | Level, mute, solo and outputs for each stem | Done |
 | Choose the main left and right, and which stem is the timecode | Part done: by a stem's output and type |
@@ -52,11 +56,12 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 
 ## The app
 
-| | |
+| What | Status |
 | --- | --- |
 | Panels to arrange as wanted, with layouts to save and recall | 0.1 |
 | More than one screen | 0.2 |
 | Control it by MIDI, OSC, REST, sACN and Art-Net | 0.2 |
+| An MCP server, so AI assistants can read and mark up a project, with the same commands as REST | 0.2 |
 | All changes kept, with who made them and when, media included | Done. Browsing and going back through them is 0.4. |
 | Tooltips throughout | As each part is made |
 | Thorough help | 0.1, with video by 1.0 |
@@ -65,7 +70,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 
 "Live" is a link while both are open, rather than a file.
 
-| | In | Out | Live | |
+| Program | In | Out | Live | Status |
 | --- | --- | --- | --- | --- |
 | Reaper | ✓ | ✓ | ✓ | 0.1: `.RPP` both ways (tracks, tempo, markers and regions), and reading an open project through its web interface. The rest of the link is 0.5. |
 | grandMA3 | ✓ | ✓ | ✓ | 0.1 sends songs through [MAson](https://github.com/garethnunns/MAson). Reading and the live link are 0.5. |

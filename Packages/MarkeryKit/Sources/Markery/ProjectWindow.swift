@@ -58,7 +58,9 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func nextSection(_ sender: Any?) { project.goToSection(1) }
     @objc func previousSection(_ sender: Any?) { project.goToSection(-1) }
     @objc func addNote(_ sender: Any?) { project.askForNote() }
-    @objc func toggleNotes(_ sender: Any?) { project.showsNotes.toggle() }
+    @objc func toggleMarkers(_ sender: Any?) { project.panel = project.panel == .markers ? nil : .markers }
+    @objc func toggleNotes(_ sender: Any?) { project.panel = project.panel == .notes ? nil : .notes }
+    @objc func followPlayhead(_ sender: Any?) { project.followsPlayhead.toggle() }
     @objc func toggleLoop(_ sender: Any?) { project.toggleLoop() }
     @objc func tapTempo(_ sender: Any?) { project.tap() }
     @objc func addTempo(_ sender: Any?) { project.addTempo(at: project.transport.position) }
@@ -114,8 +116,14 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             item.state = project.transport.loop == nil ? .off : .on
             return project.song != nil
         case #selector(toggleNotes(_:)):
-            item.title = project.showsNotes ? "Hide Notes" : "Show Notes"
+            item.title = project.panel == .notes ? "Hide Notes" : "Show Notes"
             return project.song != nil
+        case #selector(toggleMarkers(_:)):
+            item.title = project.panel == .markers ? "Hide Marker List" : "Show Marker List"
+            return project.song != nil
+        case #selector(followPlayhead(_:)):
+            item.state = project.followsPlayhead ? .on : .off
+            return true
         case #selector(colourWaveforms(_:)):
             item.state = project.isColoured ? .on : .off
             return true

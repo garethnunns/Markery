@@ -25,7 +25,7 @@ import Observation
             reload()
         }
     }
-    /// Told where it is a few times a second while it plays, and after a jump.
+    /// Told where it is after a jump.
     @ObservationIgnored var moved: (Double) -> Void = { _ in }
     /// The part that goes round, in seconds. It isn't saved.
     var loop: Range<Double>? { didSet { if loop != oldValue { setLoop(after: oldValue) } } }
@@ -34,7 +34,8 @@ import Observation
 
     /// Where it is while it isn't playing.
     private var resting = 0.0
-    /// Where it was the last time somebody asked while it was playing.
+    /// Where it was the last time somebody asked while it was playing. Not
+    /// watched, or the window would be laid out again each time.
     @ObservationIgnored private var seen = 0.0
     @ObservationIgnored private var player: Player?
     @ObservationIgnored private var source = Source(song: nil, urls: [], device: nil)
@@ -181,7 +182,7 @@ import Observation
         if let scrub { return scrub }
         guard isPlaying, let player else { return resting }
         let status = player.status
-        guard status.isPlaying else { return resting }
+        guard status.isPlaying else { return seen }
         let ahead = (Double(mach_absolute_time()) - Double(status.hostTime)) * Self.secondsPerTick
         let start = Double(status.position) / Double(player.sampleRate)
         var now = start + ahead
@@ -221,6 +222,7 @@ import Observation
             hasOutput = true
         }
         problem = nil
+        seen = resting
         player.play()
         isPlaying = true
         stopped = 0
@@ -254,8 +256,7 @@ import Observation
         let status = player.status
         if let failure = status.failure { return stop(failure) }
         if status.isPlaying {
-            resting = position
-            moved(resting)
+            _ = position
             stopped = 0
             return
         }

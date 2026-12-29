@@ -41,8 +41,18 @@ struct ProjectView: View {
     @ViewBuilder private var detail: some View {
         if let song = document.song {
             SongView(document: document, song: song).id(song.id)
-                .inspector(isPresented: $document.showsNotes) {
-                    NotesPanel(document: document).inspectorColumnWidth(min: 200, ideal: 260, max: 420)
+                .inspector(
+                    isPresented: Binding(
+                        get: { document.panel != nil }, set: { if !$0 { document.panel = nil } })
+                ) {
+                    Group {
+                        if document.panel == .markers {
+                            MarkerList(document: document)
+                        } else {
+                            NotesPanel(document: document)
+                        }
+                    }
+                    .inspectorColumnWidth(min: 240, ideal: 380, max: 700)
                 }
         } else if document.project.all(.song).isEmpty {
             ContentUnavailableView {
@@ -74,10 +84,16 @@ struct ProjectView: View {
             ? "Some changes to this project haven't arrived yet." : "Part of this project's history can't be read."
     }
 
+    private func shows(_ panel: Document.Panel) -> Binding<Bool> {
+        Binding(get: { document.panel == panel }, set: { document.panel = $0 ? panel : nil })
+    }
+
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         let transport = document.transport
         ToolbarItemGroup(placement: .principal) {
             Button("Go to Start", systemImage: "backward.end.fill") { transport.seek(to: 0) }.help("Go to the start")
+            Button("Go to Start of Section", systemImage: "backward.fill") { document.goToSection(-1) }
+                .help("Go to the start of the section. Again for the one before.").disabled(document.sections.isEmpty)
             Button(
                 transport.isPlaying ? "Pause" : "Play", systemImage: transport.isPlaying ? "pause.fill" : "play.fill"
             ) { transport.toggle() }
@@ -89,16 +105,8 @@ struct ProjectView: View {
             .help("Go round the section or markers you've chosen").disabled(document.song == nil)
         }
         ToolbarItem(placement: .principal) {
-            TimelineView(.animation(minimumInterval: 1 / 30, paused: !transport.isPlaying)) { _ in
-                HStack(spacing: 10) {
-                    if let place = document.tempo.place(at: transport.position) {
-                        Text("\(place.bar).\(place.beat)").frame(minWidth: 40, alignment: .trailing)
-                            .help("Bar and beat")
-                    }
-                    Text("\(clock(transport.position, places: 1)) / \(clock(document.length))")
-                }
-                .font(.body.monospacedDigit()).padding(.horizontal, 10).frame(minWidth: 110)
-            }
+            Clock(document: document).frame(width: ClockView.size.width, height: ClockView.size.height)
+                .padding(.horizontal, 6)
         }
         ToolbarItem(placement: .primaryAction) {
             Menu {
@@ -117,7 +125,12 @@ struct ProjectView: View {
             .help("Where the sound goes")
         }
         ToolbarItem(placement: .primaryAction) {
-            Toggle("Notes", systemImage: "note.text", isOn: $document.showsNotes).help("This song's notes")
+            Toggle("Follow Playhead", systemImage: "arrow.right.to.line", isOn: $document.followsPlayhead)
+                .help("Scroll along with the playhead")
+        }
+        ToolbarItemGroup(placement: .primaryAction) {
+            Toggle("Markers", systemImage: "list.bullet", isOn: shows(.markers)).help("All the markers and sections")
+            Toggle("Notes", systemImage: "note.text", isOn: shows(.notes)).help("This song's notes")
         }
         ToolbarItem(placement: .primaryAction) {
             if document.isScanning {

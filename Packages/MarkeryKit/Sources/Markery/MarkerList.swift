@@ -1,0 +1,468 @@
+import AppKit
+import MarkeryModel
+import SwiftUI
+
+/// A marker or a section, as a line in the list.
+struct MarkerRow: Equatable, Identifiable {
+    let id: String
+    var isSection = false
+    let colour: String
+    var number = ""
+    let name: String
+    let time: Ticks
+    /// In seconds.
+    let length: Double
+    /// Its bar and beat, once there's a grid.
+    let bar: String?
+    let lane: String
+
+    enum Column: String, CaseIterable {
+        case colour, number, name, bar, time, length, lane
+
+        var title: String {
+            switch self {
+            case .colour: ""
+            case .number: "No."
+            case .name: "Name"
+            case .bar: "Bar"
+            case .time: "Time"
+            case .length: "Length"
+            case .lane: "Lane"
+            }
+        }
+        var width: Double {
+            switch self {
+            case .colour: 18
+            case .number, .bar: 42
+            case .name: 120
+            case .time: 66
+            case .length: 50
+            case .lane: 70
+            }
+        }
+    }
+
+    func text(_ column: Column) -> String {
+        switch column {
+        case .colour: ""
+        case .number: number
+        case .name: name
+        case .bar: bar ?? ""
+        case .time: Markery.text(time)
+        case .length: length > 0 ? clock(length, places: 1) : ""
+        case .lane: lane
+        }
+    }
+
+    /// Which of two comes first, going by a column. Those that are the same
+    /// stay in order of time.
+    static func areInOrder(_ a: MarkerRow, _ b: MarkerRow, by column: Column) -> ComparisonResult {
+        switch column {
+        case .bar, .time: a.time < b.time ? .orderedAscending : a.time == b.time ? .orderedSame : .orderedDescending
+        case .length:
+            a.length < b.length ? .orderedAscending : a.length == b.length ? .orderedSame : .orderedDescending
+        case .colour: a.colour.compare(b.colour)
+        case .number, .name, .lane: a.text(column).localizedStandardCompare(b.text(column))
+        }
+    }
+}
+
+extension Document {
+    /// The markers and sections there are to list, in order of time.
+    func markerRows(markers showsMarkers: Bool, sections showsSections: Bool, matching search: String) -> [MarkerRow] {
+        let lanes = Dictionary(lanes.map { ($0.id, $0) }) { first, _ in first }
+        let bar = { (time: Ticks) in self.tempo.place(at: time.seconds).map { "\($0.bar).\($0.beat)" } }
+        var rows: [MarkerRow] = []
+        if showsSections {
+            rows += sections.map {
+                MarkerRow(
+                    id: $0.id, isSection: true, colour: $0.colour, name: $0.name, time: $0.time,
+                    length: ($0.end - $0.time).seconds, bar: bar($0.time), lane: "Section")
+            }
+        }
+        if showsMarkers {
+            rows += markers.map {
+                MarkerRow(
+                    id: $0.id, colour: $0.colour ?? lanes[$0.lane]?.colour ?? Colours.plain,
+                    number: $0.item[.number] ?? "", name: $0.name, time: $0.time, length: $0.length, bar: bar($0.time),
+                    lane: lanes[$0.lane]?.name ?? "")
+            }
+        }
+        let search = search.trimmingCharacters(in: .whitespaces)
+        if !search.isEmpty {
+            rows = rows.filter { row in
+                [row.name, row.number, row.lane].contains { $0.localizedStandardContains(search) }
+            }
+        }
+        return rows.enumerated().sorted { ($0.element.time, $0.offset) < ($1.element.time, $1.offset) }.map(\.element)
+    }
+
+    /// What's chosen in the list is chosen in the timeline. A section is chosen
+    /// on its own, so markers come first.
+    func choose(_ rows: [MarkerRow]) {
+        let markers = Set(rows.filter { !$0.isSection }.map(\.id))
+        if markers.isEmpty, let section = rows.first {
+            chosenSection = section.id
+        } else {
+            if markers.isEmpty { chosenSection = nil }
+            chosenMarkers = markers
+        }
+    }
+
+    /// Changes what was typed in the list. It's false if it isn't a time.
+    @discardableResult func change(_ row: MarkerRow, _ column: MarkerRow.Column, to text: String) -> Bool {
+        // The time is only written to the thousandth, so left alone it isn't set.
+        guard text != row.text(column) else { return true }
+        var time = row.time
+        if column == .time {
+            guard let typed = moment(text) else { return false }
+            time = typed
+        }
+        if let section = sections.first(where: { $0.id == row.id }) {
+            change(section, name: column == .name ? text : nil, time: column == .time ? time : nil)
+        } else if let marker = markers.first(where: { $0.id == row.id }) {
+            change(
+                marker, name: column == .name ? text : marker.name,
+                number: column == .number ? text : marker.item[.number] ?? "", note: marker.item[.note] ?? "",
+                time: time)
+        }
+        return true
+    }
+
+    /// Nil goes back to the lane's.
+    func setColourOfChosen(_ colour: String?) {
+        if let section = sections.first(where: { $0.id == chosenSection }) {
+            if let colour { change(section, colour: colour) }
+        } else if !chosenMarkers.isEmpty {
+            let count = chosenMarkers.count
+            edit(
+                "Change colour of \(count == 1 ? "marker" : "\(count) markers")",
+                chosenMarkers.sorted().map { Change($0).setting(.colour, colour) })
+        }
+    }
+}
+
+/// All of a song's markers and sections, to find, go to and change.
+struct MarkerList: View {
+    let document: Document
+    @State private var search = ""
+    // These are for this Mac, not the project.
+    @AppStorage("listsMarkers") private var showsMarkers = true
+    @AppStorage("listsSections") private var showsSections = true
+
+    var body: some View {
+        let rows = document.markerRows(markers: showsMarkers, sections: showsSections, matching: search)
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                TextField("Search", text: $search).textFieldStyle(.roundedBorder)
+                Toggle("Markers", isOn: $showsMarkers)
+                Toggle("Sections", isOn: $showsSections)
+            }
+            .toggleStyle(.button).controlSize(.small).padding(8)
+            Divider()
+            MarkerTable(
+                document: document, rows: rows, chosen: document.chosenMarkers, section: document.chosenSection,
+                hasGrid: !document.tempo.isEmpty
+            )
+            .overlay {
+                if rows.isEmpty {
+                    if document.markers.isEmpty, document.sections.isEmpty {
+                        ContentUnavailableView(
+                            "No Markers", systemImage: "list.bullet",
+                            description: Text("Press M to add one at the playhead, or S for a section."))
+                    } else {
+                        ContentUnavailableView("Nothing Found", systemImage: "magnifyingglass")
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct MarkerTable: NSViewRepresentable {
+    let document: Document
+    let rows: [MarkerRow]
+    let chosen: Set<String>
+    let section: String?
+    let hasGrid: Bool
+
+    func makeCoordinator() -> MarkerTableKeeper { MarkerTableKeeper(document) }
+    func makeNSView(context: Context) -> NSScrollView { context.coordinator.scroll }
+    func updateNSView(_ view: NSScrollView, context: Context) {
+        context.coordinator.show(rows, chosen: chosen.union([section].compactMap(\.self)), hasGrid: hasGrid)
+    }
+}
+
+/// A table with the keys and menu that its rows need.
+final class MarkerTableView: NSTableView {
+    var remove: () -> Void = {}
+    var makeMenu: (_ row: Int) -> NSMenu? = { _ in nil }
+
+    @objc func delete(_ sender: Any?) { remove() }
+
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        item.action == #selector(delete(_:)) ? !selectedRowIndexes.isEmpty : super.validateUserInterfaceItem(item)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        switch event.specialKey {
+        case .delete?, .deleteForward?, .backspace?: remove()
+        default: super.keyDown(with: event)
+        }
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let row = row(at: convert(event.locationInWindow, from: nil))
+        guard row >= 0 else { return nil }
+        if !selectedRowIndexes.contains(row) { selectRowIndexes([row], byExtendingSelection: false) }
+        return makeMenu(row)
+    }
+}
+
+/// Looks after the table. It's AppKit's, as clicking a row that's already
+/// chosen has to go there again.
+@MainActor final class MarkerTableKeeper: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
+    let scroll = NSScrollView()
+    let table = MarkerTableView()
+    private let document: Document
+    /// As they were given, in order of time.
+    private var given: [MarkerRow] = []
+    private(set) var rows: [MarkerRow] = []
+    /// While the selection is being put right, rather than somebody choosing.
+    private var isShowing = false
+    /// What's being typed in.
+    private var editing: (row: MarkerRow, column: MarkerRow.Column)?
+    private var isCancelled = false
+
+    init(_ document: Document) {
+        self.document = document
+        super.init()
+        for column in MarkerRow.Column.allCases {
+            let made = NSTableColumn(identifier: .init(column.rawValue))
+            made.title = column.title
+            made.width = column.width
+            made.minWidth = column == .colour ? 18 : 30
+            made.isEditable = false
+            made.resizingMask =
+                column == .colour ? [] : column == .name ? [.autoresizingMask, .userResizingMask] : .userResizingMask
+            made.sortDescriptorPrototype = NSSortDescriptor(key: column.rawValue, ascending: true)
+            table.addTableColumn(made)
+        }
+        table.autosaveName = "markers"
+        table.autosaveTableColumns = true
+        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+        table.allowsMultipleSelection = true
+        table.usesAlternatingRowBackgroundColors = true
+        table.rowHeight = 22
+        table.style = .fullWidth
+        table.allowsTypeSelect = false
+        table.dataSource = self
+        table.delegate = self
+        table.target = self
+        table.action = #selector(clicked)
+        table.doubleAction = #selector(doubleClicked)
+        table.remove = { [weak self] in self?.remove() }
+        table.makeMenu = { [weak self] in self?.menu(for: $0) }
+        table.setAccessibilityLabel("Markers and sections")
+        scroll.documentView = table
+        scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = true
+        scroll.autohidesScrollers = true
+    }
+
+    // MARK: Showing
+
+    func show(_ new: [MarkerRow], chosen: Set<String>, hasGrid: Bool) {
+        // What's being typed would be lost. It's shown once that's finished.
+        given = new
+        guard editing == nil else { return }
+        table.tableColumn(withIdentifier: .init(MarkerRow.Column.bar.rawValue))?.isHidden = !hasGrid
+        let sorted = sorted(new)
+        isShowing = true
+        defer { isShowing = false }
+        if sorted != rows {
+            rows = sorted
+            table.reloadData()
+        }
+        let places = IndexSet(rows.indices.filter { chosen.contains(rows[$0].id) })
+        guard places != table.selectedRowIndexes else { return }
+        table.selectRowIndexes(places, byExtendingSelection: false)
+        if places.count == 1, let place = places.first { table.scrollRowToVisible(place) }
+    }
+
+    private func sorted(_ rows: [MarkerRow]) -> [MarkerRow] {
+        guard let by = table.sortDescriptors.first, let column = by.key.flatMap(MarkerRow.Column.init) else {
+            return rows
+        }
+        let wanted: ComparisonResult = by.ascending ? .orderedAscending : .orderedDescending
+        return rows.enumerated().sorted { a, b in
+            let order = MarkerRow.areInOrder(a.element, b.element, by: column)
+            return order == .orderedSame ? a.offset < b.offset : order == wanted
+        }.map(\.element)
+    }
+
+    private var chosen: Set<String> {
+        document.chosenMarkers.union([document.chosenSection].compactMap(\.self))
+    }
+
+    private func showAgain() {
+        show(given, chosen: chosen, hasGrid: !document.tempo.isEmpty)
+    }
+
+    func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
+
+    func tableView(_ tableView: NSTableView, sortDescriptorsDidChange old: [NSSortDescriptor]) { showAgain() }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        guard let id = tableColumn?.identifier, let column = MarkerRow.Column(rawValue: id.rawValue) else { return nil }
+        let row = rows[row]
+        if column == .colour {
+            let image = NSImageView()
+            image.image = NSImage(
+                systemSymbolName: row.isSection ? "rectangle.fill" : "circle.fill",
+                accessibilityDescription: row.isSection ? "Section" : "Marker")
+            image.contentTintColor = NSColor(cgColor: .hex(row.colour))
+            return image
+        }
+        let cell = tableView.makeView(withIdentifier: id, owner: nil) as? NSTableCellView ?? Self.cell(id, column)
+        cell.textField?.stringValue = row.text(column)
+        cell.textField?.delegate = self
+        return cell
+    }
+
+    private static func cell(_ id: NSUserInterfaceItemIdentifier, _ column: MarkerRow.Column) -> NSTableCellView {
+        let cell = NSTableCellView()
+        cell.identifier = id
+        let field = NSTextField(labelWithString: "")
+        field.lineBreakMode = .byTruncatingTail
+        field.font =
+            column == .name || column == .lane
+            ? .systemFont(ofSize: 12) : .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+        if column == .lane || column == .length { field.textColor = .secondaryLabelColor }
+        field.translatesAutoresizingMaskIntoConstraints = false
+        cell.addSubview(field)
+        cell.textField = field
+        NSLayoutConstraint.activate([
+            field.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
+            field.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -2),
+            field.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+        ])
+        return cell
+    }
+
+    // MARK: Choosing
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        guard !isShowing else { return }
+        document.choose(table.selectedRowIndexes.map { rows[$0] })
+        // With the arrow keys it goes there too.
+        if NSApp.currentEvent?.type == .keyDown { goToChosen() }
+    }
+
+    private func goToChosen() {
+        guard table.selectedRowIndexes.count == 1, let row = table.selectedRowIndexes.first else { return }
+        document.transport.seek(to: rows[row].time.seconds)
+    }
+
+    @objc private func clicked() {
+        guard rows.indices.contains(table.clickedRow) else { return }
+        goToChosen()
+    }
+
+    // MARK: Changing
+
+    @objc private func doubleClicked() {
+        guard rows.indices.contains(table.clickedRow), table.clickedColumn >= 0 else { return }
+        let id = table.tableColumns[table.clickedColumn].identifier.rawValue
+        edit(table.clickedRow, MarkerRow.Column(rawValue: id) ?? .name)
+    }
+
+    /// The name, for a column that can't be typed in.
+    func edit(_ place: Int, _ column: MarkerRow.Column) {
+        guard document.canEdit, rows.indices.contains(place) else { return }
+        let row = rows[place]
+        let canType = column == .name || column == .time || (column == .number && !row.isSection)
+        let column = canType ? column : .name
+        let across = table.column(withIdentifier: .init(column.rawValue))
+        table.scrollColumnToVisible(across)
+        guard let cell = table.view(atColumn: across, row: place, makeIfNecessary: true) as? NSTableCellView,
+            let field = cell.textField
+        else { return }
+        field.isEditable = true
+        editing = (row, column)
+        isCancelled = false
+        if table.window?.makeFirstResponder(field) != true { finish(field) }
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard selector == #selector(NSResponder.cancelOperation(_:)) else { return false }
+        isCancelled = true
+        table.window?.makeFirstResponder(table)
+        return true
+    }
+
+    func controlTextDidEndEditing(_ notification: Notification) {
+        guard let field = notification.object as? NSTextField else { return }
+        finish(field)
+        // Return leaves the cursor there otherwise, and Space wouldn't play.
+        if notification.userInfo?["NSTextMovement"] as? Int == NSTextMovement.return.rawValue {
+            table.window?.makeFirstResponder(table)
+        }
+    }
+
+    private func finish(_ field: NSTextField) {
+        guard let (row, column) = editing else { return }
+        editing = nil
+        field.isEditable = false
+        let typed = field.stringValue
+        field.stringValue = row.text(column)
+        if !isCancelled, !document.change(row, column, to: typed) { NSSound.beep() }
+        showAgain()
+    }
+
+    private func remove() {
+        guard document.canEdit else { return }
+        if document.chosenSection != nil {
+            document.removeSection()
+        } else if !document.chosenMarkers.isEmpty {
+            document.removeMarkers()
+        }
+    }
+
+    private func menu(for place: Int) -> NSMenu {
+        let row = rows[place]
+        let colours = NSMenuItem(title: "Colour", action: nil, keyEquivalent: "")
+        colours.submenu = NSMenu()
+        if !row.isSection {
+            colours.submenu?.items = [
+                ActionItem("The Lane's") { [document] in document.setColourOfChosen(nil) }, .separator(),
+            ]
+        }
+        for (name, colour) in Colours.lanes {
+            colours.submenu?.addItem(
+                ActionItem(name, colour: colour) { [document] in document.setColourOfChosen(colour) })
+        }
+        let menu = NSMenu()
+        menu.items = [ActionItem("Rename") { [weak self] in self?.edit(place, .name) }, colours]
+        if row.isSection {
+            menu.addItem(
+                ActionItem("Loop") { [document] in
+                    if let section = document.sections.first(where: { $0.id == row.id }) {
+                        document.loop(section.range)
+                    }
+                })
+        } else {
+            let lanes = NSMenuItem(title: "Move to Lane", action: nil, keyEquivalent: "")
+            lanes.submenu = NSMenu()
+            for lane in document.lanes {
+                lanes.submenu?.addItem(
+                    ActionItem(lane.name) { [document] in document.moveMarkers(by: Ticks(0), to: lane.id) })
+            }
+            menu.addItem(lanes)
+        }
+        menu.addItem(.separator())
+        menu.addItem(ActionItem("Delete") { [weak self] in self?.remove() })
+        if !document.canEdit { menu.items.removeAll { $0.title != "Loop" } }
+        return menu
+    }
+}

@@ -92,7 +92,11 @@ private final class MenuBar: NSMenu {
                 item("Show All of the Song", #selector(ProjectWindow.zoomToFit(_:)), "0"),
                 .separator(),
                 item("Snap to Beats", #selector(ProjectWindow.snapToBeats(_:)), "b", [.command, .option]),
+                item("Follow Playhead", #selector(ProjectWindow.followPlayhead(_:)), "f", []),
+                .separator(),
+                item("Show Marker List", #selector(ProjectWindow.toggleMarkers(_:)), "m", [.command, .option]),
                 item("Show Notes", #selector(ProjectWindow.toggleNotes(_:)), "n", [.command, .option]),
+                .separator(),
                 item("Colour Waveforms by Frequency", #selector(ProjectWindow.colourWaveforms(_:))),
             ])
         add(

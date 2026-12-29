@@ -71,8 +71,7 @@ private struct NoteRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 if let time = note.time {
                     Button(clock(time.seconds, places: 1)) {
-                        document.chosenNote = note.id
-                        document.transport.seek(to: time.seconds)
+                        document.goTo(note)
                     }
                     .buttonStyle(.link).font(.caption.monospacedDigit()).help("Go there")
                 }
@@ -89,7 +88,10 @@ private struct NoteRow: View {
                     Text(note.text).strikethrough(note.isDone)
                         .foregroundStyle(note.isDone ? .secondary : .primary)
                         .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                        .onTapGesture(count: 2) { isEditing = document.canEdit }
+                        // Both, or one click would wait to see if it's two.
+                        .simultaneousGesture(TapGesture().onEnded { document.goTo(note) })
+                        .simultaneousGesture(TapGesture(count: 2).onEnded { isEditing = document.canEdit })
+                        .accessibilityAddTraits(.isButton)
                 }
             }
         }

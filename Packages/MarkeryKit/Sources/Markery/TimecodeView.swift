@@ -25,7 +25,7 @@ final class TimecodeView: SeekingView, NSViewToolTipOwner {
         .font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium), .foregroundColor: NSColor.labelColor,
     ]
 
-    private static func text(_ run: TimecodeRun) -> String { "Offset \(run.offsetText)" }
+    private static func text(_ run: TimecodeRun) -> String { run.offsetText }
 
     /// The labels there's room for. One whose run started off to the left stays
     /// at the edge until the next gets there.
@@ -75,7 +75,7 @@ final class TimecodeView: SeekingView, NSViewToolTipOwner {
 
     override func isAccessibilityElement() -> Bool { false }
     override func accessibilityChildren() -> [Any]? {
-        labels.map { element("\(Self.text($0.run)). \(Self.about($0.run))", $0.place) }
+        labels.map { element("Offset \(Self.text($0.run)). \(Self.about($0.run))", $0.place) }
     }
 }
 

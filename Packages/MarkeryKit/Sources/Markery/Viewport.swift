@@ -39,11 +39,13 @@ import Observation
         place = 0
         pull = 0
         grab()
+        returnToPlayhead()
     }
 
     /// Zooms in, or out for less than 1, with what's at `x` staying there.
     func zoom(_ by: Double, at x: Double) {
         guard by > 0, by.isFinite, length > 0 else { return }
+        let x = heading == nil ? x : self.x(heard)
         let held = seconds(x)
         let wanted = perPoint / by
         guard wanted < fitting else { return fit() }
@@ -59,9 +61,21 @@ import Observation
         zoom(by, at: (0...width).contains(place) ? place : width / 2)
     }
 
+    /// How far in it is, from 0 for all of the song to 1 for as close as it
+    /// goes. The same distance along is always the same number of times closer.
+    var depth: Double {
+        fitting > Self.closest ? min(max(0, log(fitting / perPoint) / log(fitting / Self.closest)), 1) : 0
+    }
+
+    func zoom(toDepth depth: Double) {
+        guard fitting > Self.closest else { return }
+        zoom(perPoint / (fitting * pow(Self.closest / fitting, depth)))
+    }
+
     private var last: Double { max(0, length - span) }
 
     func scroll(_ points: Double) {
+        lookAround()
         place += points * perPoint
         settle()
     }
@@ -71,15 +85,54 @@ import Observation
         settle()
     }
 
-    /// Keeps up with the playhead, a page at a time, unless somebody has
-    /// scrolled away from it to look at something else.
-    func follow(_ seconds: Double) {
-        let wasSeen = (start...(start + span)).contains(heard)
-        let jumped = abs(seconds - heard) > 1
+    // MARK: Following
+
+    /// Whether it scrolls along with the playhead while it plays.
+    var follows = true { didSet { returnToPlayhead() } }
+    /// Somebody has scrolled off to look at something, so it's left there.
+    @ObservationIgnored private var isAway = false
+    /// Where it was heading at the last frame, while it's following.
+    @ObservationIgnored private var heading: Double?
+
+    /// It stays where it's put until it next plays or jumps.
+    func lookAround() {
+        isAway = true
+        heading = nil
+    }
+
+    func returnToPlayhead() { isAway = false }
+    func stopFollowing() { heading = nil }
+
+    /// Shows the playhead after a jump, if it's out of sight.
+    func reveal(_ seconds: Double) {
         heard = seconds
-        guard wasSeen || jumped, !(start...(start + span)).contains(seconds) else { return }
+        isAway = false
+        guard !(start...(start + span)).contains(seconds) else { return }
         place = seconds - span * 0.05
         settle()
+    }
+
+    /// One frame of following: the playhead stays in the middle, but for the
+    /// ends of the song. It's eased there from wherever it was.
+    func keepUp(with seconds: Double, after time: Double) {
+        heard = seconds
+        guard follows, !isAway, isZoomed, spring == nil, pull == 0 else {
+            heading = nil
+            return
+        }
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            // a page at a time instead
+            if !(start...(start + span)).contains(seconds) { scroll(to: seconds - span * 0.05) }
+            return
+        }
+        let target = min(max(0, seconds - span / 2), last)
+        // What the song has moved by, it moves by. Further is a jump.
+        let moved = heading.map { target - $0 } ?? 0
+        var gap = place + (abs(moved) < 0.5 ? moved : 0) - target
+        gap = abs(gap) > span ? 0 : gap * exp(-10 * time)
+        if abs(gap) < perPoint / 4 { gap = 0 }
+        heading = target
+        if place != target + gap { place = target + gap }
     }
 
     private func settle() {
@@ -98,6 +151,7 @@ import Observation
 
     /// Fingers are on it: it stops where it is, even part way back.
     func grab() {
+        lookAround()
         hasBounced = false
         spring?.invalidate()
         spring = nil

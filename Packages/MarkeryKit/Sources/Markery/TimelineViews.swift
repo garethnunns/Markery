@@ -34,6 +34,7 @@ class TimelinePart: NSView {
     /// The details of something, pointing at where it is.
     func showDetails(at place: NSRect, _ details: (_ close: @escaping () -> Void) -> some View) {
         popover?.close()
+        view.lookAround()
         let popover = NSPopover()
         popover.behavior = .transient
         popover.contentViewController = NSHostingController(rootView: details { [weak popover] in popover?.close() })
@@ -164,8 +165,11 @@ class SeekingView: TimelinePart {
 }
 
 final class RulerView: SeekingView {
+    /// The loop, or where it was if it's been turned off.
+    private var loop: Range<Double>? { document.transport.loop ?? document.lastLoop }
+
     override func loopAnchor(at x: Double) -> Double? {
-        guard let loop = document.transport.loop else { return nil }
+        guard let loop else { return nil }
         let (start, end) = (view.x(loop.lowerBound), view.x(loop.upperBound))
         if abs(x - end) <= 5, abs(x - end) <= abs(x - start) { return loop.lowerBound }
         return abs(x - start) <= 5 ? loop.upperBound : nil
@@ -176,20 +180,39 @@ final class RulerView: SeekingView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        if let note = note(at: convert(event.locationInWindow, from: nil)), let time = note.time {
-            document.chosenNote = note.id
-            document.showsNotes = true
-            return document.transport.seek(to: time.seconds)
+        if let note = note(at: convert(event.locationInWindow, from: nil)) {
+            pressedNote = true
+            document.panel = .notes
+            return document.goTo(note)
         }
         super.mouseDown(with: event)
     }
 
+    /// Pressing a note has already gone there, so nothing else moves it.
+    private var pressedNote = false
+    override func mouseDragged(with event: NSEvent) { if !pressedNote { super.mouseDragged(with: event) } }
     override func mouseUp(with event: NSEvent) {
-        if document.transport.scrub != nil || document.transport.loop != nil { super.mouseUp(with: event) }
+        if !pressedNote { super.mouseUp(with: event) }
+        pressedNote = false
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard loop != nil else { return nil }
+        let menu = NSMenu()
+        menu.items = [
+            ActionItem("Loop", isOn: document.transport.loop != nil) { [document] in
+                if document.transport.loop != nil {
+                    document.transport.loop = nil
+                } else if let last = document.lastLoop {
+                    document.loop(last)
+                }
+            }, ActionItem("Clear Loop") { [document] in document.clearLoop() },
+        ]
+        return menu
     }
 
     override func resetCursorRects() {
-        guard let loop = document.transport.loop else { return }
+        guard let loop else { return }
         for edge in [loop.lowerBound, loop.upperBound] {
             addCursorRect(NSRect(x: view.x(edge) - 5, y: 0, width: 10, height: bounds.height), cursor: .resizeLeftRight)
         }
@@ -211,8 +234,9 @@ final class RulerView: SeekingView {
             .font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular),
             .foregroundColor: NSColor.secondaryLabelColor,
         ]
-        if let loop = document.transport.loop {
-            let colour = NSColor(cgColor: .hex(Colours.loop))!
+        if let loop {
+            let isOn = document.transport.loop != nil
+            let colour = NSColor(cgColor: .hex(isOn ? Colours.loop : Colours.plain))!
             let (start, end) = (view.x(loop.lowerBound), view.x(loop.upperBound))
             colour.withAlphaComponent(0.35).setFill()
             NSRect(x: start, y: 0, width: end - start, height: bounds.height).fill()
@@ -327,6 +351,26 @@ final class WaveView: SeekingView {
     }
 }
 
+/// A menu item that does what it's given.
+final class ActionItem: NSMenuItem {
+    private let run: () -> Void
+
+    init(_ title: String, isOn: Bool = false, colour: String? = nil, _ run: @escaping () -> Void) {
+        self.run = run
+        super.init(title: title, action: #selector(act), keyEquivalent: "")
+        target = self
+        state = isOn ? .on : .off
+        if let colour {
+            image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(paletteColors: [NSColor(cgColor: .hex(colour))!]))
+        }
+    }
+
+    @available(*, unavailable) required init(coder: NSCoder) { fatalError() }
+
+    @objc private func act() { run() }
+}
+
 // MARK: In SwiftUI
 
 /// Reading the view's place here, rather than in what's round it, means only
@@ -336,7 +380,7 @@ struct Ruler: View {
 
     var body: some View {
         let view = document.view
-        let _ = (document.transport.loop, document.notes.map(\.isDone))
+        let _ = (document.transport.loop, document.lastLoop, document.notes.map(\.isDone))
         Part(place: [view.start, view.perPoint, view.length]) {
             RulerView(document)
         } update: {

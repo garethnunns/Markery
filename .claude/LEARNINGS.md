@@ -12,6 +12,9 @@ What macOS, Core Audio, Swift and other programs have surprised us with. Add to 
 - LTC has no checksum, so a click can turn a frame into a different, valid one. `TimecodeRun` only believes a frame that follows on from one beside it.
 - The label in LTC can't tell 23.976 from 24, or 29.97 without drop from 30. Only how long the frames take can.
 
+- A thread that sleeps until the next timecode message was 5 to 9 ms late under load. With the real-time policy (`thread_policy_set`) 99% were within 0.3 ms, and the worst 1.7 ms.
+- The engine says where it will be a little before that's heard, so what follows it has to wait for the moment it names, or the first message of each start is lost.
+
 ## Drawing
 
 Measured with `timeline-spike`: 16 waveforms and 2,000 markers, 1600 by 860 points, on a 120 Hz display. Core Animation layers are enough, with no Metal: 3,602 frames and none late.
@@ -34,6 +37,9 @@ Measured with `timeline-spike`: 16 waveforms and 2,000 markers, 1600 by 860 poin
 
 - `open -a` with a path to one build goes to whichever copy is already running, the installed one included. `-n` starts the one that was asked for.
 - SwiftUI has a `Section` and a `TimelineView` of its own, so ours are `SongSection` and `TimelinePart`.
+
+- A `Canvas` in a `TimelineView` isn't drawn again when only what its closure works out has changed: the playhead stood still until it was paused. It's an `NSView` with a display link now.
+- Text that changes in the toolbar, as a SwiftUI view, lays out the toolbar and the window each time. A clock 30 times a second took over a whole core, and 5% as an `NSView` that's always the same size. Measure with `getrusage`, and `sample` to see where it goes.
 
 ## Swift
 
