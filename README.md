@@ -1,4 +1,4 @@
-# markery
+# Markery
 
 A Mac app for marking up music for live shows. Import the songs and stems, set up the beat grid, add markers and cues, then send them to grandMA3, Reaper or a CSV file, with timecode to match.
 
@@ -7,7 +7,7 @@ A Mac app for marking up music for live shows. Import the songs and stems, set u
 - A project is a folder. Keep it on your Mac, Dropbox, Google Drive or a NAS, with no account.
 - Changes are kept in the project's history, with who made them and when.
 - Timecode goes out as LTC, MTC and Art-Net.
-- grandMA3 is connected through [MAson](https://github.com/garethnunns/mason).
+- grandMA3 is connected through [MAson](https://github.com/garethnunns/MAson).
 
 It will need macOS 15 or later, on Apple silicon.
 

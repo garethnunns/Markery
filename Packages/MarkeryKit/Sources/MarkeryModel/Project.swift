@@ -73,7 +73,7 @@ public struct Item: Identifiable, Sendable {
 
     public subscript<T: FieldValue>(_ field: Field<T>) -> T? { fields[field.name].flatMap { T(field: $0.value) } }
 
-    /// Nil for one a newer markery added, or whose first edit hasn't arrived.
+    /// Nil for one a newer Markery added, or whose first edit hasn't arrived.
     public var kind: Kind? { fields["kind"].flatMap { String(field: $0.value) }.flatMap(Kind.init) }
 
     public var isRemoved: Bool { self[.removed] == true }

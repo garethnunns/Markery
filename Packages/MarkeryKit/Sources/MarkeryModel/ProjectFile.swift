@@ -2,10 +2,11 @@ import Foundation
 
 public enum ProjectError: Error, Equatable {
     case notAProject
-    /// Made by a newer markery: it opens to look at, not to change.
+    /// Made by a newer Markery: it opens to look at, not to change.
     case readOnly
     case cannotBeWritten
     case mediaIsMissing
+    case noSuchSong
 }
 
 /// Something in a project that isn't all there. It's shown, and nothing is

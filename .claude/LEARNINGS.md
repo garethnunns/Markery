@@ -26,7 +26,7 @@ Measured with `timeline-spike`: 16 waveforms and 2,000 markers, 1600 by 860 poin
 
 ## grandMA3, through MAson
 
-MAson's own `.claude/LEARNINGS.md` has grandMA3's quirks. What markery has needed of it:
+MAson's own `.claude/LEARNINGS.md` has grandMA3's quirks. What Markery has needed of it:
 
 - 0.5.0 can't add an event to a timecode track with no events yet, or rename a cue. The version after it can, and takes a sequence with its cues (`POST /sequences`), a timecode with its offset and slot (`POST /timecodes`), and a track's events as a list, so a song is about four requests: 200 cues took 0.25 s and 500 events 0.5 s on onPC 2.5.1.1.
 - To send a song again, empty the track (`DELETE /timecodes/<no>/tracks/<key>/events`) and send its events again. The cues are changed or added one by one, as somebody may have programmed them.

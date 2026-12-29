@@ -1,4 +1,4 @@
-# markery
+# Markery
 
 A Mac app for marking up music for live shows: songs and stems on a beat grid, marked up, with timecode out and exports to consoles, media servers and edits. Native Swift, open source (AGPL-3.0), private on GitHub until 0.1. README.md says what it is, CONTRIBUTING.md how it's put together, docs/roadmap.md what's next, and .claude/LEARNINGS.md what macOS, Core Audio and other programs have surprised us with: add to it whenever they do.
 
@@ -14,12 +14,13 @@ Run `/pull` in full before anything else, unless it has already been run this se
 - A project's history is only ever added to, and its media never changed. A change to the file format changes `docs/format.md` and its fixtures with it, and the older projects in the fixtures still open.
 - Something missing or unreadable (a drive gone, a file half synced) is shown as that. It never leads to anything being removed.
 - An edit is one undo step, and works out all its changes before making any.
-- grandMA3 is reached through MAson (https://github.com/garethnunns/mason), never a plugin of our own. What markery needs that MAson can't do is added to MAson, by MAson's own rules, and tried in grandMA3 itself.
+- grandMA3 is reached through MAson (https://github.com/garethnunns/MAson), never a plugin of our own. What Markery needs that MAson can't do is added to MAson, by MAson's own rules, and tried in grandMA3 itself.
 - Never send a real show or anyone's music anywhere, or put one in git. Fixtures are made up, or generated as the tests run.
 - Colours live in one tokens file only.
+- The app is called Markery, with a capital, wherever it's written about. Only addresses and file names are lower case (`markery.app`, `Show.markery`, the repository).
 - User-facing text and comments use UK English and single dashes, never double. Tooltips are as simple as they can be: a short sentence in everyday words, and none that only repeats its label. Help is for the rest.
 - Writing (the app, docs, release notes, comments, commit messages) avoids "every" and other phrases that have come to sound like AI: "seamless", "effortless", "powerful", "built for", "from day one", "yours to keep", "it's not X, it's Y", slogans, and lists of three for the rhythm of it. Say what the thing does, plainly.
-- Don't name other cueing or marker tools in the docs, except as something markery imports from or exports to.
+- Don't name other cueing or marker tools in the docs, except as something Markery imports from or exports to.
 - A new dependency has to be compatible with the AGPL and earn its place. So does a model: its weights' licence is checked, not only its code's.
 - `scripts/verify` passes before a commit. A change to the engine is also played with `scripts/swift run -c release playback-soak --minutes 1`, and for 30 minutes before a release.
 - Until 1.0.0 the file format can change, but a project somebody has made still opens.

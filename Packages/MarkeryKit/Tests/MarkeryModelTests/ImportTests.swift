@@ -1,0 +1,114 @@
+import Foundation
+import Testing
+
+@testable import MarkeryModel
+
+private func file(_ path: String, video: Bool = false) -> MediaFile {
+    MediaFile(url: URL(filePath: path), isVideo: video, length: Ticks(seconds: 200), sampleRate: 48_000, channels: 2)
+}
+
+@Test(
+    arguments: [
+        ("Kick", "kick"), ("01_KICK_IN", "kick"), ("Bass Drum", "kick"), ("Snare Top", "snare"), ("SnrBtm", "snare"),
+        ("HiHat", "hihat"), ("Hi-Hat 2", "hihat"), ("hats", "hihat"), ("Floor Tom", "toms"), ("OH L", "crash"),
+        ("Drum Bus", "drums"), ("Sub 808", "bass"), ("Bass Guitar", "bass"), ("Synth Bass", "synth"),
+        ("EGtr-R", "guitar"),
+        ("Piano", "keys"), ("LeadVox-L", "vocals"), ("Backing Vocals", "backing-vocals"), ("BVs", "backing-vocals"),
+        ("Heavy Bass Song - Kick", "kick"), ("LTC 25fps", "timecode"), ("SMPTE", "timecode"), ("TC", "timecode"),
+        ("Full Mix", nil), ("Strings", nil), ("Basset", nil), ("", nil),
+    ] as [(String, String?)])
+func stemTypesFromNames(name: String, type: String?) {
+    #expect(StemType.guess(from: name)?.id == type)
+}
+
+@Test func thereIsAlwaysRoomBetween() {
+    var places: [String] = []
+    for _ in 0..<500 { places.append(Order.between(places.last, nil)) }
+    #expect(places == places.sorted() && Set(places).count == 500)
+    #expect(places.last!.count < 20)
+    // over and over at the front, and in the same gap
+    for _ in 0..<200 {
+        places.insert(Order.between(nil, places[0]), at: 0)
+        places.insert(Order.between(places[250], places[251]), at: 251)
+    }
+    for _ in 0..<2000 {
+        let place = Int.random(in: 1..<places.count)
+        places.insert(Order.between(places[place - 1], places[place]), at: place)
+    }
+    #expect(places == places.sorted() && Set(places).count == places.count)
+    #expect(Order.between("5", "5") > "5")
+}
+
+@Test func stemsInAFolderAreOneSong() {
+    let plan = ImportPlan(
+        files: ["Bass", "Kick", "LTC", "Lead Vox", "Mix"].map {
+            file("/Show/02 Paper Lanterns/Stems/Paper Lanterns_\($0).wav")
+        })
+    #expect(plan.songs.map(\.name) == ["Paper Lanterns"])
+    #expect(plan.songs[0].stems.map(\.name) == ["Bass", "Kick", "Lead Vox", "LTC", "Mix"])
+    #expect(plan.songs[0].stems.map(\.stemType) == ["bass", "kick", "vocals", "timecode", nil])
+}
+
+@Test func aFolderOfSongsIsASongEach() {
+    let names = ["10 Bass Culture.mp3", "2. Harbour Lights.wav", "01_Paper_Lanterns.wav", "1979.wav", "24 Hours.mov"]
+    let plan = ImportPlan(files: names.map { file("/Set list/\($0)", video: $0.hasSuffix("mov")) })
+    #expect(plan.songs.map(\.name) == ["Paper Lanterns", "Harbour Lights", "10 Bass Culture", "24 Hours", "1979"])
+    #expect(plan.songs.map { $0.stems[0].copies } == [true, true, true, false, true])
+}
+
+@Test func anImportIsOneEdit() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "markery-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    var files: [MediaFile] = []
+    for (name, video) in [("One/Kick.wav", false), ("One/TC.wav", false), ("Two.wav", false), ("Show.mov", true)] {
+        let url = folder.appending(path: name)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(name.utf8).write(to: url)
+        files.append(MediaFile(url: url, isVideo: video, length: Ticks(seconds: 5), sampleRate: 48_000, channels: 1))
+    }
+    let show = try ProjectFile.create(
+        at: folder.appending(path: "Show.markery"), name: "Show", person: "ann",
+        memory: folder.appending(path: "memory"))
+    let list = Change(new: .list).setting(.name, "Set list")
+    try show.perform("Add list", [list])
+
+    // stopped half way: nothing is added
+    let plan = ImportPlan(files: files)
+    #expect(throws: CancellationError.self) {
+        try show.perform(plan, into: list.id) { if $0 == 2 { throw CancellationError() } }
+    }
+    #expect(show.project.all(.song).isEmpty && show.undoLabel == "Add list")
+
+    let edit = try #require(try show.perform(plan, into: list.id))
+    #expect(edit.label == "Import 3 songs")
+    let songs = show.project.all(.item, of: .list, list.id).sorted(by: .order).map { show.project[$0[.song]!]! }
+    #expect(songs.map { $0[.name] } == ["One", "Show", "Two"])
+    let tracks = show.project.all(.track, of: .song, songs[0].id).sorted(by: .order)
+    #expect(tracks.map { $0[.name] } == ["Kick", "TC"])
+    #expect(tracks.map { $0[.muted] } == [nil, true])
+    #expect(show.project.all(.stemType).sorted(by: .order).map { $0[.name] } == ["Kick", "TC"])
+    let clip = try #require(show.project.all(.clip, of: .track, tracks[0].id).first)
+    #expect(clip[.version] == songs[0][.version])
+    let kick = try #require(show.project[clip[.media]!])
+    #expect(kick[.length] == Ticks(seconds: 5) && kick[.path] == nil)
+    #expect(try show.check(kick) != .missing)
+    let video = try #require(show.project.all(.media).first { $0[.name] == "Show.mov" })
+    #expect(video[.path] == "Show.mov" && video[.sha256] == nil)
+
+    // the same files again, into a song that's there: their media isn't added twice
+    var again = plan
+    again.songs = [plan.songs[0]]
+    again.songs[0].existing = songs[1].id
+    #expect(try show.perform(again)?.label == "Add 2 stems")
+    #expect(show.project.all(.media).count == 4)
+    #expect(
+        show.project.all(.track, of: .song, songs[1].id).sorted(by: .order).map { $0[.name] } == ["Show", "Kick", "TC"])
+    again.songs[0].existing = "nothing"
+    #expect(throws: ProjectError.noSuchSong) { try show.perform(again) }
+
+    try show.undo()
+    try show.undo()
+    #expect(show.project.all(.song).isEmpty && show.project.all(.media).isEmpty)
+    try show.redo()
+    #expect(show.project.all(.song).count == 3)
+}

@@ -1,7 +1,7 @@
 import Foundation
 
 /// What a field of the project can hold: whatever JSON can, so a field a
-/// newer markery added is kept as it was.
+/// newer Markery added is kept as it was.
 public enum Value: Hashable, Sendable {
     case null
     case bool(Bool)

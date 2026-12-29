@@ -335,7 +335,7 @@ private func marker(_ id: String, _ time: Int64) -> Change {
     let markers = file.project.all(.marker, of: .song, song.id).sorted(by: .time)
     #expect(markers.map { $0[.name] } == ["Intro", "Drop"])
     #expect(markers.map { $0[.time] } == [Ticks(0), Ticks(7_408_800_000)])
-    // a newer markery's field and kind are kept
+    // a newer Markery's field and kind are kept
     #expect(markers.first?.fields["shimmer"]?.value == .array([.int(1), .double(2.5), .null]))
     #expect(file.project["00000000-0000-4000-8000-000000000009"]?.kind == nil)
     #expect(file.project["00000000-0000-4000-8000-000000000009"]?[.name] == "Unknown")

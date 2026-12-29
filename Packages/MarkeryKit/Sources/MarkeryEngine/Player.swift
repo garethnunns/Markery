@@ -54,7 +54,7 @@ public final class Player: Sendable {
             feed(owned)
             finished.signal()
         }
-        feeder.name = "markery feeder"
+        feeder.name = "Markery feeder"
         feeder.qualityOfService = .userInteractive
         feeder.start()
     }

@@ -105,7 +105,7 @@ extension ProjectFile {
             .setting(.sample, try Self.sample(of: contents))
     }
 
-    private static func size(of file: URL) throws -> Int {
+    static func size(of file: URL) throws -> Int {
         try FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int ?? 0
     }
 

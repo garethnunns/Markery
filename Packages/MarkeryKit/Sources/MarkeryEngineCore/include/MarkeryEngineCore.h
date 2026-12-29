@@ -1,4 +1,4 @@
-// The part of markery that runs on the audio thread, as plain C so Swift can
+// The part of Markery that runs on the audio thread, as plain C so Swift can
 // reach it. Three threads meet here:
 //
 //   the feeder   reads files and fills blocks (mk_begin_block, mk_commit_block)

@@ -1,6 +1,6 @@
 # The project format
 
-**It can change until 1.0.0, and projects already made will still open.** It's written down so that other programs, and markery on the web and Windows, can open the same projects.
+**It can change until 1.0.0, and projects already made will still open.** It's written down so that other programs, and Markery on the web and Windows, can open the same projects.
 
 A project is a folder ending in `.markery`, which the Mac shows as one file:
 
@@ -45,7 +45,7 @@ There's no separate way to add or remove. Setting fields on a new `id`, with its
 
 ## What's in a project
 
-Lengths and moments are whole numbers of ticks, 705,600,000 a second, from the start of the song. Colours are `#RRGGBB`. `order` is text that sorts, so something can be put between two others without changing either.
+Lengths and moments are whole numbers of ticks, 705,600,000 a second, from the start of the song. Colours are `#RRGGBB`. `order` is text that sorts by its bytes, from `0` to `9` then `a` to `z` and never ending in `0`, so something can be put between two others without changing either.
 
 | Kind | Fields |
 | --- | --- |
@@ -58,7 +58,7 @@ Lengths and moments are whole numbers of ticks, 705,600,000 a second, from the s
 | `track` | `song`, `name`, `stemType`, `order`, `gain`, `muted`, `solo`, `output` |
 | `clip` | `track`, `version`, `media`, `time`: what a track plays in one version of the song. `mediaStart` is where in the file it starts and `length` how much it plays, or all of it if they're left out. |
 | `media` | `name` (as imported), `extension`, `size` in bytes, `sample`, `sha256` if copied, `path` if linked, `length`, `sampleRate`, `channels` |
-| `stemType` | `name`, `icon`, `colour`, `order` |
+| `stemType` | `name`, `icon` (an SF Symbol), `colour`, `order`. The ones Markery starts with have the same `id` in all projects (`kick`, `backing-vocals`), so two people adding Kick add the same one. They're added when first used. |
 | `lane` | `name`, `colour`, `stemType`, `order`: shared by the whole project, so Kick is the same lane in each song |
 | `marker` | `song`, `lane`, `time`, `length`, `name`, `number`, `note`, `colour` (the lane's, if left out) |
 | `section` | `song`, `time`, `name`, `colour`: lasts until the next |
@@ -67,7 +67,7 @@ Lengths and moments are whole numbers of ticks, 705,600,000 a second, from the s
 
 ## Media
 
-A file is copied into `media`, or linked where it is with a `path`. A project can have some of each, and one that's linked can be copied in later. markery copies audio and links video unless it's told otherwise.
+A file is copied into `media`, or linked where it is with a `path`. A project can have some of each, and one that's linked can be copied in later. Markery copies audio and links video unless it's told otherwise.
 
 - **`path`** is from the folder the project is in (`../Stems/Kick.wav`), so both can be moved together. A file on another drive has its whole path, which only finds it on a computer where the drive has the same name.
 - **A copy is used before a link**, if there are both.

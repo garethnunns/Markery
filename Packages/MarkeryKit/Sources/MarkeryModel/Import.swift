@@ -1,0 +1,195 @@
+import Foundation
+
+/// A sound or video file that could be imported, and what's known of it.
+public struct MediaFile: Hashable, Sendable {
+    public var url: URL
+    public var isVideo: Bool
+    public var length: Ticks
+    public var sampleRate: Int
+    public var channels: Int
+
+    public init(url: URL, isVideo: Bool, length: Ticks, sampleRate: Int, channels: Int) {
+        self.url = url
+        self.isVideo = isVideo
+        self.length = length
+        self.sampleRate = sampleRate
+        self.channels = channels
+    }
+}
+
+/// What an import would add, worked out from the files' names and folders, to
+/// be looked over and changed before it happens.
+public struct ImportPlan: Hashable, Sendable {
+    public struct Stem: Hashable, Sendable {
+        public var file: MediaFile
+        public var name: String
+        /// The id of a stem type, or nil for none, as for a full mix.
+        public var stemType: String?
+        /// Into the project, or linked where it is.
+        public var copies: Bool
+    }
+
+    public struct Song: Hashable, Sendable {
+        public var name: String
+        /// A song that's already in the project, to add the stems to.
+        public var existing: String?
+        public var stems: [Stem]
+    }
+
+    public var songs: [Song]
+
+    public init(songs: [Song]) { self.songs = songs }
+
+    /// Folders that say what's in them, rather than which song it is.
+    private static let plain: Set = [
+        "stems", "stem", "audio", "audio files", "wav", "wavs", "mp3", "bounces", "bounce", "multitracks", "multitrack",
+        "tracks", "mix", "mixes", "media", "files", "video", "videos",
+    ]
+
+    /// Files in one folder are one song's stems if most of them are named
+    /// after an instrument. Otherwise each is a song.
+    public init(files: [MediaFile]) {
+        var folders: [(url: URL, files: [MediaFile])] = []
+        for file in files {
+            var folder = file.url.standardizedFileURL.deletingLastPathComponent()
+            while Self.plain.contains(folder.lastPathComponent.lowercased()) { folder.deleteLastPathComponent() }
+            if let place = folders.firstIndex(where: { $0.url == folder }) {
+                folders[place].files.append(file)
+            } else {
+                folders.append((folder, [file]))
+            }
+        }
+        songs = folders.flatMap { folder in
+            let files = folder.files.sorted {
+                $0.url.lastPathComponent.localizedStandardCompare($1.url.lastPathComponent) == .orderedAscending
+            }
+            let names = files.map { $0.url.deletingPathExtension().lastPathComponent }
+            let own = Self.withoutShared(names)
+            let types = own.map(StemType.guess(from:))
+            if files.count > 1, types.count(where: { $0 != nil }) * 2 >= files.count {
+                let stems = zip(files, zip(own, types)).map { file, about in
+                    Stem(file: file, name: Self.tidy(about.0), stemType: about.1?.id, copies: !file.isVideo)
+                }
+                return [Song(name: Self.tidy(folder.url.lastPathComponent), existing: nil, stems: stems)]
+            }
+            return zip(files, names).map { file, name in
+                let name = Self.tidy(name)
+                return Song(
+                    name: name, existing: nil,
+                    stems: [Stem(file: file, name: name, stemType: nil, copies: !file.isVideo)])
+            }
+        }
+    }
+
+    /// Takes off what all the names start with, which is the song's:
+    /// "Lanterns - Kick" and "Lanterns - Bass" are Kick and Bass.
+    static func withoutShared(_ names: [String]) -> [String] {
+        guard names.count > 1, let first = names.first else { return names }
+        var shared = names.dropFirst().reduce(first) { $0.commonPrefix(with: $1) }
+        // only up to the end of a word, so Kick and Keys keep their Ks
+        while let last = shared.last, last.isLetter || last.isNumber { shared.removeLast() }
+        guard names.allSatisfy({ $0.count > shared.count }) else { return names }
+        return names.map { String($0.dropFirst(shared.count)) }
+    }
+
+    /// "01_Paper_Lanterns" is Paper Lanterns, but "1979" and "24 Hours" are
+    /// left alone.
+    static func tidy(_ name: String) -> String {
+        var tidied = name.replacing("_", with: " ")
+        if let number = tidied.prefixMatch(of: /\s*(0\d+|\d{1,3}\s*[-.])\s*/), number.range.upperBound < tidied.endIndex
+        {
+            tidied.removeSubrange(number.range)
+        }
+        tidied = tidied.split(separator: " ").joined(separator: " ").trimmingCharacters(in: .init(charactersIn: " -"))
+        return tidied.isEmpty ? name : tidied
+    }
+}
+
+extension ProjectFile {
+    /// Does an import, as one edit. Copying comes first and can take a while:
+    /// `progress` is told how many files are done and can throw to stop it, and
+    /// then nothing has been added to the project. New songs go at the end of
+    /// `list`, if there is one.
+    @discardableResult public func perform(
+        _ plan: ImportPlan, into list: String? = nil, progress: (Int) throws -> Void = { _ in }
+    ) throws -> Edit? {
+        var changes: [Change] = []
+        var added: [MediaFile: String] = [:]
+        var done = 0
+        var last = list.flatMap { project.all(.item, of: .list, $0).compactMap { $0[.order] }.max() }
+
+        for song in plan.songs where !song.stems.isEmpty {
+            let id: String
+            let version: String
+            if let existing = song.existing {
+                guard let found = project[existing], found.kind == .song, let current = found[.version] else {
+                    throw ProjectError.noSuchSong
+                }
+                (id, version) = (existing, current)
+            } else {
+                let new = Change(new: .song)
+                let first = Change(new: .version).setting(.song, new.id).setting(.name, "1")
+                    .setting(.order, Order.start(0))
+                changes += [new.setting(.name, song.name).setting(.version, first.id), first]
+                (id, version) = (new.id, first.id)
+                if let list {
+                    last = Order.between(last, nil)
+                    changes.append(
+                        Change(new: .item).setting(.list, list).setting(.song, id).setting(.order, last))
+                }
+            }
+
+            var order = project.all(.track, of: .song, id).compactMap { $0[.order] }.max()
+            for stem in song.stems {
+                try progress(done)
+                let media: String
+                if let known = added[stem.file] {
+                    media = known
+                } else {
+                    let change = try add(stem.file, copies: stem.copies)
+                    if !change.fields.isEmpty { changes.append(change) }
+                    media = change.id
+                    added[stem.file] = media
+                }
+                if let type = stem.stemType, project[type] == nil,
+                    let known = StemType.all.first(where: { $0.id == type })
+                {
+                    changes.append(known.change)
+                }
+                order = Order.between(order, nil)
+                let track = Change(new: .track).setting(.song, id).setting(.name, stem.name).setting(.order, order)
+                    .setting(.stemType, stem.stemType)
+                    // nobody wants to hear it
+                    .setting(.muted, stem.stemType == StemType.timecode.id ? true : nil)
+                changes.append(track)
+                changes.append(
+                    Change(new: .clip).setting(.track, track.id).setting(.version, version).setting(.media, media)
+                        .setting(.time, Ticks(0)))
+                done += 1
+            }
+        }
+        try progress(done)
+        let new = plan.songs.filter { $0.existing == nil }
+        let label =
+            switch (new.count, plan.songs.count) {
+            case (0, _): done == 1 ? "Add stem" : "Add \(done) stems"
+            case (1, 1): "Import \(new[0].name)"
+            default: "Import \(new.count) songs"
+            }
+        return try perform(label, changes)
+    }
+
+    /// The change that adds a file, with no fields if the project has it.
+    private func add(_ file: MediaFile, copies: Bool) throws -> Change {
+        let sample = try Self.sample(of: file.url)
+        let size = try Self.size(of: file.url)
+        let known = project.all(.media).first { $0[.sample] == sample && $0[.size] == size && isFound($0) }
+        if let known, !copies || known[.sha256] != nil { return Change(known.id) }
+        return try (copies ? copyMedia(file.url) : linkMedia(file.url)).setting(.length, file.length)
+            .setting(.sampleRate, file.sampleRate).setting(.channels, file.channels)
+    }
+
+    private func isFound(_ media: Item) -> Bool {
+        if case .found = find(media) { true } else { false }
+    }
+}

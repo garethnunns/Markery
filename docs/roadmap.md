@@ -11,7 +11,7 @@ What's being built, in order. Plans change: this is the current one.
 - [ ] The timeline: marker lanes, sections, notes and loops
 - [ ] The beat grid: BPM, time signatures, ramps and snapping
 - [ ] Timecode out: LTC, MTC and Art-Net
-- [ ] Reaper, grandMA3 (through [MAson](https://github.com/garethnunns/mason)) and CSV
+- [ ] Reaper, grandMA3 (through [MAson](https://github.com/garethnunns/MAson)) and CSV
 - [ ] Layouts to save and recall
 
 ## After that

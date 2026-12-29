@@ -52,6 +52,26 @@ final class AudioFile {
 
     deinit { ExtAudioFileDispose(file) }
 
+    /// What a file is, without setting it up to play.
+    static func about(_ url: URL) throws -> (frames: Int64, rate: Double, channels: Int) {
+        var opened: ExtAudioFileRef?
+        var status = ExtAudioFileOpenURL(url as CFURL, &opened)
+        guard status == noErr, let opened else { throw AudioError("Couldn't open \(url.lastPathComponent)", status) }
+        defer { ExtAudioFileDispose(opened) }
+        var format = AudioStreamBasicDescription()
+        var size = UInt32(MemoryLayout.size(ofValue: format))
+        status = ExtAudioFileGetProperty(opened, kExtAudioFileProperty_FileDataFormat, &size, &format)
+        var frames: Int64 = 0
+        size = UInt32(MemoryLayout.size(ofValue: frames))
+        if status == noErr {
+            status = ExtAudioFileGetProperty(opened, kExtAudioFileProperty_FileLengthFrames, &size, &frames)
+        }
+        guard status == noErr, format.mSampleRate > 0 else {
+            throw AudioError("Couldn't read \(url.lastPathComponent)", status)
+        }
+        return (frames, format.mSampleRate, Int(format.mChannelsPerFrame))
+    }
+
     /// Fills `frames` of each side from `position`, with silence past the end.
     func read(at position: Int64, frames: Int, left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>)
         throws

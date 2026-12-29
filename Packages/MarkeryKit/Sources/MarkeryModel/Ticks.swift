@@ -1,5 +1,5 @@
 /// A moment or a length of time, in 705,600,000ths of a second: a whole
-/// number of them fits any sample rate and frame rate markery uses, the
+/// number of them fits any sample rate and frame rate Markery uses, the
 /// 1001 ones included, so nothing is ever rounded twice.
 public struct Ticks: Hashable, Comparable, Codable, Sendable {
     public static let perSecond: Int64 = 705_600_000
