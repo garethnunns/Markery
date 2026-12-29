@@ -59,6 +59,15 @@ Measured on 23 of Gareth's own Reaper projects, against the tempos and markers i
 - Stems are mostly cut from the start of a bar, so when 0:00 is on the grid it's nearly always a beat, and mostly bar 1.
 - In most songs, over 90% of the markers put on a drum by hand have a transient within 30 ms, mostly about 2 ms away. In two it was half or fewer, and why hasn't been looked into. On the drum's own stem there are few others. In a mixed kit the lows alone find the kick, but nothing as simple finds the snare.
 
+## Models for splitting stems
+
+Read from their own pages on 29 December 2026. Copies elsewhere are often labelled MIT when the original isn't.
+
+- Demucs: the code is MIT, but its author says the licence of the weights "is not clear" and that they can't grant one. The six-stem one (guitar and piano) is probably non-commercial. The MIT tag on their Hugging Face page has been taken off. Not to be shipped.
+- Spleeter: Deezer's paper on it says the code and the trained models are both MIT. Two, four or five stems: vocals, drums, bass, piano and other. It's from 2019, and doesn't sound as good as Demucs.
+- Open-Unmix: the best weights (`umxl`) are non-commercial.
+- LarsNet, for kick, snare, toms, hats and cymbals, is reported as non-commercial, and DrumSep has no licence written down. Neither has been checked at its source.
+
 ## Reaper's project files
 
 Worked out from Reaper 7.73's own files, and by opening ours in it:

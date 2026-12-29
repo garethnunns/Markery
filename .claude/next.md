@@ -4,7 +4,7 @@ What somebody carrying on needs that isn't in the code. `docs/requirements.md` i
 
 ## Next, for 0.1
 
-1. Splitting stems, brought forward from 0.3 as Gareth is keenest on the analysis: check the licence of a model's weights before using it. Finding a snare in a mixed kit needs this. A tempo that ramps is found as steps, which could become a ramp.
+1. Splitting stems, brought forward from 0.3 as Gareth is keenest on the analysis: Spleeter is the only one found whose weights are clearly MIT (see the learnings), so Gareth has to choose between it and something better that Markery can't include. Finding a snare in a mixed kit needs this. A tempo that ramps is found as steps, which could become a ramp.
 2. More than one list, a project's own stem types, and layouts.
 3. The release: help, pictures, signing. `demo-project` makes the project to use in them.
 
