@@ -6,6 +6,7 @@ import SwiftUI
 struct ProjectView: View {
     @Bindable var document: Document
     let chooseFiles: () -> Void
+    @State private var showsTimecode = false
 
     var body: some View {
         NavigationSplitView {
@@ -71,6 +72,10 @@ struct ProjectView: View {
         if !document.canEdit { Notice(text: Document.say(ProjectError.readOnly)) }
         if !document.problems.isEmpty { Notice(text: problems) }
         if let problem = document.transport.problem { Notice(text: problem) }
+        if let problem = TimecodeOut.shared.problem { Notice(text: problem) }
+        if let output = TimecodeOut.shared.ltcOutput, let device = document.transport.device, output >= device.outputs {
+            Notice(text: "\(device.name) has no output \(output + 1), so there's no LTC.")
+        }
     }
 
     private var problems: String {
@@ -107,6 +112,14 @@ struct ProjectView: View {
         ToolbarItem(placement: .principal) {
             Clock(document: document).frame(width: ClockView.size.width, height: ClockView.size.height)
                 .padding(.horizontal, 6)
+        }
+        ToolbarItem(placement: .primaryAction) {
+            Button("Timecode", systemImage: "clock.badge") { showsTimecode.toggle() }
+                .symbolVariant(TimecodeOut.shared.sendsAnything ? .fill : .none)
+                .help(TimecodeOut.shared.sendsAnything ? "Sending timecode" : "Send LTC, MTC or Art-Net")
+                .popover(isPresented: $showsTimecode, arrowEdge: .bottom) {
+                    TimecodePanel(document: document, out: .shared)
+                }
         }
         ToolbarItem(placement: .primaryAction) {
             Menu {

@@ -7,6 +7,15 @@ public enum TimecodeRate: Int, CaseIterable, Codable, Sendable {
     case fps30 = 3
 
     /// Frames counted in a second of timecode.
+    public var name: String {
+        switch self {
+        case .fps24: "24"
+        case .fps25: "25"
+        case .fps2997Drop: "29.97 drop"
+        case .fps30: "30"
+        }
+    }
+
     public var nominal: Int64 {
         switch self {
         case .fps24: 24
@@ -57,6 +66,16 @@ public struct Timecode: Hashable, Sendable {
             !(rate.isDrop && s == 0 && f < 2 && m % 10 != 0)
         else { return nil }
         self.init(hours: h, minutes: m, seconds: s, frames: f, rate: rate)
+    }
+
+    /// One from a project. If the frame rate has changed since, and there's no
+    /// such frame any more, it's the first of its second. Nothing is midnight.
+    public init(saved text: String, rate: TimecodeRate) {
+        let parts = text.split { $0 == ":" || $0 == ";" }
+        let second = parts.prefix(3).joined(separator: ":")
+        self =
+            [text, second + ":00", second + ":02"].lazy.compactMap { Timecode($0, rate: rate) }.first
+            ?? Timecode(frame: 0, rate: rate)
     }
 
     public var time: Ticks { Ticks(frame * rate.ticksPerFrame) }

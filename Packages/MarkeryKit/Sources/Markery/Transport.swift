@@ -49,7 +49,17 @@ import Observation
     @ObservationIgnored private var stopped = 0
     @ObservationIgnored private var timer: Timer?
 
-    init() { refreshDevices() }
+    /// The timecode at the start of the song.
+    @ObservationIgnored var start = Timecode(frame: 0, rate: .fps25) {
+        didSet { if start != oldValue { sendTimecode() } }
+    }
+    private let out: TimecodeOut
+
+    init(out: TimecodeOut = .shared) {
+        self.out = out
+        out.add(self)
+        refreshDevices()
+    }
 
     var device: AudioDevice? { chosen.map { name in devices.first { $0.name == name } } ?? system }
 
@@ -119,6 +129,7 @@ import Observation
                 length = player.map { Double($0.length) / Double($0.sampleRate) } ?? 0
                 if tracks.isEmpty { problem = "None of this song's files can be played." }
                 setMix()
+                sendTimecode()
                 setLoop(after: nil)
                 seek(to: resting)
                 if playsWhenLoaded { play() }
@@ -134,7 +145,10 @@ import Observation
         hasOutput = false
         tracks = []
         scrub = nil
-        if let player { Self.close(player) }
+        if let player {
+            out.letGo(of: player)
+            Self.close(player)
+        }
         player = nil
     }
 
@@ -155,6 +169,22 @@ import Observation
         // Not played at all if the device hasn't got the output, rather than
         // turning up somewhere it wasn't sent.
         player.setOutput(stem.output < source.device?.outputs ?? 0 ? stem.output : nil, track: track)
+    }
+
+    // MARK: Timecode
+
+    /// The output's own, from what's been chosen.
+    func sendLTC() {
+        let outputs = source.device?.outputs ?? 0
+        player?.setLTC(
+            output: out.ltcOutput.flatMap { $0 < outputs ? $0 : nil }, start: start, level: Float(out.ltcLevel))
+    }
+
+    var isSendingTimecode: Bool { player.map(out.isFollowing) ?? false }
+
+    private func sendTimecode() {
+        sendLTC()
+        if let player { out.follow(player, of: self, start: start) }
     }
 
     // MARK: Looping
@@ -225,6 +255,7 @@ import Observation
         seen = resting
         player.play()
         isPlaying = true
+        out.follow(player, of: self, start: start)
         stopped = 0
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
@@ -247,6 +278,7 @@ import Observation
         seen = resting
         moved(resting)
         guard let player else { return }
+        out.follow(player, of: self, start: start)
         player.seek(to: Int64((resting * Double(player.sampleRate)).rounded()))
     }
 

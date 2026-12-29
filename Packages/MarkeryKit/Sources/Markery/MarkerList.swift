@@ -14,10 +14,11 @@ struct MarkerRow: Equatable, Identifiable {
     let length: Double
     /// Its bar and beat, once there's a grid.
     let bar: String?
+    let timecode: String
     let lane: String
 
     enum Column: String, CaseIterable {
-        case colour, number, name, bar, time, length, lane
+        case colour, number, name, bar, time, timecode, length, lane
 
         var title: String {
             switch self {
@@ -26,6 +27,7 @@ struct MarkerRow: Equatable, Identifiable {
             case .name: "Name"
             case .bar: "Bar"
             case .time: "Time"
+            case .timecode: "Timecode"
             case .length: "Length"
             case .lane: "Lane"
             }
@@ -33,9 +35,11 @@ struct MarkerRow: Equatable, Identifiable {
         var width: Double {
             switch self {
             case .colour: 18
-            case .number, .bar: 42
+            case .number: 42
             case .name: 120
             case .time: 66
+            case .timecode: 82
+            case .bar: 58
             case .length: 50
             case .lane: 70
             }
@@ -49,6 +53,7 @@ struct MarkerRow: Equatable, Identifiable {
         case .name: name
         case .bar: bar ?? ""
         case .time: Markery.text(time)
+        case .timecode: timecode
         case .length: length > 0 ? clock(length, places: 1) : ""
         case .lane: lane
         }
@@ -58,7 +63,8 @@ struct MarkerRow: Equatable, Identifiable {
     /// stay in order of time.
     static func areInOrder(_ a: MarkerRow, _ b: MarkerRow, by column: Column) -> ComparisonResult {
         switch column {
-        case .bar, .time: a.time < b.time ? .orderedAscending : a.time == b.time ? .orderedSame : .orderedDescending
+        case .bar, .time, .timecode:
+            a.time < b.time ? .orderedAscending : a.time == b.time ? .orderedSame : .orderedDescending
         case .length:
             a.length < b.length ? .orderedAscending : a.length == b.length ? .orderedSame : .orderedDescending
         case .colour: a.colour.compare(b.colour)
@@ -71,13 +77,18 @@ extension Document {
     /// The markers and sections there are to list, in order of time.
     func markerRows(markers showsMarkers: Bool, sections showsSections: Bool, matching search: String) -> [MarkerRow] {
         let lanes = Dictionary(lanes.map { ($0.id, $0) }) { first, _ in first }
-        let bar = { (time: Ticks) in self.tempo.place(at: time.seconds).map { "\($0.bar).\($0.beat)" } }
+        let bar = { (time: Ticks) in self.tempo.text(at: time.seconds) }
+        let (start, rate) = (startTimecode, frameRate)
+        let code = { (time: Ticks) in
+            Timecode(frame: start.frame + Timecode(at: time + Ticks(seconds: 1e-6), rate: rate).frame, rate: rate)
+                .description
+        }
         var rows: [MarkerRow] = []
         if showsSections {
             rows += sections.map {
                 MarkerRow(
                     id: $0.id, isSection: true, colour: $0.colour, name: $0.name, time: $0.time,
-                    length: ($0.end - $0.time).seconds, bar: bar($0.time), lane: "Section")
+                    length: ($0.end - $0.time).seconds, bar: bar($0.time), timecode: code($0.time), lane: "Section")
             }
         }
         if showsMarkers {
@@ -85,6 +96,7 @@ extension Document {
                 MarkerRow(
                     id: $0.id, colour: $0.colour ?? lanes[$0.lane]?.colour ?? Colours.plain,
                     number: $0.item[.number] ?? "", name: $0.name, time: $0.time, length: $0.length, bar: bar($0.time),
+                    timecode: code($0.time),
                     lane: lanes[$0.lane]?.name ?? "")
             }
         }
@@ -221,7 +233,9 @@ final class MarkerTableView: NSTableView {
 
 /// Looks after the table. It's AppKit's, as clicking a row that's already
 /// chosen has to go there again.
-@MainActor final class MarkerTableKeeper: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
+@MainActor
+final class MarkerTableKeeper: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate, NSMenuDelegate
+{
     let scroll = NSScrollView()
     let table = MarkerTableView()
     private let document: Document
@@ -245,6 +259,8 @@ final class MarkerTableView: NSTableView {
             made.isEditable = false
             made.resizingMask =
                 column == .colour ? [] : column == .name ? [.autoresizingMask, .userResizingMask] : .userResizingMask
+            // it's there to turn on
+            made.isHidden = column == .timecode
             made.sortDescriptorPrototype = NSSortDescriptor(key: column.rawValue, ascending: true)
             table.addTableColumn(made)
         }
@@ -261,6 +277,8 @@ final class MarkerTableView: NSTableView {
         table.target = self
         table.action = #selector(clicked)
         table.doubleAction = #selector(doubleClicked)
+        table.headerView?.menu = NSMenu()
+        table.headerView?.menu?.delegate = self
         table.remove = { [weak self] in self?.remove() }
         table.makeMenu = { [weak self] in self?.menu(for: $0) }
         table.setAccessibilityLabel("Markers and sections")
@@ -348,6 +366,15 @@ final class MarkerTableView: NSTableView {
             field.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
         ])
         return cell
+    }
+
+    /// The columns, to show or hide. The name stays, and the bar is there when
+    /// there's a grid.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.items = [MarkerRow.Column.number, .time, .timecode, .length, .lane].compactMap { column in
+            guard let there = table.tableColumn(withIdentifier: .init(column.rawValue)) else { return nil }
+            return ActionItem(column.title, isOn: !there.isHidden) { there.isHidden.toggle() }
+        }
     }
 
     // MARK: Choosing

@@ -51,7 +51,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Choose the main left and right, and which stem is the timecode | Part done: by a stem's output and type |
 | A router, perhaps of nodes, with EQ and delay for each output | 0.2 |
 | Find LTC in a file, and show its offset, again after a break or a jump | Done, for stems of the Timecode type |
-| Send LTC on any output, MTC, and Art-Net over the network for other computers to follow, with a start time for each song. 24, 25, 29.97 drop and 30. | 0.1. The engine makes LTC, but the app can't turn it on yet. |
+| Send LTC on any output, MTC, and Art-Net over the network for other computers to follow, with a start time for each song. 24, 25, 29.97 drop and 30. | Done, but not tried with a console |
 | Follow LTC, MTC and Art-Net | 0.2 |
 
 ## The app

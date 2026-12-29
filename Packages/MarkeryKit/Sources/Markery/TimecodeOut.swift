@@ -1,0 +1,125 @@
+import Foundation
+import MarkeryEngine
+import MarkeryModel
+import Observation
+
+/// What timecode goes out of this Mac, and where. It's the same whichever
+/// project is open, and isn't saved in any.
+@MainActor @Observable final class TimecodeOut {
+    static let shared = TimecodeOut(.standard)
+
+    /// The output LTC is on, from 0.
+    var ltcOutput: Int? {
+        didSet {
+            defaults.set(ltcOutput.map { $0 + 1 } ?? 0, forKey: "ltcOutput")
+            tellTransports()
+        }
+    }
+    var ltcLevel: Double {
+        didSet {
+            defaults.set(ltcLevel, forKey: "ltcLevel")
+            tellTransports()
+        }
+    }
+    var settings: TimecodeSender.Settings { didSet { if settings != oldValue { useSettings() } } }
+    /// Why MTC or Art-Net isn't going out.
+    private(set) var problem: String?
+
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let sender = TimecodeSender()
+    @ObservationIgnored private let transports = NSHashTable<Transport>.weakObjects()
+    @ObservationIgnored private weak var last: Transport?
+    @ObservationIgnored private var timer: Timer?
+
+    init(_ defaults: UserDefaults) {
+        self.defaults = defaults
+        let output = defaults.integer(forKey: "ltcOutput")
+        ltcOutput = output > 0 ? output - 1 : nil
+        ltcLevel = defaults.object(forKey: "ltcLevel") as? Double ?? 0.5
+        var settings = TimecodeSender.Settings()
+        settings.sendsMTC = defaults.bool(forKey: "sendsMTC")
+        settings.ports = Set(defaults.stringArray(forKey: "mtcPorts") ?? [])
+        settings.sendsArtNet = defaults.bool(forKey: "sendsArtNet")
+        settings.address = defaults.string(forKey: "artNetAddress") ?? ""
+        self.settings = settings
+        if settings != TimecodeSender.Settings() { start() }
+    }
+
+    var sendsAnything: Bool { ltcOutput != nil || settings.sendsMTC || settings.sendsArtNet }
+
+    private func useSettings() {
+        defaults.set(settings.sendsMTC, forKey: "sendsMTC")
+        defaults.set(settings.ports.sorted(), forKey: "mtcPorts")
+        defaults.set(settings.sendsArtNet, forKey: "sendsArtNet")
+        defaults.set(settings.address, forKey: "artNetAddress")
+        start()
+    }
+
+    private func start() {
+        sender.use(settings)
+        check()
+        timer?.invalidate()
+        guard settings.sendsMTC || settings.sendsArtNet else { return }
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.check() }
+        }
+    }
+
+    private func check() { if sender.problem != problem { problem = sender.problem } }
+
+    // MARK: Who it follows
+
+    func add(_ transport: Transport) { transports.add(transport) }
+    private func tellTransports() { for transport in transports.allObjects { transport.sendLTC() } }
+
+    /// The last to play has the timecode. One that only moves its playhead has
+    /// it if no other is playing.
+    func follow(_ player: Player, of transport: Transport, start: Timecode) {
+        if let last, last !== transport, last.isPlaying, !transport.isPlaying { return }
+        last = transport
+        sender.follow(player, start: start)
+    }
+
+    /// Before a player is closed.
+    func letGo(of player: Player) {
+        if sender.isFollowing(player) { sender.follow(nil, start: Timecode(frame: 0, rate: .fps25)) }
+    }
+
+    func isFollowing(_ player: Player) -> Bool { sender.isFollowing(player) }
+}
+
+/// A song's timecode.
+extension Document {
+    var frameRate: TimecodeRate { project.all(.project).first?[.frameRate] ?? .fps25 }
+
+    /// The timecode at the start of the song.
+    var startTimecode: Timecode { Timecode(saved: song?[.startTimecode] ?? "", rate: frameRate) }
+
+    func timecode(at seconds: Double) -> Timecode {
+        let start = startTimecode
+        return Timecode(
+            frame: start.frame + Timecode(at: Ticks(seconds: seconds + 1e-6), rate: start.rate).frame, rate: start.rate)
+    }
+
+    /// It's false if that isn't a timecode at this frame rate.
+    @discardableResult func setStartTimecode(_ text: String) -> Bool {
+        guard let song, let start = Timecode(text.trimmingCharacters(in: .whitespaces), rate: frameRate) else {
+            return false
+        }
+        if start != startTimecode || song[.startTimecode] == nil {
+            edit("Change start timecode", [Change(song.id).setting(.startTimecode, start.description)])
+        }
+        return true
+    }
+
+    func setFrameRate(_ rate: TimecodeRate) {
+        guard rate != frameRate, let id = project.all(.project).first?.id else { return }
+        edit("Change frame rate", [Change(id).setting(.frameRate, rate)])
+    }
+
+    /// What the song's own LTC starts at, going by the first there is of it.
+    var ltcStart: Timecode? {
+        let run = timecode.lazy.compactMap { self.timecodeRuns[$0.media?.id ?? ""]?.first }.first
+        return run.flatMap { $0.offset >= 0 ? Timecode(frame: $0.offset, rate: $0.first.rate) : nil }
+    }
+}

@@ -473,6 +473,61 @@ import Testing
     }
 }
 
+@MainActor @Test func aSongHasATimecode() async throws {
+    try await withSong { document in
+        #expect(document.startTimecode.description == "00:00:00:00" && document.frameRate == .fps25)
+        #expect(!document.setStartTimecode("01:00:00:25") && !document.setStartTimecode("soon"))
+        #expect(document.setStartTimecode(" 01:00:00:24"))
+        #expect(document.undoLabel == "Change start timecode" && document.transport.start == document.startTimecode)
+        #expect(document.timecode(at: 0.04).description == "01:00:01:00")
+        document.setFrameRate(.fps24)
+        #expect(document.startTimecode.description == "01:00:00:00", "there's no frame 24 any more")
+        document.undo()
+        #expect(document.startTimecode.description == "01:00:00:24")
+        document.addMarker(at: 0.2)
+        let row = document.markerRows(markers: true, sections: false, matching: "")[0]
+        #expect(row.timecode == "01:00:01:04")
+    }
+}
+
+@MainActor @Test func timecodeSettingsAreKept() throws {
+    let name = "markery-test-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let out = TimecodeOut(defaults)
+    #expect(!out.sendsAnything && out.ltcLevel == 0.5)
+    out.ltcOutput = 0
+    out.ltcLevel = 0.25
+    out.settings.address = "nowhere"
+    out.settings.sendsArtNet = true
+    #expect(out.problem == "nowhere isn't an IP address.")
+    let again = TimecodeOut(defaults)
+    #expect(again.ltcOutput == 0 && again.ltcLevel == 0.25 && again.settings == out.settings)
+    out.settings.sendsArtNet = false
+    #expect(out.problem == nil)
+}
+
+/// The last to play has the timecode, and a player that's closed never does.
+@MainActor @Test(.enabled(if: AudioDevice.system() != nil)) func timecodeFollowsWhatIsPlaying() async throws {
+    try await withSong { document in
+        try await withSong { other in
+            let end = ContinuousClock.now + .seconds(15)
+            try await wait { document.transport.length * other.transport.length == 0 && .now < end }
+            document.loop(0..<0.5)
+            document.transport.play()
+            #expect(document.transport.isSendingTimecode)
+            // moving about in another project leaves it be
+            other.transport.seek(to: 0.2)
+            #expect(document.transport.isSendingTimecode && !other.transport.isSendingTimecode)
+            other.transport.play()
+            #expect(other.transport.isSendingTimecode && !document.transport.isSendingTimecode)
+            other.close()
+            #expect(!other.transport.isSendingTimecode)
+            document.transport.pause()
+        }
+    }
+}
+
 @MainActor @Test func theBeatGrid() async throws {
     try await withSong { document in
         document.addMarker(at: 0.25)
@@ -481,6 +536,8 @@ import Testing
         #expect(document.tempo.points.map(\.bpm) == [120] && document.undoLabel == "Add beat grid")
         #expect(document.chosenTempo != nil && document.tempoAsked == document.chosenTempo)
         #expect(document.chosenMarkers.isEmpty, "Delete would take both")
+        let bars = document.markerRows(markers: true, sections: false, matching: "").map(\.bar)
+        #expect(bars == ["1.1.50", "1.1.66"] && document.tempo.text(at: 2.5) == "2.2")
 
         // what's on the grid goes with it, and the rest stays, in one step
         var point = document.tempo.points[0]

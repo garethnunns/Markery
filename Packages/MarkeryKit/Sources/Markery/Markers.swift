@@ -123,8 +123,7 @@ extension Document {
     }
 
     func nudgeMarkers(frames: Int64) {
-        let rate = project.all(.project).first?[.frameRate] ?? .fps25
-        moveMarkers(by: Ticks(frames * rate.ticksPerFrame))
+        moveMarkers(by: Ticks(frames * frameRate.ticksPerFrame))
     }
 
     func removeMarkers() {

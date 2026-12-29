@@ -147,6 +147,15 @@ public struct TempoMap: Equatable, Sendable {
         return (now.bar + Int(bar) + 1, beat - Int(bar) * now.signature.beats + 1)
     }
 
+    /// "12.3", or "12.3.50" half way to the next beat.
+    public func text(at seconds: Double) -> String? {
+        guard let place = place(at: seconds) else { return nil }
+        let beat = segments[index(at: seconds)].beat(at: seconds)
+        let part = Int(((beat - (beat + 1e-6).rounded(.down)) * 100).rounded())
+        let after = part <= 0 ? "" : part < 10 ? ".0\(part)" : ".\(min(part, 99))"
+        return "\(place.bar).\(place.beat)\(after)"
+    }
+
     // MARK: Lines
 
     /// The closest together that lines can be with at least a time between

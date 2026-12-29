@@ -15,6 +15,7 @@
 	<key>LSApplicationCategoryType</key><string>public.app-category.music</string>
 	<key>LSMinimumSystemVersion</key><string>15.0</string>
 	<key>NSHighResolutionCapable</key><true/>
+	<key>NSLocalNetworkUsageDescription</key><string>To send timecode to consoles and other computers.</string>
 	<key>NSHumanReadableCopyright</key><string>Generative Noise. AGPL-3.0.</string>
 	<key>NSPrincipalClass</key><string>NSApplication</string>
 	<key>CFBundleDocumentTypes</key>

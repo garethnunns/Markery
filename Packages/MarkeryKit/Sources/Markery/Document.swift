@@ -288,6 +288,7 @@ import Observation
                 }
             } ?? []
         // first, or the timeline is as long as the last song
+        transport.start = startTimecode
         transport.load(stems, song: song?.id)
         readMarkers(of: song)
     }
