@@ -335,7 +335,7 @@ public struct GrandMA3: Sendable {
     }
     private struct Problem: Decodable { var error: String? }
 
-    private func get<T: Decodable>(_ path: String) async throws -> T { try await send("GET", path, Nothing?.none) }
+    func get<T: Decodable>(_ path: String) async throws -> T { try await send("GET", path, Nothing?.none) }
 
     private func send<T: Decodable, B: Encodable>(_ method: String, _ path: String, _ body: B?) async throws -> T {
         var request = URLRequest(url: base.appending(path: path))

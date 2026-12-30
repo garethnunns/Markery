@@ -38,6 +38,72 @@ import Testing
     #expect(hits[0].newCues == [.init(number: 1, name: "Lighting", inFade: 0.12, outFade: 1)])
 }
 
+/// As MAson sends them.
+@Test func aTimecodeIsRead() throws {
+    func json<T: Decodable>(_ text: String) throws -> T { try JSONDecoder().decode(T.self, from: Data(text.utf8)) }
+    let timecode: GrandMA3.ReadTimecode = try json(
+        """
+        {"no": 4, "name": "Paper Lanterns", "offsetSeconds": 3599.99999997, "durationSeconds": 8388424,
+         "frameReadout": "25 fps", "tracks": [
+          {"key": "1.1", "name": "Marker", "eventCount": 1},
+          {"key": "1.2", "name": "x", "eventCount": 2, "target": {"class": "Sequence", "no": 1, "name": "Paper Lanterns"}},
+          {"key": "1.3", "name": "x", "eventCount": 4, "target": {"class": "Sequence", "no": 2, "name": "Paper Lanterns Lighting"}},
+          {"key": "1.4", "name": "x", "eventCount": 2, "target": {"class": "Sequence", "no": 3, "name": "Kick"}},
+          {"key": "1.5", "name": "x", "eventCount": 1, "target": {"class": "Sound", "no": 3, "name": "Wave"}},
+          {"key": "1.6", "name": "x", "eventCount": 0, "target": {"class": "Sequence", "no": 5, "name": "Empty"}}]}
+        """)
+    let events: [String: GrandMA3.ReadEvents] = try json(
+        """
+        {"1.1": {"events": [{"timeSeconds": 5, "name": "Mine", "durationSeconds": 2}]},
+         "1.2": {"events": [{"timeSeconds": 11, "token": "Go+", "cue": {"number": 2, "name": "Verse 1"}},
+                            {"timeSeconds": 0, "token": "Go+", "cue": {"number": 1, "name": "Intro"}}]},
+         "1.3": {"events": [{"timeSeconds": 1, "token": "Go+", "cue": {"number": 1, "name": "House out"}},
+                            {"timeSeconds": 2, "token": "Goto", "cue": {"number": 2.5, "name": "Cue 2.5"}},
+                            {"timeSeconds": 4, "token": "Off"}, {"timeSeconds": 6, "token": "Off"}]},
+         "1.4": {"events": [{"timeSeconds": 1, "token": "Go+", "cue": {"number": 1, "name": "Kick"}},
+                            {"timeSeconds": 1.5, "token": "Go+"}]},
+         "1.5": {"events": [{"timeSeconds": 0, "token": "Go+"}]}}
+        """)
+    let made: [String: GrandMA3.ReadSequence] = try json(
+        """
+        {"1": {"cues": [{"number": 1, "inFade": 0}, {"number": 2, "inFade": 3}]},
+         "2": {"cues": [{"number": 1, "inFade": 0.5, "outFade": 1.5}, {"number": 2.5}]},
+         "3": {"cues": [{"number": 1, "inFade": 0, "outFade": 0.4}]}}
+        """)
+    let sequences = Dictionary(uniqueKeysWithValues: made.map { (Int($0)!, $1) })
+    let sheet = GrandMA3.sheet(timecode, events: events, sequences: sequences)
+    #expect(sheet.name == "Paper Lanterns" && sheet.rate == .fps25 && sheet.length == Ticks(0))
+    #expect(sheet.sections.map(\.name) == ["Intro", "Verse 1"] && sheet.sections.map(\.number) == ["1", "2"])
+    #expect(sheet.sections[0].end.seconds == 11 && sheet.sections.map(\.fadeIn?.seconds) == [nil, 3])
+    #expect(sheet.lanes.map(\.name) == ["Lighting", "Kick"] && sheet.notices.count == 1)
+    let lighting = sheet.lanes[0].markers
+    #expect(lighting.map(\.name) == ["House out", ""] && lighting.map(\.number) == ["1", "2.5"])
+    #expect(lighting[0].fades == Fades(fadeIn: Ticks(seconds: 0.5), fadeOut: Ticks(seconds: 1.5)))
+    #expect(lighting.map(\.length?.seconds) == [nil, 2], "until it's turned off")
+    #expect(sheet.lanes[1].fades.fadeOut?.seconds == 0.4 && sheet.lanes[1].markers.map(\.time.seconds) == [1, 1.5])
+    #expect(sheet.lanes[1].markers.allSatisfy { $0.name.isEmpty && $0.number.isEmpty && $0.fades.isNone })
+
+    // with no cue list of its own, the marker track says
+    let bare = GrandMA3.sheet(timecode, events: events.filter { $0.key == "1.1" }, sequences: [:])
+    #expect(bare.sections.map(\.name) == ["Mine"] && bare.sections[0].end.seconds == 7 && bare.lanes.isEmpty)
+}
+
+/// Only looks, so it's safe against a real show. Says how many, and no names.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["MASON"] != nil)) func timecodesAreRead() async throws {
+    let desk = try GrandMA3(address: ProcessInfo.processInfo.environment["MASON"]!)
+    let all = try await desk.timecodes()
+    let took = try await ContinuousClock().measure {
+        for (place, one) in all.enumerated() {
+            let sheet = try await desk.read(one.no)
+            let lengths = sheet.lanes.flatMap(\.markers).count { $0.length != nil }
+            print(
+                "\(place + 1): \(one.events) events, \(sheet.sections.count) sections, \(sheet.lanes.count) lanes, \(sheet.markerCount) markers, \(lengths) with lengths, \(sheet.lanes.count { !$0.fades.isNone }) lanes fade"
+            )
+        }
+    }
+    print("read \(all.count) in \(took)")
+}
+
 @Test func addresses() {
     #expect(throws: GrandMA3.Failure.self) { try GrandMA3(address: "") }
     #expect(throws: GrandMA3.Failure.self) { try GrandMA3(address: "not an address") }
@@ -99,6 +165,14 @@ import Testing
     let markers = try await call("GET", "timecodes/\(number)/tracks/1.1/events")["events"] as? [[String: Any]]
     #expect(markers?.compactMap { $0["name"] as? String } == ["Intro", "Verse 1"])
     #expect(markers?.compactMap { $0["durationSeconds"] as? Double } == [11, 49])
+
+    // and back again
+    #expect(try await desk.timecodes().contains { $0.no == number && $0.name == mark })
+    let back = try await desk.read(number)
+    #expect(back.start?.seconds == 3_600 && back.sections.map(\.name) == ["Intro", "Verse 1"])
+    #expect(back.lanes.map(\.name) == ["Lighting", "Kick"] && back.lanes[1].markers.count == 1_200)
+    #expect(back.lanes[0].markers.map(\.name).first == "Blackout")
+    #expect(back.lanes[0].markers.map(\.fades.fadeIn?.seconds) == [0.5, 2, 0.5])
 
     for path in ["Timecodes/\(number)"] + sequences.sorted(by: >).map({ "Sequences/\($0)" }) {
         let there = try await call("GET", "show/DataPools/1/\(path)")

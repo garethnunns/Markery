@@ -9,6 +9,10 @@ extension Document {
     /// Songs that aren't shows, by name.
     var plainSongs: [Item] { project.all(.song).filter { $0[.show] != true }.sorted(by: .name) }
 
+    func song(named name: String) -> Item? {
+        plainSongs.first { ($0[.name] ?? "").localizedCaseInsensitiveCompare(name) == .orderedSame }
+    }
+
     func setShow(_ isShow: Bool, _ song: Item) {
         edit(
             isShow ? "Make \(song[.name] ?? "song") a show" : "Make \(song[.name] ?? "show") a song",
@@ -103,9 +107,7 @@ extension Document {
                     ? nil : Timecode(at: startTimecode.time + section.time + half, rate: frameRate)
                 let there =
                     song(playedIn: section)
-                    ?? plainSongs.first {
-                        ($0[.name] ?? "").localizedCaseInsensitiveCompare(section.name) == .orderedSame
-                    }
+                    ?? self.song(named: section.name)
                 return ShowSong(
                     name: section.name.isEmpty ? "Song \(section.number)" : section.name, existing: there?.id,
                     start: section.time, end: section.end,

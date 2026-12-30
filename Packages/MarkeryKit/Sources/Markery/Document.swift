@@ -185,7 +185,7 @@ import UniformTypeIdentifiers
     @ObservationIgnored private nonisolated(unsafe) let file: ProjectFile
     /// What's being sent or read, to another program.
     enum Exchange: String, Identifiable {
-        case reaper, grandMA3, cues, premiere, afterEffects
+        case reaper, grandMA3, fromGrandMA3, cues, premiere, afterEffects
         var id: String { rawValue }
     }
     var exchange: Exchange?
@@ -795,10 +795,13 @@ import UniformTypeIdentifiers
             for sheet in sheets {
                 let scan = await MediaScan(sheet.stems.map(\.url))
                 unreadable += scan.unreadable
-                // With audio of its own it's a song of its own.
+                // With audio of its own it's a song of its own. One of several
+                // goes with the song of its name.
+                let same = self.song(named: sheet.name)
                 plan.songs +=
                     ImportPlan(
-                        sheet: sheet, files: scan.files, into: sheet.stems.isEmpty && sheets.count == 1 ? song : nil,
+                        sheet: sheet, files: scan.files,
+                        into: sheet.stems.isEmpty ? (sheets.count == 1 ? song : same) : nil,
                         own: ownTypes
                     ).songs
             }

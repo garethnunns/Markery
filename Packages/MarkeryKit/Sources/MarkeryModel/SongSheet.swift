@@ -286,7 +286,7 @@ extension SongSheet {
                     let colour =
                         type == nil
                         ? Colours.lanes[(project.all(.lane).count + made.count) % Colours.lanes.count].1 : nil
-                    let new = Change(new: .lane).setting(.name, lane.name).setting(.order, last)
+                    let new = lane.fades.setting(Change(new: .lane)).setting(.name, lane.name).setting(.order, last)
                         .setting(.stemType, type).setting(.colour, type == nil ? lane.colour ?? colour : nil)
                     changes.append(new)
                     made[lane.name.lowercased()] = new.id

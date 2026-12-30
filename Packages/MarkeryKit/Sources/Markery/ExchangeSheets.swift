@@ -57,6 +57,105 @@ struct ReaperSheet: View {
     }
 }
 
+/// Reads timecodes from grandMA3 as songs, without changing anything in it.
+struct FromGrandMA3Sheet: View {
+    let document: Document
+    @AppStorage("grandMA3Address") private var address = "127.0.0.1"
+    @State private var all: [GrandMA3.Listed]?
+    @State private var chosen: Set<Int> = []
+    @State private var search = ""
+    @State private var problem: String?
+    @State private var progress: Double?
+    @State private var reading: Task<Void, Never>?
+
+    private var shown: [GrandMA3.Listed] {
+        (all ?? []).filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Import from grandMA3").font(.title2.bold())
+            Text(
+                "Each timecode is a song, with a lane for each sequence it fires. Needs the [MAson](https://github.com/garethnunns/MAson) plugin running in grandMA3, and changes nothing there."
+            )
+            .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                TextField("Address", text: $address, prompt: Text("127.0.0.1"))
+                TextField("Search", text: $search, prompt: Text("Search")).frame(width: 150)
+            }
+            Group {
+                if let problem {
+                    Label(problem, systemImage: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor)
+                } else if all == nil {
+                    ProgressView().controlSize(.small)
+                } else if all?.isEmpty == true {
+                    Text("There are no timecodes in this show.").foregroundStyle(.secondary)
+                } else {
+                    List(shown) { timecode in
+                        Toggle(isOn: isChosen(timecode.no)) {
+                            HStack {
+                                Text("\(timecode.no)").monospacedDigit().foregroundStyle(.secondary)
+                                    .frame(width: 32, alignment: .trailing)
+                                Text(timecode.name)
+                                Spacer()
+                                Text(timecode.events == 1 ? "1 event" : "\(timecode.events) events")
+                                    .monospacedDigit().foregroundStyle(.secondary)
+                            }
+                        }
+                        .disabled(timecode.events == 0)
+                    }
+                    .listStyle(.bordered)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            HStack {
+                if let progress { ProgressView(value: progress).frame(width: 160) }
+                Spacer()
+                Button("Cancel", role: .cancel) { document.exchange = nil }.keyboardShortcut(.cancelAction)
+                Button("Import", action: read).keyboardShortcut(.defaultAction)
+                    .disabled(chosen.isEmpty || reading != nil || problem != nil)
+            }
+        }
+        .padding(20).frame(width: 520, height: 520).disabled(reading != nil && progress == nil)
+        .task(id: address) {
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            (all, problem) = (nil, nil)
+            chosen = []
+            do {
+                let found = try await GrandMA3(address: address).timecodes()
+                if !Task.isCancelled { all = found }
+            } catch { if !Task.isCancelled { problem = error.localizedDescription } }
+        }
+        .onDisappear { reading?.cancel() }
+    }
+
+    private func isChosen(_ no: Int) -> Binding<Bool> {
+        Binding(get: { chosen.contains(no) }, set: { if $0 { chosen.insert(no) } else { chosen.remove(no) } })
+    }
+
+    private func read() {
+        guard reading == nil else { return }
+        progress = 0
+        reading = Task {
+            defer { (reading, progress) = (nil, nil) }
+            do {
+                let desk = try GrandMA3(address: address)
+                var sheets: [SongSheet] = []
+                for no in (all ?? []).map(\.no) where chosen.contains(no) {
+                    sheets.append(try await desk.read(no))
+                    progress = Double(sheets.count) / Double(chosen.count)
+                }
+                guard !Task.isCancelled else { return }
+                document.exchange = nil
+                // one sheet has to go before the next can come
+                try? await Task.sleep(for: .milliseconds(400))
+                document.offer(sheets, to: document.song(named: sheets[0].name))
+            } catch { if !Task.isCancelled { problem = error.localizedDescription } }
+        }
+    }
+}
+
 /// Sends the song to grandMA3, once it has said what that would change.
 struct GrandMA3Sheet: View {
     let document: Document

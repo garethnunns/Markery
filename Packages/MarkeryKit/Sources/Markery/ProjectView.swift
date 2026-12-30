@@ -40,6 +40,7 @@ struct ProjectView: View {
             switch $0 {
             case .reaper: ReaperSheet(document: document)
             case .grandMA3: GrandMA3Sheet(document: document)
+            case .fromGrandMA3: FromGrandMA3Sheet(document: document)
             case .cues: CueSheet(document: document)
             case .premiere: EditSheet(document: document, editor: .premiere) { export(.premiere, $0) }
             case .afterEffects: EditSheet(document: document, editor: .afterEffects) { export(.afterEffects, $0) }

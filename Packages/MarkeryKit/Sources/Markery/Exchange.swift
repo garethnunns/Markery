@@ -133,5 +133,6 @@ extension ProjectWindow {
     func save(for editor: Editor, _ write: @escaping (URL) async throws -> Void) { save(editor.type, nil, write) }
 
     @objc func importFromReaper(_ sender: Any?) { project.exchange = .reaper }
+    @objc func importFromGrandMA3(_ sender: Any?) { project.exchange = .fromGrandMA3 }
     @objc func sendToGrandMA3(_ sender: Any?) { project.exchange = .grandMA3 }
 }

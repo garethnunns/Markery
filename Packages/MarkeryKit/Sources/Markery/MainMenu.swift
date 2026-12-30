@@ -47,6 +47,7 @@ private final class MenuBar: NSMenu {
                 item("Import…", #selector(ProjectWindow.importFiles(_:)), "i"),
                 item("Add Version…", #selector(ProjectWindow.addVersion(_:))),
                 item("Import from Reaper…", #selector(ProjectWindow.importFromReaper(_:))),
+                item("Import from grandMA3…", #selector(ProjectWindow.importFromGrandMA3(_:))),
                 item("Split into Stems…", #selector(ProjectWindow.splitStem(_:))),
                 item("Split Show into Songs…", #selector(ProjectWindow.splitShow(_:))),
                 item("Line Up Recordings", #selector(ProjectWindow.lineUp(_:))),

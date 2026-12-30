@@ -93,7 +93,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Program | In | Out | Live | Status |
 | --- | --- | --- | --- | --- |
 | Reaper | ✓ | ✓ | ✓ | `.RPP` both ways (tracks, tempo, markers and regions), and reading the markers of an open project through its web interface, are done. The rest of the link is 0.5. |
-| grandMA3 | ✓ | ✓ | ✓ | Sending songs through [MAson](https://github.com/garethnunns/MAson) is done. Reading and the live link are 0.5. |
+| grandMA3 | ✓ | ✓ | ✓ | Sending songs through [MAson](https://github.com/garethnunns/MAson) and reading its timecodes back as songs are done. The live link is 0.5. |
 | CSV and TSV | ✓ | ✓ | | Done, laid out as Reaper's |
 | Premiere, After Effects | | ✓ | | Done, and tried in Premiere and After Effects 2027 with made-up songs. A lane is a null in After Effects, with a slider for expressions to follow, and a clear clip on its own track in Premiere. Run again, After Effects' script changes what's there. The tests run After Effects' script against a stand-in, so a change to either is tried in the real one too. |
 | Disguise, Pixera | ✓ | ✓ | ✓ | 0.5 |

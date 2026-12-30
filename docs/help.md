@@ -246,6 +246,14 @@ Cues have the [fades](#fades) of their markers, and sections their fade in.
 
 You can send a song again after changing it. The song's events are replaced, and your cues keep what you've programmed in them.
 
+To bring songs in, choose **File > Import from grandMA3…** and tick the timecodes you want. Nothing in grandMA3 changes. Each timecode is a song, with the timecode it starts at:
+
+- The sequence with the timecode's own name becomes the sections. If there isn't one, its marker track does.
+- The other sequences it fires become lanes, with their cues' names, numbers and fades.
+- A sequence with one cue is taken as something that's hit, so its markers have no names.
+
+A timecode goes into the song with the same name if there is one, or is a new song. You can change that before it's added.
+
 ## Reaper
 
 **File > Export > Reaper Project…** makes a project with the song's stems, tempo, markers and sections.

@@ -270,7 +270,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             return project.song != nil
         case #selector(exportTable(_:)), #selector(sendToGrandMA3(_:)):
             return !project.markers.isEmpty || !project.sections.isEmpty
-        case #selector(importFiles(_:)), #selector(importFromReaper(_:)):
+        case #selector(importFiles(_:)), #selector(importFromReaper(_:)), #selector(importFromGrandMA3(_:)):
             return project.canEdit && !project.isImporting && project.plan == nil
         default: return true
         }
