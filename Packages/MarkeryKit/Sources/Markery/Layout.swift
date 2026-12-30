@@ -2,7 +2,7 @@ import Foundation
 
 /// Something that can be shown beside the timeline.
 enum Panel: String, Codable, CaseIterable {
-    case songs, markers, notes, stem
+    case songs, markers, notes, stem, lyrics
 
     var name: String {
         switch self {
@@ -10,6 +10,7 @@ enum Panel: String, Codable, CaseIterable {
         case .markers: "Markers"
         case .notes: "Notes"
         case .stem: "Stem Details"
+        case .lyrics: "Lyrics"
         }
     }
 
@@ -19,6 +20,7 @@ enum Panel: String, Codable, CaseIterable {
         case .markers: "list.bullet"
         case .notes: "note.text"
         case .stem: "slider.horizontal.3"
+        case .lyrics: "quote.bubble"
         }
     }
 }

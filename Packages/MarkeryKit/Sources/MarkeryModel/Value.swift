@@ -116,6 +116,17 @@ extension Double: FieldValue {
     public var field: Value { .double(self) }
 }
 
+extension Array: FieldValue where Element: FieldValue {
+    /// Nil unless they all can be.
+    public init?(field: Value) {
+        guard case .array(let values) = field else { return nil }
+        let read = values.compactMap(Element.init(field:))
+        guard read.count == values.count else { return nil }
+        self = read
+    }
+    public var field: Value { .array(map(\.field)) }
+}
+
 extension Ticks: FieldValue {
     public init?(field: Value) {
         guard case .int(let value) = field else { return nil }

@@ -94,6 +94,8 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func addNote(_ sender: Any?) { project.askForNote() }
     @objc func toggleSongs(_ sender: Any?) { project.layout.toggle(.songs) }
     @objc func toggleMarkers(_ sender: Any?) { project.layout.toggle(.markers) }
+    @objc func toggleLyrics(_ sender: Any?) { project.layout.toggle(.lyrics) }
+    @objc func findLyrics(_ sender: Any?) { project.asksForLyrics = true }
     @objc func toggleNotes(_ sender: Any?) { project.layout.toggle(.notes) }
     @objc func toggleStem(_ sender: Any?) { project.layout.toggle(.stem) }
     @objc func useLayout(_ item: NSMenuItem) {
@@ -172,6 +174,10 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         case #selector(toggleNotes(_:)):
             item.title = project.layout.shows(.notes) ? "Hide Notes" : "Show Notes"
             return project.song != nil
+        case #selector(toggleLyrics(_:)):
+            item.title = project.layout.shows(.lyrics) ? "Hide Lyrics" : "Show Lyrics"
+            return project.song != nil
+        case #selector(findLyrics(_:)): return project.canTranscribe
         case #selector(toggleStem(_:)):
             item.title = project.layout.shows(.stem) ? "Hide Stem Details" : "Show Stem Details"
             return project.song != nil

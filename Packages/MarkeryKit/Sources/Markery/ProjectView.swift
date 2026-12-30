@@ -29,6 +29,7 @@ struct ProjectView: View {
         }
         .sheet(item: $document.typeAsked) { TypeSheet(document: document, draft: $0) }
         .sheet(item: $document.splitAsked) { SplitSheet(document: document, stem: $0) }
+        .sheet(isPresented: $document.asksForLyrics) { LyricsSheet(document: document) }
         .sheet(isPresented: $document.savesLayout) { SaveLayoutSheet(document: document) }
         .sheet(item: $document.exchange) {
             switch $0 {
@@ -174,6 +175,8 @@ struct ProjectView: View {
                 "All the markers and sections", as: #selector(ProjectWindow.toggleMarkers(_:)))
             Toggle("Notes", systemImage: "note.text", isOn: shows(.notes)).help(
                 "This song's notes", as: #selector(ProjectWindow.toggleNotes(_:)))
+            Toggle("Lyrics", systemImage: Panel.lyrics.icon, isOn: shows(.lyrics)).help(
+                "This song's lyrics", as: #selector(ProjectWindow.toggleLyrics(_:)))
             Toggle("Stem Details", systemImage: "slider.horizontal.3", isOn: shows(.stem))
                 .help("Type, colour and file of the stems you've chosen", as: #selector(ProjectWindow.toggleStem(_:)))
             Menu {

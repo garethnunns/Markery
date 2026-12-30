@@ -64,6 +64,7 @@ Lengths and moments are whole numbers of ticks, 705,600,000 a second, from the s
 | `marker` | `song`, `lane`, `time`, `length`, `name`, `number`, `note`, `colour` and `sends` (the lane's, if left out) |
 | `section` | `song`, `time`, `number`, `name`, `colour`: lasts until the next. `number` is its cue number. One with none has the next whole number after the one before, or one between if that's taken (3.5). `sends` is the project's, if left out. |
 | `tempo` | `song`, `time`, `bpm`, `ramp`, `beats`, `unit`: see [the beat grid](#the-beat-grid) |
+| `lyric` | `song`, `time`, `length`, `text`, `words`: a line of the lyrics. `words` is a list of when each word starts, counted from `time`, with one for each word of `text` split at spaces. If it's left out, or there are more or fewer, it isn't known. |
 | `note` | `song`, `time` (left out for the whole song), `text`, `done` |
 
 ### The beat grid

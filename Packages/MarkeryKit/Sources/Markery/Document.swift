@@ -99,6 +99,18 @@ import Observation
     /// The whole song's first, then in order of time.
     private(set) var notes: [Note] = []
     var chosenNote: String?
+    /// The lyrics, in order of time.
+    private(set) var lyrics: [Lyric] = []
+    var chosenLyric: String?
+    /// One whose words are to be typed, in the panel.
+    var lyricToEdit: String?
+    /// Asking how to find them.
+    var asksForLyrics = false
+    /// Nil if this Mac has no way to find them.
+    @ObservationIgnored var transcriber = Transcriber.apple
+    var transcribing: Transcribing?
+    /// The songs to find them for next, by their ids.
+    var lyricQueue: [String] = []
     /// The panels round the timeline. It's for this Mac, not the project.
     var layout = Layouts.shared.last { didSet { if layout != oldValue { Layouts.shared.last = layout } } }
     /// Asking what to call a layout.
@@ -171,8 +183,9 @@ import Observation
     var isImporting: Bool { imported != nil }
 
     func close() {
-        splitQueue = []
+        (splitQueue, lyricQueue) = ([], [])
         cancelSplitting()
+        cancelTranscribing()
         transport.close()
         // An import that's still going has the file to itself. Without the
         // note close leaves, the next edits are by a new writer: no harm done.
@@ -482,6 +495,8 @@ import Observation
             tempoAsked = nil
             taps = Taps()
             chosenNote = nil
+            chosenLyric = nil
+            lyricToEdit = nil
             noteTime = nil
             lastLoop = nil
             cancelFinding()
@@ -502,7 +517,7 @@ import Observation
 
     private func readSections(of song: Item?) {
         guard let song else {
-            (sections, notes) = ([], [])
+            (sections, notes, lyrics) = ([], [], [])
             return
         }
         let starts = project.all(.section, of: .song, song.id).compactMap { item in item[.time].map { (item, $0) } }
@@ -514,6 +529,9 @@ import Observation
         }
         notes = project.all(.note, of: .song, song.id).map(Note.init).sorted {
             ($0.time ?? Ticks(-1), $0.id) < ($1.time ?? Ticks(-1), $1.id)
+        }
+        lyrics = project.all(.lyric, of: .song, song.id).compactMap(Lyric.init).sorted {
+            ($0.time, $0.id) < ($1.time, $1.id)
         }
         if let chosen = chosenSection, !sections.contains(where: { $0.id == chosen }) { chosenSection = nil }
     }
@@ -663,7 +681,11 @@ import Observation
             let tracks = edit.set.filter { $0.fields["kind"] == .string(Kind.track.rawValue) }.map(\.id)
             let wholes = plan.songs.flatMap { song in song.stems.map { song.splits && $0.id == song.whole?.id } }
             splitQueue += zip(tracks, wholes).filter(\.1).map(\.0)
+            let sung = plan.songs.flatMap { song in song.stems.map { _ in song.transcribes } }
+            for song in zip(tracks, sung).filter(\.1).compactMap({ project[$0.0]?[.song] })
+            where !lyricQueue.contains(song) { lyricQueue.append(song) }
             splitNext()
+            transcribeNext()
         }
     }
 

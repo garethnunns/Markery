@@ -24,6 +24,15 @@ struct ImportSheet: View {
                                 for place in songs.indices { document.plan?.songs[place].splits = isOn }
                             }))
                 }
+                if songs.count > 1, document.transcriber != nil {
+                    Toggle(
+                        "Transcribe All",
+                        isOn: Binding<Bool>(
+                            get: { songs.allSatisfy(\.transcribes) },
+                            set: { isOn in
+                                for place in songs.indices { document.plan?.songs[place].transcribes = isOn }
+                            }))
+                }
                 if songs.count > 1 {
                     Button("Make One Song") { document.plan?.join() }.help("Use all of these as one song's stems")
                 }
@@ -127,6 +136,10 @@ private struct SongPlan: View {
         if song.whole != nil, document.splitter != nil {
             Toggle("Split into stems", isOn: $song.splits).padding(.leading, 22).disabled(document.isImporting)
                 .help("They're added muted, once it's done")
+        }
+        if !song.stems.isEmpty, document.transcriber != nil {
+            Toggle("Transcribe the lyrics", isOn: $song.transcribes).padding(.leading, 22)
+                .disabled(document.isImporting)
         }
     }
 }

@@ -1,6 +1,7 @@
 /// The kinds of thing a project holds. docs/format.md has what each is.
 public enum Kind: String, Sendable {
-    case project, person, list, item, song, version, track, clip, media, stemType, lane, marker, section, tempo, note
+    case project, person, list, item, song, version, track, clip, media, stemType, lane, marker, section, tempo, note,
+        lyric
 }
 
 /// The name of a field, and what it holds.
@@ -42,6 +43,11 @@ extension Field where T == Ticks {
     public static var time: Self { .init("time") }
     public static var length: Self { .init("length") }
     public static var mediaStart: Self { .init("mediaStart") }
+}
+
+extension Field where T == [Ticks] {
+    /// When each word of a line starts, after the line does.
+    public static var words: Self { .init("words") }
 }
 
 extension Field where T == Int {

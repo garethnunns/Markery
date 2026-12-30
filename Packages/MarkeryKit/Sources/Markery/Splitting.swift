@@ -189,6 +189,7 @@ extension Document {
         if splitting.parts != nil { Self.clear(splitting.folder) }
         self.splitting = nil
         splitNext()
+        transcribeNext()
     }
 
     /// This one and those waiting.

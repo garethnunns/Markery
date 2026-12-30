@@ -36,7 +36,7 @@ Only what's allowed in the settings is offered. An assistant sees what it asks f
 | --- | --- | --- | --- |
 | `GET /` | `get_app` | What Markery this is, and what other programs may do. |  |
 | `GET /project` | `get_project` | A project's lists, songs and marker lanes. | `project` |
-| `GET /song` | `get_song` | A song's stems, sections, tempo, key and notes. Its markers are asked for separately. | `song` |
+| `GET /song` | `get_song` | A song's stems, sections, tempo, key, notes and lyrics. Its markers are asked for separately. | `song` |
 | `GET /markers` | `get_markers` | A song's markers, in order of time. | `song`, `lane`, `from`, `to` |
 | `GET /picture` | `get_picture` | A picture of the project's window, as a PNG. |  |
 | `GET /playback` | `get_playback` | Whether it's playing, where it is, and the loop. |  |
@@ -57,8 +57,9 @@ Only what's allowed in the settings is offered. An assistant sees what it asks f
 | `PATCH /song` | `change_song` | Changes a song's name, key or the timecode it starts at. | `song`, `name`, `key`, `startTimecode` |
 | `PATCH /stems/{id}` | `change_stem` | Changes a stem's name, level, mute or solo. | `id`, `name`, `gain`, `muted`, `solo` |
 | `POST /stems/{id}/split` | `split_stem` | Starts splitting a stem into the ones inside it. They're added, muted, when it's done: ask for the song to see how it's getting on. | `id` |
+| `POST /lyrics` | `find_lyrics` | Starts writing down what's sung, in place of any lyrics the song has. With text, those words are only timed. Ask for the song to see how it's getting on. | `song`, `text`, `language` |
 | `POST /lists` | `add_list` | Adds a list to a project, with songs in it if they're given. | `name`, `songs` |
-| `POST /import` | `import_files` | Imports audio, or folders of it. Files named after instruments in one folder are one song's stems. | `paths`, `song`, `split` |
+| `POST /import` | `import_files` | Imports audio, or folders of it. Files named after instruments in one folder are one song's stems. | `paths`, `song`, `split`, `lyrics` |
 | `POST /undo` | `undo` | Undoes the last change made on this Mac. |  |
 | `POST /redo` | `redo` | Does what was undone again. |  |
 <!-- end -->

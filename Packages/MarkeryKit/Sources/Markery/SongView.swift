@@ -38,6 +38,14 @@ struct SongView: View {
                 Sections(document: document)
             }
             .frame(height: SectionsView.height)
+            if !document.lyrics.isEmpty {
+                HStack(spacing: 0) {
+                    Text("Lyrics").foregroundStyle(.secondary).padding(.horizontal, 10)
+                        .frame(width: Self.headerWidth, alignment: .leading)
+                    LyricsStrip(document: document)
+                }
+                .frame(height: LyricsView.height)
+            }
             Divider()
             ScrollView {
                 VStack(spacing: 0) {
@@ -82,6 +90,10 @@ struct SongView: View {
                 SplittingBar(document: document, splitting: splitting)
                 Divider()
             }
+            if let transcribing = document.transcribing {
+                TranscribingBar(document: document, transcribing: transcribing)
+                Divider()
+            }
             HStack(spacing: 0) {
                 ZoomSlider(view: document.view).padding(.horizontal, 10).frame(width: Self.headerWidth)
                 ScrollBar(view: document.view)
@@ -89,7 +101,7 @@ struct SongView: View {
             .frame(height: 24)
         }
         .overlay {
-            let bars = [document.finding == nil, document.splitting == nil].count { !$0 }
+            let bars = [document.finding == nil, document.splitting == nil, document.transcribing == nil].count { !$0 }
             Playhead(document: document).padding(.leading, Self.headerWidth)
                 .padding(.bottom, 25 + Double(bars) * (FindingBar.height + 1))
         }

@@ -59,6 +59,8 @@ public struct ImportPlan: Hashable, Sendable {
         public var replaces = false
         /// Its own tracks to mute, as what's added plays instead.
         public var mutes: [String] = []
+        /// Its lyrics are to be found, once it's in and split if it's to be.
+        public var transcribes = false
 
         init(name: String, existing: String?, stems: [Stem], sheet: SongSheet? = nil) {
             (self.name, self.existing, self.stems, self.sheet) = (name, existing, stems, sheet)

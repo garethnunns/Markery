@@ -113,3 +113,9 @@ MAson's own `.claude/LEARNINGS.md` has grandMA3's quirks. What Markery has neede
 - grandMA3's timecodes read out at 24, 25, 30 or 60 fps, with no 29.97. Times are in seconds, so events still land right.
 - Double quotes are dropped from names, so ours are sent as single ones.
 - Which routes have been tried on which grandMA3 is in MAson's `docs/compatibility.md`.
+
+## Apple's transcription (macOS 26's `SpeechTranscriber`)
+
+- It gives times for each word, end to end: a word before a pause is stretched over it, and one after can start in the silence. `Lyrics.settle` puts them right from the sound.
+- It needs no permission from the user, but each language is fetched once. `assetInstallationRequest` still gives a request when the language is there already, so ask `AssetInventory.status` first or it won't work offline.
+- An instrument or a chopped-up vocal comes out as one letter over and over.

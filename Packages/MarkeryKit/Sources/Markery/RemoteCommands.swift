@@ -257,7 +257,7 @@ extension RemoteCommand {
         ) { .value(try $0.document.remoteValue) },
         RemoteCommand(
             "get_song", "GET", "/song", .look,
-            "A song's stems, sections, tempo, key and notes. Its markers are asked for separately.", [song]
+            "A song's stems, sections, tempo, key, notes and lyrics. Its markers are asked for separately.", [song]
         ) { call in
             let document = try call.document
             return .value(document.remoteValue(of: try call.song(in: document)))
@@ -463,6 +463,30 @@ extension RemoteCommand {
             return .value(["splitting": .string(stem.name)])
         },
         RemoteCommand(
+            "find_lyrics", "POST", "/lyrics", .change,
+            "Starts writing down what's sung, in place of any lyrics the song has. With text, those words are only timed. Ask for the song to see how it's getting on.",
+            [
+                Parameter("song", .text, "A song's id or name. The one on screen if left out."),
+                Parameter("text", .text, "The lyrics, a line at a time, if they're known."),
+                Parameter("language", .text, "What they're in, such as en-GB. The last one used if left out."),
+            ]
+        ) { call in
+            let document = try call.document
+            let song = try call.song(in: document)
+            guard document.transcriber != nil else { throw WebProblem(409, "Finding lyrics needs macOS 26 or later.") }
+            guard !document.voices(in: song).isEmpty else {
+                throw WebProblem(409, "The song has nothing to listen to.")
+            }
+            guard document.transcribing == nil else {
+                throw WebProblem(409, "It's busy with the lyrics of another song.")
+            }
+            if let language: String = try call.get("language") {
+                Document.lyricLanguage = Locale(identifier: language)
+            }
+            document.transcribe(song, try call.get("text"), isAutomatic: false)
+            return .value(["finding": .string(song[.name] ?? "")])
+        },
+        RemoteCommand(
             "add_list", "POST", "/lists", .change, "Adds a list to a project, with songs in it if they're given.",
             [
                 Parameter("name", .text, "Its name.", isNeeded: true),
@@ -485,6 +509,7 @@ extension RemoteCommand {
                 Parameter("paths", .texts, "The full paths of files and folders.", isNeeded: true),
                 Parameter("song", .text, "A song to add them to as stems, by its id or name."),
                 Parameter("split", .bool, "Whether to split whole songs into stems once they're in."),
+                Parameter("lyrics", .bool, "Whether to write down their lyrics too."),
             ]
         ) { try await $0.importFiles() },
         RemoteCommand("undo", "POST", "/undo", .change, "Undoes the last change made on this Mac.") { call in
@@ -632,7 +657,9 @@ extension RemoteCall {
         }
         let into = arguments["song"] == nil ? nil : try song(in: document)
         let splits = try get("split") ?? false
-        let edit = try await document.importNow(paths.map { URL(filePath: $0) }, to: into, splits: splits)
+        let transcribes = try get("lyrics") ?? false
+        let edit = try await document.importNow(
+            paths.map { URL(filePath: $0) }, to: into, splits: splits, transcribes: transcribes)
         let songs =
             edit.set.filter { $0.fields["kind"] == .string(Kind.song.rawValue) }.map(\.id)
             + (into.map { [$0.id] } ?? [])
@@ -743,12 +770,13 @@ extension Document {
     }
 
     /// Imports as the sheet would if nothing in it was changed.
-    fileprivate func importNow(_ urls: [URL], to song: Item?, splits: Bool) async throws -> Edit {
+    fileprivate func importNow(_ urls: [URL], to song: Item?, splits: Bool, transcribes: Bool) async throws -> Edit {
         offer(urls, to: song)
         while isScanning { try await Task.sleep(for: .milliseconds(20)) }
         try throwError()
         guard plan != nil else { throw WebProblem(409, "There's nothing there to import.") }
         if splits { for place in plan!.songs.indices { plan!.songs[place].splits = true } }
+        if transcribes { for place in plan!.songs.indices { plan!.songs[place].transcribes = true } }
         let edit = await withCheckedContinuation { done in performImport { done.resume(returning: $0) } }
         try throwError()
         guard let edit else { throw WebProblem(409, "Nothing was imported.") }
@@ -813,6 +841,15 @@ extension Document {
                 }),
             "notes": .array(
                 project.all(.note, of: .song, song.id).sorted(by: .time).map { remoteValue(of: $0, in: song) }),
+            "lyrics": .array(
+                project.all(.lyric, of: .song, song.id).sorted(by: .time).map { remoteValue(of: $0, in: song) }),
+            "findingLyrics": transcribing.flatMap { transcribing in
+                transcribing.song != song.id
+                    ? nil
+                    : .having([
+                        "progress": transcribing.progress.map { .seconds($0) }, "problem": transcribing.problem?.field,
+                    ])
+            },
             "markerCount": project.all(.marker, of: .song, song.id).count.field,
             "splitting": splitting.flatMap { splitting in
                 splitting.song != song.id

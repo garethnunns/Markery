@@ -129,6 +129,8 @@ import Testing
 @MainActor @Test func filesCanBeDroppedOnTheWindow() async throws {
     _ = NSApplication.shared
     try await withDocument { document, songs in
+        // whatever was open last on this Mac
+        document.layout = Layout()
         let window = ProjectWindow(document) { _ in }
         let frame = try #require(window.window)
         @MainActor func settle() async throws {

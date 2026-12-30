@@ -170,6 +170,7 @@ private struct PanelView: View {
         case .songs: SongList(document: document)
         case .markers: if document.song != nil { MarkerList(document: document) } else { none }
         case .notes: if document.song != nil { NotesPanel(document: document) } else { none }
+        case .lyrics: if document.song != nil { LyricsPanel(document: document) } else { none }
         case .stem: if document.song != nil { StemPanel(document: document) } else { none }
         }
     }

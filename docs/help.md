@@ -143,6 +143,18 @@ Sections are the parts of a song: intro, verse, chorus. Press **S** to start one
 
 Drag where one starts to move it. Double-click it to change its name, cue number or time, or to add a note. When you send the song to grandMA3, the sections can be its cue list.
 
+## Lyrics
+
+Markery can write down what's sung, with when. Choose **Markers > Find Lyrics…**, or tick **Transcribe the lyrics** when you import a song. It needs macOS 26 or later, and it's all done on your Mac. A language is fetched the first time you use it, so do that before you're somewhere without internet.
+
+- It listens to the song's vocal stems if it has them, and otherwise to all of it. Splitting the song first can help.
+- If you have the words, choose **I have the words, and only want them timed** and paste them in, a line at a time. Lines in square brackets, such as `[Chorus]`, are left out.
+- They won't all be right: check them, above all where a voice is chopped up or has a lot of effects on it.
+
+The lines are along the timeline, under the sections. Zoom in and each word is where it's sung. Click one to go there, or drag it to move it.
+
+**View > Show Lyrics** lists them, and follows along as the song plays. Double-click a line to change it. If it still has as many words, each stays where it is.
+
 ## Notes
 
 Press **N** to write a note at the playhead, or for the whole song. Notes show on the ruler. You can tick them off in **View > Show Notes** once they're done.
@@ -242,6 +254,7 @@ An assistant sees what it asks for, so think about whose music and show it is fi
 | View | Show Songs | **⌃⌘S** |
 | View | Show Marker List | **⌥⌘M** |
 | View | Show Notes | **⌥⌘N** |
+| View | Show Lyrics | **⌥⌘L** |
 | View | Show Stem Details | **⌥⌘I** |
 | Playback | Play | **Space** |
 | Playback | Go to Start | **Return** |
