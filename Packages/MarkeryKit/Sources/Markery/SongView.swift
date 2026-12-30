@@ -287,7 +287,7 @@ private struct HeightButton: View {
     @State private var isOpen = false
 
     var body: some View {
-        Button("Stem Height", systemImage: "arrow.up.and.down") { isOpen = true }
+        Button("Stem Height", systemImage: "arrow.up.and.down.square") { isOpen = true }
             .labelStyle(.iconOnly).buttonStyle(.borderless).help("Make the stems taller or shorter")
             .popover(isPresented: $isOpen, arrowEdge: .top) {
                 VStack(spacing: 2) {
