@@ -150,10 +150,12 @@ import Testing
             let plan = try #require(document.plan)
             #expect((plan.songs[0].existing != nil) == existing)
             #expect(plan.songs[0].stems.map(\.name) == ["Bass", "Kick"])
+            #expect((plan.songs[0].version != nil) == existing)
             document.performImport()
             try await wait { document.isImporting }
         }
-        #expect(document.project.all(.song).count == 2 && document.stems.count == 4)
+        // it has both of them already, so the last was a new version
+        #expect(document.project.all(.song).count == 2 && document.stems.count == 2 && document.versions.count == 2)
     }
 }
 

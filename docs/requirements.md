@@ -19,11 +19,11 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Stem types with icons: Drums, Kick, Snare, Clap, Toms, Hihat, Crash, Percussion, Bass, Guitar, Keys, Synth, Vocals, Backing Vocals, Timecode | Done |
 | A project's own stem types, added to that list | Done |
 | Drums grouped together, and the timecode in a row of its own at the top | Done. The group has mute and solo, with no level of its own. |
-| Video, linked where it is unless it's copied in, and whole show records | 0.4. It can be imported, but not played. |
+| Video, linked where it is unless it's copied in, and whole show records | Video is done: it plays in step with the song in a panel, which can have its own window. It starts where the song does. Whole show records, with each song playing its part of one, are still to do. |
 | Split stems: individual drums, vocals, bass, guitar, keys and synths. It's on the Mac, included in the app, with no account. Those the song hasn't got are left out. | Done, with MVSEP's 53-stem model through [markery-stems](https://github.com/garethnunns/markery-stems) |
 | Lyrics, transcribed on the Mac from the vocals or whichever stems are chosen, or pasted in and only timed | Done, with Apple's transcription on macOS 26 or later, or Whisper as a download |
 | Tick boxes when importing a song, to split it into stems and transcribe it | Done, one song after another |
-| Versions of a song's audio, compared when a new one arrives | 0.4. The format has them. |
+| Versions of a song's audio, compared when a new one arrives | Done: heard from the same place without stopping, with which stems have changed and where, and the markers moved to match. It goes by loudness, so it doesn't notice a change of sound at the same level. |
 
 ## The timeline
 
@@ -81,9 +81,9 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Control it by MIDI and OSC | Done: playing, moving around and adding markers. MIDI buttons are learnt, and OSC has set addresses. Off until it's turned on, and OSC from the network is a choice of its own, as it has no password. |
 | Control it by sACN and Art-Net | Done, but not tried with a console: each thing it can do has a channel, in a fixed order from the first one you choose. It doesn't answer Art-Net's own search for devices, so a console sends to all, or to this Mac's address. |
 | An MCP server, so AI assistants can read and mark up a project, with the same commands as REST | Done |
-| All changes kept, with who made them and when, media included | Done. Browsing and going back through them is 0.4. |
+| All changes kept, with who made them and when, media included | Done. They can be looked through, with the project shown as it was, and gone back to: all of it, one song, or one change. |
 | Light, dark, or as the Mac is | Done |
-| Tooltips throughout
+| Tooltips throughout | Done |
 | Thorough help | Done: [the help](help.md) is in the app too. Video by 1.0. |
 
 ## To and from other programs
@@ -95,7 +95,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Reaper | ✓ | ✓ | ✓ | `.RPP` both ways (tracks, tempo, markers and regions), and reading the markers of an open project through its web interface, are done. The rest of the link is 0.5. |
 | grandMA3 | ✓ | ✓ | ✓ | Sending songs through [MAson](https://github.com/garethnunns/MAson) is done. Reading and the live link are 0.5. |
 | CSV and TSV | ✓ | ✓ | | Done, laid out as Reaper's |
-| Premiere, After Effects | | ✓ | | 0.4 |
+| Premiere, After Effects | | ✓ | | Done, but not tried in either: they aren't on the Mac it was made on. After Effects' script is tested against a stand-in. |
 | Disguise, Pixera | ✓ | ✓ | ✓ | 0.5 |
 | Ableton, Logic, LiveEdit, CuePilot | ✓ | | | 0.5 |
 | CuePoints | ✓ | ✓ | | 0.5 |

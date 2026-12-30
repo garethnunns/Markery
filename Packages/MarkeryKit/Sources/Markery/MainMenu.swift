@@ -33,6 +33,8 @@ private final class MenuBar: NSMenu {
         export.submenu = NSMenu(title: "Export")
         export.submenu?.items = [
             item("Reaper Project…", #selector(ProjectWindow.exportReaper(_:)), "e", [.command, .shift]),
+            item("For Premiere…", #selector(ProjectWindow.exportPremiere(_:))),
+            item("For After Effects…", #selector(ProjectWindow.exportAfterEffects(_:))),
             item("Markers as a Table…", #selector(ProjectWindow.exportTable(_:))),
         ]
         add(
@@ -43,6 +45,7 @@ private final class MenuBar: NSMenu {
                 recent,
                 .separator(),
                 item("Import…", #selector(ProjectWindow.importFiles(_:)), "i"),
+                item("Add Version…", #selector(ProjectWindow.addVersion(_:))),
                 item("Import from Reaper…", #selector(ProjectWindow.importFromReaper(_:))),
                 item("Split into Stems…", #selector(ProjectWindow.splitStem(_:))),
                 .separator(),
@@ -130,6 +133,9 @@ private final class MenuBar: NSMenu {
                 item("Show Notes", #selector(ProjectWindow.toggleNotes(_:)), "n", [.command, .option]),
                 item("Show Lyrics", #selector(ProjectWindow.toggleLyrics(_:)), "l", [.command, .option]),
                 item("Show Stem Details", #selector(ProjectWindow.toggleStem(_:)), "i", [.command, .option]),
+                item("Show Video", #selector(ProjectWindow.toggleVideo(_:)), "v", [.command, .option]),
+                item("Show Versions", #selector(ProjectWindow.toggleVersions(_:)), "v", [.command, .control]),
+                item("Show History", #selector(ProjectWindow.toggleHistory(_:)), "h", [.command, .control]),
                 .separator(),
                 item("Expand Stems When Soloed", #selector(ProjectWindow.expandSoloed(_:))),
                 item("Colour Waveforms by Frequency", #selector(ProjectWindow.colourWaveforms(_:))),
@@ -140,6 +146,8 @@ private final class MenuBar: NSMenu {
                 item("Play", #selector(ProjectWindow.playOrPause(_:)), " ", []),
                 item("Go to Start", #selector(ProjectWindow.goToStart(_:)), "\r", []),
                 item("Loop", #selector(ProjectWindow.toggleLoop(_:)), "l", []),
+                .separator(),
+                item("Switch Version", #selector(ProjectWindow.switchVersion(_:)), "v", []),
             ])
         let windows = add(
             "Window", to: main,

@@ -208,6 +208,14 @@ struct PanelContent: View {
         switch panel {
         case .songs: SongList(document: document)
         case .markers: if document.song != nil { MarkerList(document: document) } else { none }
+        case .history: HistoryPanel(document: document)
+        case .video: if document.song != nil { VideoPanel(document: document) } else { none }
+        case .versions:
+            if document.song != nil {
+                VersionsPanel(document: document) { document.asksForVersion += 1 }
+            } else {
+                none
+            }
         case .notes: if document.song != nil { NotesPanel(document: document) } else { none }
         case .lyrics: if document.song != nil { LyricsPanel(document: document) } else { none }
         case .stem: if document.song != nil { StemPanel(document: document) } else { none }

@@ -95,3 +95,37 @@ private func longer(_ url: URL) throws {
         #expect(document.plan == nil && document.error?.hasPrefix("Cues.csv couldn't be read.") == true)
     }
 }
+
+@MainActor @Test func aSongGoesToAVideoEditor() async throws {
+    let layout = Layouts.shared.last
+    defer { Layouts.shared.last = layout }
+    try await withDocument { document, songs in
+        try await writeVideo(songs.appending(path: "One/Film.mov"), frames: 10)
+        document.offer([songs.appending(path: "One")])
+        try await wait { document.isScanning }
+        document.performImport()
+        try await wait { document.isImporting || document.transport.isLoading }
+        document.addLane()
+        document.addMarker(at: 0.1)
+        document.addLane()
+        document.addMarker(inLane: 1, at: 0.2)
+        let folder = songs.appending(path: "Out")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appending(path: "One.xml")
+        let first = Set([document.lanes[0].id])
+        try await document.export(to: url, for: .premiere, sections: true, lanes: first, media: true)
+        let xml = try XMLDocument(contentsOf: url)
+        #expect(try xml.nodes(forXPath: "//marker").count == 1)
+        #expect(try xml.nodes(forXPath: "//sequence/media/video/format//width").first?.stringValue == "64")
+        let paths = try xml.nodes(forXPath: "//file/pathurl").compactMap(\.stringValue)
+        #expect(paths.count == 3)
+        for path in paths {
+            let file = try #require(URL(string: path)).path
+            #expect(FileManager.default.fileExists(atPath: file) && !file.contains(".markery/"))
+        }
+        let script = folder.appending(path: "One.jsx")
+        try await document.export(to: script, for: .afterEffects, sections: false, lanes: [], media: false)
+        let text = try String(contentsOf: script, encoding: .utf8)
+        #expect(text.contains("\"files\":[]") && text.contains("\"lanes\":[]") && text.contains("\"width\":64"))
+    }
+}

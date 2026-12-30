@@ -1,3 +1,5 @@
+import Foundation
+
 /// The kinds of thing a project holds. docs/format.md has what each is.
 public enum Kind: String, Sendable {
     case project, person, list, item, song, version, track, clip, media, stemType, lane, marker, section, tempo, note,
@@ -89,12 +91,15 @@ public struct Item: Identifiable, Sendable {
     /// Nil for one a newer Markery added, or whose first edit hasn't arrived.
     public var kind: Kind? { fields["kind"].flatMap { String(field: $0.value) }.flatMap(Kind.init) }
 
+    /// When it was added.
+    public var added: Date? { fields["kind"]?.at.date }
+
     public var isRemoved: Bool { self[.removed] == true }
 }
 
 /// Everything in a project, as its edits leave it.
 public struct Project: Sendable {
-    private var items: [String: Item] = [:]
+    private(set) var items: [String: Item] = [:]
 
     public init() {}
 

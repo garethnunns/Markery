@@ -103,24 +103,32 @@ private struct SongPlan: View {
                 }
             }
             .labelsHidden().fixedSize()
-            if song.stems.count > 1 {
+            .onChange(of: song.existing) { document.match(&song) }
+            if song.stems.count > 1, song.version == nil {
                 Button("Split") { document.plan?.split(song.id) }.help("Make each of these a song")
             }
             RemoveButton { document.plan?.songs.removeAll { $0.id == song.id } }
         }
         .disabled(document.isImporting)
         if let sheet = song.sheet { SheetParts(document: document, sheet: sheet, song: $song) }
+        if song.existing != nil, song.sheet == nil, !song.stems.isEmpty { version }
         ForEach($song.stems) { $stem in
             HStack {
-                Picker("Type", selection: $stem.stemType) {
-                    Text("No Type").tag(String?.none)
-                    Divider()
-                    ForEach(document.stemTypes, id: \.id) { type in
-                        Label(type.name, stem: type.icon).tag(String?.some(type.id))
+                if song.version != nil { replaces($stem) }
+                if song.version == nil || stem.replaces == nil {
+                    Picker("Type", selection: $stem.stemType) {
+                        Text("No Type").tag(String?.none)
+                        Divider()
+                        ForEach(document.stemTypes, id: \.id) { type in
+                            Label(type.name, stem: type.icon).tag(String?.some(type.id))
+                        }
                     }
+                    .labelsHidden().frame(width: 160)
+                    TextField("Stem name", text: $stem.name)
+                } else {
+                    Text(stem.file.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                    Spacer()
                 }
-                .labelsHidden().frame(width: 160)
-                TextField("Stem name", text: $stem.name)
                 Text(clock(stem.file.length.seconds)).monospacedDigit().foregroundStyle(.secondary)
                 Picker("Copy or link", selection: $stem.copies) {
                     Text("Copy").tag(true)
@@ -133,14 +141,52 @@ private struct SongPlan: View {
             .padding(.leading, 22)
             .disabled(document.isImporting)
         }
-        if song.whole != nil, document.splitter != nil {
+        if song.whole != nil, song.version == nil, document.splitter != nil {
             Toggle("Split into stems", isOn: $song.splits).padding(.leading, 22).disabled(document.isImporting)
                 .help("They're added muted, once it's done")
         }
-        if !song.stems.isEmpty, document.transcriber != nil {
+        if !song.stems.isEmpty, song.version == nil, document.transcriber != nil {
             Toggle("Transcribe the lyrics", isOn: $song.transcribes).padding(.leading, 22)
                 .disabled(document.isImporting)
         }
+    }
+
+    @ViewBuilder private var version: some View {
+        HStack {
+            Toggle(
+                "As a new version",
+                isOn: Binding(
+                    get: { song.version != nil },
+                    set: { isOn in
+                        song.version =
+                            isOn
+                            ? .init(name: document.project.nextVersion(of: song.existing ?? "")) : nil
+                        if isOn { (song.splits, song.transcribes) = (false, false) }
+                    }))
+            if song.version != nil {
+                TextField(
+                    "Version",
+                    text: Binding(get: { song.version?.name ?? "" }, set: { song.version?.name = $0 })
+                )
+                .frame(width: 140)
+                Toggle(
+                    "Keep the stems it doesn't have",
+                    isOn: Binding(
+                        get: { song.version?.keepsOthers ?? true }, set: { song.version?.keepsOthers = $0 }))
+            }
+        }
+        .padding(.leading, 22).disabled(document.isImporting)
+    }
+
+    private func replaces(_ stem: Binding<ImportPlan.Stem>) -> some View {
+        Picker("Which stem it is", selection: stem.replaces) {
+            Text("New Stem").tag(String?.none)
+            Divider()
+            ForEach(document.project.all(.track, of: .song, song.existing ?? "").sorted(by: .order)) {
+                Text($0[.name] ?? "Untitled").tag(String?.some($0.id))
+            }
+        }
+        .labelsHidden().frame(width: 160)
     }
 }
 

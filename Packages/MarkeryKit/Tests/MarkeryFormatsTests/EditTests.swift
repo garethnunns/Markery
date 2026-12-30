@@ -1,0 +1,128 @@
+import Foundation
+import JavaScriptCore
+import Testing
+
+@testable import MarkeryFormats
+@testable import MarkeryModel
+
+private func song() -> SongSheet {
+    var song = SongSheet(name: "Où & <Why>")
+    (song.rate, song.start, song.length) = (.fps25, Ticks(seconds: 3600), Ticks(seconds: 60))
+    song.sections = [
+        .init(number: "1", name: "Intro", colour: "#F76B15", time: Ticks(0), end: Ticks(seconds: 10)),
+        .init(number: "2", name: "Verse", time: Ticks(seconds: 10), end: Ticks(seconds: 60)),
+    ]
+    song.lanes = [
+        .init(
+            name: "Kick", colour: "#3E8BFF",
+            markers: [
+                .init(number: "4", name: "Hit", note: "\"Big\"", time: Ticks(seconds: 2), length: Ticks(seconds: 1)),
+                .init(name: "", time: Ticks(seconds: 2.01)), .init(name: "Off", time: Ticks(seconds: 3)),
+            ])
+    ]
+    var kick = SongSheet.Stem(name: "Kick", url: URL(filePath: "/Music/Kick drum 100%.wav"))
+    (kick.length, kick.gain) = (Ticks(seconds: 60), 0.5)
+    var film = SongSheet.Stem(name: "Film", url: URL(filePath: "/Music/Film.mov"))
+    (film.length, film.isVideo, film.channels, film.isMuted) = (Ticks(seconds: 50), true, 1, true)
+    song.stems = [kick, film]
+    return song
+}
+
+@Test func aSequenceForPremiere() throws {
+    var settings = EditSettings { $0.url }
+    (settings.width, settings.height) = (1280, 720)
+    let document = try XMLDocument(xmlString: song().premiere(settings))
+    func values(_ path: String) throws -> [String] { try document.nodes(forXPath: path).map { $0.stringValue ?? "" } }
+    #expect(try values("/xmeml/sequence/name") == ["Où & <Why>"])
+    #expect(try values("/xmeml/sequence/duration") == ["1500"])
+    #expect(try values("/xmeml/sequence/timecode/string") == ["01:00:00:00"])
+    #expect(try values("/xmeml/sequence/timecode/frame") == ["90000"])
+    #expect(try values("/xmeml/sequence/marker/name") == ["1 Intro", "Kick: 4 Hit", "Kick", "Kick: Off", "2 Verse"])
+    #expect(try values("/xmeml/sequence/marker/in") == ["0", "50", "50", "75", "250"])
+    #expect(try values("/xmeml/sequence/marker/out") == ["250", "75", "-1", "-1", "1500"])
+    #expect(try values("/xmeml/sequence/marker[2]/comment") == ["\"Big\""])
+    // blue, green and red, after solid
+    #expect(try values("/xmeml/sequence/marker[2]/pproColor") == ["4294741314"])
+    #expect(try values("//video/track/clipitem/name") == ["Film"])
+    #expect(try values("//audio/track/clipitem/name") == ["Kick", "Kick", "Film"])
+    #expect(try values("//audio/track/enabled") == ["TRUE", "TRUE", "FALSE"])
+    // each file is told once
+    let paths = try values("//file/pathurl")
+    #expect(Set(paths) == ["file://localhost/Music/Kick%20drum%20100%25.wav", "file://localhost/Music/Film.mov"])
+    #expect(paths.count == 2)
+    #expect(try values("//file").count == 4)
+    #expect(try values("//file[media/video]/media/video/samplecharacteristics/width") == ["1280"])
+    let ids = try values("//clipitem/@id")
+    let links = try values("//linkclipref")
+    #expect(Set(ids).count == ids.count && Set(links).isSubset(of: ids))
+    #expect(try values("//parameter/value") == ["0.5", "0.5"])
+
+    settings.hasSections = false
+    settings.path = { _ in nil }
+    let bare = try XMLDocument(xmlString: song().premiere(settings))
+    #expect(try bare.nodes(forXPath: "//clipitem").isEmpty)
+    #expect(try bare.nodes(forXPath: "//marker").count == 3)
+}
+
+/// Run against a stand-in for After Effects, as that isn't on most computers.
+@Test func aScriptForAfterEffects() throws {
+    let settings = EditSettings { $0.url }
+    let script = try song().afterEffects(settings)
+    #expect(script.utf8.allSatisfy { $0 < 128 })
+    let context = try #require(JSContext())
+    nonisolated(unsafe) var problem: String?
+    context.exceptionHandler = { _, error in problem = error?.toString() }
+    context.evaluateScript(
+        """
+        var made = { layers: [], marks: [], files: [], said: [], groups: 0 };
+        function MarkerValue(text) { this.text = text; }
+        function File(path) { this.path = decodeURI(path); this.exists = path.indexOf("Film") < 0; }
+        function ImportOptions(file) { this.file = file; }
+        function alert(text) { made.said.push(text); }
+        function property(owner) {
+            return { setValueAtTime: function (time, value) {
+                made.marks.push([owner, time, value.duration, value.text, value.label]);
+            } };
+        }
+        function layer(name) {
+            var levels = { setValue: function (value) { made.level = value; } };
+            return { name: name, hasAudio: true, property: function (wanted) {
+                if (wanted === "Marker") { return property(this.name); }
+                return { property: function () { return levels; } };
+            } };
+        }
+        function add(name) { var one = layer(name); made.layers.unshift(one); return one; }
+        var app = {
+            project: {
+                items: {
+                    addFolder: function (name) { return { name: name }; },
+                    addComp: function (name, width, height, aspect, length, rate) {
+                        made.comp = {
+                            name: name, size: [width, height], length: length, rate: rate,
+                            layers: { add: function () { return add("file"); }, addNull: function () { return add("null"); } },
+                            markerProperty: property("comp"), openInViewer: function () { made.isOpen = true; }
+                        };
+                        return made.comp;
+                    }
+                },
+                importFile: function (options) { made.files.push(options.file.path); return {}; }
+            },
+            beginUndoGroup: function () { made.groups++; }, endUndoGroup: function () { made.groups--; }
+        };
+        """)
+    context.evaluateScript(script)
+    #expect(problem == nil)
+    func value(_ path: String) -> String { context.evaluateScript("JSON.stringify(\(path))")?.toString() ?? "" }
+    #expect(
+        value("[made.comp.name, made.comp.size, made.comp.length, made.comp.rate]")
+            == "[\"Où & <Why>\",[1920,1080],60,25]")
+    #expect(value("[made.comp.displayStartTime, made.isOpen, made.groups]") == "[3600,true,0]")
+    #expect(value("made.files") == "[\"/Music/Kick drum 100%.wav\"]")
+    #expect(value("made.said") == "[\"These couldn't be imported: Film\"]")
+    #expect(value("made.layers.map(function (one) { return one.name; })") == "[\"Kick\",\"Kick\"]")
+    #expect(value("Math.round(made.level[0])") == "-6")
+    #expect(
+        value("made.marks.map(function (one) { return one.slice(0, 4); })")
+            == "[[\"Kick\",2,1,\"4 Hit\\n\\\"Big\\\"\"],[\"Kick\",3,0,\"Off\"],[\"comp\",0,10,\"1 Intro\"],[\"comp\",10,50,\"2 Verse\"]]"
+    )
+}

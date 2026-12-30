@@ -31,6 +31,16 @@ public final class ProjectFile {
     public let id: String
     public let canEdit: Bool
     public private(set) var project = Project()
+    /// All that have been made, in the order they count in.
+    public var edits: [Edit] {
+        if !isSorted {
+            known.sort { $0.at < $1.at }
+            isSorted = true
+        }
+        return known
+    }
+    private var known: [Edit] = []
+    private var isSorted = true
 
     /// The person making edits here.
     public var person: String
@@ -163,6 +173,8 @@ public final class ProjectFile {
         writers[edit.at.writer] = read
         latest = max(latest, edit.at)
         project.apply(edit)
+        if let last = known.last, last.at > edit.at { isSorted = false }
+        known.append(edit)
         return true
     }
 

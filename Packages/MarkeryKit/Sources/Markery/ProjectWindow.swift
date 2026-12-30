@@ -45,7 +45,10 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             defer: false)
         super.init(window: window)
         let host = NSHostingController(
-            rootView: ProjectView(document: project) { [weak self] in self?.importFiles(nil) })
+            rootView: ProjectView(
+                document: project, chooseFiles: { [weak self] in self?.importFiles(nil) },
+                chooseVersion: { [weak self] in self?.addVersion(nil) },
+                export: { [weak self] editor, write in self?.save(for: editor, write) }))
         host.sceneBridgingOptions = [.toolbars, .title]
         // Its smallest size is set here: worked out from what's inside, the
         // whole window is measured again at each change.
@@ -99,6 +102,14 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func findLyrics(_ sender: Any?) { project.asksForLyrics = true }
     @objc func toggleNotes(_ sender: Any?) { project.layout.toggle(.notes) }
     @objc func toggleStem(_ sender: Any?) { project.layout.toggle(.stem) }
+    @objc func toggleVideo(_ sender: Any?) { project.layout.toggle(.video) }
+    @objc func toggleVersions(_ sender: Any?) { project.layout.toggle(.versions) }
+    @objc func switchVersion(_ sender: Any?) { project.switchVersion() }
+    @objc func addVersion(_ sender: Any?) {
+        guard let song = project.song else { return }
+        choose("Add") { [project] in project.offer($0, to: song, asVersion: true) }
+    }
+    @objc func toggleHistory(_ sender: Any?) { project.layout.toggle(.history) }
     @objc func useLayout(_ item: NSMenuItem) {
         if let named = Layouts.shared.all.first(where: { $0.name == item.title }) { project.layout = named.layout }
     }
@@ -125,16 +136,18 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func expandSoloed(_ sender: Any?) { project.expandsSoloed.toggle() }
     @objc func colourWaveforms(_ sender: Any?) { project.isColoured.toggle() }
 
-    @objc func importFiles(_ sender: Any?) {
+    @objc func importFiles(_ sender: Any?) { choose("Import") { [project] in project.offer($0) } }
+
+    private func choose(_ prompt: String, then: @escaping ([URL]) -> Void) {
         guard let window else { return }
         let panel = NSOpenPanel()
         panel.allowedContentTypes =
             [.audiovisualContent, .folder] + Document.sheetTypes.compactMap { UTType(filenameExtension: $0) }
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
-        panel.prompt = "Import"
-        panel.beginSheetModal(for: window) { [project] answer in
-            if answer == .OK { project.offer(panel.urls) }
+        panel.prompt = prompt
+        panel.beginSheetModal(for: window) { answer in
+            if answer == .OK { then(panel.urls) }
         }
     }
 
@@ -190,6 +203,18 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         case #selector(toggleSongs(_:)):
             item.title = project.layout.shows(.songs) ? "Hide Songs" : "Show Songs"
             return true
+        case #selector(toggleVideo(_:)):
+            item.title = project.layout.shows(.video) ? "Hide Video" : "Show Video"
+            return project.song != nil
+        case #selector(toggleVersions(_:)):
+            item.title = project.layout.shows(.versions) ? "Hide Versions" : "Show Versions"
+            return project.song != nil
+        case #selector(switchVersion(_:)): return project.versions.count > 1
+        case #selector(addVersion(_:)):
+            return project.song != nil && project.canEdit && !project.isImporting && project.plan == nil
+        case #selector(toggleHistory(_:)):
+            item.title = project.layout.shows(.history) ? "Hide History" : "Show History"
+            return true
         case #selector(useLayout(_:)):
             let named = Layouts.shared.all.first { $0.name == item.title }
             item.state = named?.layout == project.layout ? .on : .off
@@ -203,7 +228,8 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         case #selector(colourWaveforms(_:)):
             item.state = project.isColoured ? .on : .off
             return true
-        case #selector(exportReaper(_:)): return project.song != nil
+        case #selector(exportReaper(_:)), #selector(exportPremiere(_:)), #selector(exportAfterEffects(_:)):
+            return project.song != nil
         case #selector(exportTable(_:)), #selector(sendToGrandMA3(_:)):
             return !project.markers.isEmpty || !project.sections.isEmpty
         case #selector(importFiles(_:)), #selector(importFromReaper(_:)):

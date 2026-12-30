@@ -1,0 +1,267 @@
+import MarkeryEngine
+import MarkeryModel
+import SwiftUI
+
+extension Document {
+    var versions: [Item] { song.map { project.versions(of: $0.id) } ?? [] }
+
+    /// The one that's playing: the song's own, unless another's being listened
+    /// to.
+    func version(of song: Item) -> String {
+        guard song.id == self.song?.id, let heard = versionHeard, let item = project[heard], item[.song] == song.id,
+            !item.isRemoved
+        else { return song[.version] ?? "" }
+        return heard
+    }
+
+    /// Plays another version, from the same place. Nobody else's changes.
+    func hear(_ version: Item) {
+        guard let song, version[.song] == song.id else { return }
+        let now = self.version(of: song)
+        guard now != version.id else { return }
+        versionBefore = now
+        versionHeard = version.id == song[.version] ? nil : version.id
+        reloadSong()
+    }
+
+    /// Back to the one heard before this one, or the one that came before it.
+    func switchVersion() {
+        guard let song else { return }
+        let (all, now) = (versions, version(of: song))
+        guard let place = all.firstIndex(where: { $0.id == now }), all.count > 1 else { return }
+        hear(all.first { $0.id == versionBefore && $0.id != now } ?? all[place > 0 ? place - 1 : 1])
+    }
+
+    /// Makes one the song's own, for everybody.
+    func use(_ version: Item) {
+        guard let song else { return }
+        edit("Use version \(version[.name] ?? "")", [Change(song.id).setting(.version, version.id)])
+        if versionHeard == version.id { versionHeard = nil }
+    }
+
+    func remove(version: Item) {
+        guard let changes = project.removing(version: version) else { return }
+        edit("Remove version \(version[.name] ?? "")", changes)
+    }
+
+    // MARK: Comparing
+
+    /// The stems of a version, by their tracks.
+    private func media(in version: String) -> [String: Item] {
+        Dictionary(
+            project.all(.clip, of: .version, version).compactMap { clip in
+                guard let track = clip[.track], project[track]?.isRemoved == false,
+                    let media = clip[.media].flatMap({ project[$0] })
+                else { return nil }
+                return (track, media)
+            }
+        ) { first, _ in first }
+    }
+
+    /// Lists what's different, then listens for where.
+    func compare(_ new: Item, with old: Item) {
+        let (before, after) = (media(in: old.id), media(in: new.id))
+        let comparing = Comparing(old: old.id, new: new.id)
+        for track in Set(before.keys).union(after.keys).compactMap({ project[$0] }).sorted(by: .order) {
+            let name = track[.name] ?? "Untitled"
+            switch (before[track.id], after[track.id]) {
+            case (nil, _): comparing.stems.append("\(name) is new")
+            case (_, nil): comparing.stems.append("\(name) isn't in it")
+            case (let a?, let b?) where a.id != b.id: comparing.stems.append("\(name) has changed")
+            default: break
+            }
+        }
+        self.comparing?.work?.cancel()
+        self.comparing = comparing
+        guard !comparing.stems.isEmpty else { return }
+        let isMusic = { (track: String) in self.project[track]?[.stemType] != StemType.timecode.id }
+        let wanted = [before, after].map { media in
+            media.filter { isMusic($0.key) }.values.map { ($0, url(of: $0), waveform(of: $0)) }
+                .map { (url: $0.1, saved: $0.2) }
+        }
+        let saves = canEdit
+        comparing.isWorking = true
+        comparing.work = Task {
+            let work = Task.detached(priority: .userInitiated) { () -> VersionComparison? in
+                var peaks: [[Peaks]] = []
+                for files in wanted {
+                    var read: [Peaks] = []
+                    for file in files {
+                        if let one = try? await Peaks.read(file.url, saved: file.saved, saves: saves) {
+                            read.append(one)
+                        }
+                        if Task.isCancelled { return nil }
+                    }
+                    peaks.append(read)
+                }
+                return peaks.contains { $0.isEmpty } ? nil : VersionComparison(old: peaks[0], new: peaks[1])
+            }
+            comparing.found = await work.cancellable()
+            comparing.isWorking = false
+        }
+    }
+
+    /// Takes all that's on the timeline to where the same audio is in the new
+    /// version.
+    func moveMarkup(by found: VersionComparison) {
+        guard let song else { return }
+        var changes: [Change] = []
+        for kind in [Kind.marker, .section, .tempo, .note, .lyric] {
+            for item in project.all(kind, of: .song, song.id) {
+                guard let time = item[.time] else { continue }
+                let new = Ticks(seconds: found.moved(time.seconds))
+                if abs((new - time).seconds) >= 0.002 { changes.append(Change(item.id).setting(.time, new)) }
+            }
+        }
+        guard !changes.isEmpty else { return }
+        edit("Move markers to match", changes)
+        comparing?.isDone = true
+    }
+}
+
+/// Two versions being compared.
+@MainActor @Observable final class Comparing {
+    let old: String
+    let new: String
+    /// What's different, stem by stem.
+    fileprivate(set) var stems: [String] = []
+    fileprivate(set) var found: VersionComparison?
+    fileprivate(set) var isWorking = false
+    /// The markers have been moved.
+    fileprivate(set) var isDone = false
+    @ObservationIgnored var work: Task<Void, Never>?
+
+    init(old: String, new: String) { (self.old, self.new) = (old, new) }
+
+    /// Where the audio's different, in words.
+    static func say(_ piece: VersionComparison.Piece, isFirst: Bool, isOnly: Bool) -> String {
+        let from = clock(piece.range.lowerBound)
+        guard let shift = piece.shift else {
+            return isOnly
+                ? "Different all the way through" : "Different from \(from) to \(clock(piece.range.upperBound))"
+        }
+        let start = isFirst ? "At the start" : "From \(from)"
+        guard abs(shift) >= 0.002 else { return "\(start) it's at the same time" }
+        let much = abs(shift).formatted(.number.precision(.fractionLength(2...3)))
+        return "\(start) it's \(much) s \(shift > 0 ? "later" : "earlier")"
+    }
+}
+
+/// A song's versions, to listen to and compare.
+struct VersionsPanel: View {
+    let document: Document
+    let add: () -> Void
+    @State private var renaming: String?
+
+    var body: some View {
+        let versions = document.versions
+        let heard = document.song.map(document.version(of:)) ?? ""
+        VStack(spacing: 0) {
+            List {
+                Section {
+                    ForEach(versions.reversed()) { row($0, isHeard: $0.id == heard) }
+                }
+                if versions.count > 1, let new = versions.first(where: { $0.id == heard }) {
+                    comparison(of: new, in: versions)
+                }
+            }
+            Divider()
+            HStack {
+                Button("Add Version…", action: add).disabled(!document.canEdit || document.isImporting)
+                Spacer()
+                Button("Switch") { document.switchVersion() }.disabled(versions.count < 2)
+                    .help("Play the one before, from the same place", as: #selector(ProjectWindow.switchVersion(_:)))
+            }
+            .controlSize(.small).padding(8)
+        }
+    }
+
+    private func row(_ version: Item, isHeard: Bool) -> some View {
+        let isUsed = document.song?[.version] == version.id
+        return HStack {
+            Button {
+                document.hear(version)
+            } label: {
+                Image(systemName: isHeard ? "speaker.wave.2.fill" : "speaker")
+                    .foregroundStyle(isHeard ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary)).frame(width: 22)
+            }
+            .buttonStyle(.plain).help("Listen to this one").accessibilityLabel("Listen to \(version[.name] ?? "")")
+            .accessibilityAddTraits(isHeard ? .isSelected : [])
+            VStack(alignment: .leading, spacing: 2) {
+                Name(
+                    text: version[.name] ?? "Untitled",
+                    isEditing: Binding(get: { renaming == version.id }, set: { renaming = $0 ? version.id : nil })
+                ) { document.rename(version, to: $0) }
+                .disabled(!document.canEdit)
+                if let added = version.added {
+                    Text(added.formatted(date: .abbreviated, time: .shortened)).font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            if isUsed {
+                Text("In use").font(.caption).foregroundStyle(.secondary)
+            } else {
+                Button("Use") { document.use(version) }.controlSize(.small).disabled(!document.canEdit)
+                    .help("Make this the song's audio, for everyone")
+            }
+        }
+        .contextMenu {
+            Button("Rename") { renaming = version.id }.disabled(!document.canEdit)
+            Button("Remove Version", role: .destructive) { document.remove(version: version) }
+                .disabled(!document.canEdit || isUsed)
+        }
+    }
+
+    @ViewBuilder private func comparison(of new: Item, in versions: [Item]) -> some View {
+        let others = versions.filter { $0.id != new.id }
+        let place = versions.firstIndex { $0.id == new.id } ?? 0
+        let comparing = document.comparing.flatMap { $0.new == new.id ? $0 : nil }
+        // the one before it, until another's chosen
+        let old = others.first { $0.id == comparing?.old } ?? (place > 0 ? versions[place - 1] : others[0])
+        Section {
+            Picker(
+                "Compared with",
+                selection: Binding(
+                    get: { old.id },
+                    set: { id in
+                        if let other = others.first(where: { $0.id == id }) { document.compare(new, with: other) }
+                    })
+            ) { ForEach(others) { Text($0[.name] ?? "Untitled").tag($0.id) } }
+            .task(id: "\(new.id) \(old.id)") { if comparing == nil { document.compare(new, with: old) } }
+            if let comparing {
+                if comparing.stems.isEmpty { Text("The same audio").foregroundStyle(.secondary) }
+                ForEach(comparing.stems, id: \.self) { Text($0) }
+                if comparing.isWorking {
+                    HStack {
+                        ProgressView().controlSize(.small)
+                        Text("Listening for where it's different…").foregroundStyle(.secondary)
+                    }
+                }
+                if let found = comparing.found { differences(found, comparing) }
+            }
+        }
+    }
+
+    @ViewBuilder private func differences(_ found: VersionComparison, _ comparing: Comparing) -> some View {
+        if found.isSame {
+            Text("It's in the same place all the way through").foregroundStyle(.secondary)
+        } else {
+            // with nothing moved, only what's different is worth saying
+            let told = found.pieces.enumerated().filter { found.isMoved || $0.element.shift == nil }
+            ForEach(Array(told), id: \.offset) { place, piece in
+                Button {
+                    document.transport.seek(to: piece.range.lowerBound)
+                } label: {
+                    Text(Comparing.say(piece, isFirst: place == 0, isOnly: found.pieces.count == 1))
+                }
+                .buttonStyle(.link).help("Go there")
+            }
+            if found.isMoved {
+                Button("Move Markers to Match") { document.moveMarkup(by: found) }
+                    .disabled(!document.canEdit || comparing.isDone)
+                    .help("Sections, tempos, notes and lyrics too")
+            }
+        }
+    }
+}

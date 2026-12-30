@@ -88,7 +88,7 @@ To loop any part, hold Shift and drag along the ruler. Drag the ends of a loop t
 
 ### Panels and layouts
 
-The songs, marker list, notes and stem details are panels. Open and close them from the toolbar. Drag one by its heading to the left, right or bottom, or use the **⋯** menu in its heading.
+The songs, marker list, notes, lyrics, stem details, versions and history are panels. Open and close them from the toolbar. Drag one by its heading to the left, right or bottom, or use the **⋯** menu in its heading.
 
 For another screen, drag a panel right out of the window, or choose **Move to Its Own Window** in its menu. The menus and shortcuts work there too. Closing that window closes the panel, and it comes back in the same place. If the screen it was on isn't plugged in, it opens on one that is.
 
@@ -237,11 +237,49 @@ You can send a song again after changing it. The song's events are replaced, and
 
 To bring one in, import its `.RPP` file as you would a song. To read the markers of a project that's open in Reaper, choose **File > Import from Reaper…**. Reaper's web browser interface has to be on, in its settings under **Control/OSC/Web**.
 
+## Premiere and After Effects
+
+**File > Export > For Premiere…** and **File > Export > For After Effects…** take the song's audio, video, sections and the lanes you choose.
+
+- **Premiere**: import the file it makes. The song is a sequence, with the sections and markers on it.
+- **After Effects**: in its own menus, choose File, Scripts and then Run Script File, then the script it makes. It adds a comp with the sections as its markers, and a layer of markers for each lane.
+
+Files that are copied into the project are copied again into a folder beside the export, so keep the two together.
+
 ## Tables
 
 **File > Export > Markers as a Table…** writes a CSV file, laid out like Reaper's, with times as you choose. End the name in `.tsv` for tabs instead of commas.
 
 You can import one too. Add it to a song that's there already, or make a new one.
+
+## Video
+
+Drop a video on a song, or import one with its stems. It's linked where it is, unless you choose to copy it. **View > Show Video** shows it, in step with the playhead as you play, jump about or drag. The panel can have [a window of its own](#panels-and-layouts) on another screen. A video starts where the song does.
+
+Its sound is a stem like any other, so it has its own level and mute.
+
+## New versions of a song
+
+When a new mix or new stems arrive, drop them on the song. If the song has all of them already, by name or type, they're offered as a new version. **As a new version** in the import turns that on or off. For each file, choose the stem it's a new one of, or **New Stem**. Stems that haven't got a new file are kept as they were, unless you turn that off.
+
+**View > Show Versions** lists them, the newest at the top.
+
+- Click a version's speaker to hear it. It carries on playing from the same place, and nobody else's project changes. **Playback > Switch Version** goes back and forth between two.
+- **Use** makes one the song's own, for everybody.
+- Under **Compared with** is what's different: which stems have changed, then where in the song. Click a line to go there. It goes by how loud the music is from moment to moment, to the nearest few seconds, so a change that's no louder or quieter isn't found.
+- If the start has moved, or a chorus has been added or cut, **Move Markers to Match** takes the markers, sections, tempos, notes and lyrics to where the same music is now.
+
+Markers belong to the song, so they're the same in all its versions.
+
+## The history
+
+All that's done to a project is kept, with who did it and when. **View > Show History** lists it. Search it, or choose **This Song** to see only what was done to the one on screen.
+
+Click an entry to see the project as it was then. You can look round and play it, but not change it. **Return to Now** goes back.
+
+- **Go Back to This** makes the project as it was. What's been done since stays in the history, so that can be undone too.
+- **Go Back for This Song Only** leaves the other songs alone.
+- **Take Back Only This** undoes one thing, whoever did it, and keeps what's been done since.
 
 ## Control by MIDI, OSC, Art-Net and sACN
 
@@ -322,9 +360,13 @@ An assistant sees what it asks for, so think about whose music and show it is fi
 | View | Show Notes | **⌥⌘N** |
 | View | Show Lyrics | **⌥⌘L** |
 | View | Show Stem Details | **⌥⌘I** |
+| View | Show Video | **⌥⌘V** |
+| View | Show Versions | **⌃⌘V** |
+| View | Show History | **⌃⌘H** |
 | Playback | Play | **Space** |
 | Playback | Go to Start | **Return** |
 | Playback | Loop | **L** |
+| Playback | Switch Version | **V** |
 | Help | Markery Help | **⌘?** |
 <!-- end -->
 

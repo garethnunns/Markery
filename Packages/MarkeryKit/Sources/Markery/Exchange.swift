@@ -47,6 +47,13 @@ extension Document {
     /// folder beside it, and the rest is used from where it is.
     func exportReaper(to url: URL) throws {
         guard let sheet else { return }
+        let paths = try copyAudio(of: sheet, beside: url)
+        try Data(sheet.reaper { paths[$0.url] ?? $0.url.path }.utf8).write(to: url, options: .atomic)
+    }
+
+    /// Copies the files that are kept in this project, where another program
+    /// wouldn't find them, and answers where they are from the folder it's in.
+    func copyAudio(of sheet: SongSheet, beside url: URL) throws -> [URL: String] {
         let folder = url.deletingPathExtension().lastPathComponent + " Audio"
         let there = url.deletingLastPathComponent().appending(path: folder)
         var used: Set<String> = []
@@ -74,7 +81,7 @@ extension Document {
             }
             paths[stem.url] = "\(folder)/\(name)"
         }
-        try Data(sheet.reaper { paths[$0.url] ?? $0.url.path }.utf8).write(to: url, options: .atomic)
+        return paths
     }
 
     func exportTable(to url: URL, _ style: TimeStyle) throws {
@@ -87,7 +94,7 @@ extension Document {
 
 /// The panels that ask where a file goes.
 extension ProjectWindow {
-    private func save(_ type: String, _ accessory: NSView? = nil, _ write: @escaping (URL) throws -> Void) {
+    private func save(_ type: String, _ accessory: NSView? = nil, _ write: @escaping (URL) async throws -> Void) {
         guard let window, let song = project.song else { return }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "\(song[.name] ?? "Song").\(type)"
@@ -96,7 +103,11 @@ extension ProjectWindow {
         panel.accessoryView = accessory
         panel.beginSheetModal(for: window) { [project] answer in
             guard answer == .OK, let url = panel.url else { return }
-            do { try write(url) } catch { project.error = "It couldn't be exported. \(error.localizedDescription)" }
+            Task {
+                do { try await write(url) } catch {
+                    project.error = "It couldn't be exported. \(error.localizedDescription)"
+                }
+            }
         }
     }
 
@@ -116,6 +127,10 @@ extension ProjectWindow {
             try project.exportTable(to: url, styles[max(0, menu.indexOfSelectedItem)].1)
         }
     }
+
+    @objc func exportPremiere(_ sender: Any?) { project.exchange = .premiere }
+    @objc func exportAfterEffects(_ sender: Any?) { project.exchange = .afterEffects }
+    func save(for editor: Editor, _ write: @escaping (URL) async throws -> Void) { save(editor.type, nil, write) }
 
     @objc func importFromReaper(_ sender: Any?) { project.exchange = .reaper }
     @objc func sendToGrandMA3(_ sender: Any?) { project.exchange = .grandMA3 }

@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 /// A song as other programs' files can hold it: what's read from one before it
 /// goes in a project, and what's taken from a project to write one. Times are
@@ -60,6 +61,9 @@ public struct SongSheet: Hashable, Sendable {
         public var url: URL
         /// Kept in the project, under a name nobody would know.
         public var isInProject = false
+        public var isVideo = false
+        /// Of sound: none for a silent video.
+        public var channels = 2
         public var length = Ticks(0)
         public var gain = 1.0
         public var isMuted = false
@@ -92,6 +96,11 @@ public struct SongSheet: Hashable, Sendable {
         hasher.combine(lanes)
         hasher.combine(sections)
     }
+}
+
+extension Item {
+    /// Going by what a file's called, as that says so even while it's missing.
+    public var isVideo: Bool { UTType(filenameExtension: self[.fileExtension] ?? "")?.conforms(to: .movie) ?? false }
 }
 
 extension Project {
@@ -152,6 +161,8 @@ extension SongSheet {
             var stem = Stem(name: track[.name] ?? "Untitled", url: url)
             stem.colour = track[.stemType].flatMap { project[$0]?[.colour] }
             stem.isInProject = media[.sha256] != nil
+            stem.isVideo = media.isVideo
+            stem.channels = media[.channels] ?? 2
             stem.length = media[.length] ?? Ticks(0)
             stem.gain = track[.gain] ?? 1
             stem.isMuted = track[.muted] == true

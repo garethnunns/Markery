@@ -362,3 +362,42 @@ private func marker(_ id: String, _ time: Int64) -> Change {
     #expect(open < .seconds(20))  // generous, for a debug build under a sanitiser
     print("20,000 edits: written in \(write), opened in \(open)")
 }
+
+@Test func aProjectCanGoBack() throws {
+    let bench = try Bench()
+    let file = try bench.create()
+    try file.perform(
+        "Add song", [Change(new: .song, id: "song").setting(.name, "One"), Change(new: .lane, id: "lane")])
+    let first = try #require(try file.perform("Add marker", [marker("a", 1).setting(.lane, "lane")]))
+    let moved = try #require(try file.perform("Move", [Change("a").setting(.time, Ticks(2)).setting(.name, "Big")]))
+    try file.perform("Add marker", [marker("b", 3), Change(new: .media, id: "f"), Change(new: .person, id: "bob")])
+    try file.perform("Rename", [Change("a").setting(.name, "Bigger")])
+    try file.perform("Tidy", [.remove("lane"), Change("song").setting(.name, "Two")])
+    let last = contents(file.project)
+    #expect(
+        file.edits.map(\.label) == ["New project", "Add song", "Add marker", "Move", "Add marker", "Rename", "Tidy"])
+    #expect(file.project(before: moved)["a"]?[.time] == Ticks(1) && file.project(after: moved)["b"] == nil)
+
+    // only what nobody has changed since is taken back
+    #expect(file.canTakeBack(moved))
+    try file.takeBack(moved)
+    #expect(file.project["a"]?[.time] == Ticks(1) && file.project["a"]?[.name] == "Bigger")
+    #expect(!file.canTakeBack(moved))
+    try file.undo()
+
+    // one song, with the lane its markers were in
+    try file.goBack(to: first, song: "song")
+    #expect(file.project["a"]?[.name] == "Hit" && file.project["b"]?.isRemoved == true)
+    #expect(file.project["lane"]?.isRemoved == false && file.project["song"]?[.name] == "One")
+    try file.undo()
+    #expect(contents(file.project) == last)
+
+    try file.goBack(to: file.edits[0])
+    #expect(file.project.all(.song).isEmpty && file.project.all(.marker).isEmpty)
+    #expect(file.project.all(.media).count == 1 && file.project.all(.person).count == 1, "nobody's file is lost")
+    let count = file.edits.count
+    #expect(try file.goBack(to: file.edits[0]) == nil && file.edits.count == count)
+    try file.undo()
+    #expect(contents(file.project) == last)
+    #expect(try bench.open().edits == file.edits)
+}

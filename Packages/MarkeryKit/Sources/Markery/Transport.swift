@@ -100,10 +100,16 @@ import Observation
         if isPlaying, new.song == source.song, new.urls == source.urls, chosen == nil { return setMix() }
         // another song starts from its beginning, wherever the last one was
         let at = new.song != source.song ? 0 : isPlaying ? position : resting
+        // Another version of what's playing: this one carries on until it's
+        // ready, so they can be compared.
+        let isSwap =
+            isPlaying && player != nil && new.song == source.song && new.device == source.device && !new.urls.isEmpty
         source = new
-        letGo()
-        resting = at
-        length = 0
+        if !isSwap {
+            letGo()
+            resting = at
+            length = 0
+        }
         problem = nil
         loads += 1
         let load = loads
@@ -114,14 +120,17 @@ import Observation
             return
         }
         let wanted = stems.compactMap { stem in stem.url.map { (id: stem.id, url: $0) } }
+        // a video can go on after the music, or have no sound at all
+        let least = stems.filter { $0.isVideo && $0.url != nil }.compactMap { $0.media?[.length]?.seconds }.max() ?? 0
         isLoading = true
         Task {
             let result = await Task.detached { () -> Result<(Player?, [String]), Error> in
                 Result {
                     let playable = wanted.filter { Peaks.canPlay($0.url) }
-                    if playable.isEmpty { return (nil, []) }
+                    if playable.isEmpty, least == 0 { return (nil, []) }
                     let player = try Player(
-                        stems: playable.map(\.url), sampleRate: device.sampleRate, outputs: device.outputs)
+                        stems: playable.map(\.url), sampleRate: device.sampleRate, outputs: device.outputs,
+                        least: least)
                     return (player, playable.map(\.id))
                 }
             }.value
@@ -130,19 +139,26 @@ import Observation
                 return
             }
             isLoading = false
+            let resumes = isSwap && isPlaying
+            if isSwap {
+                let now = position
+                letGo()
+                resting = now
+            }
             switch result {
             case .failure(let error): problem = "This song can't be played: \(error)"
             case .success((let player, let tracks)):
                 self.player = player
                 self.tracks = tracks
                 length = player.map { Double($0.length) / Double($0.sampleRate) } ?? 0
-                if tracks.isEmpty { problem = "None of this song's files can be played." }
+                if player == nil { problem = "None of this song's files can be played." }
                 setUpOutputs()
                 setMix()
                 sendTimecode()
                 setLoop(after: nil)
+                let isPast = resting >= length
                 seek(to: resting)
-                if playsWhenLoaded { play() }
+                if playsWhenLoaded || (resumes && !isPast) { play() }
             }
             playsWhenLoaded = false
         }

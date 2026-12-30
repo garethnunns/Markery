@@ -6,6 +6,8 @@ import SwiftUI
 struct ProjectView: View {
     @Bindable var document: Document
     let chooseFiles: () -> Void
+    var chooseVersion: () -> Void = {}
+    var export: (Editor, @escaping (URL) async throws -> Void) -> Void = { _, _ in }
     @State private var showsTimecode = false
     @State private var showsOutputs = false
 
@@ -25,6 +27,7 @@ struct ProjectView: View {
         .navigationTitle(document.song?[.name] ?? document.name)
         .navigationSubtitle(document.song == nil ? "" : document.name)
         .toolbar { toolbar }
+        .onChange(of: document.asksForVersion) { chooseVersion() }
         .sheet(isPresented: Binding(get: { document.plan != nil }, set: { if !$0 { document.cancelImport() } })) {
             ImportSheet(document: document)
         }
@@ -37,6 +40,8 @@ struct ProjectView: View {
             case .reaper: ReaperSheet(document: document)
             case .grandMA3: GrandMA3Sheet(document: document)
             case .cues: CueSheet(document: document)
+            case .premiere: EditSheet(document: document, editor: .premiere) { export(.premiere, $0) }
+            case .afterEffects: EditSheet(document: document, editor: .afterEffects) { export(.afterEffects, $0) }
             }
         }
         .alert(
@@ -66,7 +71,11 @@ struct ProjectView: View {
     }
 
     @ViewBuilder private var notices: some View {
-        if !document.canEdit { Notice(text: Document.say(ProjectError.readOnly)) }
+        if let edit = document.looking {
+            PastBar(document: document, edit: edit)
+        } else if !document.canEdit {
+            Notice(text: Document.say(ProjectError.readOnly))
+        }
         if !document.problems.isEmpty { Notice(text: problems) }
         if let problem = document.transport.problem { Notice(text: problem) }
         if let problem = TimecodeOut.shared.problem { Notice(text: problem) }
@@ -171,6 +180,14 @@ struct ProjectView: View {
                 "This song's lyrics", as: #selector(ProjectWindow.toggleLyrics(_:)))
             Toggle("Stem Details", systemImage: "slider.horizontal.3", isOn: shows(.stem))
                 .help("Type, colour and file of the stems you've chosen", as: #selector(ProjectWindow.toggleStem(_:)))
+            Menu {
+                ForEach([Panel.video, .versions, .history], id: \.self) { panel in
+                    Toggle(panel.name, systemImage: panel.icon, isOn: shows(panel))
+                }
+            } label: {
+                Label("More Panels", systemImage: "ellipsis.rectangle")
+            }
+            .menuIndicator(.hidden).help("Video, versions and the history")
             Menu {
                 ForEach(Layouts.shared.all, id: \.name) { named in
                     Toggle(

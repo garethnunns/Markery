@@ -33,6 +33,8 @@ public struct ImportPlan: Hashable, Sendable {
         public var isSolo = false
         /// As a track has it, or nil for the first two.
         public var output: String?
+        /// The track of the song's that it's a new version of.
+        public var replaces: String?
         /// Into the stems inside it, once it's in.
         public var splits = false
 
@@ -59,6 +61,10 @@ public struct ImportPlan: Hashable, Sendable {
         public var replaces = false
         /// Its own tracks to mute, as what's added plays instead.
         public var mutes: [String] = []
+        /// A new one to make of a song that's there.
+        public var version: Version?
+        /// Which of its versions to add stems to, if not the one in use.
+        public var into: String?
         /// Its lyrics are to be found, once it's in and split if it's to be.
         public var transcribes = false
 
@@ -227,7 +233,26 @@ extension ProjectFile {
                 guard let found = project[existing], found.kind == .song, let current = found[.version] else {
                     throw ProjectError.noSuchSong
                 }
-                (id, version) = (existing, current)
+                id = existing
+                if let wanted = song.version {
+                    let last = project.versions(of: id).compactMap { $0[.order] }.max()
+                    let new = Change(new: .version).setting(.song, id).setting(.name, wanted.name)
+                        .setting(.order, Order.between(last, nil))
+                    version = new.id
+                    changes += [new, Change(id).setting(.version, version)]
+                    let replaced = Set(song.stems.compactMap(\.replaces))
+                    let from = song.into ?? current
+                    for clip in project.all(.clip, of: .version, from) where wanted.keepsOthers {
+                        guard let track = clip[.track], !replaced.contains(track), project[track]?.isRemoved == false
+                        else { continue }
+                        changes.append(
+                            Change(new: .clip).setting(.track, track).setting(.version, version)
+                                .setting(.media, clip[.media]).setting(.time, clip[.time])
+                                .setting(.mediaStart, clip[.mediaStart]).setting(.length, clip[.length]))
+                    }
+                } else {
+                    version = song.into ?? current
+                }
             } else {
                 let new = Change(new: .song)
                 let first = Change(new: .version).setting(.song, new.id).setting(.name, "1")
@@ -253,6 +278,13 @@ extension ProjectFile {
                     media = change.id
                     added[stem.file] = media
                 }
+                done += 1
+                if song.version != nil, let track = stem.replaces {
+                    changes.append(
+                        Change(new: .clip).setting(.track, track).setting(.version, version).setting(.media, media)
+                            .setting(.time, Ticks(0)))
+                    continue
+                }
                 if let type = stem.stemType, project[type] == nil,
                     let known = StemType.all.first(where: { $0.id == type })
                 {
@@ -269,7 +301,6 @@ extension ProjectFile {
                 changes.append(
                     Change(new: .clip).setting(.track, track.id).setting(.version, version).setting(.media, media)
                         .setting(.time, Ticks(0)))
-                done += 1
             }
             changes += song.mutes.map { Change($0).setting(.muted, true).setting(.solo, nil) }
             if let sheet = song.sheet {
@@ -282,6 +313,7 @@ extension ProjectFile {
         let label =
             switch (new.count, plan.songs.count) {
             case (0, _) where done == 0: "Import markers"
+            case (0, 1) where plan.songs[0].version != nil: "Add version \(plan.songs[0].version!.name)"
             case (0, _): done == 1 ? "Add stem" : "Add \(done) stems"
             case (1, 1): "Import \(new[0].name)"
             default: "Import \(new.count) songs"

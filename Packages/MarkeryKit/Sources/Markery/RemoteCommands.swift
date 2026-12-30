@@ -189,7 +189,12 @@ struct RemoteCommand: Sendable {
         call.allowed = allowed
         try Self.check(call.arguments, parameters)
         if level == .change, let document = try? call.document {
-            guard document.canEdit else { throw WebProblem(409, Document.say(ProjectError.readOnly)) }
+            guard document.canEdit else {
+                throw WebProblem(
+                    409,
+                    document.looking == nil
+                        ? Document.say(ProjectError.readOnly) : "Markery is showing this project as it was.")
+            }
             guard !document.isImporting else { throw WebProblem(409, "It's busy importing. Try again shortly.") }
         }
         return try await run(call)

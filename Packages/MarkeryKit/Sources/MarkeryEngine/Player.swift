@@ -39,15 +39,16 @@ public final class Player: Sendable {
     /// The longest stem, in samples.
     public let length: Int64
 
-    /// `readAhead` is in seconds.
-    public init(stems: [URL], sampleRate: Int, outputs: Int, readAhead: Double = 2) throws {
+    /// `readAhead` is in seconds, and so is `least`: how long it plays for, if
+    /// the stems are shorter.
+    public init(stems: [URL], sampleRate: Int, outputs: Int, readAhead: Double = 2, least: Double = 0) throws {
         let files = try stems.map { try AudioFile(url: $0, sampleRate: sampleRate) }
         let blocks = max(4, Int(readAhead * Double(sampleRate)) / Int(MK_BLOCK_FRAMES))
         guard let engine = mk_create(Int32(sampleRate), Int32(max(1, stems.count)), Int32(outputs), Int32(blocks))
         else { throw AudioError("Couldn't make an engine for \(stems.count) stems and \(outputs) outputs", 0) }
         self.engine = engine
         self.sampleRate = sampleRate
-        length = files.map(\.length).max() ?? 0
+        length = max(files.map(\.length).max() ?? 0, Int64((least * Double(sampleRate)).rounded()))
 
         nonisolated(unsafe) let owned = files  // only the feeder's from here on
         let feeder = Thread { [self] in

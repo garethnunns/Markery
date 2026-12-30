@@ -135,6 +135,7 @@ extension Document {
     // MARK: The lines
 
     func setLyrics(_ lines: [LyricLine], of song: String) {
+        returnToNow()
         let old = project.all(.lyric, of: .song, song)
         edit(
             old.isEmpty ? "Add lyrics" : "Replace lyrics",

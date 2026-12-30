@@ -23,6 +23,9 @@ To test against grandMA3, run `GrandMA3Tests` with `MASON=127.0.0.1:8089`: it ad
 - The key it finds, against songs whose key is known
 - Remote control from an actual other computer: only this Mac, by its own network address
 - Control from a real MIDI controller, or OSC from another computer or tablet: only the tests have pressed anything
+- Premiere's XML and After Effects' script in the real programs
+- A long video, or one from a camera or phone
+- Comparing real mixes: the tests only have made-up ones. It could be too quick to say something has changed, or too slow.
 - Panels in their own windows on a second screen, and dragging one out by hand
 - Control from a real console by sACN or Art-Net
 - EQ and delay on real speakers: only the tests have measured them

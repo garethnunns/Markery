@@ -201,6 +201,7 @@ extension Document {
     /// Adds the ones that are chosen to the song they came from.
     func addSplit() {
         guard let splitting, let parts = splitting.parts, !isImporting else { return }
+        returnToNow()
         let source = splitting.stem
         let chosen = parts.filter { splitting.chosen.contains($0.id) }
         guard !chosen.isEmpty else { return }
@@ -212,6 +213,7 @@ extension Document {
                 gain: (track?[.gain] ?? 1) * part.gain, isMuted: !splitting.playsNew, output: track?[.output])
         }
         var song = ImportPlan.Song(existing: splitting.song, stems: stems)
+        song.into = project[splitting.song].map(version(of:))
         if splitting.playsNew, let track { song.mutes = [track.id] }
         perform(ImportPlan(songs: [song], label: "Split \(source.name)")) { [self] edit in
             // left there to try again if it couldn't be added
