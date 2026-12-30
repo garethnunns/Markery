@@ -4,8 +4,7 @@ What somebody carrying on needs that isn't in the code. `docs/requirements.md` i
 
 ## Next, for 0.1
 
-1. A tempo that ramps is found as steps, which could become a ramp.
-2. The release: help, pictures, signing. `demo-project` makes the project to use in them.
+1. The release: help, pictures, signing. `demo-project` makes the project to use in them.
 
 ## Only Gareth can do
 

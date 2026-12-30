@@ -7,6 +7,8 @@ public struct FoundTempo: Equatable, Sendable {
         /// On a beat, in seconds.
         public var time: Double
         public var bpm: Double
+        /// Moves steadily to the next one's. The first never does.
+        public var ramps = false
     }
 
     /// The first is the start of bar 1. More than one if it isn't steady.
@@ -24,7 +26,7 @@ public struct FoundTempo: Equatable, Sendable {
     /// Twice as fast is 2, and half is 0.5.
     public func faster(by times: Double) -> FoundTempo {
         var new = self
-        new.changes = changes.map { Change(time: $0.time, bpm: $0.bpm * times) }
+        new.changes = changes.map { Change(time: $0.time, bpm: $0.bpm * times, ramps: $0.ramps) }
         return new.starting()
     }
 
@@ -56,7 +58,7 @@ public struct FoundTempo: Equatable, Sendable {
     public func tempos(_ id: (Int) -> String) -> [Tempo] {
         changes.enumerated().map { place, change in
             Tempo(
-                id: id(place), time: Ticks(seconds: change.time), bpm: change.bpm,
+                id: id(place), time: Ticks(seconds: change.time), bpm: change.bpm, ramps: change.ramps,
                 signature: place == 0 ? .init(beats, 4) : nil)
         }
     }
@@ -86,7 +88,7 @@ public struct BeatFinder {
         guard !periods.isEmpty else { return nil }
         let beats = refined(track(pulse, periods))
         guard beats.count >= 8 else { return nil }
-        let changes = steady(beats, periods) ?? joined(settled(wandering(beats)))
+        let changes = steady(beats, periods) ?? ramped(joined(settled(wandering(beats))), beats)
         let grid = FoundTempo(changes, beats: 4, fit: fit(changes))
         return bars(grid)
     }
@@ -478,6 +480,72 @@ public struct BeatFinder {
         return changes
     }
 
+    /// With one ramp in place of steps that go the same way, where the beats are
+    /// as close to it. Only between two tempos: one that's still changing as the
+    /// song starts or ends stays as steps.
+    private func ramped(_ changes: [FoundTempo.Change], _ beats: [Beat]) -> [FoundTempo.Change] {
+        var changes = changes
+        var from = 0
+        while from + 2 < changes.count {
+            let isFaster = changes[from + 1].bpm > changes[from].bpm
+            var last = from + 1
+            while last + 1 < changes.count, (changes[last + 1].bpm > changes[last].bpm) == isFaster { last += 1 }
+            while last >= from + 2 {
+                if let new = ramp(changes, from, last, beats) {
+                    changes = new
+                    from += 1
+                    break
+                }
+                last -= 1
+            }
+            from += 1
+        }
+        return changes
+    }
+
+    private func ramp(_ changes: [FoundTempo.Change], _ from: Int, _ to: Int, _ beats: [Beat]) -> [FoundTempo.Change]? {
+        let (before, after) = (changes[from], changes[to])
+        let end = to + 1 < changes.count ? changes[to + 1].time : length
+        let near = beats.filter { $0.time >= before.time && $0.time < end }
+        /// How far a beat is from the nearest there should be, at most 30 ms.
+        func off(_ place: Double, _ bpm: Double) -> Double { min(0.03, abs(place - place.rounded()) * 60 / bpm) }
+        func mean(_ off: (Double) -> Double) -> Double {
+            near.reduce(0) { $0 + off($1.time) } / Double(max(1, near.count))
+        }
+        let steps = mean { time in
+            let change = changes.last { $0.time <= time } ?? before
+            return off((time - change.time) * change.bpm / 60, change.bpm)
+        }
+        let counts = (from..<to).map { ((changes[$0 + 1].time - changes[$0].time) * changes[$0].bpm / 60).rounded() }
+        let (first, all) = (counts[0], counts.reduce(0, +))
+        // The steps start and end a little way into it.
+        let reach = 24.0
+        var best: (off: Double, start: Double, end: Double, last: Double)?
+        for start in stride(from: max(4, first - reach), through: first + reach, by: 1) {
+            let begins = before.time + start * 60 / before.bpm
+            for last in stride(from: max(start + 8, all - reach), through: all + reach, by: 1) {
+                let lasts = 120 * (last - start) / (before.bpm + after.bpm)
+                let ends = begins + lasts
+                // What comes after has to stay where it was found.
+                let moved = ends - after.time - (last - all) * 60 / after.bpm
+                guard ends < end, abs(moved) < 0.02 else { continue }
+                let there = mean { time in
+                    if time < begins { return off((time - before.time) * before.bpm / 60, before.bpm) }
+                    if time >= ends { return off((time - ends) * after.bpm / 60, after.bpm) }
+                    let past = time - begins
+                    let speed = (after.bpm - before.bpm) / lasts
+                    return off((before.bpm + speed * past / 2) * past / 60, before.bpm + speed * past)
+                }
+                if there < best?.off ?? .infinity { best = (there, begins, ends, moved) }
+            }
+        }
+        guard let best, best.off < steps + 0.001 else { return nil }
+        var new = Array(changes[...from])
+        new.append(.init(time: best.start, bpm: before.bpm, ramps: true))
+        new.append(.init(time: best.end, bpm: after.bpm))
+        return new + changes[(to + 1)...].map { .init(time: $0.time + best.last, bpm: $0.bpm, ramps: $0.ramps) }
+    }
+
     /// When each beat would be if it were played tightly: on the line through
     /// those either side or, where the tempo changes, those before or after,
     /// whichever they're closest to.
@@ -500,11 +568,12 @@ public struct BeatFinder {
     /// How much is on the grid's quarter beats.
     private func fit(_ changes: [FoundTempo.Change]) -> Double {
         var (on, all, chance) = (0.0, 0.0, 0.0)
+        let map = TempoMap(FoundTempo(changes, beats: 4, fit: 0).tempos { "\($0)" })
         for one in transients where one.strength > 0.2 {
-            let change = changes.last { $0.time <= one.time } ?? changes[0]
-            let part = 15 / change.bpm
-            let place = (one.time - change.time) / part
-            if abs(place - place.rounded()) * part < 0.015 { on += one.strength }
+            let part = 15 / (map.bpm(at: one.time) ?? changes[0].bpm)
+            if let line = map.nearest(to: one.time, .beats(4)), abs(line.seconds - one.time) < 0.015 {
+                on += one.strength
+            }
             chance += one.strength * min(1, 0.03 / part)
             all += one.strength
         }

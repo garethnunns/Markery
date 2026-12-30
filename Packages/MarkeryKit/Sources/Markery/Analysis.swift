@@ -281,7 +281,9 @@ struct FindingBar: View {
         }
         guard found.changes.count > 1 else { return "\(text(found.changes[0].bpm)) BPM" }
         let all = found.changes.map(\.bpm)
-        return "\(all.count) tempos, \(text(all.min()!, 0))-\(text(all.max()!, 0)) BPM"
+        let ramps = found.changes.count(where: \.ramps)
+        let how = ramps == 0 ? "" : ramps == 1 ? ", with a ramp" : ", with \(ramps) ramps"
+        return "\(all.count - ramps) tempos, \(text(all.min()!, 0))-\(text(all.max()!, 0)) BPM\(how)"
     }
 
     // MARK: Transients

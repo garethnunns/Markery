@@ -118,6 +118,38 @@ func steadyTempos(_ bpm: Double, _ start: Double) throws {
     #expect(off.filter { $0 > 0.02 }.count < 6 && off.last! < 0.02, "\(off.max()!)")
 }
 
+@Test(arguments: [(124.0, 134.0, 32), (140, 120, 16), (100, 128, 64)])
+func aTempoThatRamps(_ slow: Double, _ fast: Double, _ count: Int) throws {
+    let start = 48 * 60 / slow
+    let end = start + 120 * Double(count) / (slow + fast)
+    let map = TempoMap([
+        Tempo(id: "a", time: Ticks(0), bpm: slow, signature: .init(4, 4)),
+        Tempo(id: "b", time: Ticks(seconds: start), bpm: slow, ramps: true),
+        Tempo(id: "c", time: Ticks(seconds: end), bpm: fast),
+    ])
+    let real = map.lines(from: 0, to: end + 30, .beats(1)).filter(\.isBeat).map(\.seconds)
+    var band = Band(length: end + 30)
+    band.play(real, chords: [[48, 52, 55], [53, 57, 60]])
+    let found = try #require(try find(band))
+    #expect(found.changes.count == 3 && found.changes.map(\.ramps) == [false, true, false], "\(found.changes)")
+    let made = TempoMap(found.tempos { "\($0)" })
+    let off = real.map { time in abs((made.nearest(to: time, .beats(1))?.seconds ?? 99) - time) }.max()!
+    #expect(off < 0.015, "\(off) \(found.changes)")
+}
+
+@Test func stepsThatAreMeant() throws {
+    var times: [Double] = []
+    var at = 0.0
+    for bpm in [110.0, 118, 126] {
+        times += beats(bpm, from: at, to: at + 32.5 * 60 / bpm).prefix(32)
+        at += 32 * 60 / bpm
+    }
+    var band = Band(length: at)
+    band.play(times, chords: minor)
+    let found = try #require(try find(band))
+    #expect(found.changes.count == 3 && !found.changes.contains(where: \.ramps), "\(found.changes)")
+}
+
 @Test func aDrummerWithNoClick() throws {
     var band = Band(length: 90)
     var times = [0.4]
