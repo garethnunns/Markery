@@ -6,6 +6,34 @@ import UniformTypeIdentifiers
 /// otherwise keep the key for itself.
 class PlayingWindow: NSWindow {
     var playOrPause: () -> Void = {}
+    /// The project's main window, which may be this one's controller.
+    weak var project: ProjectWindow?
+
+    /// AppKit's windows have an undo of their own, which the menu finds before
+    /// the project's. It's only wanted for what's being typed.
+    @objc func undo(_ sender: Any?) {
+        if let typing { typing.undo() } else { project?.undo(sender) }
+    }
+
+    @objc func redo(_ sender: Any?) {
+        if let typing { typing.redo() } else { project?.redo(sender) }
+    }
+
+    private var typing: UndoManager? { firstResponder is NSText ? firstResponder?.undoManager : nil }
+
+    override func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(undo(_:)):
+            guard let typing else { return project?.validateMenuItem(item) ?? false }
+            item.title = typing.undoMenuItemTitle
+            return typing.canUndo
+        case #selector(redo(_:)):
+            guard let typing else { return project?.validateMenuItem(item) ?? false }
+            item.title = typing.redoMenuItemTitle
+            return typing.canRedo
+        default: return super.validateMenuItem(item)
+        }
+    }
 
     /// A click away from what's being typed finishes it. Most of what can be
     /// clicked here has no use for the keys, so it would never lose them.
@@ -44,6 +72,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered,
             defer: false)
         super.init(window: window)
+        window.project = self
         let host = NSHostingController(
             rootView: ProjectView(
                 document: project, chooseFiles: { [weak self] in self?.importFiles(nil) },

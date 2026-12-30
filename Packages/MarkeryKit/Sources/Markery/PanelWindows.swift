@@ -5,14 +5,13 @@ import SwiftUI
 /// go on working its project, as if they were pressed in its main window.
 final class PanelWindow: PlayingWindow {
     let panel: Panel
-    private(set) weak var project: ProjectWindow?
 
     fileprivate init(_ panel: Panel, of project: ProjectWindow) {
         self.panel = panel
-        self.project = project
         super.init(
             contentRect: NSRect(origin: .zero, size: Layout.windowSize),
             styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        self.project = project
         isReleasedWhenClosed = false
         contentMinSize = NSSize(width: 220, height: 140)
         collectionBehavior = [.fullScreenPrimary]

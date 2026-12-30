@@ -5,7 +5,7 @@ What's being built, in order. Plans change: this is the current one. [Requiremen
 ## 0.1 - mark up and export
 
 - [x] The repository, its checks and its rules
-- [ ] Prove the risky parts: playback that never drops out, a timeline that scrolls smoothly, and a timecode show made in grandMA3
+- [x] Prove the risky parts: playback that never drops out, a timeline that scrolls smoothly, and a timecode show made in grandMA3
 - [x] The project and its [file format](format.md)
 - [x] Songs, lists, and importing audio and stems (audio is copied into the project and video linked, unless you choose otherwise).
 - [x] The timeline: marker lanes, sections, notes and loops, a list of the markers, following the playhead, with the drums grouped and the offset of any LTC shown
@@ -13,6 +13,7 @@ What's being built, in order. Plans change: this is the current one. [Requiremen
 - [x] Timecode out: LTC, MTC and Art-Net
 - [x] Reaper, grandMA3 (through [MAson](https://github.com/garethnunns/MAson)) and CSV
 - [x] Layouts to save and recall
+- [ ] The release: signing, two hours of playback with the Mac sleeping part way, and an interface with more than two outputs
 
 ## After that
 
