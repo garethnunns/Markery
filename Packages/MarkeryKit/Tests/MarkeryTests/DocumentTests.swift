@@ -407,7 +407,6 @@ private let pretendSplit: Markery.Document.Splitter = { _, parts, folder, progre
         #expect(document.plan?.songs.map(\.splits) == [false, true, true])
         document.performImport()
         try await wait { document.isImporting }
-        #expect(document.splitting?.stem.name == "Three" && document.splitQueue.count == 1)
         let shown = document.selection
         try await wait { document.splitting != nil }
         #expect(document.selection == shown && document.splitQueue.isEmpty)

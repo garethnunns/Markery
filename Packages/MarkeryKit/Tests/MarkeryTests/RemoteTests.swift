@@ -125,6 +125,9 @@ extension Value {
         #expect(playback["time"] == .double(0.25) && playback["timecode"] == "01:00:00:06")
         #expect(playback["playing"] == false)
 
+        let lists = try await remote("add_list", ["name": "B List", "songs": ["One"]])["lists"].list
+        #expect(lists.map { $0["name"] } == ["Set List", "B List"] && lists[1]["songs"].list.count == 1)
+
         // what's wrong is said, and nothing's half done
         let count = document.markers.count
         #expect(

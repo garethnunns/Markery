@@ -662,7 +662,7 @@ import Observation
     func perform(_ plan: ImportPlan, then: @escaping @MainActor (Edit?) -> Void) {
         guard !isImporting else { return }
         imported = 0
-        let list = lists.first?.id
+        let list = currentList?.id
         let person = NSFullUserName()
         importing = Task {
             nonisolated(unsafe) let file = file

@@ -4,7 +4,7 @@ What somebody carrying on needs that isn't in the code. `docs/requirements.md` i
 
 ## Next, for 0.1
 
-1. More than one list, then a project's own stem types.
+1. A project's own stem types.
 2. A tempo that ramps is found as steps, which could become a ramp.
 3. The release: help, pictures, signing. `demo-project` makes the project to use in them.
 

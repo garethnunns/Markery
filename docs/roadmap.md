@@ -7,7 +7,7 @@ What's being built, in order. Plans change: this is the current one. [Requiremen
 - [x] The repository, its checks and its rules
 - [ ] Prove the risky parts: playback that never drops out, a timeline that scrolls smoothly, and a timecode show made in grandMA3
 - [x] The project and its [file format](format.md)
-- [ ] Songs, lists, and importing audio and stems (audio is copied into the project and video linked, unless you choose otherwise). Importing, playing and mixing work, with one list; making more lists is still to do.
+- [x] Songs, lists, and importing audio and stems (audio is copied into the project and video linked, unless you choose otherwise).
 - [x] The timeline: marker lanes, sections, notes and loops, a list of the markers, following the playhead, with the drums grouped and the offset of any LTC shown
 - [x] The beat grid: BPM, time signatures, ramps, tapping along and snapping
 - [x] Timecode out: LTC, MTC and Art-Net

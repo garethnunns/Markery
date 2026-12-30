@@ -13,8 +13,8 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 
 | What | Status |
 | --- | --- |
-| Project, then lists, then songs, then markers and cues | Done, with one list |
-| More lists: set lists, or A, B and C lists for DJ shows. A song can be in several. | 0.1 |
+| Project, then lists, then songs, then markers and cues | Done |
+| More lists: set lists, or A, B and C lists for DJ shows. A song can be in several. | Done |
 | Import audio, and stems with their type worked out from their name | Done |
 | Stem types with icons: Drums, Kick, Snare, Clap, Toms, Hihat, Crash, Percussion, Bass, Guitar, Keys, Synth, Vocals, Backing Vocals, Timecode | Done |
 | A project's own stem types, added to that list | 0.1. The format has them, the app can't add one yet. |

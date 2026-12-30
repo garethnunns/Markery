@@ -458,6 +458,22 @@ extension RemoteCommand {
             return .value(["splitting": .string(stem.name)])
         },
         RemoteCommand(
+            "add_list", "POST", "/lists", .change, "Adds a list to a project, with songs in it if they're given.",
+            [
+                Parameter("name", .text, "Its name.", isNeeded: true),
+                Parameter("songs", .texts, "The songs to put in it, in order, by their ids or names."),
+            ]
+        ) { call in
+            let document = try call.document
+            let songs = call.arguments["songs"] == nil ? [] : try call.strings("songs")
+            let items = try songs.map { wanted in
+                try RemoteCall(host: call.host, arguments: ["song": .string(wanted)]).song(in: document)
+            }
+            document.addList(try call.need("name"), with: items)
+            try document.throwError()
+            return .value(document.remoteValue)
+        },
+        RemoteCommand(
             "import_files", "POST", "/import", .change,
             "Imports audio, or folders of it. Files named after instruments in one folder are one song's stems.",
             [

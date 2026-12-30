@@ -57,6 +57,7 @@ Only what's allowed in the settings is offered. An assistant sees what it asks f
 | `PATCH /song` | `change_song` | Changes a song's name, key or the timecode it starts at. | `song`, `name`, `key`, `startTimecode` |
 | `PATCH /stems/{id}` | `change_stem` | Changes a stem's name, level, mute or solo. | `id`, `name`, `gain`, `muted`, `solo` |
 | `POST /stems/{id}/split` | `split_stem` | Starts splitting a stem into the ones inside it. They're added, muted, when it's done: ask for the song to see how it's getting on. | `id` |
+| `POST /lists` | `add_list` | Adds a list to a project, with songs in it if they're given. | `name`, `songs` |
 | `POST /import` | `import_files` | Imports audio, or folders of it. Files named after instruments in one folder are one song's stems. | `paths`, `song`, `split` |
 | `POST /undo` | `undo` | Undoes the last change made on this Mac. |  |
 | `POST /redo` | `redo` | Does what was undone again. |  |
