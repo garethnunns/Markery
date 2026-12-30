@@ -38,6 +38,44 @@ import Testing
     }
 }
 
+/// A bleep and a riser, say, that are no type Markery knows.
+@MainActor @Test func lanesGoWithStemsThatHaveNoType() async throws {
+    try await withSong { document in
+        document.setType(nil, of: document.stems)
+        let stems = document.stemRows.flatMap(\.stems)
+        let last = try #require(stems.last)
+        #expect(stems.count > 1)
+        document.addLane()
+        let lane = try #require(document.lanes.first)
+        let place = { document.place(of: document.lanes[0]) }
+        // each of them can have it, not only the first
+        for stem in stems {
+            document.put(.lane(lane.id), .lane(.stem(stem.id), before: nil))
+            #expect(place() == .stem(stem.id))
+        }
+        document.undo()
+        document.link(document.lanes[0], to: last)
+        #expect(place() == .stem(last.id) && document.lanes[0].colour == lane.colour)
+        // and it's still with it once that has another name, or a type
+        document.rename(last.track, to: "Riser")
+        #expect(place() == .stem(last.id) && document.project[lane.id]?[.below] == "stem:Riser")
+        document.setType(document.stemTypes.first { $0.id == "synth" }, of: [last])
+        #expect(place() == .stem(last.id))
+        document.unlink(document.lanes[0])
+        #expect(place() == .top)
+
+        // the second of a type goes by its name, in the type's colour
+        document.setType(document.stemTypes.first { $0.id == "synth" }, of: stems)
+        document.addLane(with: document.stems.first { $0.id == last.id })
+        let made = try #require(document.lanes.last)
+        #expect(document.place(of: made) == .stem(last.id) && made.name == "Riser")
+        #expect(made.item[.stemType] == "synth" && made.item[.colour] == nil)
+        document.link(made, to: stems[0])
+        #expect(document.project[made.id]?[.below] == nil)
+        #expect(document.place(of: document.lanes.last!) == .stem(stems[0].id))
+    }
+}
+
 @MainActor @Test func stemsGoWhereTheyAreDragged() async throws {
     try await withSong { document in
         document.foldsDrums = false

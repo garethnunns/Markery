@@ -47,6 +47,11 @@ import SwiftUI
     func isOf(_ stem: Document.Stem) -> Bool {
         if case .transients(let stems, _, _) = kind { stems.contains { $0.id == stem.id } } else { false }
     }
+
+    /// The one it's listening to, if that's all.
+    var stem: Document.Stem? {
+        if case .transients(let stems, _, _) = kind, stems.count == 1 { stems[0] } else { nil }
+    }
     var canBeUsed: Bool { !isLooking && (isTempo ? tempo != nil || key != nil : !times.isEmpty) }
 }
 
@@ -177,7 +182,7 @@ extension Document {
             place = lane
         } else {
             let (name, type) = newLane(for: finding)
-            let (id, new) = newLane(following: type, name: name)
+            let (id, new) = newLane(following: type, with: type == nil ? finding.stem : nil, name: name)
             (place, changes) = (id, new)
         }
         var groups = [(place, finding.times)]
@@ -189,7 +194,9 @@ extension Document {
             var order = lanes.last?.item[.order]
             if !changes.isEmpty { order = Order.between(order, nil) }
             for (pace, times) in finding.paces.dropFirst() {
-                let (id, new) = newLane(following: type, name: "\(from?.name ?? made), \(pace.name)")
+                let (id, new) = newLane(
+                    following: type, with: type == nil ? finding.stem : nil, name: "\(from?.name ?? made), \(pace.name)"
+                )
                 order = Order.between(order, nil)
                 changes += [new[0].setting(.order, order)]
                 groups.append((id, times))

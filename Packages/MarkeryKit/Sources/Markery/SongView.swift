@@ -490,14 +490,11 @@ private struct StemRow: View {
         }
         .disabled(!document.canEdit)
         if !stem.isTimecode {
-            Button("Add Marker Lane") {
-                if let type = document.stemTypes.first(where: { $0.id == stem.type?.id }) {
-                    document.addLane(following: type)
-                }
-            }
-            .disabled(!document.canEdit || stem.type == nil)
+            Button("Add Marker Lane") { document.addLane(with: stem) }.disabled(!document.canEdit)
             ForEach(
-                document.lanes.filter { $0.item[.stemType] == stem.type?.id && document.hiddenLanes.contains($0.id) }
+                document.lanes.filter {
+                    document.place(of: $0) == .stem(stem.id) && document.hiddenLanes.contains($0.id)
+                }
             ) {
                 lane in Button("Show \(lane.name)") { document.show(lane) }
             }

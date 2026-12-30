@@ -36,24 +36,28 @@ struct Marker: Identifiable {
 extension Document {
     // MARK: Lanes
 
-    @discardableResult func addLane(following type: StemType? = nil) -> String? {
-        let (id, changes) = newLane(following: type)
+    @discardableResult func addLane(following type: StemType? = nil, with stem: Stem? = nil) -> String? {
+        let (id, changes) = newLane(following: type, with: stem)
         edit("Add lane", changes)
         guard project[id] != nil else { return nil }
         chosenLane = id
         return id
     }
 
-    func newLane(following type: StemType? = nil, name: String? = nil) -> (String, [Change]) {
+    /// With a type of stem, or with one stem of this song's.
+    func newLane(following type: StemType? = nil, with stem: Stem? = nil, name: String? = nil) -> (String, [Change]) {
         let lane = Change(new: .lane)
-        let name = name ?? type?.name ?? (lanes.isEmpty ? "Cues" : "Lane \(lanes.count + 1)")
+        let type = type ?? stem.flatMap(self.type)
+        let below = stem.flatMap { beside(.stem($0.id)) }.flatMap { $0 == type?.id ? nil : $0 }
+        let name =
+            name ?? (below == nil ? type?.name : stem?.name) ?? (lanes.isEmpty ? "Cues" : "Lane \(lanes.count + 1)")
         let colour = type == nil ? Colours.lanes[lanes.count % Colours.lanes.count].1 : nil
         return (
             lane.id,
             [
                 lane.setting(.name, unused(name))
                     .setting(.colour, colour).setting(.stemType, type?.id)
-                    .setting(.order, Order.between(lanes.last?.item[.order], nil))
+                    .setting(.below, below).setting(.order, Order.between(lanes.last?.item[.order], nil))
             ]
         )
     }
@@ -75,6 +79,21 @@ extension Document {
         edit(
             "Link \(lane.name) to \(type.name)",
             [Change(lane.id).setting(.colour, nil).setting(.stemType, type.id).setting(.below, nil)])
+    }
+
+    func type(of stem: Stem) -> StemType? { stemTypes.first { $0.id == stem.type?.id } }
+
+    /// The lane goes with one of this song's stems: by its type, or by its name
+    /// if that wouldn't find it. In other songs it's with the same.
+    func link(_ lane: Lane, to stem: Stem) {
+        guard let stem = stems.first(where: { $0.id == stem.id }), let below = beside(.stem(stem.id)) else { return }
+        let type = type(of: stem)
+        edit(
+            "Link \(lane.name) to \(stem.name)",
+            [
+                Change(lane.id).setting(.colour, type == nil ? lane.colour : nil).setting(.stemType, type?.id)
+                    .setting(.below, below == type?.id ? nil : below)
+            ])
     }
 
     /// It stays the colour it was.
@@ -150,7 +169,9 @@ extension Document {
         let from = lanes.filter { lane in chosen.contains { $0.lane == lane.id } }
         let types = Set(from.map { $0.item[.stemType] })
         let type = types.count == 1 ? types.first!.flatMap { id in stemTypes.first { $0.id == id } } : nil
-        let (id, changes) = newLane(following: type, name: from.count == 1 ? from[0].name : nil)
+        var (id, changes) = newLane(following: type, name: from.count == 1 ? from[0].name : nil)
+        let places = Set(from.map { $0.item[.below] })
+        if places.count == 1 { changes[0] = changes[0].setting(.below, places.first!) }
         edit("Move \(count(chosen)) to a new lane", changes + chosen.map { Change($0.id).setting(.lane, id) })
         guard project[id] != nil else { return }
         (chosenLane, laneToName) = (id, id)

@@ -453,11 +453,12 @@ struct LaneHeader: View {
                 .font(isSmall ? .caption2 : .body)
             Spacer(minLength: 4)
             // Beside its stem it doesn't need saying.
-            if document.place(of: lane) == .top,
-                let type = lane.item[.stemType].flatMap({ type in document.stemTypes.first { $0.id == type } })
-            {
-                StemIcon.image(type.icon).foregroundStyle(.secondary)
-                    .help("Goes with \(type.name), which this song doesn't have")
+            if document.place(of: lane) == .top {
+                let type = document.stemTypes.first { $0.id == lane.item[.stemType] }
+                if let name = lane.item[.below].flatMap(Document.stemName) ?? type?.name {
+                    StemIcon.image(type?.icon ?? "waveform").foregroundStyle(.secondary)
+                        .help("Goes with \(name), which this song doesn't have")
+                }
             }
             let count = document.markers.count { $0.lane == lane.id }
             if count > 0 {
@@ -495,10 +496,28 @@ struct LaneHeader: View {
                 }
             }
             Menu("Link to Stem") {
-                Button("None") { document.unlink(lane) }.disabled(lane.item[.stemType] == nil)
+                Button("None") { document.unlink(lane) }
+                    .disabled(lane.item[.stemType] == nil && [nil, "top"].contains(lane.item[.below]))
                 Divider()
-                ForEach(document.stemTypes, id: \.id) { type in
-                    Button(type.name, stem: type.icon) { document.follow(type, lane: lane) }
+                // this song's own, and then types it has none of
+                let place = document.place(of: lane)
+                ForEach(document.stemRows.flatMap(\.stems)) { stem in
+                    Toggle(
+                        isOn: Binding(get: { place == .stem(stem.id) }, set: { _ in document.link(lane, to: stem) })
+                    ) {
+                        Label {
+                            Text(stem.name)
+                        } icon: {
+                            StemIcon.image(stem.icon)
+                        }
+                    }
+                    .disabled(document.beside(.stem(stem.id)) == nil)
+                }
+                let here = Set(document.stems.compactMap { $0.type?.id })
+                Menu("Another Type") {
+                    ForEach(document.stemTypes.filter { !here.contains($0.id) }, id: \.id) { type in
+                        Button(type.name, stem: type.icon) { document.follow(type, lane: lane) }
+                    }
                 }
             }
             Button("MIDI and OSC Cues…") { document.exchange = .cues }

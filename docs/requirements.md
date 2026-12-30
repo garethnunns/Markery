@@ -51,7 +51,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Find transients, and make markers of them | Done, from one stem or all the drums |
 | Split those by pace, as a choice when they're found: hits that mostly fall every two beats and then move to every beat go in a lane for each | Done. It goes by the beat grid, or the usual gap if there's none. |
 | Quantise the chosen markers: move them to the nearest beat or half beat | Done: to the grid lines that are drawn (Q), beats (⇧Q) or half beats (⌥Q). One undo puts them back, so there's no preview. |
-| Drag stems and lanes up and down to put them in order, with a line where they'll land. A lane that isn't linked to a stem can go anywhere, not only at the top. How they're ordered to begin with stays the default. | Done, but not tried with a mouse |
+| Drag stems and lanes up and down to put them in order, with a line where they'll land. A lane that isn't linked to a stem can go anywhere, not only at the top. How they're ordered to begin with stays the default. | Done. A lane can go with any of the song's stems, by type or by name. |
 | Drag songs to put a list in order, with a line where they'll land | Done, but not tried by hand since something that got in its way was taken out |
 | See which hit each marker is on when its lane is a long way below the waveform | Done: a faint line up to it, unless they're too close together |
 | A marker's name and row flash a little as the playhead passes | Done, in the timeline, beside its lane and in the marker list |
@@ -131,6 +131,7 @@ None has a version yet, but nothing built before then should rule them out.
 - Managing share links: only some songs or lists, with a password
 - Limiting people to some songs or lists
 - grandMA3's encoders and faders on a page laid out for it
+- Add macros to grandMA3 that control Markery by OSC (play, stop, the next song), and, if you choose to, the line they need in its In & Out menu's OSC settings
 - Turning down Spotify, or whatever else is playing, when playback starts
 
 ## Decided

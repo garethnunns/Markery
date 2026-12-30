@@ -246,7 +246,16 @@ import UniformTypeIdentifiers
     func rename(_ item: Item, to name: String) {
         let name = name.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return }
-        edit("Rename \(item[.name] ?? "")", [Change(item.id).setting(.name, name)])
+        var changes = [Change(item.id).setting(.name, name)]
+        // Lanes that go with a stem of that name stay with it, unless another
+        // song still has one.
+        let old = item[.name] ?? ""
+        let isOld = { (name: String?) in name?.localizedCaseInsensitiveCompare(old) == .orderedSame }
+        if item.kind == .track, !project.all(.track).contains(where: { $0.id != item.id && isOld($0[.name]) }) {
+            changes += lanes.filter { isOld($0.item[.below].flatMap(Self.stemName)) }
+                .map { Change($0.id).setting(.below, "stem:" + name) }
+        }
+        edit("Rename \(old)", changes)
     }
 
     func remove(_ item: Item) { edit("Remove \(item[.name] ?? "")", [.remove(item.id)]) }
@@ -421,13 +430,29 @@ import UniformTypeIdentifiers
         if below == "untyped" {
             return stems.first { !$0.isTimecode && $0.type == nil }.map { .stem($0.id) } ?? .top
         }
-        guard let type = below ?? lane.item[.stemType], type != "top" else { return .top }
+        let named = below.flatMap(Self.stemName)
+        if let named, let stem = stem(called: named) {
+            let isFolded =
+                foldsDrums && stemRows.contains { $0.id == "drums" && $0.stems.contains { $0.id == stem.id } }
+            return isFolded ? .drums : .stem(stem.id)
+        }
+        // in a song with no stem of that name, it's with its type
+        guard let type = (named == nil ? below : nil) ?? lane.item[.stemType], type != "top" else { return .top }
         let isDrum = StemType.kit.contains(type)
         let isGrouped = stemRows.contains { if case .drums = $0 { true } else { false } }
         let there = { (type: String) in self.stems.first { !$0.isTimecode && $0.type?.id == type } }
         if isDrum, isGrouped, foldsDrums { return .drums }
         if let stem = there(type) ?? (isDrum ? there("drums") : nil) { return .stem(stem.id) }
         return isDrum && isGrouped ? .drums : .top
+    }
+
+    /// A stem's name, from what a lane that's with it has as its `below`.
+    static func stemName(_ below: String) -> String? {
+        below.hasPrefix("stem:") ? String(below.dropFirst("stem:".count)) : nil
+    }
+
+    func stem(called name: String) -> Stem? {
+        stems.first { !$0.isTimecode && $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }
     }
 
     func lanes(at place: LanePlace) -> [Lane] {

@@ -135,7 +135,8 @@ import SwiftUI
 
 extension Document {
     /// What a lane's `below` says to be somewhere, or nil if none would put it
-    /// there: it goes by stem type, as lanes are the same in all songs.
+    /// there. Lanes are the same in all songs, so it goes by the stem's type,
+    /// or by its name if it has none or isn't the first of its type.
     func beside(_ place: LanePlace) -> String? {
         switch place {
         case .top: return "top"
@@ -143,7 +144,8 @@ extension Document {
         case .stem(let id):
             guard let stem = stems.first(where: { $0.id == id }), !stem.isTimecode else { return nil }
             let first = stems.first { !$0.isTimecode && $0.type?.id == stem.type?.id }
-            return first?.id == id ? stem.type?.id ?? "untyped" : nil
+            if let type = stem.type?.id, first?.id == id { return type }
+            return self.stem(called: stem.name)?.id == id ? "stem:" + stem.name : nil
         }
     }
 

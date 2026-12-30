@@ -130,9 +130,9 @@ Markers go in lanes, such as one for each thing you're going to cue. Lanes are t
 - A faint line goes up from each marker to its stem's waveform, to show which hit it's on. Where markers are close together, zoom in to see the lines.
 - As the song plays, a marker lights up for a moment when the playhead passes it. So do its lane and its row in the marker list. They don't if **Reduce motion** is on in your Mac's settings.
 
-Right-click a lane for its colour, and to link it to a type of stem. It then sits under that stem in each song.
+Right-click a lane for its colour, and to link it to one of the song's stems. It then sits under that stem. In the project's other songs it goes with the same type of stem, such as their snares, or the stem with the same name if it has no type.
 
-Drag a lane by its name to move it, among the others or under any stem. It goes under the same type of stem in all the project's songs.
+Drag a lane by its name to move it, among the others or under any stem. That links it in the same way.
 
 ### Markers from a stem
 

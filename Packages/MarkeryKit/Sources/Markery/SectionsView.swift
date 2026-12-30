@@ -35,9 +35,6 @@ final class SectionsView: TimelinePart, NSMenuItemValidation {
             NSRect(x: start, y: 1, width: max(1, end - start - 1), height: bounds.height - 2).fill()
             colour.setFill()
             NSRect(x: start, y: 1, width: 2, height: bounds.height - 2).fill()
-            if isHere {
-                NSRect(x: start, y: bounds.height - 3, width: max(1, end - start - 1), height: 2).fill()
-            }
             // Its name stays in sight while any of it is.
             let left = max(start, 0) + 7
             guard end - left > 12 else { continue }
@@ -46,7 +43,7 @@ final class SectionsView: TimelinePart, NSMenuItemValidation {
             (section.label as NSString).draw(
                 in: NSRect(x: left, y: 5, width: end - left - 4, height: 15),
                 withAttributes: [
-                    .font: NSFont.systemFont(ofSize: 11, weight: isChosen || isHere ? .semibold : .regular),
+                    .font: NSFont.systemFont(ofSize: 11),
                     .foregroundColor: NSColor.labelColor, .paragraphStyle: style,
                 ])
         }
