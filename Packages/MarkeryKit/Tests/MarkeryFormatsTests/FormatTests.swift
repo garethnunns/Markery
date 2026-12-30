@@ -170,6 +170,33 @@ func sample() -> SongSheet {
     }
 }
 
+@Test func reaperFoldersMuteWhatIsInThem() throws {
+    let tracks: [(name: String, mix: String, folder: String?)] = [
+        ("Mix", "0 0 0", nil), ("Drums", "1 0 0", "1 1"), ("Kick", "0 0 0", nil), ("Tops", "0 2 0", "1 1"),
+        ("Hats", "0 0 0", "2 -2"), ("Bass", "0 0 0", "0 0"), ("Keys", "1 0 0", "2 -1"), ("Vocals", "0 0 0", nil),
+    ]
+    let chunks = tracks.map { name, mix, folder in
+        """
+          <TRACK
+            NAME \(name)
+            MUTESOLO \(mix)
+            \(folder.map { "ISBUS \($0)" } ?? "")
+            <ITEM
+              POSITION 0
+              <SOURCE WAVE
+                FILE \(name).wav
+              >
+            >
+          >
+        """
+    }
+    let text = "<REAPER_PROJECT 0.1\n\(chunks.joined(separator: "\n"))\n>"
+    let sheet = try SongSheet(reaper: text, at: URL(filePath: "/a.rpp")) { _ in true }
+    #expect(sheet.stems.map(\.name) == tracks.map(\.name))
+    #expect(sheet.stems.filter(\.isMuted).map(\.name) == ["Drums", "Kick", "Tops", "Hats", "Keys"])
+    #expect(sheet.stems.filter(\.isSolo).map(\.name) == ["Tops", "Hats"])
+}
+
 @Test func reaperAnswers() throws {
     let text =
         "MARKER_LIST\nMARKER\tHouse out\t1\t1.5\t32992021\nMARKER\t\t2\t4\t0\nMARKER_LIST_END\nREGION_LIST\nREGION\tVerse\t1\t2\t8\t0\nREGION_LIST_END\nTRANSPORT\t0\t0\t0\t0\t1.1.00\n"

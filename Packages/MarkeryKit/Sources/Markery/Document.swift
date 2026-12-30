@@ -89,6 +89,7 @@ import Observation
     var lastLoop: Range<Double>?
     /// The lane new markers go in.
     var chosenLane: String?
+    private(set) var hiddenLanes: Set<String> = []
     /// A lane that has just been made, for its name to be typed.
     var laneToName: String?
 
@@ -259,7 +260,27 @@ import Observation
         return isDrum && isGrouped ? .drums : .top
     }
 
-    func lanes(at place: LanePlace) -> [Lane] { lanes.filter { self.place(of: $0) == place } }
+    func lanes(at place: LanePlace) -> [Lane] {
+        lanes.filter { !hiddenLanes.contains($0.id) && self.place(of: $0) == place }
+    }
+
+    /// Lanes that other songs use and this one doesn't, as it was when it was
+    /// opened. A song with no markers yet shows them all, ready to use.
+    private func hideUnusedLanes() {
+        hiddenLanes = []
+        guard !markers.isEmpty, let song else { return }
+        let here = Set(markers.map(\.lane))
+        let elsewhere = Set(project.all(.marker).filter { $0[.song] != song.id }.compactMap { $0[.lane] })
+        hiddenLanes = elsewhere.subtracting(here)
+        if let chosen = chosenLane, hiddenLanes.contains(chosen) {
+            chosenLane = lanes.first { !hiddenLanes.contains($0.id) }?.id
+        }
+    }
+
+    func show(_ lane: Lane) {
+        hiddenLanes.remove(lane.id)
+        chosenLane = lane.id
+    }
 
     /// The parts of the timeline that have lanes in, as a drag can go from one
     /// to another.
@@ -301,7 +322,8 @@ import Observation
 
     private func songChanged() {
         let song = song
-        if song?.id != shown {
+        let isAnother = song?.id != shown
+        if isAnother {
             shown = song?.id
             chosenMarkers = []
             chosenSection = nil
@@ -333,6 +355,7 @@ import Observation
         transport.start = startTimecode
         transport.load(stems, song: song?.id)
         readMarkers(of: song)
+        if isAnother { hideUnusedLanes() }
     }
 
     private func readSections(of song: Item?) {
@@ -367,6 +390,7 @@ import Observation
                 }.sorted { ($0.time, $0.id) < ($1.time, $1.id) }
             } ?? []
         chosenMarkers.formIntersection(markers.map(\.id))
+        if !hiddenLanes.isEmpty { hiddenLanes.subtract(markers.map(\.lane)) }
         if chosenLane.map(known.contains) != true { chosenLane = lanes.first?.id }
         let map = TempoMap(song.map { project.all(.tempo, of: .song, $0.id).compactMap(Tempo.init) } ?? [])
         if map != tempo { tempo = map }
@@ -402,9 +426,11 @@ import Observation
     /// missing.
     func refresh() {
         guard !isImporting else { return }
-        file.refresh()
+        let isNew = file.refresh()
         transport.refreshDevices()
-        update()
+        // Audio can turn up, or go, without the project changing.
+        let isMoved = stems.contains { ($0.media.map(file.find) ?? .missing) != $0.state }
+        if isNew || isMoved || file.problems != problems { update() }
     }
 
     private func update() {

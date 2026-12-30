@@ -341,8 +341,17 @@ extension SongSheet {
         var found: [(stem: Stem, position: Double)] = []
         var leftOut = 0
         var missing = 0
+        // The folders this track is in, innermost last.
+        var folders: [(isMuted: Bool, isSolo: Bool)] = []
         for track in project.all("TRACK") {
             let items = track.all("ITEM")
+            let mix = track.first("MUTESOLO")
+            let isMuted = (mix?.number(1) ?? 0) != 0
+            let isSolo = (mix?.number(2) ?? 0) != 0
+            let around = folders
+            // How many folders deeper, or shallower, the next track is.
+            let step = Int(track.first("ISBUS")?.number(2) ?? 0)
+            if step > 0 { folders.append((isMuted, isSolo)) } else { folders.removeLast(min(-step, folders.count)) }
             guard !items.isEmpty else { continue }
             let sources = items.compactMap { $0.first("SOURCE") }
             guard items.count == 1, let path = sources.first?.first("FILE")?.word(1), !path.isEmpty,
@@ -363,8 +372,9 @@ extension SongSheet {
                 name: track.first("NAME").map { $0.word(1) }.flatMap { $0.isEmpty ? nil : $0 }
                     ?? url.deletingPathExtension().lastPathComponent, url: url.standardizedFileURL)
             stem.gain = track.first("VOLPAN")?.number(1) ?? 1
-            stem.isMuted = track.first("MUTESOLO").map { $0.number(1) != 0 } ?? false
-            stem.isSolo = track.first("MUTESOLO").map { $0.number(2) != 0 } ?? false
+            // Muting or soloing a folder does it to what's in it.
+            stem.isMuted = isMuted || around.contains(where: \.isMuted)
+            stem.isSolo = isSolo || around.contains(where: \.isSolo)
             found.append((stem, items[0].first("POSITION")?.number(1) ?? 0))
         }
         // Where most of them start is the start of the song.

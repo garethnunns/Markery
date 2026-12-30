@@ -96,6 +96,12 @@ struct SongView: View {
                 ForEach(StemType.all.filter { $0 != .timecode }, id: \.id) { type in
                     Button(type.name, stem: type.icon) { document.addLane(following: type) }
                 }
+                let hidden = document.lanes.filter { document.hiddenLanes.contains($0.id) }
+                if !hidden.isEmpty {
+                    Section("From Other Songs") {
+                        ForEach(hidden) { lane in Button(lane.name) { document.show(lane) } }
+                    }
+                }
             } label: {
                 Label("Add Lane", systemImage: "plus")
             } primaryAction: {
@@ -376,7 +382,7 @@ private struct StemRow: View {
         ZStack {
             if stem.media != nil {
                 Region(
-                    document: document, name: stem.isTimecode ? "" : stem.name, colour: stem.colour,
+                    document: document, name: stem.isTimecode ? "" : stem.media?[.name] ?? "", colour: stem.colour,
                     length: stem.media?[.length]?.seconds ?? 0
                 )
                 .opacity(stem.isMuted || stem.url == nil ? 0.4 : 1)
@@ -416,6 +422,11 @@ private struct StemRow: View {
                 }
             }
             .disabled(!document.canEdit || stem.type == nil)
+            ForEach(
+                document.lanes.filter { $0.item[.stemType] == stem.type?.id && document.hiddenLanes.contains($0.id) }
+            ) {
+                lane in Button("Show \(lane.name)") { document.show(lane) }
+            }
             Button("Markers from Transients…") {
                 document.findTransients(in: [stem], name: stem.name, type: stem.type?.id)
             }

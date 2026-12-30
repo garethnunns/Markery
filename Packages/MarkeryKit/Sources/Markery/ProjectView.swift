@@ -42,12 +42,12 @@ struct ProjectView: View {
         } message: {
             Text(document.error ?? "")
         }
-        .frame(minWidth: 820, minHeight: 420)
     }
 
     @ViewBuilder private var detail: some View {
         if let song = document.song {
-            SongView(document: document, song: song).id(song.id)
+            // Kept from song to song: a new one each time takes far longer.
+            SongView(document: document, song: song)
                 .inspector(
                     isPresented: Binding(
                         get: { document.panel != nil }, set: { if !$0 { document.panel = nil } })

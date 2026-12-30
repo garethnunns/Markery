@@ -2,6 +2,21 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Space plays and pauses whatever was clicked last: a list or a button would
+/// otherwise keep the key for itself.
+private final class PlayingWindow: NSWindow {
+    var playOrPause: () -> Void = {}
+
+    override func sendEvent(_ event: NSEvent) {
+        let isPlain = event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift])
+        guard event.type == .keyDown, event.charactersIgnoringModifiers == " ", isPlain, attachedSheet == nil,
+            !(firstResponder is NSText)
+        else { return super.sendEvent(event) }
+        // held down, it's still pressed once
+        if !event.isARepeat { playOrPause() }
+    }
+}
+
 final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValidation {
     let project: Document
     private let closed: (ProjectWindow) -> Void
@@ -10,7 +25,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     init(_ project: Document, closed: @escaping (ProjectWindow) -> Void) {
         self.project = project
         self.closed = closed
-        let window = NSWindow(
+        let window = PlayingWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1200, height: 720),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered,
             defer: false)
@@ -18,8 +33,15 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         let host = NSHostingController(
             rootView: ProjectView(document: project) { [weak self] in self?.importFiles(nil) })
         host.sceneBridgingOptions = [.toolbars, .title]
-        host.sizingOptions = .minSize
+        // Its smallest size is set here: worked out from what's inside, the
+        // whole window is measured again at each change.
+        host.sizingOptions = []
         window.contentViewController = host
+        window.contentMinSize = NSSize(width: 820, height: 420)
+        window.playOrPause = { [weak project] in
+            guard let project, project.song != nil else { return }
+            project.transport.toggle()
+        }
         window.toolbarStyle = .unified
         window.setContentSize(NSSize(width: 1200, height: 720))
         window.center()

@@ -181,6 +181,37 @@ import Testing
     }
 }
 
+@MainActor @Test func lanesOnlyShowWhereTheyAreUsed() async throws {
+    _ = NSApplication.shared
+    try await withDocument { document, songs in
+        document.offer([songs])
+        try await wait { document.isScanning }
+        document.performImport()
+        try await wait { document.isImporting }
+        let list = try #require(document.lists.first)
+        let ids = document.rows(in: list).map(\.id)
+        @MainActor func names() -> [String] { document.lanes(at: .top).map(\.name) }
+        document.addMarker(at: 0.1)
+        document.addMarker(at: 0.2, in: document.addLane())
+        #expect(names() == ["Cues", "Lane 2"])
+
+        document.selection = ids[1]
+        #expect(names() == ["Cues", "Lane 2"], "a song with no markers has them all, ready to use")
+        document.addMarker(at: 0.1, in: document.lanes[0].id)
+        #expect(names() == ["Cues", "Lane 2"], "none goes while it's being worked on")
+        document.selection = ids[0]
+        document.selection = ids[1]
+        #expect(names() == ["Cues"] && document.lanes.count == 2)
+        document.show(document.lanes[1])
+        #expect(names() == ["Cues", "Lane 2"])
+        document.selection = ids[0]
+        #expect(names() == ["Cues", "Lane 2"])
+        document.selection = ids[1]
+        document.addMarker(inLane: 1)
+        #expect(names() == ["Cues", "Lane 2"], "one that's given a marker is shown")
+    }
+}
+
 @MainActor @Test func markersCanBeDraggedToAStem() async throws {
     try await withSong { document in
         document.addLane()
@@ -574,6 +605,50 @@ import Testing
         let last = ContinuousClock.now + .seconds(15)
         try await wait { transport.isPlaying && .now < last }
         #expect(!transport.isPlaying && transport.position == transport.length)
+    }
+}
+
+/// Half a second of silence, as above.
+@MainActor @Test(.enabled(if: AudioDevice.system() != nil)) func spacePlaysTheSongJustChosen() async throws {
+    _ = NSApplication.shared
+    try await withDocument { document, songs in
+        document.offer([songs])
+        try await wait { document.isScanning }
+        document.performImport()
+        try await wait { document.isImporting }
+        let transport = document.transport
+        let window = try #require(ProjectWindow(document) { _ in }.window)
+        @MainActor func space(isARepeat: Bool = false) throws {
+            window.sendEvent(
+                try #require(
+                    NSEvent.keyEvent(
+                        with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                        windowNumber: window.windowNumber, context: nil, characters: " ",
+                        charactersIgnoringModifiers: " ", isARepeat: isARepeat, keyCode: 49)))
+        }
+        @MainActor func play(past place: Double) async throws {
+            try space()
+            let end = ContinuousClock.now + .seconds(15)
+            try await wait { !(transport.isPlaying && transport.position > place) && .now < end }
+            #expect(transport.isPlaying)
+        }
+        try await play(past: 0.1)
+        try space(isARepeat: true)
+        #expect(transport.isPlaying, "holding it down is one press")
+
+        // the next song starts from its beginning, not from where this one was
+        document.selection = document.rows(in: try #require(document.lists.first))[1].id
+        #expect(!transport.isPlaying && transport.position == 0)
+        try await play(past: 0)
+        try space()
+        #expect(!transport.isPlaying)
+
+        // while something's being typed it's only a space
+        let field = NSTextView()
+        window.contentView?.addSubview(field)
+        window.makeFirstResponder(field)
+        try space()
+        #expect(!transport.isPlaying)
     }
 }
 

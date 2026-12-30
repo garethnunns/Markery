@@ -92,8 +92,8 @@ import Observation
         guard new != source else { return setMix() }
         // The Mac's output changing doesn't interrupt what's playing.
         if isPlaying, new.song == source.song, new.urls == source.urls, chosen == nil { return setMix() }
-        if new.song != source.song { resting = 0 }
-        let at = isPlaying ? position : resting
+        // another song starts from its beginning, wherever the last one was
+        let at = new.song != source.song ? 0 : isPlaying ? position : resting
         source = new
         letGo()
         resting = at
