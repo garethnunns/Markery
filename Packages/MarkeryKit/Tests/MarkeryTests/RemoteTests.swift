@@ -23,7 +23,8 @@ private func request(_ text: String) throws -> WebRequest? {
 
 @Test func webPagesAndOtherComputersAreNotAnswered() throws {
     func status(_ headers: String, _ body: String = "") throws -> Int? {
-        let read = try #require(try request("POST / HTTP/1.1\n\(headers)\nContent-Length: \(body.count)\n\n\(body)"))
+        var read = try #require(try request("POST / HTTP/1.1\n\(headers)\nContent-Length: \(body.count)\n\n\(body)"))
+        read.isFromHere = true
         do { try read.check() } catch { return error.status }
         return nil
     }

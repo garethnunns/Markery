@@ -7,6 +7,9 @@ import MarkeryRemote
 @MainActor struct RemoteCall {
     let host: RemoteHost
     var arguments: [String: Value]
+    /// What whoever's asking may do.
+    var allowed = RemoteLevel.off
+    var isFromHere = true
 
     func get<T: FieldValue>(_ name: String, as type: T.Type = T.self) throws -> T? {
         guard let value = arguments[name], value != .null else { return nil }
@@ -144,6 +147,8 @@ struct RemoteCommand: Sendable {
     let level: RemoteLevel
     let about: String
     let parameters: [Parameter]
+    /// It takes files that are on this Mac, so nobody else can ask for it.
+    var isOnlyFromHere: Bool { ["open_project", "import_files"].contains(name) }
     let run: @MainActor @Sendable (RemoteCall) async throws -> Answer
 
     init(
@@ -177,6 +182,11 @@ struct RemoteCommand: Sendable {
         guard level <= allowed else {
             throw WebProblem(403, "Markery's settings don't let other programs do that.")
         }
+        guard call.isFromHere || !isOnlyFromHere else {
+            throw WebProblem(403, "Only a program on Markery's own Mac can do that, as the files are there.")
+        }
+        var call = call
+        call.allowed = allowed
         try Self.check(call.arguments, parameters)
         if level == .change, let document = try? call.document {
             guard document.canEdit else { throw WebProblem(409, Document.say(ProjectError.readOnly)) }
@@ -247,7 +257,7 @@ extension RemoteCommand {
         ) { call in
             .value([
                 "name": "Markery", "version": .string(RemoteControl.version),
-                "allowed": .string(RemoteControl.shared.level.rawValue),
+                "allowed": .string(call.allowed.rawValue),
                 "projects": .array(call.host.documents().map(\.remoteSummary)),
             ])
         },

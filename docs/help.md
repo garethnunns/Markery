@@ -261,7 +261,11 @@ A button that sends 1 when it's pressed and 0 when it's let go works once for ea
 
 ## Remote control
 
-Other apps and AI assistants on your Mac can read a project, play it and mark it up. It's off until you choose how much they can do in **Markery > Settings…**. [How to use it](https://github.com/garethnunns/markery/blob/main/docs/api.md) has the commands.
+Other apps and AI assistants on your Mac can read a project, play it and mark it up. It's off until you choose how much they can do in **Markery > Settings…**.
+
+Other computers have a setting of their own there. A password is optional. If you set one, choose what they can still do without it, such as playing, and the rest needs the password.
+
+[How to use it](https://github.com/garethnunns/markery/blob/main/docs/api.md) has the commands.
 
 An assistant sees what it asks for, so think about whose music and show it is first.
 

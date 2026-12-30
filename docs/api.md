@@ -1,6 +1,6 @@
 # Remote control
 
-Other programs on the same Mac can read a project, play it and mark it up. It's off until you turn it on in **Markery > Settings**, where you choose how much they can do: look only, look and play, or make changes too.
+Other programs can read a project, play it and mark it up, on the same Mac or from other computers. It's off until you turn it on in **Markery > Settings**, where you choose how much each of those can do: look only, look and play, or make changes too.
 
 ## Over HTTP
 
@@ -18,6 +18,19 @@ curl localhost:8642/api/v1/markers -H 'Content-Type: application/json' \
 - **`project`** can be added to all but `GET /` and `POST /projects`, as an open project's id or name. Without it, it's the project in front.
 - **Changes** are one step to undo for each request, however many things are in it. If any of it is wrong, none of it is done.
 - **What goes wrong** comes back as `{"error": "..."}` with a status: 400 for something that can't be read, 403 for what isn't allowed, 404 for what isn't there, 409 for what can't be done at the moment.
+
+## From other computers
+
+Choose what they can do under **Other computers can**. The settings show the address to use, such as `http://stage-mac.local:8642/api/v1`. The Mac's IP address works too.
+
+A password is optional. With none, other computers can do whatever you chose. If you set one, you also choose what they can do without it: nothing, look, or look and play. Send the password as a bearer token, or as curl's `-u` does, with any name:
+
+```sh
+curl stage-mac.local:8642/api/v1/playback -H 'Content-Type: application/json' -d '{"playing": true}'
+curl -u me:password -X POST stage-mac.local:8642/api/v1/undo
+```
+
+A 401 means it needs the password, or that it was wrong. `POST /projects` and `POST /import` are only for programs on Markery's own Mac, as the files are there.
 
 ## For AI assistants
 
@@ -68,4 +81,6 @@ Only what's allowed in the settings is offered. An assistant sees what it asks f
 
 ## Who can use it
 
-Only programs on the same Mac are answered, and never web pages. There's no password, so any program you run on it can ask. Turn it off when it isn't needed.
+Web pages are never answered. Programs on the same Mac need no password, so any that you run on it can ask. Other computers are only answered if you let them, and with no password that's anyone on the network.
+
+It's plain HTTP, so somebody else on the network could read what's sent, the password included. Use one you don't use elsewhere, and turn it off when it isn't needed.

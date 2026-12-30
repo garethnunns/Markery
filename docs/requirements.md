@@ -49,6 +49,9 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | The beat grid is the cornerstone: BPM, time signatures and tap tempo. The tempo and time signature can change any number of times within a song, at once or as a ramp. Everything can snap to it, and it's exported. When it changes, offer to move the markers on it too. | Done, but for exporting it |
 | Find the BPM and key, on the Mac | Done, with where the bars start, and tempos that change or ramp. One still changing as the song starts or ends is found as steps. It's shown on the timeline to change before it's used. |
 | Find transients, and make markers of them | Done, from one stem or all the drums |
+| Split those by pace, as a choice when they're found: hits that mostly fall every two beats and then move to every beat go in a lane for each | Wanted. It goes by the beat grid. |
+| See which hit each marker is on when its lane is a long way below the waveform | Being made: a faint line up to it |
+| A marker's name and row flash a little as the playhead passes | Being made |
 | MIDI and OSC cues | Done: notes, control changes, program changes and OSC, for a lane, the sections or one marker. All of them go to the same addresses. MIDI Show Control could be added if it's wanted. |
 
 ## Sound and timecode
@@ -70,9 +73,10 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | --- | --- |
 | Panels to arrange as wanted, with layouts to save and recall | Done: the songs, markers, notes and stem details go to the left, right or bottom |
 | More than one screen | 0.2 |
-| Control it by REST, from the same Mac | Done: [remote control](api.md) |
+| NDI output, for other computers and screens on the network to show, with what's on it arranged and saved as the window's layouts are | Wanted, with no version yet. NDI's own library isn't open source, so whether it can be used beside the AGPL has to be checked first. |
+| Control it by REST, from the same Mac or other computers | Done: [remote control](api.md). Other computers are let in separately, and a password is optional: with one, playback can stay open while changes need it. |
 | Control it by MIDI and OSC | Done: playing, moving around and adding markers. MIDI buttons are learnt, and OSC has set addresses. Off until it's turned on, and OSC from the network is a choice of its own, as it has no password. |
-| Control it by sACN and Art-Net, and from other computers by REST, with a password | 0.2 |
+| Control it by sACN and Art-Net | 0.2 |
 | An MCP server, so AI assistants can read and mark up a project, with the same commands as REST | Done |
 | All changes kept, with who made them and when, media included | Done. Browsing and going back through them is 0.4. |
 | Tooltips throughout | As each part is made |
