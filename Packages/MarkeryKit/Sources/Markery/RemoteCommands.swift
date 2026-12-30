@@ -239,13 +239,18 @@ extension RemoteCommand {
             Parameter("name", .text, "Its name."), Parameter("number", .text, "Its cue number."),
             Parameter("note", .text, "A note about it."), Parameter("length", .number, "How long it is, in seconds."),
             Parameter("colour", .text, "Its colour, as #RRGGBB. Its lane's if left out."),
+            Parameter("fadeIn", .number, "How long it takes to fade in, in seconds. Its lane's if left out."),
+            Parameter("fadeOut", .number, "How long it takes to fade out, in seconds. Its lane's if left out."),
+            Parameter(
+                "linear", .bool, "Whether it fades at one speed, rather than eased. As its lane does if left out."),
             sends,
         ]
     private static let sectionFields =
         place + [
             Parameter("name", .text, "Its name, such as Verse."),
             Parameter("number", .text, "Its cue number. The next one if left out."),
-            Parameter("colour", .text, "Its colour, as #RRGGBB."), sends,
+            Parameter("colour", .text, "Its colour, as #RRGGBB."),
+            Parameter("fadeIn", .number, "How long it takes to fade in, in seconds."), sends,
         ]
     private static let noteFields =
         place + [
@@ -808,6 +813,12 @@ extension Document {
                     throw WebProblem(400, "length is seconds, from 0.")
                 }
                 change = change.setting(.length, seconds == 0 ? nil : Ticks(seconds: seconds))
+            case ("fadeIn", _) where value != .null, ("fadeOut", _) where value != .null:
+                guard let seconds = Double(field: value), (0...3600).contains(seconds) else {
+                    throw WebProblem(400, "\(name) is seconds, from 0 to 3600.")
+                }
+                change = change.setting(name == "fadeIn" ? .fadeIn : .fadeOut, Ticks(seconds: seconds))
+            case ("linear", .bool(let isLinear)): change = change.setting(.linear, isLinear)
             case ("colour", .string(let colour)):
                 guard colour.wholeMatch(of: /#[0-9A-Fa-f]{6}/) != nil else {
                     throw WebProblem(400, "colour is written as #RRGGBB.")
@@ -864,6 +875,8 @@ extension Document {
                     .having([
                         "id": .string($0.id), "name": .string($0.name), "colour": .string($0.colour),
                         "stemType": $0.item[.stemType]?.field, "sends": $0.item[.sends]?.field,
+                        "fadeIn": $0.item[.fadeIn].map { .seconds($0.seconds) },
+                        "fadeOut": $0.item[.fadeOut].map { .seconds($0.seconds) }, "linear": $0.item[.linear]?.field,
                     ])
                 }), "song": song.map(about) ?? .null,
         ]
@@ -933,6 +946,8 @@ extension Document {
             "name": item[.name]?.field, "number": item[.number]?.field, "note": item[.note]?.field,
             "length": item[.length].map { .seconds($0.seconds) }, "colour": item[.colour]?.field,
             "sends": item[.sends]?.field, "text": item[.text]?.field,
+            "fadeIn": item[.fadeIn].map { .seconds($0.seconds) },
+            "fadeOut": item[.fadeOut].map { .seconds($0.seconds) }, "linear": item[.linear]?.field,
             "done": item.kind == .note ? .bool(item[.done] == true) : nil,
         ])
     }

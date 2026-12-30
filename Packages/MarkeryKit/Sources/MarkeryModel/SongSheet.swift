@@ -13,6 +13,8 @@ public struct SongSheet: Hashable, Sendable {
         public var colour: String?
         public var time: Ticks
         public var length: Ticks?
+        /// Its own. What it doesn't say is its lane's.
+        public var fades = Fades()
 
         public init(
             number: String = "", name: String, note: String = "", colour: String? = nil, time: Ticks,
@@ -27,10 +29,13 @@ public struct SongSheet: Hashable, Sendable {
     }
 
     public struct Lane: Hashable, Sendable {
+        /// In the project it's from, so another program can tell it's the same.
+        public var id = ""
         public var name: String
         public var colour: String?
         /// The stem type it follows.
         public var stemType: String?
+        public var fades = Fades()
         public var markers: [Marker]
 
         public init(name: String, colour: String? = nil, stemType: String? = nil, markers: [Marker] = []) {
@@ -45,6 +50,7 @@ public struct SongSheet: Hashable, Sendable {
         public var colour: String?
         public var time: Ticks
         public var end: Ticks
+        public var fadeIn: Ticks?
 
         public init(number: String = "", name: String, colour: String? = nil, time: Ticks, end: Ticks) {
             (self.number, self.name, self.colour) = (number, name, colour)
@@ -56,6 +62,7 @@ public struct SongSheet: Hashable, Sendable {
     }
 
     public struct Stem: Hashable, Sendable {
+        public var id = ""
         public var name: String
         public var colour: String?
         public var url: URL
@@ -72,6 +79,8 @@ public struct SongSheet: Hashable, Sendable {
         public init(name: String, url: URL) { (self.name, self.url) = (name, url) }
     }
 
+    /// In the project it's from.
+    public var id = ""
     public var name: String
     /// The timecode at the start of the song, as a time.
     public var start: Ticks?
@@ -126,6 +135,7 @@ extension SongSheet {
     /// there.
     public init(_ song: Item, in project: Project, length: Ticks, find: (Item) -> URL?) {
         self.init(name: song[.name] ?? "Untitled")
+        id = song.id
         let rate = project.all(.project).first?[.frameRate] ?? .fps25
         self.rate = rate
         start = Timecode(saved: song[.startTimecode] ?? "", rate: rate).time
@@ -136,20 +146,26 @@ extension SongSheet {
         sections = starts.enumerated().map { place, section in
             let time = section[.time]!
             let next = place + 1 < starts.count ? starts[place + 1][.time]! : max(length, time)
-            return Section(
+            var made = Section(
                 number: numbers[place], name: section[.name] ?? "", colour: section[.colour], time: time, end: next)
+            made.fadeIn = section[.fadeIn]
+            return made
         }
         let markers = Dictionary(grouping: project.all(.marker, of: .song, song.id)) { $0[.lane] ?? "" }
         let colours = project.laneColours
         lanes = project.all(.lane).sorted(by: .order).map { lane in
-            return Lane(
+            var made = Lane(
                 name: lane[.name] ?? "Untitled",
                 colour: colours[lane.id], stemType: lane[.stemType],
                 markers: (markers[lane.id] ?? []).filter { $0[.time] != nil }.sorted(by: .time).map {
-                    Marker(
+                    var marker = Marker(
                         number: $0[.number] ?? "", name: $0[.name] ?? "", note: $0[.note] ?? "", colour: $0[.colour],
                         time: $0[.time]!, length: $0[.length])
+                    marker.fades = Fades($0)
+                    return marker
                 })
+            (made.id, made.fades) = (lane.id, Fades(lane))
+            return made
         }
         let clips = Dictionary(
             project.all(.clip, of: .version, song[.version] ?? "").map { ($0[.track] ?? "", $0) }
@@ -159,6 +175,7 @@ extension SongSheet {
                 return nil
             }
             var stem = Stem(name: track[.name] ?? "Untitled", url: url)
+            stem.id = track.id
             stem.colour = track[.stemType].flatMap { project[$0]?[.colour] }
             stem.isInProject = media[.sha256] != nil
             stem.isVideo = media.isVideo
@@ -261,10 +278,12 @@ extension SongSheet {
                         continue
                     }
                     changes.append(
-                        Change(new: .marker).setting(.song, song).setting(.lane, id).setting(.time, time)
-                            .setting(.length, marker.length).setting(.name, marker.name.isEmpty ? nil : marker.name)
-                            .setting(.number, marker.number.isEmpty ? nil : marker.number)
-                            .setting(.note, marker.note.isEmpty ? nil : marker.note).setting(.colour, marker.colour))
+                        marker.fades.setting(Change(new: .marker)).setting(.song, song).setting(.lane, id).setting(
+                            .time, time
+                        )
+                        .setting(.length, marker.length).setting(.name, marker.name.isEmpty ? nil : marker.name)
+                        .setting(.number, marker.number.isEmpty ? nil : marker.number)
+                        .setting(.note, marker.note.isEmpty ? nil : marker.note).setting(.colour, marker.colour))
                 }
             }
         }
@@ -278,6 +297,7 @@ extension SongSheet {
                 changes.append(
                     Change(new: .section).setting(.song, song).setting(.time, time).setting(.name, section.name)
                         .setting(.number, section.number.isEmpty ? nil : section.number)
+                        .setting(.fadeIn, section.fadeIn)
                         .setting(.colour, section.colour ?? Colours.lanes[place % Colours.lanes.count].1))
             }
         }

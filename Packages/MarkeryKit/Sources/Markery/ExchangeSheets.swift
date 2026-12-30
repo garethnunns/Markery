@@ -207,7 +207,7 @@ struct GrandMA3Sheet: View {
             if let number = track.number {
                 var parts = [events]
                 if !track.newCues.isEmpty { parts.append(count(track.newCues.count, "new cue")) }
-                if !track.renamed.isEmpty { parts.append(count(track.renamed.count, "cue") + " renamed") }
+                if !track.changed.isEmpty { parts.append(count(track.changed.count, "cue") + " changed") }
                 lines.append("Sequence \(number), \(track.sequence): \(parts.formatted(.list(type: .and)))")
             } else {
                 lines.append(

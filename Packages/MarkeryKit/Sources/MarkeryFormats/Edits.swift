@@ -9,8 +9,64 @@ public struct EditSettings {
     public var hasSections = true
     /// Where each stem's file is for the other program, or nil to leave it out.
     public var path: (SongSheet.Stem) -> URL?
+    /// A clear picture, for Premiere to show the lanes with.
+    public var clear: URL?
 
     public init(path: @escaping (SongSheet.Stem) -> URL?) { self.path = path }
+}
+
+/// A lane as a video editor has it: on whole frames, with one marker in each.
+struct EditLane {
+    struct Mark {
+        var frame: Int64
+        /// How many frames it lasts.
+        var length: Int64
+        var names: [String]
+        var notes: [String]
+        var colour: String?
+    }
+    struct Key {
+        var frame: Int64
+        var level: Double
+        var curve: Levels.Curve
+    }
+    var lane: SongSheet.Lane
+    var marks: [Mark] = []
+    var keys: [Key] = []
+
+    /// `last` is where the song ends, as nothing can be after that.
+    init(_ lane: SongSheet.Lane, rate: TimecodeRate, last: Int64) {
+        self.lane = lane
+        let half = Ticks(rate.ticksPerFrame / 2)
+        func frame(_ time: Ticks) -> Int64 { Timecode(at: time + half, rate: rate).frame }
+        func time(_ frame: Int64) -> Ticks { Ticks(frame * rate.ticksPerFrame) }
+        var fades: [(time: Ticks, length: Ticks, fades: Fades)] = []
+        for marker in lane.markers.sorted(by: { $0.time < $1.time }) where frame(marker.time) < last {
+            let start = frame(marker.time)
+            let length = max(0, min(frame(marker.time + (marker.length ?? Ticks(0))), last) - start)
+            var own = marker.fades.over(lane.fades)
+            own.fadeIn = own.fadeIn.map { time(frame($0)) }
+            own.fadeOut = own.fadeOut.map { time(frame($0)) }
+            let (names, notes) = ([marker.label].filter { !$0.isEmpty }, [marker.note].filter { !$0.isEmpty })
+            if let end = marks.indices.last, marks[end].frame == start {
+                marks[end].length = max(marks[end].length, length)
+                marks[end].names += names
+                marks[end].notes += notes
+                // the longest of each, as they're all there at once
+                let there = fades[end].fades
+                own.fadeIn = max(there.fadeIn ?? Ticks(0), own.fadeIn ?? Ticks(0))
+                own.fadeOut = max(there.fadeOut ?? Ticks(0), own.fadeOut ?? Ticks(0))
+                fades[end] = (time(start), time(marks[end].length), own)
+            } else {
+                marks.append(
+                    .init(
+                        frame: start, length: length, names: names, notes: notes,
+                        colour: marker.colour ?? lane.colour))
+                fades.append((time(start), time(length), own))
+            }
+        }
+        keys = Levels(fades, least: time(1)).keys.map { .init(frame: frame($0.time), level: $0.level, curve: $0.curve) }
+    }
 }
 
 extension SongSheet {
@@ -125,40 +181,42 @@ extension SongSheet {
             }
         }
 
-        // It keeps one marker in each frame, so those in the same frame are one.
-        var markers: [(frame: Int64, end: Int64, names: [String], notes: [String], colour: String?)] = []
-        func add(_ name: String, _ note: String, _ colour: String?, _ time: Ticks, _ length: Ticks?) {
-            let end = frame(time + (length ?? Ticks(0)))
-            markers.append((frame(time), end, [name], note.isEmpty ? [] : [note], colour))
+        func marker(_ name: String, _ note: String, _ colour: String?, _ frame: Int64, _ length: Int64) -> XML {
+            let end = length > 0 ? "\(frame + length)" : "-1"
+            let parts = [XML("comment", note), XML("name", name), XML("in", "\(frame)"), XML("out", end)]
+            return XML("marker", parts + (Self.premiereColour(colour).map { [XML("pproColor", "\($0)")] } ?? []))
         }
-        for section in sections where settings.hasSections {
-            add(section.label, "", section.colour, section.time, section.end - section.time)
+        let marks = (settings.hasSections ? sections : []).map { one in
+            marker(one.label, "", one.colour, frame(one.time), max(0, frame(one.end) - frame(one.time)))
         }
-        for lane in lanes {
-            for one in lane.markers {
-                let name = one.label.isEmpty ? lane.name : "\(lane.name): \(one.label)"
-                add(name, one.note, one.colour ?? lane.colour, one.time, one.length)
-            }
-        }
-        // sections before lanes, and those in order, where they're together
-        let order = markers.indices.sorted { (markers[$0].frame, $0) < (markers[$1].frame, $1) }
-        var joined: [(frame: Int64, end: Int64, names: [String], notes: [String], colour: String?)] = []
-        for marker in order.map({ markers[$0] }) {
-            if let last = joined.indices.last, joined[last].frame == marker.frame {
-                joined[last].end = max(joined[last].end, marker.end)
-                joined[last].names += marker.names.filter { !joined[last].names.contains($0) }
-                joined[last].notes += marker.notes
-            } else {
-                joined.append(marker)
-            }
-        }
-        let marks = joined.map { one in
-            XML(
-                "marker",
+        // Each lane is a clear still on a track of its own, with the lane's
+        // markers, whose opacity follows the fades. The first is at the top.
+        let end = max(1, frame(longest))
+        var lanes: [XML] = []
+        for (place, lane) in self.lanes.enumerated().reversed() where !lane.markers.isEmpty {
+            guard let clear = settings.clear else { break }
+            let lane = EditLane(lane, rate: rate, last: end)
+            let path = "file://localhost" + clear.absoluteURL.path(percentEncoded: true)
+            let file = XML(
+                "file",
                 [
-                    XML("comment", one.notes.joined(separator: "\n")), XML("name", one.names.joined(separator: ", ")),
-                    XML("in", "\(one.frame)"), XML("out", one.end > one.frame ? "\(one.end)" : "-1"),
-                ] + (Self.premiereColour(one.colour).map { [XML("pproColor", "\($0)")] } ?? []))
+                    XML("name", clear.lastPathComponent), XML("pathurl", path), rates,
+                    XML("media", [XML("video", [picture])]),
+                ], ["id": "file-lane-\(place + 1)"])
+            let markers = lane.marks.map { mark in
+                let name = mark.names.isEmpty ? lane.lane.name : mark.names.joined(separator: ", ")
+                return marker(name, mark.notes.joined(separator: "\n"), mark.colour, mark.frame, mark.length)
+            }
+            let about = [
+                // so that each is an item of its own, with its own markers
+                XML("masterclipid", "lane-\(place + 1)"), XML("name", lane.lane.name), XML("enabled", "TRUE"),
+                XML("duration", "\(end)"), rates, XML("start", "0"), XML("end", "\(end)"), XML("in", "0"),
+                XML("out", "\(end)"), XML("stillframe", "TRUE"), XML("alphatype", "straight"), file,
+                Self.opacity(lane.keys, last: end),
+            ]
+            let label = Self.nearest(lane.lane.colour, in: Self.premiereLabels.map(\.colour))
+            let labels = label.map { [XML("labels", [XML("label2", Self.premiereLabels[$0].name)])] } ?? []
+            lanes.append(XML("track", [XML("clipitem", about + markers + labels, ["id": "lane-\(place + 1)"])]))
         }
 
         let begin = Timecode(at: (start ?? Ticks(0)) + half, rate: rate)
@@ -169,11 +227,44 @@ extension SongSheet {
                 XML("displayformat", rate.isDrop ? "DF" : "NDF"),
             ])
         let audio = [XML("numOutputChannels", "2"), XML("format", [sound])] + sounds
-        let media = XML("media", [XML("video", [XML("format", [picture])] + pictures), XML("audio", audio)])
+        let media = XML("media", [XML("video", [XML("format", [picture])] + pictures + lanes), XML("audio", audio)])
         let about = [XML("name", name), XML("duration", "\(max(1, frame(longest)))"), rates, timecode, media]
         let sequence = XML("sequence", about + marks, ["id": "sequence-1"])
         return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE xmeml>\n"
             + XML("xmeml", [sequence], ["version": "4"]).text()
+    }
+
+    /// Its clip colours, as they come.
+    static let premiereLabels: [(name: String, colour: String)] = [
+        ("Violet", "#3E0AAE"), ("Iris", "#004B67"), ("Caribbean", "#2A5507"), ("Lavender", "#751187"),
+        ("Cerulean", "#05555B"), ("Forest", "#3D4A00"), ("Rose", "#8C0235"), ("Mango", "#893A04"),
+        ("Purple", "#6100B7"), ("Blue", "#122D9A"), ("Teal", "#014E45"), ("Magenta", "#840D58"),
+        ("Tan", "#6F5A45"), ("Green", "#0D5D27"), ("Brown", "#5D3B06"), ("Yellow", "#6F6619"),
+    ]
+
+    /// Its keyframes come in straight, however they're written.
+    private static func opacity(_ keys: [EditLane.Key], last: Int64) -> XML {
+        var said: [(frame: Int64, level: Double)] = []
+        for (place, key) in keys.enumerated() where key.frame <= last {
+            said.append((key.frame, key.level))
+            // one that holds and then jumps needs saying again just before
+            let next = place + 1 < keys.count ? keys[place + 1] : nil
+            if key.curve == .hold, let next, next.level != key.level, next.frame - 1 > key.frame, next.frame <= last {
+                said.append((next.frame - 1, key.level))
+            }
+        }
+        let parts = said.map {
+            XML("keyframe", [XML("when", "\($0.frame)"), XML("value", String(format: "%.2f", $0.level * 100))])
+        }
+        let about = [
+            XML("parameterid", "opacity"), XML("name", "opacity"), XML("valuemin", "0"), XML("valuemax", "100"),
+            XML("value", "0"),
+        ]
+        let effect = [
+            XML("name", "Opacity"), XML("effectid", "opacity"), XML("effectcategory", "motion"),
+            XML("effecttype", "motion"), XML("mediatype", "video"), XML("parameter", about + parts),
+        ]
+        return XML("filter", [XML("effect", effect)])
     }
 
     private static func level(_ gain: Double) -> XML {
@@ -252,11 +343,18 @@ extension SongSheet {
         var label: Int
     }
     private struct Layer: Encodable {
+        var id: String
         var name: String
         var label: Int
         var marks: [Mark]
+        /// When, how far up out of 100, and how it goes to the next.
+        var times: [Double]
+        var levels: [Double]
+        /// 0 holds, 1 is linear and 2 is eased.
+        var curves: [Int]
     }
     private struct Footage: Encodable {
+        var id: String
         var name: String
         /// Escaped, as After Effects takes a path to be.
         var path: String
@@ -265,6 +363,7 @@ extension SongSheet {
         var level: Double
     }
     private struct Comp: Encodable {
+        var id: String
         var name: String
         var width: Int
         var height: Int
@@ -278,54 +377,50 @@ extension SongSheet {
     }
 
     /// A script that makes a comp: the sections are its markers, each lane is a
-    /// null with markers of its own, and the stems are layers.
+    /// null with markers of its own and a slider that follows its fades, and the
+    /// stems are layers. Run in a project that has the song from before, it
+    /// changes what's there, so what's been tied to the nulls still is.
     public func afterEffects(_ settings: EditSettings) throws -> String {
         let rate = rate ?? .fps25
+        let frames = rate.isDrop ? 30_000.0 / 1001 : Double(rate.nominal)
+        let longest = max(length, stems.map(\.length).max() ?? length)
+        // Whole frames, or it leaves the last part of one off; and three hours
+        // is the longest a comp can be.
+        let last = min((max(longest.seconds, 1) * frames - 0.001).rounded(.up), (10_800 * frames).rounded(.down))
         func label(_ colour: String?) -> Int {
             Self.nearest(colour, in: Self.afterEffectsLabels).map { $0 + 1 } ?? 0
         }
-        // A layer has one marker at a time, so those in the same frame are one.
-        func joined(_ marks: [Mark]) -> [Mark] {
-            var all: [Mark] = []
-            for mark in marks.sorted(by: { $0.time < $1.time }) {
-                if let last = all.last, mark.time - last.time < Ticks(rate.ticksPerFrame / 2).seconds {
-                    all[all.count - 1].text = [last.text, mark.text].filter { !$0.isEmpty }.joined(separator: ", ")
-                    all[all.count - 1].length = max(last.length, mark.length)
-                } else {
-                    all.append(mark)
-                }
+        func marks(_ lane: EditLane) -> [Mark] {
+            lane.marks.map { mark in
+                Mark(
+                    time: Double(mark.frame) / frames, length: Double(mark.length) / frames,
+                    text: ([mark.names.joined(separator: ", ")] + mark.notes).filter { !$0.isEmpty }
+                        .joined(separator: "\n"),
+                    label: label(mark.colour))
             }
-            return all
         }
         let files = stems.compactMap { stem -> Footage? in
             guard let url = settings.path(stem) else { return nil }
             return Footage(
-                name: stem.name, path: url.absoluteURL.path(percentEncoded: true), isMuted: stem.isMuted,
+                id: stem.id, name: stem.name, path: url.absoluteURL.path(percentEncoded: true), isMuted: stem.isMuted,
                 level: stem.gain > 0 ? 20 * log10(stem.gain) : -192)
         }
-        let parts = sections.map { section in
-            Mark(
-                time: section.time.seconds, length: (section.end - section.time).seconds, text: section.label,
-                label: label(section.colour))
-        }
+        let parts = Lane(
+            name: "Sections",
+            markers: sections.map {
+                Marker(name: $0.label, colour: $0.colour, time: $0.time, length: $0.end - $0.time)
+            })
         let layers = lanes.map { lane in
-            let marks = lane.markers.map { one in
-                Mark(
-                    time: one.time.seconds, length: one.length?.seconds ?? 0,
-                    text: [one.label, one.note].filter { !$0.isEmpty }.joined(separator: "\n"),
-                    label: label(one.colour ?? lane.colour))
-            }
-            return Layer(name: lane.name, label: label(lane.colour), marks: joined(marks))
+            let edit = EditLane(lane, rate: rate, last: Int64(last))
+            return Layer(
+                id: lane.id, name: lane.name, label: label(lane.colour), marks: marks(edit),
+                times: edit.keys.map { Double($0.frame) / frames }, levels: edit.keys.map { $0.level * 100 },
+                curves: edit.keys.map { $0.curve == .hold ? 0 : $0.curve == .linear ? 1 : 2 })
         }
-        let longest = max(length, stems.map(\.length).max() ?? length)
-        let frames = rate.isDrop ? 30_000.0 / 1001 : Double(rate.nominal)
         let comp = Comp(
-            name: name, width: settings.width, height: settings.height,
-            rate: frames, isDrop: rate.isDrop, start: start?.seconds ?? 0,
-            // whole frames, or it leaves the last part of one off; and three
-            // hours is the longest a comp can be
-            length: min((max(longest.seconds, 1) * frames - 0.001).rounded(.up) / frames, 10_800),
-            sections: settings.hasSections ? joined(parts) : [],
+            id: id, name: name, width: settings.width, height: settings.height, rate: frames, isDrop: rate.isDrop,
+            start: start?.seconds ?? 0, length: last / frames,
+            sections: settings.hasSections ? marks(EditLane(parts, rate: rate, last: Int64(last))) : [],
             lanes: layers, files: files)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -342,22 +437,34 @@ extension SongSheet {
 
     private static let script = """
         // Made by Markery. In After Effects, choose File > Scripts > Run Script File.
+        // Run a newer one in the same project and it changes what this made. To follow
+        // a lane, use thisComp.layer("Kick").effect("Level")("Slider") in an expression:
+        // it's from 0 to 100.
         (function () {
             var song = $SONG$;
             var missing = [];
+            var GREEN = 9;
 
-            function mark(property, marks) {
+            // What this made before says so in its comment.
+            function tag(id) { return id ? "Markery " + id : ""; }
+
+            // Only Markery's own are replaced: anybody else's stay.
+            function mark(property, marks, moved) {
+                for (var k = property.numKeys; k > 0; k--) {
+                    if (property.keyValue(k).getParameters().markery) { property.removeKey(k); }
+                }
                 for (var i = 0; i < marks.length; i++) {
                     var value = new MarkerValue(marks[i].text);
                     value.duration = marks[i].length;
+                    value.setParameters({ markery: "1" });
                     // not in older versions
                     try { value.label = marks[i].label; } catch (e) {}
-                    property.setValueAtTime(marks[i].time, value);
+                    property.setValueAtTime(marks[i].time + moved, value);
                 }
             }
 
             function nothing(comp, name, label) {
-                var layer = comp.layers.addNull(song.length);
+                var layer = comp.layers.addNull(comp.duration);
                 layer.name = name;
                 layer.label = label;
                 layer.guideLayer = true;
@@ -365,41 +472,97 @@ extension SongSheet {
                 return layer;
             }
 
+            function follow(layer, lane, moved) {
+                var effects = layer.property("ADBE Effect Parade");
+                var effect = null;
+                for (var e = 1; e <= effects.numProperties; e++) {
+                    var one = effects.property(e);
+                    if (one.matchName === "ADBE Slider Control" && one.name === "Level") { effect = one; }
+                }
+                if (!effect) {
+                    effect = effects.addProperty("ADBE Slider Control");
+                    effect.name = "Level";
+                }
+                var slider = effect.property(1);
+                while (slider.numKeys > 0) { slider.removeKey(slider.numKeys); }
+                if (lane.times.length === 0) { slider.setValue(0); return; }
+                var times = [];
+                for (var t = 0; t < lane.times.length; t++) { times.push(lane.times[t] + moved); }
+                slider.setValuesAtTimes(times, lane.levels);
+                var types = [KeyframeInterpolationType.HOLD, KeyframeInterpolationType.LINEAR, KeyframeInterpolationType.BEZIER];
+                var ease = [new KeyframeEase(0, 100 / 3)];
+                for (var k = 1; k <= slider.numKeys; k++) {
+                    var after = lane.curves[k - 1];
+                    var before = k > 1 ? lane.curves[k - 2] : after;
+                    if (before === 2 || after === 2) { slider.setTemporalEaseAtKey(k, ease, ease); }
+                    // it can only hold on the way out
+                    slider.setInterpolationTypeAtKey(k, types[before === 0 ? 1 : before], types[after]);
+                }
+            }
+
             app.beginUndoGroup("Import " + song.name + " from Markery");
             try {
                 if (!app.project) { app.newProject(); }
-                var folder = app.project.items.addFolder(song.name);
-                var comp = app.project.items.addComp(song.name, song.width, song.height, 1, song.length, song.rate);
-                comp.parentFolder = folder;
+                var comp = null;
+                var was = {};
+                for (var p = 1; p <= app.project.numItems; p++) {
+                    var one = app.project.item(p);
+                    if (song.id && one instanceof CompItem && one.comment === tag(song.id)) { comp = one; }
+                }
+                var folder;
+                if (comp) {
+                    folder = comp.parentFolder;
+                    if (comp.duration < song.length) { comp.duration = song.length; }
+                    for (var w = 1; w <= comp.numLayers; w++) {
+                        var layer = comp.layer(w);
+                        if (layer.comment.indexOf("Markery ") === 0) { was[layer.comment] = layer; }
+                    }
+                } else {
+                    folder = app.project.items.addFolder(song.name);
+                    comp = app.project.items.addComp(song.name, song.width, song.height, 1, song.length, song.rate);
+                    comp.parentFolder = folder;
+                    comp.comment = tag(song.id);
+                }
                 if (song.isDrop) { comp.dropFrame = true; }
                 comp.displayStartTime = song.start;
                 var imported = {};
                 for (var f = song.files.length - 1; f >= 0; f--) {
                     var about = song.files[f];
+                    if (about.id && was[tag(about.id)]) { continue; }
                     var item = imported[about.path];
                     if (!item) {
                         var file = new File(about.path);
                         try { if (file.exists) { item = app.project.importFile(new ImportOptions(file)); } } catch (e) {}
                         if (!item) { missing.push(about.name); continue; }
                         item.parentFolder = folder;
+                        if (!item.hasVideo) { item.label = GREEN; }
                         imported[about.path] = item;
                     }
-                    var layer = comp.layers.add(item);
-                    layer.name = about.name;
-                    if (layer.hasAudio) {
-                        layer.audioEnabled = !about.isMuted;
+                    var sound = comp.layers.add(item);
+                    sound.name = about.name;
+                    sound.comment = tag(about.id);
+                    if (!item.hasVideo) { sound.label = GREEN; }
+                    if (sound.hasAudio) {
+                        sound.audioEnabled = !about.isMuted;
                         if (about.level !== 0) {
-                            layer.property("Audio").property("Audio Levels").setValue([about.level, about.level]);
+                            sound.property("Audio").property("Audio Levels").setValue([about.level, about.level]);
                         }
                     }
                 }
                 for (var l = song.lanes.length - 1; l >= 0; l--) {
-                    var lane = nothing(comp, song.lanes[l].name, song.lanes[l].label);
-                    mark(lane.property("Marker"), song.lanes[l].marks);
+                    var lane = song.lanes[l];
+                    var layer = lane.id ? was[tag(lane.id)] : null;
+                    if (!layer) {
+                        layer = nothing(comp, lane.name, lane.label);
+                        layer.comment = tag(lane.id);
+                    }
+                    // one that's been moved along stays moved
+                    mark(layer.property("Marker"), lane.marks, layer.startTime);
+                    follow(layer, lane, layer.startTime);
                 }
                 if (song.sections.length > 0) {
                     // a comp's own markers came later than layers'
-                    mark(comp.markerProperty || nothing(comp, "Sections", 0).property("Marker"), song.sections);
+                    mark(comp.markerProperty || nothing(comp, "Sections", 0).property("Marker"), song.sections, 0);
                 }
                 comp.openInViewer();
             } finally {

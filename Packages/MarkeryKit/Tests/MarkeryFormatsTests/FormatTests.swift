@@ -46,7 +46,10 @@ func sample() -> SongSheet {
 }
 
 @Test(arguments: TimeStyle.allCases) func aTableComesBack(_ style: TimeStyle) throws {
-    let sheet = sample()
+    var sheet = sample()
+    sheet.sections[1].fadeIn = seconds(2)
+    sheet.lanes[0].fades = Fades(fadeOut: seconds(1))
+    sheet.lanes[0].markers[1].fades = Fades(fadeIn: seconds(0.4), fadeOut: seconds(0))
     let back = try SongSheet(csv: sheet.csv(style), name: "Paper Lanterns", rate: .fps25)
     #expect(back.sections.map(\.name) == ["Intro", "Verse 1"] && back.sections[1].end == seconds(60))
     #expect(back.lanes.map(\.name) == ["Lighting", "Video"])
@@ -56,6 +59,9 @@ func sample() -> SongSheet {
         back.lanes[1].markers == [
             .init(name: "Lanterns, rising", colour: "#30A46C", time: seconds(5), length: seconds(6))
         ])
+    #expect(back.sections.map(\.fadeIn) == [nil, seconds(2)])
+    #expect(back.lanes[0].markers.map(\.fades.fadeIn) == [nil, seconds(0.4), nil])
+    #expect(back.lanes[0].markers.map(\.fades.fadeOut) == [seconds(1), seconds(0), seconds(1)])
     #expect(back.lanes[0].markers[0].time.seconds == (style == .timecode ? 0.52 : 0.5), "0.5 s isn't on a frame")
     #expect(back.start == (style == .timecode ? seconds(3_600) : nil) && back.notices.isEmpty)
 }

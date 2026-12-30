@@ -47,6 +47,9 @@ extension Field where T == Ticks {
     public static var time: Self { .init("time") }
     public static var length: Self { .init("length") }
     public static var mediaStart: Self { .init("mediaStart") }
+    // see `Fades`
+    public static var fadeIn: Self { .init("fadeIn") }
+    public static var fadeOut: Self { .init("fadeOut") }
 }
 
 extension Field where T == [Ticks] {
@@ -71,6 +74,7 @@ extension Field where T == Bool {
     public static var muted: Self { .init("muted") }
     public static var solo: Self { .init("solo") }
     public static var ramp: Self { .init("ramp") }
+    public static var linear: Self { .init("linear") }
     public static var done: Self { .init("done") }
     public static var ordersDrums: Self { .init("ordersDrums") }
     public static var removed: Self { .init("removed") }

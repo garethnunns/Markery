@@ -116,6 +116,7 @@ struct EditDetails {
         "sends": "cue", "song": "song", "lane": "lane", "stemType": "type", "version": "version", "time": "time",
         "length": "length", "bpm": "tempo", "beats": "beats", "unit": "beat", "ramp": "ramp", "gain": "level",
         "muted": "mute", "solo": "solo", "done": "done", "frameRate": "frame rate",
+        "fadeIn": "fade in", "fadeOut": "fade out", "linear": "linear",
     ]
 
     private static func name(of item: Item, in project: Project) -> String {
@@ -136,6 +137,9 @@ struct EditDetails {
         case "solo": item[.solo] == true ? "on" : "off"
         case "done": item[.done] == true ? "on" : "off"
         case "ramp": item[.ramp] == true ? "on" : "off"
+        case "linear": item[.linear] == true ? "on" : "off"
+        case "fadeIn": item[.fadeIn].map { "\($0.seconds.formatted(.number.precision(.fractionLength(0...2)))) s" }
+        case "fadeOut": item[.fadeOut].map { "\($0.seconds.formatted(.number.precision(.fractionLength(0...2)))) s" }
         case "frameRate": item[.frameRate].map { "\($0)" }
         case "lane": item[.lane].flatMap { project[$0]?[.name] }
         case "stemType": item[.stemType].flatMap { project[$0]?[.name] }

@@ -55,12 +55,16 @@ func writeVideo(_ url: URL, frames: Int, rate: Int32 = 25) async throws {
         follower.show(document.stems[0].url)
         @MainActor func off() -> Double { follower.player.currentTime().seconds - transport.position }
         @MainActor func settle(within most: Double, rate: Float = 0) async throws {
+            // A busy computer can take seconds over one turn, so it's given
+            // enough of them as well as long enough.
             let end = ContinuousClock.now + .seconds(10)
+            var turns = 0
             repeat {
+                turns += 1
                 follower.follow()
                 try await Task.sleep(for: .milliseconds(20))
             } while (follower.player.currentItem?.status != .readyToPlay || abs(off()) > most
-                || follower.player.rate != rate) && .now < end
+                || follower.player.rate != rate) && (.now < end || turns < 200)
             #expect(abs(off()) <= most, "\(off())")
             #expect(follower.player.rate == rate)
         }

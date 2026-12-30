@@ -27,6 +27,7 @@ Measured with `timeline-spike`: 16 waveforms and 2,000 markers, 1600 by 860 poin
 
 ## The app
 
+- `NSWindow` answers `undo:` and `redo:` itself, though no header says so, and it comes before the window's controller and delegate. The menu's Undo never reached the project until `PlayingWindow` took them over. Tests of a menu item send its action from a view, up the responder chain, rather than calling what it ends in.
 - SwiftUI's `dropDestination` only takes drops on what its view draws. On a `ContentUnavailableView` that was 400 by 200 in the middle of the window, so give it the whole space and a `contentShape` first. `DocumentTests` drops files on the real window, as AppKit would.
 - A drop is accepted before its files are handed over, so what it starts hasn't started yet when `performDragOperation` returns.
 - A menu takes the key of an item that's turned off, and does nothing with it. A shortcut with no modifier (Space to play) has to be passed over in the menu bar's `performKeyEquivalent` while text is being typed.
@@ -159,3 +160,6 @@ Found in 2027 (27.0.1).
 - Premiere's scripts give a clip's volume as 0.178 for 0 dB, as the most is 15 dB.
 - A new comp in After Effects at 29.97 doesn't count in drop frame until `comp.dropFrame` is set. `timeToCurrentFormat` ignores that setting; `displayStartFrame` shows what's right.
 - After Effects rounds a comp's length down to a whole frame.
+- Premiere's import takes colours and opacity keyframes for a still, and neither for a colour matte (`generatoritem`). Clips with the same file share one item, and its markers, unless each has its own `masterclipid` and file id. Keyframes come in linear, however they're written.
+- After Effects keeps what `MarkerValue.setParameters` is given, and a layer's or comp's `comment`, so a script can tell what it made before.
+- `setTemporalEaseAtKey` turns a key to Bézier, so set how it interpolates after that.

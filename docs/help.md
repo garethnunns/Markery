@@ -134,6 +134,17 @@ Right-click a lane for its colour, and to link it to one of the song's stems. It
 
 Drag a lane by its name to move it, among the others or under any stem. That links it in the same way.
 
+### Fades
+
+A marker can fade in and out: a snare's flash, and how long it takes to go.
+
+- Right-click a lane and choose **Fades…** for all its markers, or right-click a marker for its own. If you've chosen several, it's for all of them.
+- Type seconds, or choose a number of beats. A marker with nothing typed has its lane's.
+- Fades are eased at both ends. Choose **Linear** for one speed all the way.
+- The shape is drawn on the timeline. Click a marker and drag the dots at the ends of its fades to change them. They snap as markers do.
+
+It comes up from the marker, stays up for the marker's length, then goes. If the next marker comes first, that one takes over. A section can fade in too: double-click it.
+
 ### Markers from a stem
 
 Right-click a stem and choose **Markers from Transients…** to add a marker where each sound starts, such as each kick. Slide **Sensitivity** until the lines are on the ones you want, then click **Add**.
@@ -229,6 +240,8 @@ Markery sends songs to grandMA3 through [MAson](https://github.com/garethnunns/M
 3. Choose what each lane becomes. **A cue for each marker** gives the lane a sequence for this song. **One cue, for all songs** suits something that happens over and over, like a kick: each marker fires the same cue.
 4. Read what it will do, then click **Send**.
 
+Cues have the [fades](#fades) of their markers, and sections their fade in.
+
 You can send a song again after changing it. The song's events are replaced, and your cues keep what you've programmed in them.
 
 ## Reaper
@@ -241,8 +254,16 @@ To bring one in, import its `.RPP` file as you would a song. To read the markers
 
 **File > Export > For Premiere…** and **File > Export > For After Effects…** take the song's audio, video, sections and the lanes you choose.
 
-- **Premiere**: import the file it makes. The song is a sequence, with the sections and markers on it. Premiere has one marker in a frame, so markers that are together become one, with all their names.
-- **After Effects**: in its own menus, choose File, Scripts and then Run Script File, then the script it makes. It adds a comp with the sections as its markers, and a layer of markers for each lane.
+- **Premiere**: import the file it makes. The song is a sequence, with the sections on it. Each lane has a track with a clear clip on, in the lane's colour, that has its markers and fades as they do. Replace the clip with a graphic of yours and it does the same.
+- **After Effects**: in its own menus, choose File, Scripts and then Run Script File, then the script it makes. It adds a comp with the sections as its markers. Each lane is a null, with its markers and a slider called Level that follows its fades from 0 to 100.
+
+To have something in After Effects follow a lane, use its slider in an expression, such as this for an opacity:
+
+```
+thisComp.layer("Kick").effect("Level")("Slider")
+```
+
+After changing the song, export it again and run the new script in the same project. The nulls' own markers and keyframes are replaced, and what follows them still does. Markers you've added are left, and a null you've moved along stays moved.
 
 Files that are copied into the project are copied again into a folder beside the export, so keep the two together.
 

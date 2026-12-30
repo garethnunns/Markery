@@ -34,9 +34,9 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Sections (Intro, Verse), numbered as the song's master cue list, to match the master stack in grandMA3 and the sections in Disguise | Done, and sent to grandMA3 as a sequence. Disguise is with the live links. |
 | Subsections (1.1) | Later. A section can have a number like 1.1 already. |
 | Patterns: mark something once, such as a synth line that comes round every few bars, and repeat it along the grid as far as it goes | Wanted for the first versions. Still to settle: whether changing a pattern changes it everywhere it's used. |
-| Fades in and out for markers, for a lane or one marker, snapping to beats: a snare's flash and how long it takes to go. Each is eased in and out unless it's set to linear. They're sent to grandMA3 as the cue's times, so the executor has them. | Later |
+| Fades in and out for markers, for a lane or one marker, snapping to beats: a snare's flash and how long it takes to go. Each is eased in and out unless it's set to linear. They're drawn on the timeline, where a marker's can be dragged. | Done, in all the exports but Reaper's, which has nowhere for them: keyframes in After Effects and Premiere, columns in a table, and the cue's times in grandMA3, so the executor has them. grandMA3 isn't told the curve. |
 | Those fades worked out from the sound when markers are made from transients: how fast each hit starts and dies away | Later |
-| A fade for each section, for grandMA3's main stack and Disguise | Later |
+| A fade for each section, for grandMA3's main stack and Disguise | Done for grandMA3. Disguise is with the live links. |
 | Notes, for a moment or the whole song | Done |
 | A list of all the markers and sections, to search, sort, go to and change, as in Reaper's marker manager. It follows the playhead. | Done |
 | Follow the playhead, or leave the timeline where it is | Done |
@@ -95,7 +95,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Reaper | ✓ | ✓ | ✓ | `.RPP` both ways (tracks, tempo, markers and regions), and reading the markers of an open project through its web interface, are done. The rest of the link is 0.5. |
 | grandMA3 | ✓ | ✓ | ✓ | Sending songs through [MAson](https://github.com/garethnunns/MAson) is done. Reading and the live link are 0.5. |
 | CSV and TSV | ✓ | ✓ | | Done, laid out as Reaper's |
-| Premiere, After Effects | | ✓ | | Done, and tried in Premiere and After Effects 2027 with made-up songs. The tests run After Effects' script against a stand-in, so a change to either is tried in the real one too. |
+| Premiere, After Effects | | ✓ | | Done, and tried in Premiere and After Effects 2027 with made-up songs. A lane is a null in After Effects, with a slider for expressions to follow, and a clear clip on its own track in Premiere. Run again, After Effects' script changes what's there. The tests run After Effects' script against a stand-in, so a change to either is tried in the real one too. |
 | Disguise, Pixera | ✓ | ✓ | ✓ | 0.5 |
 | Ableton, Logic, LiveEdit, CuePilot | ✓ | | | 0.5 |
 | CuePoints | ✓ | ✓ | | 0.5 |

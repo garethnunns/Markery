@@ -75,7 +75,7 @@ public enum FormatError: Error, Equatable {
 
 extension SongSheet {
     private enum Column: CaseIterable {
-        case id, time, end, length, name, number, note, colour, lane
+        case id, time, end, length, name, number, note, colour, lane, fadeIn, fadeOut
 
         var names: Set<String> {
             switch self {
@@ -88,6 +88,8 @@ extension SongSheet {
             case .note: ["note", "notes"]
             case .colour: ["color", "colour"]
             case .lane: ["lane", "track", "group", "type", "rulerlane"]
+            case .fadeIn: ["fadein", "infade"]
+            case .fadeOut: ["fadeout", "outfade"]
             }
         }
     }
@@ -127,21 +129,26 @@ extension SongSheet {
             var length = Self.time(cell(.length), rate: rate, grid: TempoMap())
             if let end = Self.time(cell(.end), rate: rate, grid: grid), end > time { length = end - time }
             let colour = Self.colour(cell(.colour))
+            let fades = Fades(
+                fadeIn: Self.time(cell(.fadeIn), rate: rate, grid: TempoMap()),
+                fadeOut: Self.time(cell(.fadeOut), rate: rate, grid: TempoMap()))
             // Reaper's regions are R1 and its markers M1.
             let isRegion = cell(.id).first == "R" || cell(.lane).lowercased() == "section"
             if isRegion, cell(.lane).isEmpty || cell(.lane).lowercased().hasPrefix("section") {
-                sections.append(
-                    Section(
-                        number: cell(.number), name: cell(.name), colour: colour, time: time,
-                        end: time + (length ?? Ticks(0))))
+                var section = Section(
+                    number: cell(.number), name: cell(.name), colour: colour, time: time,
+                    end: time + (length ?? Ticks(0)))
+                section.fadeIn = fades.fadeIn
+                sections.append(section)
                 continue
             }
             let lane = cell(.lane).isEmpty ? "Markers" : cell(.lane)
             if lanes[lane] == nil { order.append(lane) }
-            lanes[lane, default: Lane(name: lane)].markers.append(
-                Marker(
-                    number: cell(.number), name: cell(.name), note: cell(.note), colour: colour, time: time,
-                    length: length.flatMap { $0 > Ticks(0) ? $0 : nil }))
+            var marker = Marker(
+                number: cell(.number), name: cell(.name), note: cell(.note), colour: colour, time: time,
+                length: length.flatMap { $0 > Ticks(0) ? $0 : nil })
+            marker.fades = fades
+            lanes[lane, default: Lane(name: lane)].markers.append(marker)
         }
         self.lanes = order.compactMap { lanes[$0] }
         if markerCount + sections.count == 0 {
@@ -218,15 +225,14 @@ extension SongSheet {
                     thousandths / 1000 % 60, thousandths % 1000)
             }
         }
-        var rows = [["#", "Name", "Start", "End", "Length", "Color", "Lane", "Number", "Notes"]]
+        var rows = [["#", "Name", "Start", "End", "Length", "Color", "Lane", "Number", "Notes", "Fade In", "Fade Out"]]
         var lines: [(time: Ticks, row: [String])] = sections.enumerated().map { place, section in
             (
                 section.time,
                 [
                     "R\(place + 1)", section.name, text(section.time), text(section.end),
                     text(section.end - section.time, isLength: true), Self.plain(section.colour), "Section",
-                    section.number,
-                    "",
+                    section.number, "", section.fadeIn.map { text($0, isLength: true) } ?? "", "",
                 ]
             )
         }
@@ -242,6 +248,8 @@ extension SongSheet {
                 points += 1
                 id = "M\(points)"
             }
+            let whole = marker.fades.over(lane.fades)
+            let fades = [whole.fadeIn, whole.fadeOut].map { $0.map { text($0, isLength: true) } ?? "" }
             lines.append(
                 (
                     marker.time,
@@ -249,7 +257,7 @@ extension SongSheet {
                         id, marker.name, text(marker.time), marker.length.map { text(marker.time + $0) } ?? "",
                         marker.length.map { text($0, isLength: true) } ?? "",
                         Self.plain(marker.colour ?? lane.colour), lane.name, marker.number, marker.note,
-                    ]
+                    ] + fades
                 ))
         }
         rows += lines.enumerated().sorted { ($0.element.time, $0.offset) < ($1.element.time, $1.offset) }

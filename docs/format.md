@@ -60,12 +60,16 @@ Lengths and moments are whole numbers of ticks, 705,600,000 a second, from the s
 | `clip` | `track`, `version`, `media`, `time`: what a track plays in one version of the song. `mediaStart` is where in the file it starts and `length` how much it plays, or all of it if they're left out. A track with a clip in another version and none in this one isn't part of it. |
 | `media` | `name` (as imported), `extension`, `size` in bytes, `sample`, `sha256` if copied, `path` if linked, `length`, `sampleRate`, `channels` |
 | `stemType` | `name`, `icon` (an SF Symbol, or `snare`, which Markery draws), `colour`, `order`. The ones Markery starts with have the same `id` in all projects (`kick`, `backing-vocals`), so two people adding Kick add the same one. They're added when first used. |
-| `lane` | `name`, `colour`, `stemType`, `order`, `sends`: shared by the whole project, so Kick is the same lane in each song. One with a `stemType` is shown with the stem of that type and in its colour, a little lighter or darker for each after the first, whatever its own `colour` says. `below` puts it somewhere other than with its stem: under the first stem of the type with that `id`, under the stem with a name (`stem:Riser`, in capitals or not), or at the top (`top`). In a song with no stem of that name it's with its `stemType`, if it has one. Older projects can also have `untyped`: under the first stem with no type. |
-| `marker` | `song`, `lane`, `time`, `length`, `name`, `number`, `note`, `colour` and `sends` (the lane's, if left out) |
-| `section` | `song`, `time`, `number`, `name`, `colour`: lasts until the next. `number` is its cue number. One with none has the next whole number after the one before, or one between if that's taken (3.5). `sends` is the project's, if left out. |
+| `lane` | `name`, `colour`, `stemType`, `order`, `sends`, and its [fades](#fades): shared by the whole project, so Kick is the same lane in each song. One with a `stemType` is shown with the stem of that type and in its colour, a little lighter or darker for each after the first, whatever its own `colour` says. `below` puts it somewhere other than with its stem: under the first stem of the type with that `id`, under the stem with a name (`stem:Riser`, in capitals or not), or at the top (`top`). In a song with no stem of that name it's with its `stemType`, if it has one. Older projects can also have `untyped`: under the first stem with no type. |
+| `marker` | `song`, `lane`, `time`, `length`, `name`, `number`, `note`, `colour`, `sends` and [fades](#fades) (the lane's, if left out) |
+| `section` | `song`, `time`, `number`, `name`, `colour`: lasts until the next. `number` is its cue number. One with none has the next whole number after the one before, or one between if that's taken (3.5). `sends` is the project's, if left out. `fadeIn` is how long it takes to come in. |
 | `tempo` | `song`, `time`, `bpm`, `ramp`, `beats`, `unit`: see [the beat grid](#the-beat-grid) |
 | `lyric` | `song`, `time`, `length`, `text`, `words`: a line of the lyrics. `words` is a list of when each word starts, counted from `time`, with one for each word of `text` split at spaces. If it's left out, or there are more or fewer, it isn't known. |
 | `note` | `song`, `time` (left out for the whole song), `text`, `done` |
+
+### Fades
+
+`fadeIn` and `fadeOut` are lengths of time, on a lane or a marker. What a marker has comes up from its `time` over `fadeIn`, stays up until its `length` has passed since it started, and goes down over `fadeOut`. If the next marker in the lane comes first, that one carries on from how far up it was. Each fade is eased at both ends, `3x² - 2x³`, unless `linear` is true. A marker's own `false` is for one that's eased in a lane that's linear, and its own 0 for one with no fade in a lane that has one.
 
 ### The beat grid
 

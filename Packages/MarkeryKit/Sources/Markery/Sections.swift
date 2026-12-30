@@ -62,7 +62,7 @@ extension Document {
 
     func change(
         _ section: SongSection, name: String? = nil, number: String? = nil, colour: String? = nil, sends: String? = nil,
-        time: Ticks? = nil
+        fades: Fades? = nil, time: Ticks? = nil
     ) {
         var change = Change(section.id)
         if let name { change = change.setting(.name, name.trimmingCharacters(in: .whitespacesAndNewlines)) }
@@ -73,6 +73,7 @@ extension Document {
         if let sends, sends != section.item[.sends] ?? "" {
             change = change.setting(.sends, sends.isEmpty ? nil : sends)
         }
+        if let fades { change = change.setting(.fadeIn, fades.fadeIn) }
         if let time { change = change.setting(.time, limit(time, of: section)) }
         let what = section.name.isEmpty ? "section" : section.name
         edit(time != nil && name == nil ? "Move \(what)" : "Edit \(what)", [change])

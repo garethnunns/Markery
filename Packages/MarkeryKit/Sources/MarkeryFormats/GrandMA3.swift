@@ -26,6 +26,9 @@ public struct GrandMA3: Sendable {
         public struct Cue: Equatable, Sendable {
             public var number: Double
             public var name: String
+            /// In seconds, if Markery has them. If not, what's there is left.
+            public var inFade: Double?
+            public var outFade: Double?
         }
         public struct Event: Equatable, Sendable {
             public var time: Double
@@ -36,8 +39,8 @@ public struct GrandMA3: Sendable {
         /// Its number, if grandMA3 has it already.
         public var number: Int?
         public var newCues: [Cue] = []
-        /// Those whose names have changed.
-        public var renamed: [Cue] = []
+        /// Those whose names or fades have changed.
+        public var changed: [Cue] = []
         public var events: [Event] = []
         /// The track to use again, if the timecode has it.
         public var key: String?
@@ -112,9 +115,14 @@ public struct GrandMA3: Sendable {
             if let sequence = known.first(where: { $0.name == track.sequence }) {
                 track.number = sequence.no
                 let own: Sequence = try await get("sequences/\(sequence.no)")
-                let cues = Dictionary((own.cues ?? []).map { ($0.key, $0.name ?? "") }) { first, _ in first }
-                track.renamed = track.newCues.filter { cue in
-                    cues[Self.key(cue.number)].map { $0 != cue.name } ?? false
+                let cues = Dictionary((own.cues ?? []).map { ($0.key, $0) }) { first, _ in first }
+                func isOther(_ fade: Double?, _ there: Double?) -> Bool {
+                    fade.map { abs($0 - (there ?? 0)) > 0.005 } ?? false
+                }
+                track.changed = track.newCues.filter { cue in
+                    guard let there = cues[Self.key(cue.number)] else { return false }
+                    return (there.name ?? "") != cue.name || isOther(cue.inFade, there.inFade)
+                        || isOther(cue.outFade, there.outFade)
                 }
                 track.newCues.removeAll { cues[Self.key($0.number)] != nil }
                 let old = there?.tracks?.first { $0.target?.no == sequence.no }
@@ -132,7 +140,9 @@ public struct GrandMA3: Sendable {
         if sections, !sheet.sections.isEmpty {
             let own = sheet.sections.map { CueNumber.read($0.number) == nil ? "" : $0.number }
             let markers = zip(sheet.sections, CueNumber.fill(own)).map { section, number in
-                SongSheet.Marker(number: number, name: section.name, time: section.time)
+                var marker = SongSheet.Marker(number: number, name: section.name, time: section.time)
+                marker.fades.fadeIn = section.fadeIn
+                return marker
             }
             master = [track(of: .init(name: "Sections", markers: markers), .cues, sequence: tidy(sheet.name))]
         }
@@ -149,19 +159,25 @@ public struct GrandMA3: Sendable {
         var track = Track(lane: lane.name, sequence: sequence)
         switch style {
         case .hits:
-            track.newCues = [.init(number: 1, name: tidy(lane.name))]
+            track.newCues = [cue(1, tidy(lane.name), lane.fades)]
             track.events = markers.map { .init(time: $0.time.seconds, cue: 1) }
         case .cues:
             for (marker, number) in zip(markers, numbers(for: markers.map(\.number))) {
                 let name = marker.name.isEmpty ? "Cue \(key(number))" : tidy(marker.name)
                 // the same number twice is the same cue, fired again
                 if !track.newCues.contains(where: { $0.number == number }) {
-                    track.newCues.append(.init(number: number, name: name))
+                    track.newCues.append(cue(number, name, marker.fades.over(lane.fades)))
                 }
                 track.events.append(.init(time: marker.time.seconds, cue: number))
             }
         }
         return track
+    }
+
+    private static func cue(_ number: Double, _ name: String, _ fades: Fades) -> Track.Cue {
+        // grandMA3 has them to the hundredth
+        let seconds = { (fade: Ticks?) in fade.map { ($0.seconds * 100).rounded() / 100 } }
+        return .init(number: number, name: name, inFade: seconds(fades.fadeIn), outFade: seconds(fades.fadeOut))
     }
 
     /// The cue numbers for some markers: their own if they have ones grandMA3
@@ -210,16 +226,19 @@ public struct GrandMA3: Sendable {
         }
         for (done, track) in plan.tracks.enumerated() {
             await progress(Double(done + 1) / steps)
-            let cues = track.newCues.map { NewCue(number: $0.number, name: $0.name) }
+            let cues = track.newCues.map {
+                NewCue(number: $0.number, name: $0.name, inFade: $0.inFade, outFade: $0.outFade)
+            }
             let sequence: Int
             if let number = track.number {
                 sequence = number
                 if !cues.isEmpty {
                     let _: Ignored = try await send("POST", "sequences/\(number)/cues", ["cues": cues])
                 }
-                for cue in track.renamed {
+                for cue in track.changed {
                     let _: Ignored = try await send(
-                        "PATCH", "sequences/\(number)/cues/\(Self.key(cue.number))", ["name": cue.name])
+                        "PATCH", "sequences/\(number)/cues/\(Self.key(cue.number))",
+                        CueChange(name: cue.name, inFade: cue.inFade, outFade: cue.outFade))
                 }
             } else {
                 let new: Numbered = try await send("POST", "sequences", NewSequence(name: track.sequence, cues: cues))
@@ -278,6 +297,8 @@ public struct GrandMA3: Sendable {
         struct Cue: Decodable {
             var number: Double?
             var name: String?
+            var inFade: Double?
+            var outFade: Double?
             var key: String { number.map(GrandMA3.key) ?? "" }
         }
         var no: Int
@@ -291,6 +312,13 @@ public struct GrandMA3: Sendable {
     private struct NewCue: Encodable {
         var number: Double
         var name: String
+        var inFade: Double?
+        var outFade: Double?
+    }
+    private struct CueChange: Encodable {
+        var name: String
+        var inFade: Double?
+        var outFade: Double?
     }
     private struct NewSequence: Encodable {
         var name: String

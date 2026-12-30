@@ -115,10 +115,10 @@ private func longer(_ url: URL) throws {
         let first = Set([document.lanes[0].id])
         try await document.export(to: url, for: .premiere, sections: true, lanes: first, media: true)
         let xml = try XMLDocument(contentsOf: url)
-        #expect(try xml.nodes(forXPath: "//marker").count == 1)
+        #expect(try xml.nodes(forXPath: "//clipitem/marker").count == 1)
         #expect(try xml.nodes(forXPath: "//sequence/media/video/format//width").first?.stringValue == "64")
         let paths = try xml.nodes(forXPath: "//file/pathurl").compactMap(\.stringValue)
-        #expect(paths.count == 3)
+        #expect(paths.count == 4 && paths.contains { $0.hasSuffix("Clear%2064x64.png") })
         for path in paths {
             let file = try #require(URL(string: path)).path
             #expect(FileManager.default.fileExists(atPath: file) && !file.contains(".markery/"))

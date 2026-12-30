@@ -187,7 +187,8 @@ extension Document {
     }
 
     func change(
-        _ marker: Marker, name: String, number: String, note: String, sends: String? = nil, time: Ticks
+        _ marker: Marker, name: String, number: String, note: String, sends: String? = nil, fades: Fades? = nil,
+        time: Ticks
     ) {
         let tidy = { (text: String) in
             let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -196,6 +197,7 @@ extension Document {
         var change = Change(marker.id).setting(.name, tidy(name)).setting(.number, tidy(number))
             .setting(.note, tidy(note)).setting(.time, time)
         if let sends { change = change.setting(.sends, tidy(sends)) }
+        if let fades { change = fades.setting(change) }
         edit("Edit marker", [change])
     }
 

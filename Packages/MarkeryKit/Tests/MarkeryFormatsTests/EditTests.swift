@@ -31,39 +31,52 @@ private func song() -> SongSheet {
 @Test func aSequenceForPremiere() throws {
     var settings = EditSettings { $0.url }
     (settings.width, settings.height) = (1280, 720)
+    settings.clear = URL(filePath: "/Music/Clear.png")
     let document = try XMLDocument(xmlString: song().premiere(settings))
     func values(_ path: String) throws -> [String] { try document.nodes(forXPath: path).map { $0.stringValue ?? "" } }
     #expect(try values("/xmeml/sequence/name") == ["Où & <Why>"])
     #expect(try values("/xmeml/sequence/duration") == ["1500"])
     #expect(try values("/xmeml/sequence/timecode/string") == ["01:00:00:00"])
     #expect(try values("/xmeml/sequence/timecode/frame") == ["90000"])
-    #expect(try values("/xmeml/sequence/marker/name") == ["1 Intro", "Kick: 4 Hit, Kick", "Kick: Off", "2 Verse"])
-    #expect(try values("/xmeml/sequence/marker/in") == ["0", "50", "75", "250"])
-    #expect(try values("/xmeml/sequence/marker/out") == ["250", "75", "-1", "1500"])
-    #expect(try values("/xmeml/sequence/marker[2]/comment") == ["\"Big\""])
+    #expect(try values("/xmeml/sequence/marker/name") == ["1 Intro", "2 Verse"])
+    #expect(try values("/xmeml/sequence/marker/in") == ["0", "250"])
+    #expect(try values("/xmeml/sequence/marker/out") == ["250", "1500"])
+    // the lane's are on its own clip, one to a frame
+    let lane = "//video/track[2]/clipitem"
+    #expect(try values(lane + "/marker/name") == ["4 Hit", "Off"])
+    #expect(try values(lane + "/marker/in") == ["50", "75"] && values(lane + "/marker/out") == ["75", "-1"])
+    #expect(try values(lane + "/marker[1]/comment") == ["\"Big\""])
+    #expect(try values(lane + "/labels/label2") == ["Blue"])
     // blue, green and red, after solid
-    #expect(try values("/xmeml/sequence/marker[2]/pproColor") == ["4294741314"])
-    #expect(try values("//video/track/clipitem/name") == ["Film"])
+    #expect(try values(lane + "/marker[1]/pproColor") == ["4294741314"])
+    #expect(try values(lane + "//keyframe/when") == ["0", "49", "50", "75", "76"])
+    #expect(try values(lane + "//keyframe/value") == ["0.00", "0.00", "100.00", "100.00", "0.00"])
+    #expect(try values("//video/track/clipitem/name") == ["Film", "Kick"])
     #expect(try values("//audio/track/clipitem/name") == ["Kick", "Kick", "Film"])
     // by another name, Premiere leaves the audio out
     #expect(try values("//audio/track/@currentExplodedTrackIndex") == ["0", "1", "0"])
     #expect(try values("//audio/track/enabled") == ["TRUE", "TRUE", "FALSE"])
     // each file is told once
     let paths = try values("//file/pathurl")
-    #expect(Set(paths) == ["file://localhost/Music/Kick%20drum%20100%25.wav", "file://localhost/Music/Film.mov"])
-    #expect(paths.count == 2)
-    #expect(try values("//file").count == 4)
-    #expect(try values("//file[media/video]/media/video/samplecharacteristics/width") == ["1280"])
+    #expect(
+        Set(paths) == [
+            "file://localhost/Music/Kick%20drum%20100%25.wav", "file://localhost/Music/Film.mov",
+            "file://localhost/Music/Clear.png",
+        ])
+    #expect(paths.count == 3)
+    #expect(try values("//file").count == 5)
+    #expect(try values("//file[media/video]/media/video/samplecharacteristics/width") == ["1280", "1280"])
     let ids = try values("//clipitem/@id")
     let links = try values("//linkclipref")
     #expect(Set(ids).count == ids.count && Set(links).isSubset(of: ids))
-    #expect(try values("//parameter/value") == ["0.5", "0.5"])
+    #expect(try values("//sequence/media/audio/track//parameter/value") == ["0.5", "0.5"])
 
     settings.hasSections = false
     settings.path = { _ in nil }
+    settings.clear = nil
     let bare = try XMLDocument(xmlString: song().premiere(settings))
     #expect(try bare.nodes(forXPath: "//clipitem").isEmpty)
-    #expect(try bare.nodes(forXPath: "//marker").count == 2)
+    #expect(try bare.nodes(forXPath: "//marker").isEmpty)
 }
 
 @Test func coloursAreTheOnesTheyLookLike() {
@@ -95,25 +108,47 @@ private func song() -> SongSheet {
     context.evaluateScript(
         """
         var made = { layers: [], marks: [], files: [], said: [], groups: 0 };
-        function MarkerValue(text) { this.text = text; }
+        function MarkerValue(text) {
+            this.text = text;
+            this.setParameters = function (all) { this.all = all; };
+            this.getParameters = function () { return this.all || {}; };
+        }
+        function CompItem() {}
+        function KeyframeEase() {}
+        var KeyframeInterpolationType = { HOLD: "hold", LINEAR: "linear", BEZIER: "bezier" };
         function File(path) { this.path = decodeURI(path); this.exists = path.indexOf("Film") < 0; }
         function ImportOptions(file) { this.file = file; }
         function alert(text) { made.said.push(text); }
         function property(owner) {
-            return { setValueAtTime: function (time, value) {
+            return { numKeys: 0, setValueAtTime: function (time, value) {
                 made.marks.push([owner, time, value.duration, value.text, value.label]);
             } };
         }
         function layer(name) {
             var levels = { setValue: function (value) { made.level = value; } };
-            return { name: name, hasAudio: true, property: function (wanted) {
+            var slider = {
+                numKeys: 0, setValue: function () {}, setTemporalEaseAtKey: function () {},
+                setValuesAtTimes: function (times, levels) {
+                    this.numKeys = times.length;
+                    made.keys = times.map(function (time, place) { return [time, levels[place]]; });
+                    made.curves = [];
+                },
+                setInterpolationTypeAtKey: function (key, before, after) { made.curves.push(after); }
+            };
+            return { name: name, hasAudio: true, startTime: 0, property: function (wanted) {
                 if (wanted === "Marker") { return property(this.name); }
+                if (wanted === "ADBE Effect Parade") {
+                    return { numProperties: 0, addProperty: function () {
+                        return { property: function () { return slider; } };
+                    } };
+                }
                 return { property: function () { return levels; } };
             } };
         }
         function add(name) { var one = layer(name); made.layers.unshift(one); return one; }
         var app = {
             project: {
+                numItems: 0,
                 items: {
                     addFolder: function (name) { return { name: name }; },
                     addComp: function (name, width, height, aspect, length, rate) {
@@ -145,4 +180,14 @@ private func song() -> SongSheet {
         value("made.marks.map(function (one) { return one.slice(0, 4); })")
             == "[[\"Kick\",2,1,\"4 Hit\\n\\\"Big\\\"\"],[\"Kick\",3,0,\"Off\"],[\"comp\",0,10,\"1 Intro\"],[\"comp\",10,50,\"2 Verse\"]]"
     )
+    #expect(value("made.keys") == "[[0,0],[2,100],[3,100],[3.04,0]]")
+    #expect(value("made.curves") == "[\"hold\",\"hold\",\"hold\",\"hold\"]")
+
+    var faded = song()
+    faded.lanes[0].fades = Fades(fadeOut: Ticks(seconds: 0.4))
+    faded.lanes[0].markers[2].fades = Fades(fadeIn: Ticks(seconds: 0.2), isLinear: true)
+    context.evaluateScript(try faded.afterEffects(settings))
+    #expect(problem == nil)
+    #expect(value("made.keys") == "[[0,0],[2,100],[3,100],[3.2,100],[3.6,0]]")
+    #expect(value("made.curves") == "[\"hold\",\"hold\",\"linear\",\"linear\",\"hold\"]")
 }
