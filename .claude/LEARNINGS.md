@@ -165,5 +165,7 @@ Found in 2027 (27.0.1).
 - A new comp in After Effects at 29.97 doesn't count in drop frame until `comp.dropFrame` is set. `timeToCurrentFormat` ignores that setting; `displayStartFrame` shows what's right.
 - After Effects rounds a comp's length down to a whole frame.
 - Premiere's import takes colours and opacity keyframes for a still, and neither for a colour matte (`generatoritem`). Clips with the same file share one item, and its markers, unless each has its own `masterclipid` and file id. Keyframes come in linear, however they're written.
+- A new text layer in After Effects has the look that was used last, so a script sets its size and colour. `keyValue` gives a text key with its look, so changing `text` and setting it again keeps how somebody styled it.
+- Premiere imports an `.srt` with `importFiles`, as captions. Its sequence XML has no way to hold any.
 - After Effects keeps what `MarkerValue.setParameters` is given, and a layer's or comp's `comment`, so a script can tell what it made before.
 - `setTemporalEaseAtKey` turns a key to Bézier, so set how it interpolates after that.

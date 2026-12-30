@@ -104,12 +104,18 @@ private func segment(_ text: String, _ from: Int, _ times: [Int]) -> String {
 
     let working = try tool(
         "echo '{\"transcription\": [\(segment(" Hello", 0, [117]))]}' | tr -d '\\001' > \"$out.json\"")
+    let (soFar, early) = AsyncStream.makeStream(of: Int.self)
     let (progress, tell) = AsyncStream.makeStream(of: Double?.self)
     let words = try await Transcriber.whisper(working, model: model).work(sound, english) {
         tell.yield($0)
-    } _: { _ in
+    } _: {
+        early.yield($0.count)
     }
     tell.finish()
+    early.finish()
+    var first: Int?
+    for await count in soFar where first == nil { first = count }
+    #expect(first == 1, "what's in one piece, before the next")
     #expect(words.map(\.text) == ["Hello", "Hello"])
     #expect(words.map { ($0.start * 10).rounded() } == [10, 78], "where its piece is in the song")
     #expect(words.map { ($0.end * 10).rounded() } == [22, 90], "no later than its piece")
