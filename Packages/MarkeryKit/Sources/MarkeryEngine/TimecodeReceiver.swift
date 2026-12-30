@@ -170,7 +170,8 @@ public final class TimecodeReceiver: Sendable {
         }
     }
 
-    public var clock: IncomingClock { state.withLock { $0.clock } }
+    /// Where it has got to by then, worked out before anything else can arrive.
+    public func state(at host: Double) -> IncomingClock.State { state.withLock { $0.clock.state(at: host) } }
 }
 
 private protocol TimecodeInput: Sendable { func close() }

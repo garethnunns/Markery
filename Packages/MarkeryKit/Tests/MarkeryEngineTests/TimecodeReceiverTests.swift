@@ -93,12 +93,12 @@ private func clock(_ speed: Double, from start: Timecode, for seconds: Double) -
     }
     // a busy computer can be a while reading them
     let last = IncomingClock.State.stopped(Timecode(frame: start.frame + 19, rate: .fps25))
-    for _ in 0..<250 where receiver.clock.state(at: HostClock.now) != last {
+    for _ in 0..<250 where receiver.state(at: HostClock.now) != last {
         try await Task.sleep(for: .milliseconds(20))
     }
-    #expect(receiver.clock.state(at: HostClock.now) == last)
+    #expect(receiver.state(at: HostClock.now) == last)
     receiver.listen(to: nil)
-    #expect(receiver.clock.state(at: HostClock.now) == .nothing)
+    #expect(receiver.state(at: HostClock.now) == .nothing)
 }
 
 extension ThisMacsMIDI {
@@ -123,10 +123,10 @@ extension ThisMacsMIDI {
             sender.use(.init())
             sender.follow(nil, start: start)
         }
-        for _ in 0..<100 where receiver.clock.state(at: HostClock.now) == .nothing {
+        for _ in 0..<100 where receiver.state(at: HostClock.now) == .nothing {
             try await Task.sleep(for: .milliseconds(20))
         }
-        #expect(receiver.clock.state(at: HostClock.now) == .stopped(start))
+        #expect(receiver.state(at: HostClock.now) == .stopped(start))
     }
 }
 

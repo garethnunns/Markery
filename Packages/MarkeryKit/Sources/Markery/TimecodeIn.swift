@@ -117,7 +117,7 @@ import Observation
         }
         if let problem = receiver.problem, problem != self.problem { self.problem = problem }
         let now = HostClock.now
-        let state = receiver.clock.state(at: now)
+        let state = receiver.state(at: now)
         let text: String? =
             switch state {
             case .nothing: nil

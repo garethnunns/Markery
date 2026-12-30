@@ -127,6 +127,10 @@ MAson's own `.claude/LEARNINGS.md` has grandMA3's quirks. What Markery has neede
 - A letter that isn't in English can be split across two tokens, so what it writes isn't always proper UTF-8 and has to be mended before it's read as JSON.
 - Turbo took 4 to 9 seconds for a minute of song, where Apple's took 1.4.
 
+## The thread checker
+
+- It can't see Swift counting who shares an array. A struct with an array in it, copied out of a `Mutex` and read outside, is reported as a race once the owner changes its own in place. Work out what's wanted inside the lock instead of handing a copy out.
+
 ## GitHub's compiler
 
 - It's slower than this Mac's, and gives up on long expressions that are fine here, one file at a time. To find them all at once, build into a folder of its own with `-Xswiftc -Xfrontend -Xswiftc -warn-long-expression-type-checking=100`, and split up what's slowest.
