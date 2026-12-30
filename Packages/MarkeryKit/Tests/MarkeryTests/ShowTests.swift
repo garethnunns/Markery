@@ -55,6 +55,25 @@ private func hits(_ seconds: Double) -> [Float] {
     return sound
 }
 
+/// Away from the main thread, which macOS needs to say what MIDI is plugged in
+/// to the tests that run beside these.
+private func record(in folder: URL) throws {
+    let sound = hits(40)
+    for name in ["First", "Second"] { try write(folder.appending(path: "In/\(name).wav"), [hits(12)]) }
+    var code = [Float](repeating: 0, count: Int(40 * rate))
+    for (at, start) in [(3, "02:00:00:00"), (18, "01:00:00:00")] {
+        code.replaceSubrange(
+            at * 48_000..<(at + 13) * 48_000, with: ltc(Timecode(start, rate: .fps25)!, seconds: 13))
+    }
+    let show = folder.appending(path: "Night One")
+    try write(show.appending(path: "60-LTC-0101.wav"), [code])
+    try write(show.appending(path: "61-Mix L-0101.wav"), [sound])
+    try write(show.appending(path: "62-Mix R-0101.wav"), [sound])
+    try write(
+        show.appending(path: "Camera.wav"),
+        [sound[96_000..<(36 * 48_000)].map { $0 * 0.4 + Float.random(in: -0.02...0.02) }])
+}
+
 /// A show of two songs that are in the project: One is played second. A desk
 /// has it on two files with the timecode on a third, and somebody's camera was
 /// started two seconds later.
@@ -63,8 +82,7 @@ private func hits(_ seconds: Double) -> [Float] {
     defer { Layouts.shared.last = layout }
     try await withDocument { document, songs in
         let folder = songs.deletingLastPathComponent()
-        let sound = hits(40)
-        for name in ["First", "Second"] { try write(folder.appending(path: "In/\(name).wav"), [hits(12)]) }
+        try await Task.detached { try record(in: folder) }.value
         document.offer([folder.appending(path: "In/First.wav"), folder.appending(path: "In/Second.wav")])
         try await wait { document.isScanning }
         document.performImport()
@@ -73,18 +91,7 @@ private func hits(_ seconds: Double) -> [Float] {
             document.edit("Start", [Change(song.id).setting(.startTimecode, "0\(place + 1):00:00:00")])
         }
 
-        var code = [Float](repeating: 0, count: Int(40 * rate))
-        for (at, start) in [(3, "02:00:00:00"), (18, "01:00:00:00")] {
-            code.replaceSubrange(
-                at * 48_000..<(at + 13) * 48_000, with: ltc(Timecode(start, rate: .fps25)!, seconds: 13))
-        }
         let show = folder.appending(path: "Night One")
-        try write(show.appending(path: "60-LTC-0101.wav"), [code])
-        try write(show.appending(path: "61-Mix L-0101.wav"), [sound])
-        try write(show.appending(path: "62-Mix R-0101.wav"), [sound])
-        try write(
-            show.appending(path: "Camera.wav"),
-            [sound[96_000..<(36 * 48_000)].map { $0 * 0.4 + Float.random(in: -0.02...0.02) }])
         document.offer([show])
         try await wait { document.isScanning }
         document.plan?.join()

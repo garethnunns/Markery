@@ -113,7 +113,7 @@ extension ThisMacsMIDI {
                 for word in packet.words() { heard.sync { words.append(word) } }
             }
         }
-        for _ in 0..<100 where heard.sync(execute: { words.isEmpty }) {
+        for _ in 0..<600 where heard.sync(execute: { words.isEmpty }) {
             sender.test(.program(channel: 0, program: 9))
             try await Task.sleep(for: .milliseconds(50))
         }
@@ -143,8 +143,8 @@ extension ThisMacsMIDI {
             _ = MIDIEventListAdd(&list, MemoryLayout<MIDIEventList>.size, packet, 0, 1, [word])
             return list
         }
-        // it's told of new ones a moment later
-        for _ in 0..<100 where heard.all.withLock({ $0.isEmpty }) {
+        // it's told of new ones a moment later, or once the main thread's free
+        for _ in 0..<600 where heard.all.withLock({ $0.isEmpty }) {
             var (cue, press) = (list(0x2090_0101), list(0x2090_3C64))
             MIDIReceivedEventList(own, &cue)
             MIDIReceivedEventList(controller, &press)

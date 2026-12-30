@@ -138,7 +138,7 @@ MAson's own `.claude/LEARNINGS.md` has grandMA3's quirks. What Markery has neede
 
 ## Core MIDI
 
-- What's plugged in later is only noticed, or even listed by `MIDIGetNumberOfSources`, if the app's first MIDI client was made on a thread that's running its run loop. Made on any other thread, nothing ever changes. `MIDISetup.start` makes the first one on the main thread, before anything else.
+- What's plugged in later is only noticed, or even listed by `MIDIGetNumberOfSources`, if the app's first MIDI client was made on a thread that's running its run loop. Made on any other thread, nothing ever changes. `MIDISetup.start` makes the first one on the main thread, before anything else. So a test that keeps the main thread busy fails the MIDI ones beside it, on a slow computer: on GitHub all the tests are one process.
 
 ## The thread checker
 
