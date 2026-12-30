@@ -12,7 +12,7 @@ What's being built, in order. Plans change: this is the current one. [Requiremen
 - [x] The beat grid: BPM, time signatures, ramps, tapping along and snapping
 - [x] Timecode out: LTC, MTC and Art-Net
 - [x] Reaper, grandMA3 (through [MAson](https://github.com/garethnunns/MAson)) and CSV
-- [ ] Layouts to save and recall
+- [x] Layouts to save and recall
 
 ## After that
 

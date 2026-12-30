@@ -850,7 +850,9 @@ extension RemoteHost {
         guard let target = window(document)?.windowController as? ProjectWindow, let menu = menu() else { return [] }
         let menus = menu.items.filter { ["Markers", "View", "Playback"].contains($0.submenu?.title) }
         func inside(_ menu: NSMenu, _ path: String) -> [MenuCommand] {
-            menu.items.flatMap { item -> [MenuCommand] in
+            // some are only filled in as they open
+            menu.delegate?.menuNeedsUpdate?(menu)
+            return menu.items.flatMap { item -> [MenuCommand] in
                 if let submenu = item.submenu { return inside(submenu, "\(path)\(item.title) > ") }
                 guard let action = item.action, target.responds(to: action), !item.isHidden, !item.title.hasSuffix("…")
                 else { return [] }

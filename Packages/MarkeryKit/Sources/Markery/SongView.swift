@@ -454,7 +454,7 @@ private struct StemRow: View {
         Button("Rename") { isRenaming = true }.disabled(!document.canEdit)
         Button("Show Details") {
             if !isChosen { document.choose(stem) }
-            document.panel = .stem
+            document.layout.show(.stem)
         }
         Menu("Type") {
             Button("None") { document.setType(nil, of: [stem]) }

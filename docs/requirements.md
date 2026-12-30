@@ -68,7 +68,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 
 | What | Status |
 | --- | --- |
-| Panels to arrange as wanted, with layouts to save and recall | 0.1 |
+| Panels to arrange as wanted, with layouts to save and recall | Done: the songs, markers, notes and stem details go to the left, right or bottom |
 | More than one screen | 0.2 |
 | Control it by REST, from the same Mac | Done: [remote control](api.md) |
 | Control it by MIDI, OSC, sACN and Art-Net, and from other computers, with a password | 0.2 |

@@ -182,7 +182,7 @@ final class RulerView: SeekingView {
     override func mouseDown(with event: NSEvent) {
         if let note = note(at: convert(event.locationInWindow, from: nil)) {
             pressedNote = true
-            document.panel = .notes
+            document.layout.show(.notes)
             return document.goTo(note)
         }
         super.mouseDown(with: event)

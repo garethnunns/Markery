@@ -92,9 +92,14 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func nextSection(_ sender: Any?) { project.goToSection(1) }
     @objc func previousSection(_ sender: Any?) { project.goToSection(-1) }
     @objc func addNote(_ sender: Any?) { project.askForNote() }
-    @objc func toggleMarkers(_ sender: Any?) { project.panel = project.panel == .markers ? nil : .markers }
-    @objc func toggleNotes(_ sender: Any?) { project.panel = project.panel == .notes ? nil : .notes }
-    @objc func toggleStem(_ sender: Any?) { project.panel = project.panel == .stem ? nil : .stem }
+    @objc func toggleSongs(_ sender: Any?) { project.layout.toggle(.songs) }
+    @objc func toggleMarkers(_ sender: Any?) { project.layout.toggle(.markers) }
+    @objc func toggleNotes(_ sender: Any?) { project.layout.toggle(.notes) }
+    @objc func toggleStem(_ sender: Any?) { project.layout.toggle(.stem) }
+    @objc func useLayout(_ item: NSMenuItem) {
+        if let named = Layouts.shared.all.first(where: { $0.name == item.title }) { project.layout = named.layout }
+    }
+    @objc func saveLayout(_ sender: Any?) { project.savesLayout = true }
     @objc func followPlayhead(_ sender: Any?) { project.followsPlayhead.toggle() }
     @objc func toggleLoop(_ sender: Any?) { project.toggleLoop() }
     @objc func tapTempo(_ sender: Any?) { project.tap() }
@@ -164,14 +169,21 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             item.state = project.transport.loop == nil ? .off : .on
             return project.song != nil
         case #selector(toggleNotes(_:)):
-            item.title = project.panel == .notes ? "Hide Notes" : "Show Notes"
+            item.title = project.layout.shows(.notes) ? "Hide Notes" : "Show Notes"
             return project.song != nil
         case #selector(toggleStem(_:)):
-            item.title = project.panel == .stem ? "Hide Stem Details" : "Show Stem Details"
+            item.title = project.layout.shows(.stem) ? "Hide Stem Details" : "Show Stem Details"
             return project.song != nil
         case #selector(toggleMarkers(_:)):
-            item.title = project.panel == .markers ? "Hide Marker List" : "Show Marker List"
+            item.title = project.layout.shows(.markers) ? "Hide Marker List" : "Show Marker List"
             return project.song != nil
+        case #selector(toggleSongs(_:)):
+            item.title = project.layout.shows(.songs) ? "Hide Songs" : "Show Songs"
+            return true
+        case #selector(useLayout(_:)):
+            let named = Layouts.shared.all.first { $0.name == item.title }
+            item.state = named?.layout == project.layout ? .on : .off
+            return named != nil
         case #selector(followPlayhead(_:)):
             item.state = project.followsPlayhead ? .on : .off
             return true

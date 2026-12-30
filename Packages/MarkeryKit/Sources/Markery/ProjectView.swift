@@ -9,11 +9,9 @@ struct ProjectView: View {
     @State private var showsTimecode = false
 
     var body: some View {
-        NavigationSplitView {
-            SongList(document: document).navigationSplitViewColumnWidth(min: 180, ideal: 230, max: 400)
-        } detail: {
-            VStack(spacing: 0) {
-                notices
+        VStack(spacing: 0) {
+            notices
+            Docks(document: document) {
                 detail.frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
                     // onto a song, they're its stems
@@ -30,6 +28,7 @@ struct ProjectView: View {
             ImportSheet(document: document)
         }
         .sheet(item: $document.splitAsked) { SplitSheet(document: document, stem: $0) }
+        .sheet(isPresented: $document.savesLayout) { SaveLayoutSheet(document: document) }
         .sheet(item: $document.exchange) {
             switch $0 {
             case .reaper: ReaperSheet(document: document)
@@ -49,19 +48,6 @@ struct ProjectView: View {
         if let song = document.song {
             // Kept from song to song: a new one each time takes far longer.
             SongView(document: document, song: song)
-                .inspector(
-                    isPresented: Binding(
-                        get: { document.panel != nil }, set: { if !$0 { document.panel = nil } })
-                ) {
-                    Group {
-                        switch document.panel {
-                        case .markers: MarkerList(document: document)
-                        case .stem: StemPanel(document: document)
-                        case .notes, nil: NotesPanel(document: document)
-                        }
-                    }
-                    .inspectorColumnWidth(min: 240, ideal: 380, max: 700)
-                }
         } else if document.project.all(.song).isEmpty {
             ContentUnavailableView {
                 Label("Drop Songs or Stems Here", systemImage: "waveform.badge.plus")
@@ -96,12 +82,18 @@ struct ProjectView: View {
             ? "Some changes to this project haven't arrived yet." : "Part of this project's history can't be read."
     }
 
-    private func shows(_ panel: Document.Panel) -> Binding<Bool> {
-        Binding(get: { document.panel == panel }, set: { document.panel = $0 ? panel : nil })
+    private func shows(_ panel: Panel) -> Binding<Bool> {
+        Binding(
+            get: { document.layout.shows(panel) },
+            set: { isOn in if isOn { document.layout.show(panel) } else { document.layout.hide(panel) } })
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         let transport = document.transport
+        ToolbarItem(placement: .navigation) {
+            Toggle("Songs", systemImage: Panel.songs.icon, isOn: shows(.songs)).help(
+                "The songs and lists", as: #selector(ProjectWindow.toggleSongs(_:)))
+        }
         ToolbarItemGroup(placement: .principal) {
             Button("Go to Start", systemImage: "backward.end.fill") { transport.seek(to: 0) }.help(
                 "Go to the start", as: #selector(ProjectWindow.goToStart(_:)))
@@ -177,6 +169,19 @@ struct ProjectView: View {
                 "This song's notes", as: #selector(ProjectWindow.toggleNotes(_:)))
             Toggle("Stem Details", systemImage: "slider.horizontal.3", isOn: shows(.stem))
                 .help("Type, colour and file of the stems you've chosen", as: #selector(ProjectWindow.toggleStem(_:)))
+            Menu {
+                ForEach(Layouts.shared.all, id: \.name) { named in
+                    Toggle(
+                        named.name,
+                        isOn: Binding(
+                            get: { document.layout == named.layout }, set: { _ in document.layout = named.layout }))
+                }
+                Divider()
+                Button("Save Layout…") { document.savesLayout = true }
+            } label: {
+                Label("Layouts", systemImage: "rectangle.3.group")
+            }
+            .menuIndicator(.hidden).help("Choose which panels are open and where")
         }
         ToolbarItem(placement: .primaryAction) {
             if document.isScanning {
@@ -201,7 +206,7 @@ private struct Notice: View {
     }
 }
 
-private struct SongList: View {
+struct SongList: View {
     @Bindable var document: Document
     @State private var renaming: String?
 
@@ -217,6 +222,7 @@ private struct SongList: View {
                 Section(document.lists.isEmpty ? "Songs" : "Not in a List") { ForEach(document.loose) { row($0) } }
             }
         }
+        .listStyle(.sidebar)
         .onDeleteCommand { if let song = document.song { document.remove(song) } }
         .dropDestination(for: URL.self) { urls, _ in
             document.offer(urls)

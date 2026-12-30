@@ -154,7 +154,7 @@ extension Document {
     /// Opens the notes, ready to type one for where the playhead is now.
     func askForNote() {
         noteTime = transport.position
-        panel = .notes
+        layout.show(.notes)
         noteAsked += 1
     }
 

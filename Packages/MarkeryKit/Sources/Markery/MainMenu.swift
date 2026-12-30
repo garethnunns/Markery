@@ -100,6 +100,10 @@ private final class MenuBar: NSMenu {
             item.tag = place
             return item
         }
+        let layouts = item("Layouts", nil)
+        layouts.submenu = NSMenu(title: "Layouts")
+        layouts.submenu?.delegate = LayoutMenu.shared
+        LayoutMenu.shared.menuNeedsUpdate(layouts.submenu!)
         // ⌘= too, as + is Shift and = on most keyboards
         let zoomIn = item("Zoom In", #selector(ProjectWindow.zoomIn(_:)), "=")
         zoomIn.isHidden = true
@@ -116,6 +120,8 @@ private final class MenuBar: NSMenu {
                 snapTo,
                 item("Follow Playhead", #selector(ProjectWindow.followPlayhead(_:)), "f", []),
                 .separator(),
+                layouts,
+                item("Show Songs", #selector(ProjectWindow.toggleSongs(_:)), "s", [.command, .control]),
                 item("Show Marker List", #selector(ProjectWindow.toggleMarkers(_:)), "m", [.command, .option]),
                 item("Show Notes", #selector(ProjectWindow.toggleNotes(_:)), "n", [.command, .option]),
                 item("Show Stem Details", #selector(ProjectWindow.toggleStem(_:)), "i", [.command, .option]),
@@ -153,11 +159,30 @@ private final class MenuBar: NSMenu {
         return menu
     }
 
-    private static func item(
+    fileprivate static func item(
         _ title: String, _ action: Selector?, _ key: String = "", _ modifiers: NSEvent.ModifierFlags = .command
     ) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
         item.keyEquivalentModifierMask = modifiers
         return item
+    }
+}
+
+/// The layouts there are now, and what to do with them.
+@MainActor private final class LayoutMenu: NSObject, NSMenuDelegate {
+    static let shared = LayoutMenu()
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        let layouts = Layouts.shared
+        let named = layouts.all.enumerated().map { place, named in
+            let key = place < 9 ? "\(place + 1)" : ""
+            return MainMenu.item(named.name, #selector(ProjectWindow.useLayout(_:)), key, [.command, .option])
+        }
+        let remove = MainMenu.item("Remove", nil)
+        remove.submenu = NSMenu(title: "Remove")
+        remove.submenu?.items = layouts.saved.map { named in ActionItem(named.name) { layouts.remove(named.name) } }
+        menu.items =
+            named + [.separator(), MainMenu.item("Save Layout…", #selector(ProjectWindow.saveLayout(_:)))]
+            + (layouts.saved.isEmpty ? [] : [remove])
     }
 }

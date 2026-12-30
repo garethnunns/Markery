@@ -94,11 +94,10 @@ import Observation
     /// The whole song's first, then in order of time.
     private(set) var notes: [Note] = []
     var chosenNote: String?
-    /// What's down the right. It's for this Mac, not the project.
-    enum Panel: String { case markers, notes, stem }
-    var panel = UserDefaults.standard.string(forKey: "panel").flatMap(Panel.init) {
-        didSet { UserDefaults.standard.set(panel?.rawValue, forKey: "panel") }
-    }
+    /// The panels round the timeline. It's for this Mac, not the project.
+    var layout = Layouts.shared.last { didSet { if layout != oldValue { Layouts.shared.last = layout } } }
+    /// Asking what to call a layout.
+    var savesLayout = false
     /// The same goes for this.
     var followsPlayhead = UserDefaults.standard.object(forKey: "followsPlayhead") as? Bool ?? true {
         didSet {
