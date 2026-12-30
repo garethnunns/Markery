@@ -53,16 +53,19 @@ extension ProjectFile {
         try perform("Go back to \"\(edit.label)\"", project.changes(back: project(after: edit), song: song))
     }
 
-    /// Takes back one edit, whoever made it, and leaves what's been changed
-    /// since.
-    @discardableResult public func takeBack(_ edit: Edit) throws -> Edit? {
-        try perform("Take back \"\(edit.label)\"", changes(takingBack: edit))
+    /// Whether there's anything of it left to undo.
+    public func canUndo(_ edit: Edit) -> Bool { canEdit && !changes(undoing: edit).isEmpty }
+
+    /// Whether it undid something, rather than doing it or redoing it.
+    func isUndo(_ edit: Edit) -> Bool {
+        var (isUndo, last) = (false, edit)
+        while let of = last.undoes, let earlier = edits.first(where: { $0.reference == of }), earlier.at < last.at {
+            (isUndo, last) = (!isUndo, earlier)
+        }
+        return isUndo
     }
 
-    /// Whether there's anything of it left to take back.
-    public func canTakeBack(_ edit: Edit) -> Bool { canEdit && !changes(takingBack: edit).isEmpty }
-
-    private func changes(takingBack edit: Edit) -> [Change] {
+    func changes(undoing edit: Edit) -> [Change] {
         let before = project(before: edit)
         return edit.set.compactMap { change in
             guard let now = project[change.id], now.kind != .person, now.kind != .media else { return nil }

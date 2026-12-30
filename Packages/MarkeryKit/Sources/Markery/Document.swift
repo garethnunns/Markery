@@ -676,7 +676,14 @@ import UniformTypeIdentifiers
     }
 
     func details(of edit: Edit) -> EditDetails {
-        EditDetails(edit, before: file.project(before: edit), after: file.project(after: edit))
+        let before = file.project(before: edit)
+        return EditDetails(edit, before: { before[$0] }, after: file.project(after: edit))
+    }
+
+    @ObservationIgnored private var summaries = EditSummaries()
+    func summary(of edit: Edit) -> String? {
+        summaries.read(history)
+        return summaries[edit]
     }
 
     /// Reads what others have added, and looks again for media that was

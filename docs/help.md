@@ -300,7 +300,7 @@ Click an entry to see the project as it was then. You can look round and play it
 
 - **Go Back to This** makes the project as it was. What's been done since stays in the history, so that can be undone too.
 - **Go Back for This Song Only** leaves the other songs alone.
-- **Take Back Only This** undoes one thing, whoever did it, and keeps what's been done since.
+- **Undo** undoes that one thing, whoever did it, and keeps what's been done since. It's crossed out then, and **Redo** does it again.
 
 ## Control by MIDI, OSC, Art-Net and sACN
 

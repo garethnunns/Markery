@@ -381,12 +381,17 @@ private func marker(_ id: String, _ time: Int64) -> Change {
         file.edits.map(\.label) == ["New project", "Add song", "Add marker", "Move", "Add marker", "Rename", "Tidy"])
     #expect(file.project(before: moved)["a"]?[.time] == Ticks(1) && file.project(after: moved)["b"] == nil)
 
-    // only what nobody has changed since is taken back
-    #expect(file.canTakeBack(moved))
-    try file.takeBack(moved)
+    // only what nobody has changed since is undone
+    #expect(file.canUndo(moved))
+    try file.undo(moved)
     #expect(file.project["a"]?[.time] == Ticks(1) && file.project["a"]?[.name] == "Bigger")
-    #expect(!file.canTakeBack(moved))
-    try file.undo()
+    #expect(!file.canUndo(moved))
+    // the same as any other undo: it can be redone, and what's left is next
+    #expect(file.redoLabel == "Move" && file.undoLabel == "Tidy")
+    let undone = try #require(file.edits.last)
+    #expect(undone.undoes == moved.reference && undone.label == "Move")
+    try file.undo(undone)
+    #expect(contents(file.project) == last && file.undoLabel == "Move" && file.redoLabel == nil)
 
     // one song, with the lane its markers were in
     try file.goBack(to: first, song: "song")

@@ -212,6 +212,19 @@ public final class ProjectFile {
 
     @discardableResult public func redo() throws -> Edit? { try goBack(&redoSteps, &undoSteps) }
 
+    /// Undoes one edit, whoever made it and whenever, and leaves what's been
+    /// changed since. Undoing an undo redoes it.
+    @discardableResult public func undo(_ edit: Edit) throws -> Edit? {
+        let isUndo = isUndo(edit)
+        guard let (made, step) = try commit(edit.label, changes(undoing: edit), undoes: edit.reference) else {
+            return nil
+        }
+        undoSteps.removeAll { $0.edit == edit.reference }
+        redoSteps.removeAll { $0.edit == edit.reference }
+        if isUndo { undoSteps.append(step) } else { redoSteps.append(step) }
+        return made
+    }
+
     private func goBack(_ from: inout [Step], _ to: inout [Step]) throws -> Edit? {
         while let step = from.last {
             let changes = step.back.map { change in

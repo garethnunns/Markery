@@ -24,10 +24,15 @@ extension Document {
         changeHistory { try $0.goBack(to: edit, song: onlySong ? song : nil) }
     }
 
-    /// Takes back one edit and leaves what's been done since.
-    func takeBack(_ edit: Edit) {
+    /// Undoes one edit, or redoes one that's been undone, and leaves what's
+    /// been done since.
+    func undo(_ past: PastEdit) {
         returnToNow()
-        changeHistory { try $0.takeBack(edit) }
+        changeHistory { file in
+            let edit = try file.undo(past.last)
+            if edit == nil { self.error = "All of it has been changed since, so there's nothing left to undo." }
+            return edit
+        }
     }
 
     func name(of person: String) -> String { project[person]?[.name] ?? "Somebody" }
@@ -40,10 +45,19 @@ struct PastEdit: Identifiable {
     var way = Way.done
     /// It has been undone, and not redone.
     var isUndone = false
+    /// The same of what it undid or redid.
+    var isOff = false
+    /// The newest undo or redo of it, or itself. Undoing that is what changes
+    /// whether it's done.
+    var last: Edit
+
+    init(edit: Edit) { (self.edit, last) = (edit, edit) }
 
     var id: Edit.Reference { edit.reference }
     var label: String {
-        let label = edit.label.isEmpty ? "Change" : edit.label
+        var label = edit.label.isEmpty ? "Change" : edit.label
+        // what undoing one from here was called before 0.4
+        if label.hasPrefix("Take back \"") { label = "Undo " + label.dropFirst(11).dropLast() }
         return switch way {
         case .done: label
         case .undo: "Undo \(label)"
@@ -62,7 +76,15 @@ struct PastEdit: Identifiable {
             var first = of
             while let earlier = all[first].edit.undoes.flatMap({ places[$0] }), earlier < first { first = earlier }
             all[first].isUndone = all[place].way == .undo
+            all[first].last = all[place].edit
         }
+        // the undos and redos say the same as what they're of
+        for place in all.indices where all[place].way != .done {
+            var first = place
+            while let earlier = all[first].edit.undoes.flatMap({ places[$0] }), earlier < first { first = earlier }
+            (all[place].last, all[place].isOff) = (all[first].last, all[first].isUndone)
+        }
+        for place in all.indices where all[place].way == .done { all[place].isOff = all[place].isUndone }
         return all.reversed()
     }
 }
@@ -71,13 +93,14 @@ struct PastEdit: Identifiable {
 struct EditDetails {
     var lines: [String] = []
 
-    init(_ edit: Edit, before: Project, after: Project) {
+    /// `before` is what was there of the things it changed.
+    init(_ edit: Edit, before: (String) -> Item?, after: Project) {
         var added: [(kind: Kind, line: String)] = []
         for change in edit.set {
             guard let item = after[change.id], let kind = item.kind, let noun = Self.nouns[kind] else { continue }
             let name = Self.name(of: item, in: after)
             let what = name.isEmpty ? noun : "\(noun) \(name)"
-            let was = before[change.id]
+            let was = before(change.id)
             if item.isRemoved {
                 if was?.isRemoved != true { lines.append("Removed \(what)") }
             } else if was == nil {
@@ -88,7 +111,7 @@ struct EditDetails {
             } else {
                 let changed = change.fields.keys.sorted().compactMap { field -> String? in
                     guard let words = Self.fields[field] else { return nil }
-                    let old = was.flatMap { Self.text(field, of: $0, in: before) }
+                    let old = was.flatMap { Self.text(field, of: $0, in: after) }
                     let new = Self.text(field, of: item, in: after)
                     guard old != nil || new != nil else { return words }
                     return "\(words) \(old ?? "none") to \(new ?? "none")"
@@ -157,6 +180,31 @@ struct EditDetails {
     }
 }
 
+/// A line for each edit that says what it did, so that two called the same can
+/// be told apart. Goes through the history once, and then only what's new.
+struct EditSummaries {
+    private var project = Project()
+    private var last: Edit?
+    private var count = 0
+    private var lines: [Edit.Reference: String] = [:]
+
+    mutating func read(_ edits: [Edit]) {
+        // somebody else's can arrive earlier than what's been read
+        if count > edits.count || (count > 0 && edits[count - 1] != last) { self = EditSummaries() }
+        for edit in edits[count...] {
+            let before = Dictionary(edit.set.compactMap { change in project[change.id].map { (change.id, $0) } }) { $1 }
+            project.apply(edit)
+            let all = EditDetails(edit, before: { before[$0] }, after: project).lines
+            if let first = all.first {
+                lines[edit.reference] = all.count > 1 ? "\(first), and \(all.count - 1) more" : first
+            }
+        }
+        (count, last) = (edits.count, edits.last)
+    }
+
+    subscript(edit: Edit) -> String? { lines[edit.reference] }
+}
+
 /// All that's been done to the project, by whom and when.
 struct HistoryPanel: View {
     let document: Document
@@ -165,7 +213,8 @@ struct HistoryPanel: View {
     @State private var shown = 200
 
     var body: some View {
-        let all = PastEdit.all(document.history).filter(isWanted)
+        let every = PastEdit.all(document.history)
+        let all = every.filter(isWanted)
         let days = Dictionary(grouping: all.prefix(shown)) { Calendar.current.startOfDay(for: $0.edit.at.date) }
         VStack(spacing: 0) {
             HStack {
@@ -188,9 +237,9 @@ struct HistoryPanel: View {
                     }
                 }
             }
-            if let edit = document.looking {
+            if let edit = document.looking, let past = every.first(where: { $0.edit == edit }) {
                 Divider()
-                HistoryDetails(document: document, edit: edit)
+                HistoryDetails(document: document, past: past)
             }
         }
     }
@@ -219,8 +268,11 @@ private struct HistoryRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(past.label).strikethrough(past.isUndone).lineLimit(2)
                     .foregroundStyle(past.isUndone ? .secondary : .primary)
+                if let summary = document.summary(of: past.edit) {
+                    Text(summary).font(.caption).lineLimit(2).foregroundStyle(.secondary)
+                }
                 Text(
-                    "\(past.edit.at.date.formatted(date: .omitted, time: .shortened)) · \(document.name(of: past.edit.by))"
+                    "\(past.isUndone ? "Undone · " : "")\(past.edit.at.date.formatted(date: .omitted, time: .shortened)) · \(document.name(of: past.edit.by))"
                 )
                 .font(.caption).foregroundStyle(.secondary)
             }
@@ -235,7 +287,7 @@ private struct HistoryRow: View {
             Button("Go Back to This") { document.goBack(to: past.edit, onlySong: false) }.disabled(isNow)
             Button("Go Back for This Song Only") { document.goBack(to: past.edit, onlySong: true) }
                 .disabled(isNow || document.song == nil)
-            Button("Take Back Only This") { document.takeBack(past.edit) }
+            Button(past.isOff ? "Redo" : "Undo") { document.undo(past) }
         }
     }
 }
@@ -243,9 +295,10 @@ private struct HistoryRow: View {
 /// What the one being looked at did.
 private struct HistoryDetails: View {
     let document: Document
-    let edit: Edit
+    let past: PastEdit
 
     var body: some View {
+        let edit = past.edit
         let lines = document.details(of: edit).lines
         VStack(alignment: .leading, spacing: 8) {
             ScrollView {
@@ -258,7 +311,7 @@ private struct HistoryDetails: View {
             }
             .frame(maxHeight: 130).fixedSize(horizontal: false, vertical: true)
             HStack {
-                Button("Take Back Only This") { document.takeBack(edit) }.help("Leaves what's been done since")
+                Button(past.isOff ? "Redo" : "Undo") { document.undo(past) }.help("Leaves what's been done since")
                 Button("Go Back for This Song Only") { document.goBack(to: edit, onlySong: true) }
                     .disabled(document.song == nil)
             }
