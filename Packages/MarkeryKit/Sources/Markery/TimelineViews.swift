@@ -25,6 +25,8 @@ class TimelinePart: NSView {
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
 
+    var scale: Double { Double(window?.backingScaleFactor ?? 2) }
+
     func x(of event: NSEvent) -> Double { convert(event.locationInWindow, from: nil).x }
 
     // MARK: For all of them

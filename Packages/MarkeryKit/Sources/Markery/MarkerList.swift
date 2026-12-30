@@ -240,7 +240,9 @@ final class MarkerTableView: NSTableView {
 /// Looks after the table. It's AppKit's, as clicking a row that's already
 /// chosen has to go there again.
 @MainActor
-final class MarkerTableKeeper: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate, NSMenuDelegate
+final class MarkerTableKeeper: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate,
+    NSMenuDelegate,
+    Flashing
 {
     let scroll = NSScrollView()
     let table = MarkerTableView()
@@ -257,6 +259,7 @@ final class MarkerTableKeeper: NSObject, NSTableViewDataSource, NSTableViewDeleg
     init(_ document: Document) {
         self.document = document
         super.init()
+        document.flashing.add(self)
         for column in MarkerRow.Column.allCases {
             let made = NSTableColumn(identifier: .init(column.rawValue))
             made.title = column.title
@@ -312,6 +315,21 @@ final class MarkerTableKeeper: NSObject, NSTableViewDataSource, NSTableViewDeleg
         guard places != table.selectedRowIndexes else { return }
         table.selectRowIndexes(places, byExtendingSelection: false)
         if places.count == 1, let place = places.first { table.scrollRowToVisible(place) }
+    }
+
+    private var flashes = Flashes()
+
+    /// Only those in sight: it doesn't scroll to them.
+    func flash(_ markers: [Marker]) {
+        guard table.window != nil else { return }
+        let passed = Set(markers.map(\.id))
+        let shown = table.rows(in: table.visibleRect)
+        for place in shown.lowerBound..<min(shown.upperBound, rows.count) where passed.contains(rows[place].id) {
+            guard let view = table.rowView(atRow: place, makeIfNecessary: false), let layer = view.layer else {
+                continue
+            }
+            flashes.add(view.bounds, rows[place].colour, strength: 0.35, to: layer)
+        }
     }
 
     private func sorted(_ rows: [MarkerRow]) -> [MarkerRow] {

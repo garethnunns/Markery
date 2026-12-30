@@ -3,7 +3,7 @@ import MarkeryModel
 import SwiftUI
 
 /// The lanes and their markers.
-final class LanesView: TimelinePart, NSMenuItemValidation {
+final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
     static let fullHeight = 30.0
     /// For a stem that's collapsed.
     static let smallHeight = 14.0
@@ -36,10 +36,12 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
         // Filled in on another thread, so a lot of markers don't hold up a drag.
         layer?.drawsAsynchronously = true
         document.laneViews.add(self)
+        document.flashing.add(self)
     }
 
     func refresh() {
         needsDisplay = true
+        placeFlashes()
         NSAccessibility.post(element: self, notification: .layoutChanged)
     }
 
@@ -47,13 +49,9 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         // The tabs are drawn at the size they are.
         context.interpolationQuality = .none
-        var moved = Ticks(0)
-        var movedTo: String?
         // It may have started in another of these.
         let source = drag == nil ? others.first { $0.drag != nil } : self
-        if case .moving(_, _, let by, let lane) = source?.drag { (moved, movedTo) = (by, lane) }
         let lanes = lanes
-        let shownHere = Set(lanes.map(\.id))
 
         for (row, lane) in lanes.enumerated() {
             let top = Double(row) * rowHeight
@@ -61,18 +59,15 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
             context.setFillColor(colour.copy(alpha: lane.id == document.chosenLane ? 0.12 : 0.05)!)
             context.fill(CGRect(x: 0, y: top, width: bounds.width, height: rowHeight - 1))
         }
-        var rows: [String: [(marker: Marker, x: Double, isChosen: Bool)]] = [:]
-        for marker in document.markers {
-            let isChosen = document.chosenMarkers.contains(marker.id)
-            let lane = isChosen ? movedTo ?? marker.lane : marker.lane
-            guard shownHere.contains(lane) else { continue }
-            let x = view.x((isChosen ? marker.time + moved : marker.time).seconds)
-            guard x + marker.length / view.perPoint > -400, x < bounds.width + 10 else { continue }
-            rows[lane, default: []].append((marker, x, isChosen))
+        let rows = LaneMarkers(of: lanes, in: document, width: bounds.width)
+        // Those at the top have no waveform above them to follow up to.
+        if let place, place != .top {
+            for (row, lane) in lanes.enumerated().dropFirst() {
+                rows.drawLines(of: lane, to: Double(row) * rowHeight, scale: scale, in: context)
+            }
         }
         for (row, lane) in lanes.enumerated() {
-            guard var shown = rows[lane.id] else { continue }
-            if moved != Ticks(0) || movedTo != nil { shown.sort { $0.x < $1.x } }
+            guard let shown = rows.shown[lane.id] else { continue }
             draw(shown, top: Double(row) * rowHeight, colour: lane.colour, in: context)
         }
         if case .choosing(let from, let to, _) = source?.drag {
@@ -86,7 +81,7 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
 
     /// Each is a tab with a point that says exactly where, as in Markery's logo.
     private func draw(
-        _ shown: [(marker: Marker, x: Double, isChosen: Bool)], top: Double, colour: String, in context: CGContext
+        _ shown: [LaneMarkers.Shown], top: Double, colour: String, in context: CGContext
     ) {
         for (marker, x, isChosen) in shown {
             let colour = marker.colour ?? colour
@@ -154,8 +149,6 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
         return tabs[key]
     }
 
-    private var scale: Double { Double(window?.backingScaleFactor ?? 2) }
-
     private func line(_ text: String) -> (line: CTLine, width: Double) {
         if let known = lines[text] { return known }
         if lines.count > 5_000 { lines = [:] }
@@ -188,7 +181,42 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
         return others.lazy.compactMap { $0.lane(at: $0.convert(point, from: self)) }.first
     }
 
-    private func drawAll() { for part in [self] + others { part.needsDisplay = true } }
+    private func drawAll() {
+        for part in [self] + others { part.needsDisplay = true }
+        for part in document.lineViews.allObjects { part.needsDisplay = true }
+    }
+
+    /// How far the chosen markers are being dragged, and to which lane.
+    var moving: (by: Ticks, lane: String?)? {
+        if case .moving(_, _, let by, let lane) = drag { (by, lane) } else { nil }
+    }
+
+    // MARK: Flashing
+
+    private var flashes = Flashes()
+
+    func flash(_ markers: [Marker]) {
+        guard let layer else { return }
+        let lanes = lanes
+        for marker in markers {
+            guard let row = lanes.firstIndex(where: { $0.id == marker.lane }) else { continue }
+            let x = view.x(marker.time.seconds)
+            guard x > -8, x < bounds.width else { continue }
+            var width = 16.0
+            if !isSmall, !marker.label.isEmpty {
+                // as far as its name is shown
+                let next = document.markers.first { $0.lane == marker.lane && $0.time > marker.time }
+                let room = next.map { view.x($0.time.seconds) - x } ?? .infinity
+                if room > 24 { width = min(line(marker.label).width + 20, room - 2) }
+            }
+            let place = CGRect(
+                x: x - 8, y: Double(row) * rowHeight + 2, width: width, height: rowHeight - (isSmall ? 4 : 5))
+            flashes.add(place, marker.colour ?? lanes[row].colour, strength: 0.55, to: layer, at: marker.time)
+        }
+    }
+
+    /// They stay on their markers as the song scrolls.
+    private func placeFlashes() { flashes.move { view.x($0.seconds) - 8 } }
 
     /// The nearest whose tab is under a point, or else whose name is.
     func marker(at point: NSPoint) -> Marker? {
@@ -441,6 +469,7 @@ struct LaneHeader: View {
         }
         .padding(.leading, indent).padding(.trailing, 10)
         .frame(maxHeight: .infinity)
+        .background(LaneFlash(document: document, lane: lane.id, colour: lane.colour))
         .background(lane.id == document.chosenLane ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear))
         .contentShape(Rectangle())
         .help(number <= 9 ? "Press \(number) to add a marker here" : "")

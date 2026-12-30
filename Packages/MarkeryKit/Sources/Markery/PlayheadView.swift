@@ -11,6 +11,7 @@ final class PlayheadView: NSView {
     private var link: CADisplayLink?
     private var wasPlaying = false
     private var last = 0.0
+    private var passing = Passing()
 
     /// Where the playhead is drawn, or nil when it's out of sight.
     var place: Double? { playhead.isHidden ? nil : playhead.frame.minX }
@@ -75,7 +76,20 @@ final class PlayheadView: NSView {
         draw(at: position)
     }
 
+    private func flash(at position: Double) {
+        let transport = document.transport
+        let isPlaying = transport.isPlaying && transport.scrub == nil
+        let passed = passing.move(to: position, isPlaying: isPlaying, loop: transport.loop)
+        guard !passed.isEmpty, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        let markers = document.markers.filter { marker in
+            passed.contains { $0.contains(marker.time.seconds) }
+        }
+        guard !markers.isEmpty else { return }
+        for part in document.flashing.allObjects { (part as? Flashing)?.flash(markers) }
+    }
+
     private func draw(at position: Double) {
+        flash(at: position)
         let view = document.view
         CATransaction.begin()
         CATransaction.setDisableActions(true)

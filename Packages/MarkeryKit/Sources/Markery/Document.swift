@@ -428,6 +428,10 @@ import Observation
     /// The parts of the timeline that have lanes in, as a drag can go from one
     /// to another.
     @ObservationIgnored let laneViews = NSHashTable<LanesView>.weakObjects()
+    /// Their lines over the waveforms, which follow a drag.
+    @ObservationIgnored let lineViews = NSHashTable<LaneLinesView>.weakObjects()
+    /// What flashes as the playhead passes a marker: these are `Flashing`.
+    @ObservationIgnored let flashing = NSHashTable<AnyObject>.weakObjects()
 
     /// Mutes or solos some stems together, or undoes that if they all are.
     func toggle(_ field: Field<Bool>, of stems: [Stem], as name: String, _ on: String, _ off: String) {

@@ -34,7 +34,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Sections (Intro, Verse), numbered as the song's master cue list, to match the master stack in grandMA3 and the sections in Disguise | Done, and sent to grandMA3 as a sequence. Disguise is with the live links. |
 | Subsections (1.1) | Later. A section can have a number like 1.1 already. |
 | Patterns: mark something once, such as a synth line that comes round every few bars, and repeat it along the grid as far as it goes | Wanted for the first versions. Still to settle: whether changing a pattern changes it everywhere it's used. |
-| Fades in and out for markers, for a lane or one marker, snapping to beats: a snare's flash and how long it takes to go. They're sent to grandMA3 as the cue's times, so the executor has them. | Later |
+| Fades in and out for markers, for a lane or one marker, snapping to beats: a snare's flash and how long it takes to go. Each is eased in and out unless it's set to linear. They're sent to grandMA3 as the cue's times, so the executor has them. | Later |
 | Those fades worked out from the sound when markers are made from transients: how fast each hit starts and dies away | Later |
 | A fade for each section, for grandMA3's main stack and Disguise | Later |
 | Notes, for a moment or the whole song | Done |
@@ -50,8 +50,11 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Find the BPM and key, on the Mac | Done, with where the bars start, and tempos that change or ramp. One still changing as the song starts or ends is found as steps. It's shown on the timeline to change before it's used. |
 | Find transients, and make markers of them | Done, from one stem or all the drums |
 | Split those by pace, as a choice when they're found: hits that mostly fall every two beats and then move to every beat go in a lane for each | Wanted. It goes by the beat grid. |
-| See which hit each marker is on when its lane is a long way below the waveform | Being made: a faint line up to it |
-| A marker's name and row flash a little as the playhead passes | Being made |
+| Quantise the chosen markers: move them to the nearest beat or half beat | Done, to the grid lines that are drawn (Q). Choosing beats or half beats whatever the zoom is wanted. One undo puts them back, so there's no preview unless it turns out to need one. |
+| Drag stems and lanes up and down to put them in order, with a line or a gap where they'll land. A lane that isn't linked to a stem can go anywhere, not only at the top. How they're ordered now stays the default. | Wanted |
+| Drag songs to put a list in order, with a line where they'll land | It was written, but doesn't seem to work: to be looked into |
+| See which hit each marker is on when its lane is a long way below the waveform | Done: a faint line up to it, unless they're too close together |
+| A marker's name and row flash a little as the playhead passes | Done, in the timeline, beside its lane and in the marker list |
 | MIDI and OSC cues | Done: notes, control changes, program changes and OSC, for a lane, the sections or one marker. All of them go to the same addresses. MIDI Show Control could be added if it's wanted. |
 
 ## Sound and timecode

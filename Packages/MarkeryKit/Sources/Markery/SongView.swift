@@ -274,6 +274,7 @@ private struct DrumsRow: View {
                         if stem.media != nil { StemWave(document: document, stem: stem).opacity(0.75) }
                     }
                     .padding(.top, RegionView.titleHeight)
+                    LaneLines(document: document, place: .drums).padding(.top, RegionView.titleHeight)
                 } else {
                     Seeker(document: document)
                 }
@@ -446,6 +447,8 @@ private struct StemRow: View {
                 StemWave(document: document, stem: stem)
                     .padding(.top, hasTitle ? RegionView.titleHeight : 0)
             }
+            LaneLines(document: document, place: .stem(stem.id))
+                .padding(.top, hasTitle ? RegionView.titleHeight : 0)
             if document.finding?.isOf(stem) == true {
                 Found(document: document).padding(.top, hasTitle ? RegionView.titleHeight : 0)
             }

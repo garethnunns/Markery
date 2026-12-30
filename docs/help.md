@@ -123,7 +123,9 @@ Markers go in lanes, such as one for each thing you're going to cue. Lanes are t
 - Double-click a lane to add one there, and double-click a marker to edit it.
 - Drag a marker to move it, or into another lane. The arrow keys move it by a frame, or ten with Shift.
 - Drag across empty space to choose several. Shift-click adds one more.
-- Press **Q** to put the chosen markers on the nearest beats.
+- Press **Q** to put the chosen markers on the nearest lines of the grid. Zoom in for half beats and shorter.
+- A faint line goes up from each marker to its stem's waveform, to show which hit it's on. Where markers are close together, zoom in to see the lines.
+- As the song plays, a marker lights up for a moment when the playhead passes it. So do its lane and its row in the marker list. They don't if **Reduce motion** is on in your Mac's settings.
 
 Right-click a lane for its colour, and to link it to a type of stem. It then sits under that stem in each song.
 
