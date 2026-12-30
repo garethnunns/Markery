@@ -61,6 +61,14 @@ public struct SongSheet: Hashable, Sendable {
         public var label: String { [number, name].filter { !$0.isEmpty }.joined(separator: " ") }
     }
 
+    public struct Lyric: Hashable, Sendable {
+        public var text: String
+        public var time: Ticks
+        public var end: Ticks
+
+        public init(_ text: String, time: Ticks, end: Ticks) { (self.text, self.time, self.end) = (text, time, end) }
+    }
+
     public struct Stem: Hashable, Sendable {
         public var id = ""
         public var name: String
@@ -111,6 +119,8 @@ public struct SongSheet: Hashable, Sendable {
     public var tempo: [Tempo] = []
     public var sections: [Section] = []
     public var lanes: [Lane] = []
+    /// A line at a time.
+    public var lyrics: [Lyric] = []
     public var stems: [Stem] = []
     /// What couldn't be read, in sentences.
     public var notices: [String] = []
@@ -185,6 +195,10 @@ extension SongSheet {
                 })
             (made.id, made.fades) = (lane.id, Fades(lane))
             return made
+        }
+        lyrics = project.all(.lyric, of: .song, song.id).filter { $0[.time] != nil }.sorted(by: .time).compactMap {
+            guard let text = $0[.text], !text.isEmpty, let time = $0[.time] else { return nil }
+            return Lyric(text, time: time, end: time + ($0[.length] ?? Ticks(0)))
         }
         let clips = Dictionary(
             project.all(.clip, of: .version, version ?? song[.version] ?? "").map { ($0[.track] ?? "", $0) }

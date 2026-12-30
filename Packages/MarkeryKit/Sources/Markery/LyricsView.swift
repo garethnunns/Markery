@@ -34,7 +34,7 @@ final class LyricsView: TimelinePart {
     }
 
     override func resetCursorRects() {
-        guard document.canEdit else { return }
+        guard document.canEditLyrics else { return }
         for lyric in document.lyrics {
             let (start, end) = x(of: lyric)
             guard end > 0, start < bounds.width, end - start > Self.wide else { continue }
@@ -60,7 +60,9 @@ final class LyricsView: TimelinePart {
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingTail
         let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor, .paragraphStyle: style,
+            .font: NSFont.systemFont(ofSize: 11), .paragraphStyle: style,
+            // paler while there may be more to come
+            .foregroundColor: document.isHearingLyrics ? NSColor.secondaryLabelColor : NSColor.labelColor,
         ]
         for (place, lyric) in document.lyrics.enumerated() {
             let (start, end) = x(of: lyric)
@@ -125,7 +127,7 @@ final class LyricsView: TimelinePart {
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard let now = moving, document.canEdit else { return }
+        guard let now = moving, document.canEditLyrics else { return }
         let x = x(of: event)
         // a click that slips isn't a drag
         if !now.hasMoved, abs(x - now.from) < 3 { return }
@@ -150,7 +152,7 @@ final class LyricsView: TimelinePart {
     }
 
     override func removeChosen() {
-        guard document.canEdit, let lyric = document.lyrics.first(where: { $0.id == document.chosenLyric }) else {
+        guard document.canEditLyrics, let lyric = document.lyrics.first(where: { $0.id == document.chosenLyric }) else {
             return
         }
         document.remove(lyric)
@@ -173,7 +175,7 @@ struct LyricsStrip: View {
 
     var body: some View {
         let view = document.view
-        let _ = (document.lyrics.count, document.chosenLyric)
+        let _ = (document.lyrics.count, document.chosenLyric, document.isHearingLyrics)
         Part(place: [view.start, view.perPoint, view.length]) {
             LyricsView(document)
         } update: {
@@ -197,7 +199,7 @@ struct LyricsPanel: View {
                         "They can be written down from the track, or timed if you have them.")
                 } actions: {
                     Button("Transcribe Lyrics…") { document.asksForLyrics = true }.disabled(!document.canAskForLyrics)
-                    Button("Add Line") { document.addLyric() }.disabled(!document.canEdit || document.song == nil)
+                    Button("Add Line") { document.addLyric() }.disabled(!document.canEditLyrics || document.song == nil)
                 }
             } else {
                 ScrollViewReader { list in
@@ -219,7 +221,7 @@ struct LyricsPanel: View {
                 Divider()
                 HStack {
                     Button("Transcribe Again…") { document.asksForLyrics = true }.disabled(!document.canAskForLyrics)
-                    Button("Add Line") { document.addLyric() }.disabled(!document.canEdit)
+                    Button("Add Line") { document.addLyric() }.disabled(!document.canEditLyrics)
                         .help("Add a line at the playhead")
                     Spacer()
                     Button("Copy") {
@@ -228,7 +230,8 @@ struct LyricsPanel: View {
                             document.lyrics.map(\.text).joined(separator: "\n"), forType: .string)
                     }
                     .help("Copy all the lines as text")
-                    Button("Delete All", role: .destructive) { document.removeLyrics() }.disabled(!document.canEdit)
+                    Button("Delete All", role: .destructive) { document.removeLyrics() }.disabled(
+                        !document.canEditLyrics)
                 }
                 .controlSize(.small).padding(10)
             }
@@ -273,7 +276,7 @@ private struct LyricRow: View {
         .contentShape(Rectangle())
         // Both, or one click would wait to see if it's two.
         .simultaneousGesture(TapGesture().onEnded { if !isEditing { document.goTo(lyric) } })
-        .simultaneousGesture(TapGesture(count: 2).onEnded { isEditing = document.canEdit })
+        .simultaneousGesture(TapGesture(count: 2).onEnded { isEditing = document.canEditLyrics })
         .accessibilityAddTraits(.isButton)
         .contextMenu {
             Button("Edit") { isEditing = true }
@@ -285,7 +288,7 @@ private struct LyricRow: View {
         .onChange(of: document.lyricToEdit, initial: true) {
             guard document.lyricToEdit == lyric.id else { return }
             document.lyricToEdit = nil
-            isEditing = document.canEdit
+            isEditing = document.canEditLyrics
         }
     }
 

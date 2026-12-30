@@ -98,6 +98,28 @@ extension SongSheet {
     }
 }
 
+// MARK: Lyrics
+
+extension SongSheet {
+    /// As subtitles, which are counted from the start of the song. A line goes
+    /// when the next one comes.
+    public var subtitles: String {
+        func text(_ time: Ticks) -> String {
+            let all = Int((time.seconds * 1000).rounded())
+            return String(
+                format: "%02d:%02d:%02d,%03d", all / 3_600_000, all / 60_000 % 60, all / 1000 % 60, all % 1000)
+        }
+        let shown = lyrics.enumerated().map { place, line in
+            let next = place + 1 < lyrics.count ? lyrics[place + 1].time : nil
+            return (
+                line, end: min(max(line.end, line.time + Ticks(seconds: 0.2)), next ?? line.end + Ticks(seconds: 1))
+            )
+        }.filter { $0.end > $0.0.time }
+        return shown.enumerated().map { "\($0 + 1)\n\(text($1.0.time)) --> \(text($1.end))\n\($1.0.text)\n" }
+            .joined(separator: "\n")
+    }
+}
+
 // MARK: Premiere
 
 extension SongSheet {
@@ -372,7 +394,13 @@ extension SongSheet {
         var from: Double
         var length: Double
     }
+    /// The words that are shown from a time: none, once a line's over.
+    private struct Words: Encodable {
+        var time: Double
+        var text: String
+    }
     private struct Comp: Encodable {
+        var lyrics: [Words]
         var id: String
         var name: String
         var width: Int
@@ -428,7 +456,22 @@ extension SongSheet {
                 times: edit.keys.map { Double($0.frame) / frames }, levels: edit.keys.map { $0.level * 100 },
                 curves: edit.keys.map { $0.curve == .hold ? 0 : $0.curve == .linear ? 1 : 2 })
         }
+        var words: [Int64: String] = [:]
+        for line in lyrics {
+            func frame(_ time: Ticks) -> Int64 {
+                Timecode(at: time + Ticks(rate.ticksPerFrame / 2), rate: rate).frame
+            }
+            let start = frame(line.time)
+            guard start < Int64(last) else { continue }
+            // the line before may run on to here
+            for at in words.keys where at >= start { words[at] = nil }
+            words[start] = line.text
+            words[max(start + 1, frame(line.end))] = ""
+        }
+        // nothing's sung before the first
+        if let first = words.keys.min(), first > 0 { words[0] = "" }
         let comp = Comp(
+            lyrics: words.sorted { $0.key < $1.key }.map { Words(time: Double($0.key) / frames, text: $0.value) },
             id: id, name: name, width: settings.width, height: settings.height, rate: frames, isDrop: rate.isDrop,
             start: start?.seconds ?? 0, length: last / frames,
             sections: settings.hasSections ? marks(EditLane(parts, rate: rate, last: Int64(last))) : [],
@@ -511,6 +554,34 @@ extension SongSheet {
                 }
             }
 
+            // Its look is yours to change: a newer one only changes the words.
+            function sing(comp, lines, layer) {
+                var made = !layer;
+                if (made) {
+                    layer = comp.layers.addText("Lyrics");
+                    layer.name = "Lyrics";
+                }
+                var source = layer.property("ADBE Text Properties").property("ADBE Text Document");
+                var look = source.numKeys > 0 ? source.keyValue(1) : source.value;
+                if (made) {
+                    look.fontSize = Math.round(comp.height / 18);
+                    look.justification = ParagraphJustification.CENTER_JUSTIFY;
+                    // or it's whatever was used last
+                    look.applyFill = true;
+                    look.fillColor = [1, 1, 1];
+                }
+                while (source.numKeys > 0) { source.removeKey(source.numKeys); }
+                for (var i = 0; i < lines.length; i++) {
+                    look.text = lines[i].text;
+                    source.setValueAtTime(lines[i].time + layer.startTime, look);
+                }
+                if (made) {
+                    layer.property("ADBE Transform Group").property("ADBE Position")
+                        .setValue([comp.width / 2, comp.height * 0.88]);
+                }
+                return layer;
+            }
+
             app.beginUndoGroup("Import " + song.name + " from Markery");
             try {
                 if (!app.project) { app.newProject(); }
@@ -575,6 +646,10 @@ extension SongSheet {
                     // one that's been moved along stays moved
                     mark(layer.property("Marker"), lane.marks, layer.startTime);
                     follow(layer, lane, layer.startTime);
+                }
+                if (song.lyrics.length > 0) {
+                    var id = song.id ? song.id + " lyrics" : "";
+                    sing(comp, song.lyrics, id ? was[tag(id)] : null).comment = tag(id);
                 }
                 if (song.sections.length > 0) {
                     // a comp's own markers came later than layers'

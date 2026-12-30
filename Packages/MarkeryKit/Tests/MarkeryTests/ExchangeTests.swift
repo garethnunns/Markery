@@ -109,11 +109,12 @@ private func longer(_ url: URL) throws {
         document.addMarker(at: 0.1)
         document.addLane()
         document.addMarker(inLane: 1, at: 0.2)
+        document.addLyric()
         let folder = songs.appending(path: "Out")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appending(path: "One.xml")
         let first = Set([document.lanes[0].id])
-        try await document.export(to: url, for: .premiere, sections: true, lanes: first, media: true)
+        try await document.export(to: url, for: .premiere, sections: true, lanes: first, lyrics: true, media: true)
         let xml = try XMLDocument(contentsOf: url)
         #expect(try xml.nodes(forXPath: "//clipitem/marker").count == 1)
         #expect(try xml.nodes(forXPath: "//sequence/media/video/format//width").first?.stringValue == "64")
@@ -123,8 +124,11 @@ private func longer(_ url: URL) throws {
             let file = try #require(URL(string: path)).path
             #expect(FileManager.default.fileExists(atPath: file) && !file.contains(".markery/"))
         }
+        let words = try String(contentsOf: folder.appending(path: "One Lyrics.srt"), encoding: .utf8)
+        #expect(words.hasPrefix("1\n00:00:00,") && words.contains("New line"))
         let script = folder.appending(path: "One.jsx")
-        try await document.export(to: script, for: .afterEffects, sections: false, lanes: [], media: false)
+        try await document.export(
+            to: script, for: .afterEffects, sections: false, lanes: [], lyrics: true, media: false)
         let text = try String(contentsOf: script, encoding: .utf8)
         #expect(text.contains("\"files\":[]") && text.contains("\"lanes\":[]") && text.contains("\"width\":64"))
     }

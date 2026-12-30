@@ -79,6 +79,35 @@ private func song() -> SongSheet {
     #expect(try bare.nodes(forXPath: "//marker").isEmpty)
 }
 
+@Test func lyricsAreSubtitles() throws {
+    var sheet = song()
+    sheet.lyrics = [
+        .init("Où?", time: Ticks(seconds: 1.5), end: Ticks(seconds: 3)),
+        .init("Over it", time: Ticks(seconds: 2.5), end: Ticks(seconds: 4)),
+        .init("Later", time: Ticks(seconds: 3_661.25), end: Ticks(seconds: 3_661.25)),
+    ]
+    #expect(
+        sheet.subtitles == """
+            1
+            00:00:01,500 --> 00:00:02,500
+            Où?
+
+            2
+            00:00:02,500 --> 00:00:04,000
+            Over it
+
+            3
+            01:01:01,250 --> 01:01:01,450
+            Later
+
+            """)
+    let script = try sheet.afterEffects(EditSettings { _ in nil })
+    #expect(
+        script.contains(
+            "\"lyrics\":[{\"text\":\"\",\"time\":0},{\"text\":\"O\\u00f9?\",\"time\":1.52},{\"text\":\"Over it\",\"time\":2.52},{\"text\":\"\",\"time\":4}]"
+        ))
+}
+
 @Test func coloursAreTheOnesTheyLookLike() {
     let colours = SongSheet.premiereColours
     func nearest(_ hex: String) -> String? { SongSheet.nearest(hex, in: colours).map { colours[$0] } }
@@ -93,7 +122,7 @@ private func song() -> SongSheet {
     let script = try song.afterEffects(EditSettings { _ in nil })
     #expect(script.contains("\"isDrop\":true"))
     // a minute is 1798.2 frames
-    let length = try #require(script.firstMatch(of: /"length":([0-9.]+),"name":"O/)?.output.1)
+    let length = try #require(script.firstMatch(of: /"length":([0-9.]+),"lyrics":\[\],"name":"O/)?.output.1)
     #expect(abs(try #require(Double(length)) * 30_000 / 1001 - 1799) < 0.001)
 }
 

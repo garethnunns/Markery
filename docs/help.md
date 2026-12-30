@@ -181,6 +181,7 @@ Markery can write down what's sung, with when. Choose **Markers > Transcribe Lyr
 
 - It listens to the track's vocal stems if it has them, and otherwise to all of it. Under **Listen to** you can choose others. Splitting the track first can help.
 - If you have the words, choose **I have the words, and only want them timed** and paste them in, a line at a time. Lines in square brackets, such as `[Chorus]`, are left out.
+- The lines appear along the timeline as they're heard. You can change them once it's finished.
 - They won't all be right: check them, above all where a voice is chopped up or has a lot of effects on it.
 
 Two things can transcribe them, and you choose which under **Transcribed by**, there or in **Markery > Settings…**:
@@ -288,10 +289,10 @@ To bring one in, import its `.RPP` file as you would a track. To read the marker
 
 ## Premiere and After Effects
 
-**File > Export > For Premiere…** and **File > Export > For After Effects…** take the track's audio, video, sections and the lanes you choose.
+**File > Export > For Premiere…** and **File > Export > For After Effects…** take the track's audio, video, sections, lyrics and the lanes you choose.
 
-- **Premiere**: import the file it makes. The track is a sequence, with the sections on it. Each lane has a video track with a clear clip on, in the lane's colour, that has its markers and fades as they do. Replace the clip with a graphic of yours and it does the same.
-- **After Effects**: in its own menus, choose File, Scripts and then Run Script File, then the script it makes. It adds a comp with the sections as its markers. Each lane is a null, with its markers and a slider called Level that follows its fades from 0 to 100.
+- **Premiere**: import the file it makes. The track is a sequence, with the sections on it. Each lane has a video track with a clear clip on, in the lane's colour, that has its markers and fades as they do. Replace the clip with a graphic of yours and it does the same. The lyrics are in a `.srt` file beside it: import that too, and drag it to the start of the sequence for captions.
+- **After Effects**: in its own menus, choose File, Scripts and then Run Script File, then the script it makes. It adds a comp with the sections as its markers. Each lane is a null, with its markers and a slider called Level that follows its fades from 0 to 100. The lyrics are a text layer that changes with each line. Style it as you like: if you run a newer script, only its words change.
 
 To have something in After Effects follow a lane, use its slider in an expression, such as this for an opacity:
 

@@ -135,7 +135,7 @@ import UniformTypeIdentifiers
     private(set) var notes: [Note] = []
     var chosenNote: String?
     /// The lyrics, in order of time.
-    private(set) var lyrics: [Lyric] = []
+    var lyrics: [Lyric] = []
     var chosenLyric: String?
     /// One whose words are to be typed, in the panel.
     var lyricToEdit: String?
@@ -741,9 +741,7 @@ import UniformTypeIdentifiers
         notes = project.all(.note, of: .song, song.id).map(Note.init).sorted {
             ($0.time ?? Ticks(-1), $0.id) < ($1.time ?? Ticks(-1), $1.id)
         }
-        lyrics = project.all(.lyric, of: .song, song.id).compactMap(Lyric.init).sorted {
-            ($0.time, $0.id) < ($1.time, $1.id)
-        }
+        readLyrics()
         if let chosen = chosenSection, !sections.contains(where: { $0.id == chosen }) { chosenSection = nil }
     }
 

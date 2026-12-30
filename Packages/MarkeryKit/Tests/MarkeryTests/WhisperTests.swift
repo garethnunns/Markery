@@ -105,7 +105,10 @@ private func segment(_ text: String, _ from: Int, _ times: [Int]) -> String {
     let working = try tool(
         "echo '{\"transcription\": [\(segment(" Hello", 0, [117]))]}' | tr -d '\\001' > \"$out.json\"")
     let (progress, tell) = AsyncStream.makeStream(of: Double?.self)
-    let words = try await Transcriber.whisper(working, model: model).work(sound, english) { tell.yield($0) }
+    let words = try await Transcriber.whisper(working, model: model).work(sound, english) {
+        tell.yield($0)
+    } _: { _ in
+    }
     tell.finish()
     #expect(words.map(\.text) == ["Hello", "Hello"])
     #expect(words.map { ($0.start * 10).rounded() } == [10, 78], "where its piece is in the song")
@@ -115,14 +118,24 @@ private func segment(_ text: String, _ from: Int, _ times: [Int]) -> String {
     #expect(said.last == 1)
 
     let broken = try Transcriber.whisper(tool("exit 1"), model: model)
-    await #expect(throws: (any Error).self) { try await broken.work(sound, english) { _ in } }
+    await #expect(throws: (any Error).self) {
+        try await broken.work(sound, english) { _ in
+        } _: { _ in
+        }
+    }
     await #expect(throws: Transcriber.Problem.language) {
-        try await broken.work(sound, Locale(identifier: "tlh")) { _ in }
+        try await broken.work(sound, Locale(identifier: "tlh")) { _ in
+        } _: { _ in
+        }
     }
     // stopped when it's cancelled
     let slow = try Transcriber.whisper(tool("exec sleep 30"), model: model)
     let began = ContinuousClock.now
-    let work = Task { try await slow.work(sound, english) { _ in } }
+    let work = Task {
+        try await slow.work(sound, english) { _ in
+        } _: { _ in
+        }
+    }
     try await Task.sleep(for: .milliseconds(300))
     work.cancel()
     await #expect(throws: (any Error).self) { try await work.value }

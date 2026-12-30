@@ -10,8 +10,11 @@ import Testing
 private func pretend(_ words: [HeardWord]) -> Transcriber {
     Transcriber(
         languages: { [Locale(identifier: "en_GB")] },
-        work: { _, _, progress in
+        work: { _, _, progress, soFar in
             progress(0.5)
+            soFar(Array(words.prefix(1)))
+            // long enough for a test to see it
+            try await Task.sleep(for: .milliseconds(100))
             return words
         })
 }
@@ -29,6 +32,12 @@ private let heard = [HeardWord("Hold", 0.02, 0.1), HeardWord("the", 0.1, 0.2), H
         #expect(document.stemToTranscribe == nil, "the menu's asks about all of them")
         document.transcribe()
         #expect(!document.canTranscribe, "one at a time")
+        // what's been heard so far is there to look at, and isn't in the project
+        try await wait { document.lyrics.isEmpty && document.transcribing != nil }
+        #expect(document.lyrics.map(\.text) == ["Hold"] && document.isHearingLyrics && !document.canEditLyrics)
+        document.removeLyrics()
+        document.addLyric()
+        #expect(document.undoLabel != "Add line of lyrics" && document.sheet?.lyrics.isEmpty == true)
         try await wait { document.transcribing != nil }
         #expect(document.lyrics.map(\.text) == ["Hold the light"] && document.undoLabel == "Add lyrics")
         let line = document.lyrics[0]
@@ -164,7 +173,9 @@ private let heard = [HeardWord("Hold", 0.02, 0.1), HeardWord("the", 0.1, 0.2), H
     say.waitUntilExit()
     let data = try Data(contentsOf: file).dropFirst(4096)
     let sound = data.withUnsafeBytes { $0.bindMemory(to: Int16.self).map { Float($0) / 32_768 } }
-    let words = try await apple.work(sound, Locale(identifier: "en_GB")) { _ in }
+    let words = try await apple.work(sound, Locale(identifier: "en_GB")) { _ in
+    } _: { _ in
+    }
     let text = words.map { $0.text.lowercased() }.joined(separator: " ")
     #expect(text.contains("river runs down") && text.contains("light"), "\(text)")
     let lines = Lyrics.lines(Lyrics.settle(words, in: sound, rate: Transcriber.rate))

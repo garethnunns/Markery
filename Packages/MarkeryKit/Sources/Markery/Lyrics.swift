@@ -5,21 +5,29 @@ import Observation
 
 /// A line of the song's lyrics.
 struct Lyric: Identifiable {
-    let item: Item
+    let id: String
+    let text: String
     let time: Ticks
-    var id: String { item.id }
-    var text: String { item[.text] ?? "" }
-    var end: Ticks { time + (item[.length] ?? Ticks(0)) }
+    let end: Ticks
+    /// After `time`, if they're known.
+    private let starts: [Ticks]?
     /// Each word with when it starts, or none if that isn't known.
     var words: [(text: Substring, time: Double)] {
         let parts = text.split(separator: " ")
-        guard let starts = item[.words], starts.count == parts.count else { return [] }
+        guard let starts, starts.count == parts.count else { return [] }
         return zip(parts, starts).map { ($0, (time + $1).seconds) }
     }
 
     init?(_ item: Item) {
-        guard let time = item[.time], item[.text]?.isEmpty == false else { return nil }
-        (self.item, self.time) = (item, time)
+        guard let time = item[.time], let text = item[.text], !text.isEmpty else { return nil }
+        (id, self.text, self.time, starts) = (item.id, text, time, item[.words])
+        end = time + (item[.length] ?? Ticks(0))
+    }
+
+    /// One that's been heard, but isn't in the project yet.
+    init(_ line: LyricLine, place: Int) {
+        (id, text, time) = ("heard \(place)", line.text, Ticks(seconds: line.start))
+        (end, starts) = (Ticks(seconds: line.end), line.words.map { Ticks(seconds: $0) })
     }
 }
 
@@ -108,6 +116,9 @@ extension Lyric {
     /// Nil while something it needs is being fetched.
     fileprivate(set) var progress: Double? = 0
     fileprivate(set) var problem: String?
+    /// The lines there are so far, to look at while it goes on.
+    fileprivate(set) var lines: [LyricLine] = []
+    @ObservationIgnored fileprivate var heard = 0
     @ObservationIgnored fileprivate var work: Task<Void, Never>?
 
     fileprivate init(_ song: Item, isAutomatic: Bool) {
@@ -170,11 +181,27 @@ extension Document {
         let files = (stems ?? voices(in: song)).compactMap(\.part).map { (part: $0, gain: 1.0) }
         let language = Self.lyricLanguage
         let progress = { @MainActor @Sendable (done: Double?) in transcribing.progress = done }
+        let show = { @MainActor @Sendable (lines: [LyricLine], heard: Int) in
+            // they can arrive out of order, or once it's over
+            guard self.transcribing === transcribing, transcribing.problem == nil, heard > transcribing.heard else {
+                return
+            }
+            (transcribing.lines, transcribing.heard) = (lines, heard)
+            self.readLyrics()
+        }
         transcribing.work = Task {
             let work = Task.detached(priority: .userInitiated) { () -> Result<[LyricLine]?, Error> in
                 do {
                     let sound = try await Mixdown.read(files, rate: Transcriber.rate)
-                    let heard = try await transcriber.work(sound, language) { done in Task { await progress(done) } }
+                    let heard = try await transcriber.work(sound, language) { done in
+                        Task { await progress(done) }
+                    } _: { words in
+                        // somebody's own are only timed once it's all been heard
+                        guard text == nil else { return }
+                        let tidy = Lyrics.settle(Lyrics.tidy(words), in: sound, rate: Transcriber.rate)
+                        let lines = Lyrics.lines(tidy)
+                        Task { await show(lines, words.count) }
+                    }
                     try Task.checkCancellation()
                     let words = Lyrics.settle(Lyrics.tidy(heard), in: sound, rate: Transcriber.rate)
                     return .success(text.map { Lyrics.time($0, by: words) } ?? Lyrics.lines(words))
@@ -184,6 +211,8 @@ extension Document {
             // an import has the project to itself until it's done
             while isImporting, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
             guard self.transcribing === transcribing, !Task.isCancelled else { return }
+            transcribing.lines = []
+            defer { readLyrics() }
             switch result {
             case .success(let lines?) where !lines.isEmpty:
                 setLyrics(lines, of: song.id)
@@ -204,10 +233,30 @@ extension Document {
     func cancelTranscribing() {
         transcribing?.work?.cancel()
         transcribing = nil
+        readLyrics()
         transcribeNext()
     }
 
     // MARK: The lines
+
+    /// The song's, or those heard so far while it's being transcribed.
+    func readLyrics() {
+        guard let song else {
+            lyrics = []
+            return
+        }
+        if let transcribing, transcribing.song == song.id, !transcribing.lines.isEmpty {
+            lyrics = transcribing.lines.enumerated().map { Lyric($1, place: $0) }
+            return
+        }
+        lyrics = project.all(.lyric, of: .song, song.id).compactMap { Lyric($0) }.sorted {
+            ($0.time, $0.id) < ($1.time, $1.id)
+        }
+    }
+
+    /// Not while they're only what's been heard so far.
+    var canEditLyrics: Bool { canEdit && !isHearingLyrics }
+    var isHearingLyrics: Bool { transcribing.map { $0.song == song?.id && !$0.lines.isEmpty } ?? false }
 
     func setLyrics(_ lines: [LyricLine], of song: String) {
         returnToNow()
@@ -233,10 +282,10 @@ extension Document {
     /// With as many words as it had, each is still sung when it was.
     func change(_ lyric: Lyric, text: String) {
         let text = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        guard text != lyric.text else { return }
+        guard canEditLyrics, text != lyric.text else { return }
         guard !text.isEmpty else { return remove(lyric) }
         var change = Change(lyric.id).setting(.text, text)
-        if lyric.item[.words] != nil, !lyric.words.isEmpty {
+        if !lyric.words.isEmpty {
             change = change.setting(
                 .words, starts(Lyric.spread(text, over: lyric.place, was: lyric.words), from: lyric.time))
         }
@@ -256,6 +305,7 @@ extension Document {
     }
 
     func move(_ part: Lyric.Part, of lyric: Lyric, to seconds: Double) {
+        guard canEditLyrics else { return }
         guard part != .line else { return move(lyric, to: Ticks(seconds: seconds)) }
         let place = lyric.place(moving: part, to: seconds, between: room(for: lyric))
         guard place != lyric.place else { return }
@@ -272,7 +322,7 @@ extension Document {
 
     /// A line at the playhead, to type over.
     func addLyric() {
-        guard canEdit, let song else { return }
+        guard canEditLyrics, let song else { return }
         returnToNow()
         let start = transport.position
         let next = lyrics.map(\.time.seconds).filter { $0 > start }.min() ?? max(length, start + 0.5)
@@ -288,10 +338,15 @@ extension Document {
     }
 
     func move(_ lyric: Lyric, to time: Ticks) {
+        guard canEditLyrics else { return }
         edit("Move lyrics", [Change(lyric.id).setting(.time, max(Ticks(0), time))])
     }
 
-    func remove(_ lyric: Lyric) { edit("Delete line of lyrics", [.remove(lyric.id)]) }
+    func remove(_ lyric: Lyric) {
+        if canEditLyrics { edit("Delete line of lyrics", [.remove(lyric.id)]) }
+    }
 
-    func removeLyrics() { edit("Delete lyrics", lyrics.map { .remove($0.id) }) }
+    func removeLyrics() {
+        if canEditLyrics { edit("Delete lyrics", lyrics.map { .remove($0.id) }) }
+    }
 }

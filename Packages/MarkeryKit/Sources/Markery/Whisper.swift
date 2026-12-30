@@ -135,7 +135,7 @@ extension Transcriber {
     static func whisper(_ tool: URL, model: URL) -> Transcriber {
         Transcriber(
             languages: { codes.map(Locale.init(identifier:)) },
-            work: { sound, language, progress in
+            work: { sound, language, progress, soFar in
                 guard let known = code(for: language) else { throw Problem.language }
                 let folder = FileManager.default.temporaryDirectory.appending(path: "Markery \(UUID().uuidString)")
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -148,21 +148,38 @@ extension Transcriber {
                 for (piece, file) in zip(pieces, files) {
                     try write(Array(sound[piece]), to: file.appendingPathExtension("wav"))
                 }
+                let heard = Mutex((pieces: 0, words: [HeardWord]()))
                 // a line for each word, timed by which sounds the model was looking at
                 try await run(
                     tool,
                     [
                         "-m", model.path, "-l", known, "-ml", "1", "-sow", "-dtw", "large.v3.turbo", "-nfa", "-ojf",
                     ] + files.flatMap { ["-f", $0.appendingPathExtension("wav").path, "-of", $0.path] },
-                    pieces: pieces.count, progress)
-                return try zip(pieces, files).flatMap { piece, file in
-                    let from = Double(piece.lowerBound) / Double(rate)
-                    let to = Double(piece.upperBound) / Double(rate)
-                    return try words(in: Data(contentsOf: file.appendingPathExtension("json"))).map {
-                        HeardWord($0.text, min(to, max(from, from + $0.start)), min(to, max(from, from + $0.end)))
+                ) { count in
+                    progress(min(1, Double(count) / Double(pieces.count)))
+                    // it says so before it writes one, so the last may not be there yet
+                    let words = heard.withLock { heard in
+                        while heard.pieces < min(count, pieces.count) - 1,
+                            let more = try? words(of: pieces[heard.pieces], in: files[heard.pieces])
+                        {
+                            heard.words += more
+                            heard.pieces += 1
+                        }
+                        return heard.words
                     }
+                    if !words.isEmpty { soFar(words) }
                 }
+                return try zip(pieces, files).flatMap { try words(of: $0, in: $1) }
             })
+    }
+
+    /// Where they are in the song.
+    private static func words(of piece: Range<Int>, in file: URL) throws -> [HeardWord] {
+        let from = Double(piece.lowerBound) / Double(rate)
+        let to = Double(piece.upperBound) / Double(rate)
+        return try words(in: Data(contentsOf: file.appendingPathExtension("json"))).map {
+            HeardWord($0.text, min(to, max(from, from + $0.start)), min(to, max(from, from + $0.end)))
+        }
     }
 
     /// What Whisper calls a language. Two have changed names since.
@@ -222,7 +239,7 @@ extension Transcriber {
     }
 
     private static func run(
-        _ tool: URL, _ arguments: [String], pieces: Int, _ progress: @escaping @Sendable (Double?) -> Void
+        _ tool: URL, _ arguments: [String], _ reached: @escaping @Sendable (_ pieces: Int) -> Void
     ) async throws {
         let process = Process()
         process.executableURL = tool
@@ -240,7 +257,7 @@ extension Transcriber {
                 let count = heard.matches(of: /saving output to/).count
                 return count
             }
-            if done > 0 { progress(min(1, Double(done) / Double(pieces))) }
+            if done > 0 { reached(done) }
         }
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
