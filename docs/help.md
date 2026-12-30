@@ -60,6 +60,8 @@ Each stem has a level, mute (**M**) and solo (**S**) beside its waveform.
 - Click the arrow to collapse a stem to one line. Option-click it for all of them. A collapsed stem opens out while it's soloed, unless **View > Expand Stems When Soloed** is off.
 - Click a stem's name to choose it, and Command-click or Shift-click for more. **View > Show Stem Details** has which stem they are, their colour, level, outputs and file.
 - Drag a stem by its name to move it up or down. A line shows where it will land.
+- The up and down arrow beside the zoom slider makes all the stems taller or shorter. It catches on the usual height, half way.
+- **Main** and its lanes stay at the top as you scroll through the others.
 
 ### Which stem it is
 
@@ -149,7 +151,8 @@ Drag a lane by its name to move it, among the others or under any stem. That lin
 A marker can fade in and out: a snare's flash, and how long it takes to go.
 
 - Right-click a lane and choose **Fades…** for all its markers, or right-click a marker for its own. If you've chosen several, it's for all of them.
-- Type seconds, or choose a number of beats. A marker with nothing typed has its lane's.
+- Type a number of beats, or choose one. The fade goes with the tempo, so it changes if the track's BPM does, and suits each track that has the lane. For a length that stays the same, choose **Seconds** in the menu beside it.
+- The markers on the timeline change as you type. A marker with nothing typed has its lane's.
 - Fades are eased at both ends. Choose **Linear** for one speed all the way.
 - The shape is drawn on the timeline. Click a marker and drag the dots at the ends of its fades to change them. They snap as markers do.
 
@@ -171,7 +174,7 @@ If the hits change pace, such as from every two beats to every beat, tick **Spli
 
 ## Sections
 
-Sections are the parts of a track: intro, verse, chorus. Press **S** to start one at the playhead. Each lasts until the next, and they're numbered in order.
+Sections are the parts of a track: intro, verse, chorus. Press **S** to start one at the playhead. Each lasts until the next, and they're numbered in order. If you have a trackpad, you feel a tap as you drag the playhead over the start of one.
 
 Drag where one starts to move it. Double-click it to change its name, cue number or time, or to add a note. When you send the track to grandMA3, the sections can be its cue list.
 
@@ -286,6 +289,12 @@ A timecode goes into the track with the same name if there is one, or is a new t
 **File > Export > Reaper Project…** makes a project with the track's stems, tempo, markers and sections.
 
 To bring one in, import its `.RPP` file as you would a track. To read the markers of a project that's open in Reaper, choose **File > Import from Reaper…**. Reaper's web browser interface has to be on, in its settings under **Control/OSC/Web**.
+
+## Stems for another program
+
+**File > Export > Stems…** makes a folder with a WAV file for each of the track's stems. They all start where the track does, so put them all at the same place in your DAW and they line up. They're at the level of the files you imported: faders, mutes and normalising aren't included, and nor are videos.
+
+To find the file a stem came from, right-click it and choose **Show in Finder**.
 
 ## Premiere and After Effects
 
@@ -434,7 +443,7 @@ An assistant sees what it asks for, so think about whose music and show it is fi
 | Markers | New Lane | **⇧⌘L** |
 | View | Zoom In | **⌘+** |
 | View | Zoom Out | **⌘-** |
-| View | Show All of the Track | **⌘0** |
+| View | Zoom to Fit | **⌘0** |
 | View | Snapping | **⌥S** |
 | View | Follow Playhead | **F** |
 | View | Show Tracks | **⌃⌘S** |

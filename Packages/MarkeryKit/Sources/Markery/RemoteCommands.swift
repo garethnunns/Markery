@@ -240,7 +240,9 @@ extension RemoteCommand {
             Parameter("note", .text, "A note about it."), Parameter("length", .number, "How long it is, in seconds."),
             Parameter("colour", .text, "Its colour, as #RRGGBB. Its lane's if left out."),
             Parameter("fadeIn", .number, "How long it takes to fade in, in seconds. Its lane's if left out."),
+            Parameter("fadeInBeats", .number, "The same in beats, to go with the tempo."),
             Parameter("fadeOut", .number, "How long it takes to fade out, in seconds. Its lane's if left out."),
+            Parameter("fadeOutBeats", .number, "The same in beats."),
             Parameter(
                 "linear", .bool, "Whether it fades at one speed, rather than eased. As its lane does if left out."),
             sends,
@@ -250,7 +252,8 @@ extension RemoteCommand {
             Parameter("name", .text, "Its name, such as Verse."),
             Parameter("number", .text, "Its cue number. The next one if left out."),
             Parameter("colour", .text, "Its colour, as #RRGGBB."),
-            Parameter("fadeIn", .number, "How long it takes to fade in, in seconds."), sends,
+            Parameter("fadeIn", .number, "How long it takes to fade in, in seconds."),
+            Parameter("fadeInBeats", .number, "The same in beats, to go with the tempo."), sends,
         ]
     private static let noteFields =
         place + [
@@ -873,7 +876,12 @@ extension Document {
                 guard let seconds = Double(field: value), (0...3600).contains(seconds) else {
                     throw WebProblem(400, "\(name) is seconds, from 0 to 3600.")
                 }
-                change = change.setting(name == "fadeIn" ? .fadeIn : .fadeOut, Ticks(seconds: seconds))
+                change = change.setting(name == "fadeIn" ? .fadeIn : .fadeOut, .time(Ticks(seconds: seconds)))
+            case ("fadeInBeats", _) where value != .null, ("fadeOutBeats", _) where value != .null:
+                guard let count = Double(field: value), (0...3600).contains(count) else {
+                    throw WebProblem(400, "\(name) is a number of beats, from 0 to 3600.")
+                }
+                change = change.setting(name == "fadeInBeats" ? .fadeIn : .fadeOut, .beats(count))
             case ("linear", .bool(let isLinear)): change = change.setting(.linear, isLinear)
             case ("colour", .string(let colour)):
                 guard colour.wholeMatch(of: /#[0-9A-Fa-f]{6}/) != nil else {
@@ -935,8 +943,10 @@ extension Document {
                     .having([
                         "id": .string($0.id), "name": .string($0.name), "colour": .string($0.colour),
                         "stemType": $0.item[.stemType]?.field, "sends": $0.item[.sends]?.field,
-                        "fadeIn": $0.item[.fadeIn].map { .seconds($0.seconds) },
-                        "fadeOut": $0.item[.fadeOut].map { .seconds($0.seconds) }, "linear": $0.item[.linear]?.field,
+                        "fadeIn": $0.item.fade(.fadeIn, inBeats: false),
+                        "fadeInBeats": $0.item.fade(.fadeIn, inBeats: true),
+                        "fadeOut": $0.item.fade(.fadeOut, inBeats: false),
+                        "fadeOutBeats": $0.item.fade(.fadeOut, inBeats: true), "linear": $0.item[.linear]?.field,
                     ])
                 }), "track": song.map(about) ?? .null,
         ]
@@ -1007,8 +1017,9 @@ extension Document {
             "name": item[.name]?.field, "number": item[.number]?.field, "note": item[.note]?.field,
             "length": item[.length].map { .seconds($0.seconds) }, "colour": item[.colour]?.field,
             "sends": item[.sends]?.field, "text": item[.text]?.field,
-            "fadeIn": item[.fadeIn].map { .seconds($0.seconds) },
-            "fadeOut": item[.fadeOut].map { .seconds($0.seconds) }, "linear": item[.linear]?.field,
+            "fadeIn": item.fade(.fadeIn, inBeats: false), "fadeInBeats": item.fade(.fadeIn, inBeats: true),
+            "fadeOut": item.fade(.fadeOut, inBeats: false), "fadeOutBeats": item.fade(.fadeOut, inBeats: true),
+            "linear": item[.linear]?.field,
             "done": item.kind == .note ? .bool(item[.done] == true) : nil,
         ])
     }
@@ -1187,5 +1198,17 @@ extension Document {
         if let gain { route.level = gain }
         if let isMuted { route.isMuted = isMuted }
         routes.stems[type.id] = route
+    }
+}
+
+extension Item {
+    /// Whichever of the two it's kept in, as a fade in beats is a different time
+    /// in each track.
+    fileprivate func fade(_ field: Field<FadeLength>, inBeats: Bool) -> Value? {
+        switch self[field] {
+        case .beats(let count)? where inBeats: .double(count)
+        case .time(let time)? where !inBeats: .seconds(time.seconds)
+        default: nil
+        }
     }
 }

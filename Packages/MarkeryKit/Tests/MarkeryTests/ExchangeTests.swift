@@ -133,3 +133,30 @@ private func longer(_ url: URL) throws {
         #expect(text.contains("\"files\":[]") && text.contains("\"lanes\":[]") && text.contains("\"width\":64"))
     }
 }
+
+@MainActor @Test func stemsGoToAnyProgram() async throws {
+    try await withSong { document in
+        let sound = document.stems.filter { !$0.isVideo }
+        let late = try #require(sound.first)
+        let clip = try #require(late.clip)
+        document.edit("Move", [Change(clip.id).setting(.time, Ticks(seconds: 0.5))])
+        document.edit("Rename", sound.map { Change($0.id).setting(.name, "A/B") })
+        let place = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: place) }
+
+        let folder = try await document.exportStems(in: place)
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+        #expect(sound.count == 2 && names == ["A-B 2.wav", "A-B.wav"])
+        let made = try AVAudioFile(forReading: folder.appending(path: "A-B.wav"))
+        let seconds = Double(made.length) / made.fileFormat.sampleRate
+        let end = try #require(document.stems.first { $0.id == late.id }).end
+        #expect(abs(seconds - end) < 0.001 && end > 0.5, "with silence until it comes in")
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: made.processingFormat, frameCapacity: 1_000))
+        try made.read(into: buffer)
+        #expect((0..<1_000).allSatisfy { buffer.floatChannelData![0][$0] == 0 })
+
+        let again = try await document.exportStems(in: place)
+        #expect(again != folder, "nothing that's there is replaced")
+    }
+}

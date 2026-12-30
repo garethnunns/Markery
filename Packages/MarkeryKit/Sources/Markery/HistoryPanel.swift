@@ -149,6 +149,14 @@ struct EditDetails {
         return name.count > 40 ? "\(name.prefix(40))…" : name
     }
 
+    private static func fade(_ length: FadeLength) -> String {
+        let style = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2))
+        return switch length {
+        case .beats(let count): "\(count.formatted(style)) \(count == 1 ? "beat" : "beats")"
+        case .time(let time): "\(time.seconds.formatted(style)) s"
+        }
+    }
+
     private static func text(_ field: String, of item: Item, in project: Project) -> String? {
         switch field {
         case "time": item[.time].map { clock($0.seconds, places: 1) }
@@ -163,8 +171,8 @@ struct EditDetails {
         case "done": item[.done] == true ? "on" : "off"
         case "ramp": item[.ramp] == true ? "on" : "off"
         case "linear": item[.linear] == true ? "on" : "off"
-        case "fadeIn": item[.fadeIn].map { "\($0.seconds.formatted(.number.precision(.fractionLength(0...2)))) s" }
-        case "fadeOut": item[.fadeOut].map { "\($0.seconds.formatted(.number.precision(.fractionLength(0...2)))) s" }
+        case "fadeIn": item[.fadeIn].map(fade)
+        case "fadeOut": item[.fadeOut].map(fade)
         case "frameRate": item[.frameRate].map { "\($0)" }
         case "lane": item[.lane].flatMap { project[$0]?[.name] }
         case "stemType": item[.stemType].flatMap { project[$0]?[.name] }

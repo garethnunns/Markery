@@ -38,7 +38,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Sections (Intro, Verse), numbered as the track's master cue list, to match the master stack in grandMA3 and the sections in Disguise | Done, and sent to grandMA3 as a sequence. Disguise is with the live links. |
 | Subsections (1.1) | Later. A section can have a number like 1.1 already. |
 | Patterns: mark something once, such as a synth line that comes round every few bars, and repeat it along the grid as far as it goes | Wanted for the first versions. Still to settle: whether changing a pattern changes it everywhere it's used. |
-| Fades in and out for markers, for a lane or one marker, snapping to beats: a snare's flash and how long it takes to go. Each is eased in and out unless it's set to linear. They're drawn on the timeline, where a marker's can be dragged. | Done, in all the exports but Reaper's, which has nowhere for them: keyframes in After Effects and Premiere, columns in a table, and the cue's times in grandMA3, so the executor has them. grandMA3 isn't told the curve. |
+| Fades in and out for markers, for a lane or one marker, in beats so that they go with the tempo, or in seconds: a snare's flash and how long it takes to go. Each is eased in and out unless it's set to linear. They're drawn on the timeline, where a marker's can be dragged. | Done, in all the exports but Reaper's, which has nowhere for them: keyframes in After Effects and Premiere, columns in a table, and the cue's times in grandMA3, so the executor has them. grandMA3 isn't told the curve. |
 | Those fades worked out from the sound when markers are made from transients: how fast each hit comes up, holds and dies away, the same for the lane or one for each | Done |
 | A fade for each section, for grandMA3's main stack and Disguise | Done for grandMA3. Disguise is with the live links. |
 | Notes, for a moment or the whole track | Done |
@@ -55,6 +55,9 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Find transients, and make markers of them | Done, from one stem or all the drums |
 | Split those by pace, as a choice when they're found: hits that mostly fall every two beats and then move to every beat go in a lane for each | Done. It goes by the beat grid, or the usual gap if there's none. |
 | Quantise the chosen markers: move them to the nearest beat or half beat | Done: to the grid lines that are drawn (Q), beats (⇧Q) or half beats (⌥Q). One undo puts them back, so there's no preview. |
+| A height for all the stems, beside the zoom, that catches on the usual one: short enough to see a lot of them at once, or tall enough to see detail | Done |
+| A tap from the trackpad as the playhead is dragged over the start of a section | Done |
+| Main stays at the top, with its lanes, as the other stems scroll | Done |
 | Drag stems and lanes up and down to put them in order, with a line where they'll land. A lane that isn't linked to a stem can go anywhere, not only at the top. How they're ordered to begin with stays the default. | Done. A lane can go with any of the track's stems, by type or by name. |
 | Drag tracks to put a list in order, with a line where they'll land | Done, but not tried by hand since something that got in its way was taken out |
 | See which hit each marker is on when its lane is a long way below the waveform | Done: a faint line up to it, unless they're too close together |
@@ -103,6 +106,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | grandMA3 | ✓ | ✓ | ✓ | Sending tracks through [MAson](https://github.com/garethnunns/MAson) and reading its timecodes back as tracks are done. The live link is 0.5. |
 | CSV and TSV | ✓ | ✓ | | Done, laid out as Reaper's |
 | Premiere, After Effects | | ✓ | | Done, and tried in Premiere and After Effects 2027 with made-up tracks. A lane is a null in After Effects, with a slider for expressions to follow, and a clear clip on its own video track in Premiere. Run again, After Effects' script changes what's there. The tests run After Effects' script against a stand-in, so a change to either is tried in the real one too. |
+| Any DAW, as stems | ✓ | ✓ | | Done: a WAV for each, all starting where the track does |
 | Disguise, Pixera | ✓ | ✓ | ✓ | 0.5 |
 | Ableton, Logic, LiveEdit, CuePilot | ✓ | | | 0.5 |
 | CuePoints | ✓ | ✓ | | 0.5 |

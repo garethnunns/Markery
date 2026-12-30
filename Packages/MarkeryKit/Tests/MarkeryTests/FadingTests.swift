@@ -10,16 +10,16 @@ import Testing
         document.addMarker(at: 0.1)
         document.addMarker(at: 0.3)
         let lane = document.lanes[0]
-        document.setFades(Fades(fadeOut: Ticks(seconds: 0.05)), of: lane)
+        document.setFades(OwnFades(fadeOut: .time(Ticks(seconds: 0.05))), of: lane)
         #expect(document.fades(of: document.markers[0]).fadeOut == Ticks(seconds: 0.05))
-        document.setFades(Fades(fadeOut: Ticks(seconds: 0.05)), of: document.lanes[0])
+        document.setFades(OwnFades(fadeOut: .time(Ticks(seconds: 0.05))), of: document.lanes[0])
         #expect(document.undoLabel == "Change fades of Cues", "the same again isn't a change")
         document.chooseAllMarkers()
-        document.setFades(Fades(fadeIn: Ticks(seconds: 0.02), isLinear: true))
+        document.setFades(OwnFades(fadeIn: .time(Ticks(seconds: 0.02)), isLinear: true))
         #expect(document.markers.allSatisfy { $0.item[.linear] == true && $0.item[.fadeOut] == nil })
         #expect(document.fades(of: document.markers[1]).fadeOut == Ticks(seconds: 0.05))
         document.undo()
-        #expect(document.markers.allSatisfy { Fades($0.item) == Fades() })
+        #expect(document.markers.allSatisfy { OwnFades($0.item) == OwnFades() })
         #expect(document.sheet?.lanes[0].fades.fadeOut == Ticks(seconds: 0.05))
     }
 }
@@ -30,7 +30,7 @@ import Testing
         document.snaps = false
         defer { document.snaps = snaps }
         document.addMarker(at: 0.1)
-        document.setFades(Fades(fadeIn: Ticks(seconds: 0.05), fadeOut: Ticks(seconds: 0.05)))
+        document.setFades(OwnFades(fadeIn: .time(Ticks(seconds: 0.05)), fadeOut: .time(Ticks(seconds: 0.05))))
         let view = LanesView(document)
         let window = NSWindow(
             contentRect: NSRect(x: -5_000, y: 0, width: 800, height: 60), styleMask: [], backing: .buffered,
@@ -58,5 +58,38 @@ import Testing
         #expect(document.fades(of: document.markers[0]).fadeIn == Ticks(0), "not before the marker")
         #expect(document.markers[0].time == Ticks(seconds: 0.1), "and that stays where it is")
         window.contentView = nil
+    }
+}
+
+@MainActor @Test func aFadeInBeatsGoesWithTheTempo() async throws {
+    try await withSong { document in
+        document.addMarker(at: 0.1)
+        document.setFades(OwnFades(fadeIn: .time(Ticks(seconds: 0.2)), fadeOut: .beats(0.5)), of: document.lanes[0])
+        #expect(document.fades(of: document.markers[0]).fadeOut == Ticks(seconds: 0.25), "120 with no beat grid")
+        let song = document.song!.id
+        for (bpm, seconds) in [(60.0, 0.5), (150, 0.2)] {
+            let there = document.project.all(.tempo, of: .song, song).first?.id
+            let point = there.map { Change($0) } ?? Change(new: .tempo).setting(.song, song).setting(.time, Ticks(0))
+            document.edit("Tempo", [point.setting(.bpm, bpm)])
+            #expect(document.tempo.bpm(at: 0) == bpm)
+            let fades = document.fades(of: document.markers[0])
+            #expect(fades.fadeOut == Ticks(seconds: seconds) && fades.fadeIn == Ticks(seconds: 0.2))
+            #expect(document.sheet?.lanes[0].fades == fades, "in the exports too")
+        }
+        // dragged, each stays in what it was in, and a new one is in beats
+        let lane = document.ownFades(ofLane: document.lanes[0].id)
+        let time = Ticks(seconds: 0.4)
+        #expect(document.fadeLength(time, was: lane.fadeOut, at: Ticks(0)) == .beats(1))
+        #expect(document.fadeLength(time, was: lane.fadeIn, at: Ticks(0)) == .time(time))
+        #expect(document.fadeLength(time, was: nil, at: Ticks(0)) == .beats(1))
+        #expect(FadeLength(field: FadeLength.beats(0.5).field) == .beats(0.5))
+
+        // later on, faster: the marker there says so in an export
+        document.edit(
+            "Faster", [Change(new: .tempo).setting(.song, song).setting(.time, Ticks(seconds: 0.2)).setting(.bpm, 300)])
+        document.addMarker(at: 0.3)
+        let sheet = try #require(document.sheet)
+        #expect(sheet.lanes[0].fades.fadeOut == Ticks(seconds: 0.2))
+        #expect(sheet.lanes[0].markers.map(\.fades.fadeOut) == [nil, Ticks(seconds: 0.1)])
     }
 }

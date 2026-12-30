@@ -79,8 +79,8 @@ private func thumps(_ url: URL, seconds: Double = 24) throws {
             document.useFinding()
             let lane = try #require(document.lanes.last)
             let made = document.markers.filter { $0.lane == lane.id }
-            #expect(made.count == 46 && Fades(lane.item).isNone == (fading == .each))
-            #expect(made.allSatisfy { (Fades($0.item).fadeOut == nil) == (fading == .same) })
+            #expect(made.count == 46 && OwnFades(lane.item).at(nil).isNone == (fading == .each))
+            #expect(made.allSatisfy { (OwnFades($0.item).fadeOut == nil) == (fading == .same) })
             // it's down to a tenth after 0.115 seconds
             #expect(made.allSatisfy { abs(document.fades(of: $0).fadeOut!.seconds - 0.115) < 0.025 })
             #expect(made.allSatisfy { document.fades(of: $0).fadeIn == Ticks(0) })

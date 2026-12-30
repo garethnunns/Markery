@@ -169,7 +169,8 @@ extension SongSheet {
         self.rate = rate
         start = Timecode(saved: song[.startTimecode] ?? "", rate: rate).time
         self.length = length
-        tempo = TempoMap(project.all(.tempo, of: .song, song.id).compactMap(Tempo.init)).points
+        let grid = TempoMap(project.all(.tempo, of: .song, song.id).compactMap(Tempo.init))
+        tempo = grid.points
         let starts = project.all(.section, of: .song, song.id).filter { $0[.time] != nil }.sorted(by: .time)
         let numbers = CueNumber.fill(starts.map { $0[.number] ?? "" })
         sections = starts.enumerated().map { place, section in
@@ -177,12 +178,14 @@ extension SongSheet {
             let next = place + 1 < starts.count ? starts[place + 1][.time]! : max(length, time)
             var made = Section(
                 number: numbers[place], name: section[.name] ?? "", colour: section[.colour], time: time, end: next)
-            made.fadeIn = section[.fadeIn]
+            made.fadeIn = section[.fadeIn]?.time(at: grid.bpm(at: time.seconds))
             return made
         }
         let markers = Dictionary(grouping: project.all(.marker, of: .song, song.id)) { $0[.lane] ?? "" }
         let colours = project.laneColours
         lanes = project.all(.lane).sorted(by: .order).map { lane in
+            let own = OwnFades(lane)
+            let usual = own.at(grid.bpm(at: 0))
             var made = Lane(
                 name: lane[.name] ?? "Untitled",
                 colour: colours[lane.id], stemType: lane[.stemType],
@@ -190,10 +193,15 @@ extension SongSheet {
                     var marker = Marker(
                         number: $0[.number] ?? "", name: $0[.name] ?? "", note: $0[.note] ?? "", colour: $0[.colour],
                         time: $0[.time]!, length: $0[.length])
-                    marker.fades = Fades($0)
+                    // where the tempo has changed, the lane's beats take another time
+                    let bpm = grid.bpm(at: marker.time.seconds)
+                    let whole = OwnFades($0).over(own).at(bpm)
+                    marker.fades = OwnFades($0).at(bpm)
+                    if whole.fadeIn != usual.fadeIn { marker.fades.fadeIn = whole.fadeIn }
+                    if whole.fadeOut != usual.fadeOut { marker.fades.fadeOut = whole.fadeOut }
                     return marker
                 })
-            (made.id, made.fades) = (lane.id, Fades(lane))
+            (made.id, made.fades) = (lane.id, usual)
             return made
         }
         lyrics = project.all(.lyric, of: .song, song.id).filter { $0[.time] != nil }.sorted(by: .time).compactMap {
@@ -334,7 +342,7 @@ extension SongSheet {
                 changes.append(
                     Change(new: .section).setting(.song, song).setting(.time, time).setting(.name, section.name)
                         .setting(.number, section.number.isEmpty ? nil : section.number)
-                        .setting(.fadeIn, section.fadeIn)
+                        .setting(.fadeIn, section.fadeIn.map(FadeLength.time))
                         .setting(.colour, section.colour ?? Colours.lanes[place % Colours.lanes.count].1))
             }
         }

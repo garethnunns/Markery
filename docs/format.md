@@ -75,7 +75,7 @@ A song with `show` is a recording of a whole show. Its sections can say which so
 
 ### Fades
 
-`fadeIn` and `fadeOut` are lengths of time, on a lane or a marker. What a marker has comes up from its `time` over `fadeIn`, stays up until its `length` has passed since it started, and goes down over `fadeOut`. If the next marker in the lane comes first, that one carries on from how far up it was. Each fade is eased at both ends, `3x² - 2x³`, unless `linear` is true. A marker's own `false` is for one that's eased in a lane that's linear, and its own 0 for one with no fade in a lane that has one.
+`fadeIn` and `fadeOut` are how long a fade takes, on a lane or a marker: a number of beats, such as `{"beats": 0.5}`, or a length of time. Beats go by the tempo where the marker is, so the same lane fades faster in a faster song, and at 120 beats a minute in a song with no tempo. What a marker has comes up from its `time` over `fadeIn`, stays up until its `length` has passed since it started, and goes down over `fadeOut`. If the next marker in the lane comes first, that one carries on from how far up it was. Each fade is eased at both ends, `3x² - 2x³`, unless `linear` is true. A marker's own `false` is for one that's eased in a lane that's linear, and its own 0 for one with no fade in a lane that has one.
 
 ### The beat grid
 

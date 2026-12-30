@@ -132,6 +132,51 @@ import Testing
     }
 }
 
+/// In a window too short for all the rows.
+@MainActor @Test func mainStaysAtTheTop() async throws {
+    try await withSong { document in
+        document.foldsDrums = false
+        let main = try #require(document.stems.last { !$0.isTimecode })
+        let other = try #require(document.stems.first { !$0.isTimecode && $0.id != main.id })
+        document.setType(.main, of: [main])
+        #expect(document.stemRows.first?.id == main.id)
+        let lane = try #require(document.addLane())
+        let host = NSHostingView(rootView: SongView(document: document, song: document.song!))
+        let window = NSWindow(
+            contentRect: NSRect(x: -5_000, y: 0, width: 900, height: 250), styleMask: [], backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil }
+        for _ in 0..<20 { try await Task.sleep(for: .milliseconds(20)) }
+        let arranger = document.arranger
+        let at = try #require(arranger.places[.stem(main.id)])
+        let was = try #require(arranger.places[.stem(other.id)])
+        let seen = try #require(arranger.seen)
+        #expect(at.lowerBound == 0 && seen.lowerBound >= at.upperBound)
+
+        let scroll = try #require(arranger.finder?.enclosingScrollView)
+        #expect(scroll.documentView!.bounds.height > scroll.contentView.bounds.height + 40)
+        scroll.contentView.setBoundsOrigin(NSPoint(x: 0, y: 40))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        for _ in 0..<20 { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(arranger.places[.stem(main.id)] == at)
+        #expect(arranger.places[.stem(other.id)]?.lowerBound == was.lowerBound - 40)
+
+        arranger.drag(.stem(main.id), to: seen.upperBound - 50, in: document)
+        #expect(arranger.moving == nil, "it stays where it is")
+        arranger.drag(.lane(lane), to: at.upperBound - 5, in: document)
+        #expect(arranger.landing?.target == .lane(.stem(main.id), before: nil))
+        arranger.drop(in: document)
+        #expect(document.lanes(at: .stem(main.id)).map(\.id) == [lane])
+        window.setContentSize(NSSize(width: 900, height: 700))
+        for _ in 0..<20 { try await Task.sleep(for: .milliseconds(20)) }
+        let under = try #require(arranger.places[.lane(lane)])
+        #expect(under.lowerBound == at.upperBound)
+        #expect(try #require(arranger.seen).lowerBound >= under.upperBound, "its lanes stay with it")
+    }
+}
+
 /// The ruler's row has a sign in it that's only there while something's soloed.
 @MainActor @Test func theRulerIsOverTheTimeline() async throws {
     try await withSong { document in
@@ -179,5 +224,30 @@ import Testing
         #expect(list.table.rows(in: list.table.visibleRect).contains(30))
         list.follow(to: 0)
         #expect(list.here == document.markers[0].id)
+    }
+}
+
+@MainActor @Test func stemsCanBeTallerOrShorter() async throws {
+    try await withSong { document in
+        let was = document.stemSize
+        defer { document.stemSize = was }
+        let heights = [0, 0.25, 0.5, 1].map { size in
+            document.stemSize = size
+            return document.stemHeight
+        }
+        #expect(heights == [30, 48, 76, 228])
+        document.stemSize = 0
+        #expect(document.areStemsShort && document.isSmall(.top) && !document.isCollapsed(.top))
+        document.stemSize = 0.5
+        #expect(!document.areStemsShort && !document.isSmall(.top))
+    }
+}
+
+@MainActor @Test func aSectionIsFeltAsItIsPassed() async throws {
+    try await withSong { document in
+        document.addSection(at: 0.2)
+        #expect(document.isSectionStart(between: 0.1, and: 0.3) && document.isSectionStart(between: 0.3, and: 0.1))
+        #expect(document.isSectionStart(between: 0.1, and: 0.2) && !document.isSectionStart(between: 0.2, and: 0.3))
+        #expect(!document.isSectionStart(between: 0.05, and: 0.1))
     }
 }

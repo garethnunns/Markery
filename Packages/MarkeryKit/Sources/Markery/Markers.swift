@@ -188,7 +188,7 @@ extension Document {
     }
 
     func change(
-        _ marker: Marker, name: String, number: String, note: String, sends: String? = nil, fades: Fades? = nil,
+        _ marker: Marker, name: String, number: String, note: String, sends: String? = nil, fades: OwnFades? = nil,
         time: Ticks
     ) {
         let tidy = { (text: String) in

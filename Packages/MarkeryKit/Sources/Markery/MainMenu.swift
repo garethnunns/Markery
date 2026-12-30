@@ -33,6 +33,7 @@ private final class MenuBar: NSMenu {
         export.submenu = NSMenu(title: "Export")
         export.submenu?.items = [
             item("Reaper Project…", #selector(ProjectWindow.exportReaper(_:)), "e", [.command, .shift]),
+            item("Stems…", #selector(ProjectWindow.exportStems(_:))),
             item("For Premiere…", #selector(ProjectWindow.exportPremiere(_:))),
             item("For After Effects…", #selector(ProjectWindow.exportAfterEffects(_:))),
             item("Markers as a Table…", #selector(ProjectWindow.exportTable(_:))),
@@ -125,7 +126,7 @@ private final class MenuBar: NSMenu {
                 item("Zoom In", #selector(ProjectWindow.zoomIn(_:)), "+"),
                 zoomIn,
                 item("Zoom Out", #selector(ProjectWindow.zoomOut(_:)), "-"),
-                item("Show All of the Track", #selector(ProjectWindow.zoomToFit(_:)), "0"),
+                item("Zoom to Fit", #selector(ProjectWindow.zoomToFit(_:)), "0"),
                 .separator(),
                 item("Snapping", #selector(ProjectWindow.toggleSnapping(_:)), "s", .option),
                 snapTo,

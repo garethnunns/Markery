@@ -50,6 +50,7 @@ import UniformTypeIdentifiers
         var isTimecode: Bool { type?.id == StemType.timecode.id }
         /// It could be all of the music, rather than a part of it.
         var isWhole: Bool { StemType.isWhole(type?.id) }
+        var isMain: Bool { type?.id == StemType.main.id }
         /// Soloing it unmutes it, for as long as it's soloed.
         var isMuted: Bool { track[.muted] == true && (isTimecode || !isSolo) }
         var isSolo: Bool { track[.solo] == true }
@@ -432,6 +433,7 @@ import UniformTypeIdentifiers
             case .drums: "drums"
             }
         }
+        var isMain: Bool { if case .stem(let stem) = self { stem.isMain } else { false } }
         var stems: [Stem] {
             switch self {
             case .stem(let stem): [stem]
@@ -476,15 +478,32 @@ import UniformTypeIdentifiers
         }
     }
 
+    var triedFades: TriedFades?
+    /// How tall the stems are, from 0 to 1 with the usual height half way.
+    var stemSize = UserDefaults.standard.object(forKey: "stemSize") as? Double ?? 0.5 {
+        didSet { UserDefaults.standard.set(stemSize, forKey: "stemSize") }
+    }
+    /// As tall as one that's collapsed at the least, and three times the usual
+    /// at the most.
+    var stemHeight: Double {
+        let (least, usual) = (30.0, 76.0)
+        let far = stemSize * 2 - 1
+        return (usual * pow(far < 0 ? usual / least : 3, far)).rounded()
+    }
+    /// Too short for a fader, so they're laid out as collapsed ones are.
+    var areStemsShort: Bool { stemHeight < 58 }
+
+    func isSmall(_ place: LanePlace) -> Bool { areStemsShort || isCollapsed(place) }
+
     func isCollapsed(_ place: LanePlace) -> Bool {
         if case .stem(let id) = place { collapsedStems.contains(id) } else { false }
     }
 
     var timecode: [Stem] { stems.filter(\.isTimecode) }
 
-    /// All but the timecode.
+    /// All but the timecode, with Main first as it stays put above the rest.
     var stemRows: [StemGroup] {
-        let stems = stems.filter { !$0.isTimecode }
+        let stems = stems.filter(\.isMain) + stems.filter { !$0.isTimecode && !$0.isMain }
         let place = { (stem: Stem) in stem.type.flatMap { StemType.kit.firstIndex(of: $0.id) } }
         let kit = stems.enumerated().filter { place($0.element) != nil }
             .sorted { (place($0.element)!, $0.offset) < (place($1.element)!, $1.offset) }.map(\.element)

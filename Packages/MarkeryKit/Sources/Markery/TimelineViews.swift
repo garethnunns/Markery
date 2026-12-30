@@ -141,7 +141,11 @@ class SeekingView: TimelinePart {
 
     override func mouseDragged(with event: NSEvent) {
         guard let anchor else {
-            document.transport.scrub = place(event)
+            let place = place(event)
+            if let last = document.transport.scrub, document.isSectionStart(between: last, and: place) {
+                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+            }
+            document.transport.scrub = place
             return
         }
         let place = snapped(event)

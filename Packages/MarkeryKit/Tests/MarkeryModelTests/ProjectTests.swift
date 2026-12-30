@@ -337,9 +337,12 @@ private func marker(_ id: String, _ time: Int64) -> Change {
     #expect(markers.map { $0[.time] } == [Ticks(0), Ticks(7_408_800_000)])
     #expect(file.project.all(.lane).first?[.sends] == "osc /cue/{number}/start")
     #expect(markers.map { $0[.sends] } == ["note 1 60 127", nil])
-    let fades = Fades(try #require(file.project.all(.lane).first))
-    #expect(fades == Fades(fadeIn: Ticks(seconds: 0.1), fadeOut: Ticks(seconds: 0.5), isLinear: true))
-    #expect(Fades(markers[0]).over(fades) == Fades(fadeIn: Ticks(seconds: 0.1), fadeOut: Ticks(0), isLinear: false))
+    let fades = OwnFades(try #require(file.project.all(.lane).first))
+    #expect(fades.at(nil) == Fades(fadeIn: Ticks(seconds: 0.1), fadeOut: Ticks(seconds: 0.5), isLinear: true))
+    #expect(
+        OwnFades(markers[0]).over(fades).at(nil)
+            == Fades(fadeIn: Ticks(seconds: 0.1), fadeOut: Ticks(0), isLinear: false))
+    #expect(OwnFades(markers[1]) == OwnFades(fadeOut: .beats(0.5)))
     let lyric = file.project.all(.lyric, of: .song, song.id).first
     #expect(lyric?[.text] == "Paper lanterns" && lyric?[.words] == [Ticks(0), Ticks(seconds: 1)])
     // a newer Markery's field and kind are kept

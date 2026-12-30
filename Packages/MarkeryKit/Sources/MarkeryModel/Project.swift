@@ -47,7 +47,9 @@ extension Field where T == Ticks {
     public static var time: Self { .init("time") }
     public static var length: Self { .init("length") }
     public static var mediaStart: Self { .init("mediaStart") }
-    // see `Fades`
+}
+
+extension Field where T == FadeLength {
     public static var fadeIn: Self { .init("fadeIn") }
     public static var fadeOut: Self { .init("fadeOut") }
 }

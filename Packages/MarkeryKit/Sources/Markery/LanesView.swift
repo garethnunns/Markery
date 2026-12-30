@@ -14,7 +14,7 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
         case moving(from: NSPoint, held: Marker, by: Ticks, lane: String?)
         case choosing(from: NSPoint, to: NSPoint, before: Set<String>)
         /// The end of a marker's fade in or out.
-        case fading(Marker, Fades, isIn: Bool)
+        case fading(Marker, OwnFades, isIn: Bool)
     }
 
     private var drag: Drag?
@@ -26,7 +26,7 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
 
     /// Which of the lanes these are, or nil for all of them.
     var place: Document.LanePlace?
-    private var isSmall: Bool { place.map(document.isCollapsed) ?? false }
+    private var isSmall: Bool { place.map(document.isSmall) ?? false }
     private var rowHeight: Double { isSmall ? Self.smallHeight : Self.fullHeight }
     private var lanes: [Lane] { place.map(document.lanes(at:)) ?? document.lanes }
     private var others: [LanesView] { document.laneViews.allObjects.filter { $0 !== self && $0.window != nil } }
@@ -85,11 +85,13 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
     private func draw(
         _ shown: [LaneMarkers.Shown], top: Double, of lane: Lane, in context: CGContext
     ) {
-        let usual = Fades(lane.item)
+        let tried = document.triedFades
+        let usual = tried?.own(lane) ?? OwnFades(lane.item)
         for (place, (marker, x, isChosen)) in shown.enumerated() {
             let colour = marker.colour ?? lane.colour
-            var fades = Fades(marker.item).over(usual)
-            if case .fading(let held, let moved, _) = drag, held.id == marker.id { fades = moved.over(usual) }
+            var own = tried?.own(marker) ?? OwnFades(marker.item)
+            if case .fading(let held, let moved, _) = drag, held.id == marker.id { own = moved }
+            let fades = own.over(usual).at(document.tempo.bpm(at: marker.time.seconds))
             if !fades.isNone {
                 // the next one takes over
                 let end = place + 1 < shown.count ? shown[place + 1].x : .infinity
@@ -313,7 +315,7 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
         let point = convert(event.locationInWindow, from: nil)
         let adds = !event.modifierFlags.isDisjoint(with: [.shift, .command])
         if !adds, let (marker, isIn) = handle(at: point) {
-            drag = .fading(marker, Fades(marker.item), isIn: isIn)
+            drag = .fading(marker, OwnFades(marker.item), isIn: isIn)
             return
         }
         guard let marker = marker(at: point) else {
@@ -380,13 +382,15 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
         case .fading(let marker, var fades, let isIn):
             var time = max(marker.time, Ticks(seconds: view.seconds(point.x)))
             if !event.modifierFlags.contains(.command) { time = document.snap(time, within: 6 * view.perPoint) }
-            let usual = document.lanes.first { $0.id == marker.lane }.map { Fades($0.item) } ?? Fades()
+            let whole = fades.over(document.ownFades(ofLane: marker.lane))
             if isIn {
-                fades.fadeIn = max(Ticks(0), time - marker.time)
+                fades.fadeIn = document.fadeLength(
+                    max(Ticks(0), time - marker.time), was: whole.fadeIn, at: marker.time)
             } else {
-                var none = fades.over(usual)
+                var none = whole.at(document.tempo.bpm(at: marker.time.seconds))
                 none.fadeOut = nil
-                fades.fadeOut = max(Ticks(0), time - end(of: marker, none))
+                fades.fadeOut = document.fadeLength(
+                    max(Ticks(0), time - end(of: marker, none)), was: whole.fadeOut, at: marker.time)
             }
             drag = .fading(marker, fades, isIn: isIn)
         case nil: break
@@ -457,8 +461,11 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
             at: NSRect(x: view.x(marker.time.seconds) - 5, y: Double(row) * rowHeight + 7, width: 10, height: 16)
         ) { [document] close in
             FadesPopover(
-                fades: Fades(marker.item), lane: Fades(lanes[row].item),
-                bpm: document.tempo.bpm(at: marker.time.seconds), close: close
+                fades: OwnFades(marker.item), lane: OwnFades(lanes[row].item),
+                bpm: document.tempo.bpm(at: marker.time.seconds), close: close,
+                attempt: { [chosen = document.chosenMarkers] fades in
+                    document.triedFades = fades.map { TriedFades(whose: .markers(chosen), fades: $0) }
+                }
             ) { document.setFades($0) }
         }
     }
@@ -477,8 +484,11 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
         showDetails(at: NSRect(x: x - 5, y: Double(row) * rowHeight + 7, width: 10, height: 16)) { close in
             Details(
                 name: marker.name, time: marker.time, tempo: document.tempo, number: marker.item[.number] ?? "",
-                note: marker.item[.note] ?? "", sends: marker.item[.sends] ?? "", fades: Fades(marker.item),
-                lane: Fades(lanes[row].item), close: close
+                note: marker.item[.note] ?? "", sends: marker.item[.sends] ?? "", fades: OwnFades(marker.item),
+                lane: OwnFades(lanes[row].item),
+                attempt: { [document] fades in
+                    document.triedFades = fades.map { TriedFades(whose: .markers([marker.id]), fades: $0) }
+                }, close: close
             ) { [document] in
                 document.change(
                     marker, name: $0.name, number: $0.number ?? "", note: $0.note ?? "", sends: $0.sends,
@@ -511,8 +521,9 @@ struct Lanes: View {
         let view = document.view
         // so it's drawn again when any of these change
         let _ = (
-            document.markers.count, document.chosenMarkers, document.chosenLane,
-            document.lanes(at: place).map { Fades($0.item) }
+            document.markers.count, document.chosenMarkers, document.chosenLane, document.isSmall(place),
+            document.triedFades?.fades,
+            document.lanes(at: place).map { OwnFades($0.item) }, document.tempo
         )
         Part(place: [view.start, view.perPoint, view.length]) {
             LanesView(document)
@@ -531,7 +542,7 @@ struct LaneRows: View {
 
     var body: some View {
         let lanes = document.lanes(at: place)
-        let isSmall = document.isCollapsed(place)
+        let isSmall = document.isSmall(place)
         let height = isSmall ? LanesView.smallHeight : LanesView.fullHeight
         if !lanes.isEmpty {
             HStack(spacing: 0) {
@@ -649,8 +660,9 @@ struct LaneHeader: View {
         }
         .popover(isPresented: $isFading, arrowEdge: .trailing) {
             FadesPopover(
-                fades: Fades(lane.item), bpm: document.tempo.bpm(at: document.transport.position),
-                close: { isFading = false }
+                fades: OwnFades(lane.item), bpm: document.tempo.bpm(at: document.transport.position),
+                close: { isFading = false },
+                attempt: { document.triedFades = $0.map { TriedFades(whose: .lane(lane.id), fades: $0) } }
             ) { document.setFades($0, of: lane) }
         }
         .disabled(!document.canEdit)

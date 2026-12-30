@@ -271,7 +271,8 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         case #selector(colourWaveforms(_:)):
             item.state = project.isColoured ? .on : .off
             return true
-        case #selector(exportReaper(_:)), #selector(exportPremiere(_:)), #selector(exportAfterEffects(_:)):
+        case #selector(exportReaper(_:)), #selector(exportStems(_:)), #selector(exportPremiere(_:)),
+            #selector(exportAfterEffects(_:)):
             return project.song != nil
         case #selector(exportTable(_:)), #selector(sendToGrandMA3(_:)):
             return !project.markers.isEmpty || !project.sections.isEmpty
