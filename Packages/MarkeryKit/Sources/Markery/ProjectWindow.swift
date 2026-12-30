@@ -102,10 +102,15 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func addTempo(_ sender: Any?) { project.addTempo(at: project.transport.position) }
     @objc func snapMarkers(_ sender: Any?) { project.snapMarkersToGrid() }
     @objc func toggleSnapping(_ sender: Any?) { project.snaps.toggle() }
+    @objc func toggleSnapTarget(_ item: NSMenuItem) {
+        let target = Document.SnapTarget.allCases[item.tag]
+        project.setSnaps(!project.snapsTo(target), to: target)
+    }
     @objc func newLane(_ sender: Any?) { project.addLane() }
     @objc func zoomIn(_ sender: Any?) { project.view.zoom(2) }
     @objc func zoomOut(_ sender: Any?) { project.view.zoom(0.5) }
     @objc func zoomToFit(_ sender: Any?) { project.view.fit() }
+    @objc func expandSoloed(_ sender: Any?) { project.expandsSoloed.toggle() }
     @objc func colourWaveforms(_ sender: Any?) { project.isColoured.toggle() }
 
     @objc func importFiles(_ sender: Any?) {
@@ -144,6 +149,9 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         case #selector(toggleSnapping(_:)):
             item.state = project.snaps ? .on : .off
             return true
+        case #selector(toggleSnapTarget(_:)):
+            item.state = project.snapsTo(Document.SnapTarget.allCases[item.tag]) ? .on : .off
+            return project.snaps
         case #selector(findTempo(_:)): return project.canFind
         case #selector(newLane(_:)): return project.canEdit
         case #selector(addToLane(_:)):
@@ -164,6 +172,9 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             return project.song != nil
         case #selector(followPlayhead(_:)):
             item.state = project.followsPlayhead ? .on : .off
+            return true
+        case #selector(expandSoloed(_:)):
+            item.state = project.expandsSoloed ? .on : .off
             return true
         case #selector(colourWaveforms(_:)):
             item.state = project.isColoured ? .on : .off

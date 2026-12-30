@@ -330,14 +330,15 @@ struct TempoHeader: View {
             Text("Tap").font(.caption.bold()).padding(.horizontal, 8).frame(height: 18)
                 .background(.quaternary, in: .rect(cornerRadius: 4)).contentShape(Rectangle())
                 .overlay { PressArea { document.tap() } }
-                .help("Click along to the beat, or press T")
+                .help("Click along to the beat", as: #selector(ProjectWindow.tapTempo(_:)))
                 .accessibilityLabel("Tap tempo").accessibilityAddTraits(.isButton)
                 .accessibilityAction { document.tap() }
             Button("Find Tempo and Key", systemImage: "wand.and.sparkles") { document.findTempo() }
                 .labelStyle(.iconOnly).buttonStyle(.borderless).disabled(!document.canFind)
-                .help("Find the tempo, bars and key")
+                .help("Find the tempo, bars and key", as: #selector(ProjectWindow.findTempo(_:)))
             Button("Add Tempo Change", systemImage: "plus") { document.addTempo(at: document.transport.position) }
-                .labelStyle(.iconOnly).buttonStyle(.borderless).help("Set the tempo at the playhead")
+                .labelStyle(.iconOnly).buttonStyle(.borderless).help(
+                    "Set the tempo at the playhead", as: #selector(ProjectWindow.addTempo(_:)))
         }
         .disabled(!document.canEdit)
     }

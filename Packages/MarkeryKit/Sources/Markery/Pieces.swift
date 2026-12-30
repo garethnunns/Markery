@@ -67,3 +67,37 @@ struct Name: View {
         if draft != text { rename(draft) }
     }
 }
+
+extension View {
+    /// A tooltip with the shortcut its menu item has, so that the two can't
+    /// differ.
+    func help(_ text: String, as action: Selector) -> some View {
+        let keys = NSApp?.mainMenu.flatMap { Shortcut.of(action, in: $0) }
+        return help(keys.map { "\(text) (\($0))" } ?? text)
+    }
+}
+
+@MainActor enum Shortcut {
+    static func of(_ action: Selector, in menu: NSMenu) -> String? {
+        for item in menu.items {
+            if let inside = item.submenu {
+                if let found = of(action, in: inside) { return found }
+            } else if item.action == action, !item.keyEquivalent.isEmpty {
+                return text(item)
+            }
+        }
+        return nil
+    }
+
+    private static func text(_ item: NSMenuItem) -> String {
+        let marks: [(NSEvent.ModifierFlags, String)] = [
+            (.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘"),
+        ]
+        let held = marks.filter { item.keyEquivalentModifierMask.contains($0.0) }.map(\.1).joined()
+        let names = [
+            " ": "Space", "\r": "Return", "\u{F700}": "↑", "\u{F701}": "↓", "\u{F702}": "←", "\u{F703}": "→",
+            "\u{F729}": "Home",
+        ]
+        return held + (names[item.keyEquivalent] ?? item.keyEquivalent.uppercased())
+    }
+}

@@ -72,6 +72,23 @@ import Observation
     var snaps = UserDefaults.standard.object(forKey: "snapsToBeats") as? Bool ?? true {
         didSet { UserDefaults.standard.set(snaps, forKey: "snapsToBeats") }
     }
+    /// What there is to snap to, besides the playhead.
+    enum SnapTarget: String, CaseIterable {
+        case beats, markers, sections
+        var name: String { rawValue.capitalized }
+    }
+    /// The ones that are off, so that any added later start on. It's for this
+    /// Mac too.
+    private(set) var snapsNotTo = Set(
+        (UserDefaults.standard.stringArray(forKey: "snapsNotTo") ?? []).compactMap(SnapTarget.init))
+    {
+        didSet { UserDefaults.standard.set(snapsNotTo.map(\.rawValue).sorted(), forKey: "snapsNotTo") }
+    }
+
+    func snapsTo(_ target: SnapTarget) -> Bool { !snapsNotTo.contains(target) }
+    func setSnaps(_ isOn: Bool, to target: SnapTarget) {
+        if isOn { snapsNotTo.remove(target) } else { snapsNotTo.insert(target) }
+    }
     private(set) var sections: [SongSection] = []
     var chosenSection: String? { didSet { if chosenSection != nil { (chosenMarkers, chosenTempo) = ([], nil) } } }
     /// The whole song's first, then in order of time.
@@ -287,6 +304,30 @@ import Observation
     func collapse(_ stem: Stem, all: Bool = false) {
         let ids = all ? Set(stems.filter { !$0.isTimecode }.map(\.id)) : [stem.id]
         if collapsedStems.contains(stem.id) { collapsedStems.subtract(ids) } else { collapsedStems.formUnion(ids) }
+        openedBySolo.subtract(ids)
+    }
+
+    /// Whether soloing a collapsed stem opens it out until it's unsoloed. It's
+    /// for this Mac, not the project.
+    var expandsSoloed = UserDefaults.standard.object(forKey: "expandsSoloed") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(expandsSoloed, forKey: "expandsSoloed") }
+    }
+    /// The ones to collapse again. One opened or collapsed by hand since is
+    /// left as it is.
+    @ObservationIgnored private var openedBySolo: Set<String> = []
+
+    private func expandSoloed(from before: Set<String>, to now: Set<String>) {
+        let done = openedBySolo.intersection(before.subtracting(now))
+        if !done.isEmpty {
+            openedBySolo.subtract(done)
+            collapsedStems.formUnion(done)
+        }
+        guard expandsSoloed else { return }
+        let opening = collapsedStems.intersection(now.subtracting(before))
+        if !opening.isEmpty {
+            openedBySolo.formUnion(opening)
+            collapsedStems.subtract(opening)
+        }
     }
 
     func isCollapsed(_ place: LanePlace) -> Bool {
@@ -417,6 +458,7 @@ import Observation
             transport.loop = nil
             view.fit()
         }
+        let soloed = Set(stems.filter(\.isSolo).map(\.id))
         stems =
             song.map { song in
                 let clips = Dictionary(
@@ -431,6 +473,7 @@ import Observation
                         state: media.map(file.find) ?? .missing)
                 }
             } ?? []
+        if !isAnother { expandSoloed(from: soloed, to: Set(stems.filter(\.isSolo).map(\.id))) }
         let gone = chosenStems.subtracting(stems.map(\.id))
         if !gone.isEmpty { chosenStems.subtract(gone) }
         // first, or the timeline is as long as the last song

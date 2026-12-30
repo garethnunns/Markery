@@ -1,10 +1,10 @@
 import AppKit
 
-/// The menu bar. Space and Return are the text's while a name is being typed:
+/// The menu bar. Space, Return and ⌥S (ß) are the text's while a name is being typed:
 /// turning their items off isn't enough, as a menu takes the key all the same.
 private final class MenuBar: NSMenu {
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        let isPlain = event.modifierFlags.isDisjoint(with: [.command, .control, .option])
+        let isPlain = event.modifierFlags.isDisjoint(with: [.command, .control])
         if isPlain, event.window?.firstResponder is NSText { return false }
         return super.performKeyEquivalent(with: event)
     }
@@ -90,6 +90,13 @@ private final class MenuBar: NSMenu {
                 .separator(),
                 item("New Lane", #selector(ProjectWindow.newLane(_:)), "l", [.command, .shift]),
             ])
+        let snapTo = item("Snap To", nil)
+        snapTo.submenu = NSMenu(title: "Snap To")
+        snapTo.submenu?.items = Document.SnapTarget.allCases.enumerated().map { place, target in
+            let item = item(target.name, #selector(ProjectWindow.toggleSnapTarget(_:)))
+            item.tag = place
+            return item
+        }
         // ⌘= too, as + is Shift and = on most keyboards
         let zoomIn = item("Zoom In", #selector(ProjectWindow.zoomIn(_:)), "=")
         zoomIn.isHidden = true
@@ -102,13 +109,15 @@ private final class MenuBar: NSMenu {
                 item("Zoom Out", #selector(ProjectWindow.zoomOut(_:)), "-"),
                 item("Show All of the Song", #selector(ProjectWindow.zoomToFit(_:)), "0"),
                 .separator(),
-                item("Snapping", #selector(ProjectWindow.toggleSnapping(_:)), "b", [.command, .option]),
+                item("Snapping", #selector(ProjectWindow.toggleSnapping(_:)), "s", .option),
+                snapTo,
                 item("Follow Playhead", #selector(ProjectWindow.followPlayhead(_:)), "f", []),
                 .separator(),
                 item("Show Marker List", #selector(ProjectWindow.toggleMarkers(_:)), "m", [.command, .option]),
                 item("Show Notes", #selector(ProjectWindow.toggleNotes(_:)), "n", [.command, .option]),
                 item("Show Stem Details", #selector(ProjectWindow.toggleStem(_:)), "i", [.command, .option]),
                 .separator(),
+                item("Expand Stems When Soloed", #selector(ProjectWindow.expandSoloed(_:))),
                 item("Colour Waveforms by Frequency", #selector(ProjectWindow.colourWaveforms(_:))),
             ])
         add(
@@ -127,6 +136,8 @@ private final class MenuBar: NSMenu {
                 .separator(),
                 item("Bring All to Front", #selector(NSApplication.arrangeInFront(_:))),
             ])
+        // Only the search that macOS puts in it, until there's help to open.
+        NSApp.helpMenu = add("Help", to: main, [])
         return main
     }
 

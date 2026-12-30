@@ -102,18 +102,23 @@ struct ProjectView: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         let transport = document.transport
         ToolbarItemGroup(placement: .principal) {
-            Button("Go to Start", systemImage: "backward.end.fill") { transport.seek(to: 0) }.help("Go to the start")
+            Button("Go to Start", systemImage: "backward.end.fill") { transport.seek(to: 0) }.help(
+                "Go to the start", as: #selector(ProjectWindow.goToStart(_:)))
             Button("Go to Start of Section", systemImage: "backward.fill") { document.goToSection(-1) }
-                .help("Go to the start of the section. Again for the one before.").disabled(document.sections.isEmpty)
+                .help(
+                    "Go to the start of the section. Again for the one before.",
+                    as: #selector(ProjectWindow.previousSection(_:))
+                ).disabled(document.sections.isEmpty)
             Button(
                 transport.isPlaying ? "Pause" : "Play", systemImage: transport.isPlaying ? "pause.fill" : "play.fill"
             ) { transport.toggle() }
-            .help(transport.isPlaying ? "Pause" : "Play")
+            .help(transport.isPlaying ? "Pause" : "Play", as: #selector(ProjectWindow.playOrPause(_:)))
             Toggle(
                 "Loop", systemImage: "repeat",
                 isOn: Binding(get: { transport.loop != nil }, set: { _ in document.toggleLoop() })
             )
-            .help("Go round the section or markers you've chosen").disabled(document.song == nil)
+            .help("Go round the section or markers you've chosen", as: #selector(ProjectWindow.toggleLoop(_:)))
+            .disabled(document.song == nil)
         }
         ToolbarItem(placement: .principal) {
             Clock(document: document).frame(width: ClockView.size.width, height: ClockView.size.height)
@@ -145,24 +150,41 @@ struct ProjectView: View {
         }
         ToolbarItem(placement: .primaryAction) {
             Toggle("Follow Playhead", systemImage: "arrow.right.to.line", isOn: $document.followsPlayhead)
-                .help("Scroll along with the playhead")
-        }
-        ToolbarItem(placement: .primaryAction) {
-            Toggle("Snapping", systemImage: "arrow.right.and.line.vertical.and.arrow.left", isOn: $document.snaps)
-                .help("Snap to beats, markers and sections. Hold Command as you drag to go without.")
+                .help("Scroll along with the playhead", as: #selector(ProjectWindow.followPlayhead(_:)))
         }
         ToolbarItemGroup(placement: .primaryAction) {
-            Toggle("Markers", systemImage: "list.bullet", isOn: shows(.markers)).help("All the markers and sections")
-            Toggle("Notes", systemImage: "note.text", isOn: shows(.notes)).help("This song's notes")
+            Toggle("Snapping", systemImage: "arrow.right.and.line.vertical.and.arrow.left", isOn: $document.snaps)
+                .help(
+                    "Snapping. Hold Command as you drag to go without.", as: #selector(ProjectWindow.toggleSnapping(_:))
+                )
+            Menu {
+                ForEach(Document.SnapTarget.allCases, id: \.self) { target in
+                    Toggle(
+                        target.name,
+                        isOn: Binding(
+                            get: { document.snapsTo(target) }, set: { document.setSnaps($0, to: target) }))
+                }
+            } label: {
+                Label("Snap To", systemImage: "chevron.down").imageScale(.small)
+            }
+            .menuIndicator(.hidden).disabled(!document.snaps).help("What to snap to")
+        }
+        ToolbarItemGroup(placement: .primaryAction) {
+            Toggle("Markers", systemImage: "list.bullet", isOn: shows(.markers)).help(
+                "All the markers and sections", as: #selector(ProjectWindow.toggleMarkers(_:)))
+            Toggle("Notes", systemImage: "note.text", isOn: shows(.notes)).help(
+                "This song's notes", as: #selector(ProjectWindow.toggleNotes(_:)))
             Toggle("Stem Details", systemImage: "slider.horizontal.3", isOn: shows(.stem))
-                .help("Type, colour and file of the stems you've chosen")
+                .help("Type, colour and file of the stems you've chosen", as: #selector(ProjectWindow.toggleStem(_:)))
         }
         ToolbarItem(placement: .primaryAction) {
             if document.isScanning {
                 ProgressView().controlSize(.small)
             } else {
-                Button("Import", systemImage: "plus", action: chooseFiles).help("Add songs or stems")
-                    .disabled(!document.canEdit)
+                Button("Import", systemImage: "plus", action: chooseFiles).help(
+                    "Add songs or stems", as: #selector(ProjectWindow.importFiles(_:))
+                )
+                .disabled(!document.canEdit)
             }
         }
     }

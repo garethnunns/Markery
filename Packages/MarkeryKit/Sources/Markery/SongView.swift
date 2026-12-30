@@ -29,7 +29,9 @@ struct SongView: View {
                     Text("Sections").foregroundStyle(.secondary)
                     Spacer()
                     Button("Add Section", systemImage: "plus") { document.addSection(at: document.transport.position) }
-                        .labelStyle(.iconOnly).buttonStyle(.borderless).help("Start a section at the playhead")
+                        .labelStyle(.iconOnly).buttonStyle(.borderless).help(
+                            "Start a section at the playhead", as: #selector(ProjectWindow.addSection(_:))
+                        )
                         .disabled(!document.canEdit)
                 }
                 .padding(.horizontal, 10).frame(width: Self.headerWidth)
@@ -168,15 +170,15 @@ private struct ZoomSlider: View {
         HStack(spacing: 6) {
             Button("Show All of the Song", systemImage: "arrow.left.and.right.square") { view.fit() }
                 .labelStyle(.iconOnly).buttonStyle(.borderless).disabled(!view.isZoomed)
-                .help("Show all of the song")
-            Slider(value: Binding(get: { view.depth }, set: { view.zoom(toDepth: $0) }), in: 0...1) {
-                Text("Zoom")
-            } minimumValueLabel: {
-                Image(systemName: "minus.magnifyingglass")
-            } maximumValueLabel: {
-                Image(systemName: "plus.magnifyingglass")
-            }
-            .labelsHidden().controlSize(.mini).foregroundStyle(.secondary)
+                .help("Show all of the song", as: #selector(ProjectWindow.zoomToFit(_:)))
+            Button("Zoom Out", systemImage: "minus.magnifyingglass") { view.zoom(0.5) }
+                .labelStyle(.iconOnly).buttonStyle(.borderless).disabled(!view.isZoomed)
+                .help("Zoom out", as: #selector(ProjectWindow.zoomOut(_:)))
+            Slider(value: Binding(get: { view.depth }, set: { view.zoom(toDepth: $0) }), in: 0...1) { Text("Zoom") }
+                .labelsHidden().controlSize(.mini)
+            Button("Zoom In", systemImage: "plus.magnifyingglass") { view.zoom(2) }
+                .labelStyle(.iconOnly).buttonStyle(.borderless).disabled(view.depth >= 1)
+                .help("Zoom in", as: #selector(ProjectWindow.zoomIn(_:)))
         }
     }
 }

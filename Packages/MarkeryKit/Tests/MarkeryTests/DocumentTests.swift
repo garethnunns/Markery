@@ -291,7 +291,40 @@ import Testing
         document.collapse(try stem("Bass"), all: true)
         #expect(!document.stems.contains { document.isCollapsed(.stem($0.id)) })
 
+        // soloing one opens it out until it's unsoloed, unless that's off
+        let expands = document.expandsSoloed
+        defer { document.expandsSoloed = expands }
+        document.expandsSoloed = true
+        document.collapse(try stem("Bass"), all: true)
+        document.soloOnly([try stem("Kick")], as: "Kick")
+        let bass = try stem("Bass").id
+        #expect(!document.isCollapsed(row) && document.collapsedStems == [bass])
+        document.undo()
+        #expect(document.isCollapsed(row))
+        document.soloOnly([try stem("Kick")], as: "Kick")
+        document.collapse(try stem("Kick"))
+        document.collapse(try stem("Kick"))
+        document.soloOnly([try stem("Kick")], as: "Kick")
+        #expect(!document.isCollapsed(row), "opened by hand since")
+        document.collapse(try stem("Kick"))
+        document.expandsSoloed = false
+        document.soloOnly([try stem("Kick")], as: "Kick")
+        #expect(document.isCollapsed(row))
+        document.collapse(try stem("Kick"), all: true)
+
         document.remove(try stem("Kick").track)
         #expect(document.chosenStems == [try stem("Bass").id])
     }
+}
+
+@MainActor @Test func tooltipsHaveTheMenusShortcuts() {
+    _ = NSApplication.shared
+    let menu = MainMenu.make()
+    #expect(NSApp.helpMenu != nil)
+    let keys = [
+        #selector(ProjectWindow.playOrPause(_:)), #selector(ProjectWindow.zoomIn(_:)),
+        #selector(ProjectWindow.toggleStem(_:)), #selector(ProjectWindow.addSection(_:)),
+    ].map { Shortcut.of($0, in: menu) }
+    #expect(keys == ["Space", "⌘+", "⌥⌘I", "S"])
+    #expect(Shortcut.of(#selector(ProjectWindow.importFromReaper(_:)), in: NSMenu()) == nil)
 }

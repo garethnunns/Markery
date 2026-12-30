@@ -99,11 +99,12 @@ extension Document {
     /// being moved, if one's near and snapping is on.
     func snap(_ time: Ticks, within seconds: Double, toGrid: Bool = true) -> Ticks {
         guard snaps else { return time }
-        let line = toGrid ? tempo.nearest(to: time.seconds, step) : nil
-        let still =
-            [line.map { max(Ticks(0), Ticks(seconds: $0.seconds)) }].compactMap(\.self)
-            + markers.filter { !chosenMarkers.contains($0.id) }.map(\.time)
-            + sections.filter { $0.id != chosenSection }.map(\.time) + [Ticks(seconds: transport.position)]
+        var still = [Ticks(seconds: transport.position)]
+        if toGrid, snapsTo(.beats), let line = tempo.nearest(to: time.seconds, step) {
+            still.append(max(Ticks(0), Ticks(seconds: line.seconds)))
+        }
+        if snapsTo(.markers) { still += markers.filter { !chosenMarkers.contains($0.id) }.map(\.time) }
+        if snapsTo(.sections) { still += sections.filter { $0.id != chosenSection }.map(\.time) }
         let near = still.min { abs($0.value - time.value) < abs($1.value - time.value) }
         guard let near, abs((near - time).seconds) < seconds else { return time }
         return near

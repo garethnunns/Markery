@@ -744,6 +744,15 @@ import Testing
         document.snaps = false
         #expect(document.snap(Ticks(seconds: 0.13), within: 0.02) == Ticks(seconds: 0.13))
         document.snaps = true
+        document.setSnaps(false, to: .beats)
+        #expect(document.snap(Ticks(seconds: 0.13), within: 0.02) == Ticks(seconds: 0.13))
+        document.addMarker(at: 0.14)
+        document.chosenMarkers = []
+        #expect(document.snap(Ticks(seconds: 0.13), within: 0.02) == Ticks(seconds: 0.14))
+        document.setSnaps(false, to: .markers)
+        #expect(document.snap(Ticks(seconds: 0.13), within: 0.02) == Ticks(seconds: 0.13))
+        for target in Document.SnapTarget.allCases { document.setSnaps(true, to: target) }
+        document.undo()
         document.chooseAllMarkers()
         document.snapMarkersToGrid()
         #expect(document.markers.map(\.time) == [Ticks(seconds: 0.25), Ticks(seconds: 0.375)])

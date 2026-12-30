@@ -41,6 +41,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Follow the playhead, or leave the timeline where it is | Done |
 | See how far in it's zoomed, with a slider to change it | Done |
 | Go to the start of the song or the section | Done |
+| Snapping turned on and off with one switch (⌥S), and to the beats, markers and sections separately | Done |
 | Loop all or part of a song, snapping to markers and sections. Turned off, it stays in grey to turn on again. | Done, and to beats |
 | Waveforms kept in the project, coloured by stem, or by frequency as on a DJ player | Done |
 | Two fingers to scroll and zoom, with some give at the ends | Done |
@@ -54,7 +55,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | What | Status |
 | --- | --- |
 | Level, mute, solo and outputs for each stem. Option-click solos only that one, and again goes back. | Done |
-| Collapse a stem to one line, with a thin waveform and its lanes made smaller | Done |
+| Collapse a stem to one line, with a thin waveform and its lanes made smaller. Soloing it opens it out until it's unsoloed, which can be turned off. | Done |
 | Choose one or more stems, and an inspector with their name, type, colour, level, output and file | Done |
 | Choose the main left and right, and which stem is the timecode | Part done: by a stem's output and type |
 | A router, perhaps of nodes, with EQ and delay for each output | 0.2 |
@@ -119,6 +120,7 @@ None has a version yet, but nothing built before then should rule them out.
 - Managing share links: only some songs or lists, with a password
 - Limiting people to some songs or lists
 - grandMA3's encoders and faders on a page laid out for it
+- Turning down Spotify, or whatever else is playing, when playback starts
 
 ## Decided
 
