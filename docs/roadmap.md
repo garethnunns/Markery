@@ -18,7 +18,7 @@ What's being built, in order. Plans change: this is the current one. [Requiremen
 
 | Version | What |
 | --- | --- |
-| **0.2 Show control** | Timecode in, MIDI and OSC cues, remote control (an MCP server included), routing with EQ and delay for each output, more than one screen |
+| **0.2 Show control** | Timecode in, MIDI and OSC cues, more [remote control](api.md) (HTTP and MCP from the same Mac are done), routing with EQ and delay for each output, more than one screen |
 | **0.3 Analysis, on your Mac** | Lyrics. Splitting stems, transients to markers, BPM and key are done already. |
 | **0.4 Video and versions** | Video, comparing versions of a song, browsing history, Premiere and After Effects |
 | **0.5 Live links** | Reaper, grandMA3, Disguise and Pixera, and importing from more places |

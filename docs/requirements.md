@@ -70,8 +70,9 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | --- | --- |
 | Panels to arrange as wanted, with layouts to save and recall | 0.1 |
 | More than one screen | 0.2 |
-| Control it by MIDI, OSC, REST, sACN and Art-Net | 0.2 |
-| An MCP server, so AI assistants can read and mark up a project, with the same commands as REST | 0.2 |
+| Control it by REST, from the same Mac | Done: [remote control](api.md) |
+| Control it by MIDI, OSC, sACN and Art-Net, and from other computers, with a password | 0.2 |
+| An MCP server, so AI assistants can read and mark up a project, with the same commands as REST | Done |
 | All changes kept, with who made them and when, media included | Done. Browsing and going back through them is 0.4. |
 | Tooltips throughout | As each part is made |
 | Thorough help | 0.1, with video by 1.0 |

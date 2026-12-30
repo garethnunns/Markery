@@ -12,6 +12,8 @@ import Observation
     }
 
     private(set) var isPlaying = false
+    /// The song's files are being opened.
+    private(set) var isLoading = false
     /// Why it stopped, or can't start.
     private(set) var problem: String?
     /// In seconds.
@@ -101,12 +103,14 @@ import Observation
         problem = nil
         loads += 1
         let load = loads
+        isLoading = false
         guard !new.urls.isEmpty else { return }
         guard let device = new.device else {
             problem = "\(chosen ?? "An output") isn't connected."
             return
         }
         let wanted = stems.compactMap { stem in stem.url.map { (id: stem.id, url: $0) } }
+        isLoading = true
         Task {
             let result = await Task.detached { () -> Result<(Player?, [String]), Error> in
                 Result {
@@ -121,6 +125,7 @@ import Observation
                 if case .success((let player?, _)) = result { Self.close(player) }
                 return
             }
+            isLoading = false
             switch result {
             case .failure(let error): problem = "This song can't be played: \(error)"
             case .success((let player, let tracks)):

@@ -54,6 +54,26 @@ public enum Value: Hashable, Sendable {
     }
 }
 
+extension Value {
+    /// From JSON, or nil if it isn't.
+    public init?(data: Data) { self.init(line: data) }
+    public func data() throws -> Data { try line() }
+}
+
+extension Value: ExpressibleByStringLiteral, ExpressibleByBooleanLiteral, ExpressibleByIntegerLiteral,
+    ExpressibleByFloatLiteral, ExpressibleByArrayLiteral,
+    ExpressibleByDictionaryLiteral
+{
+    public init(stringLiteral value: String) { self = .string(value) }
+    public init(booleanLiteral value: Bool) { self = .bool(value) }
+    public init(integerLiteral value: Int64) { self = .int(value) }
+    public init(floatLiteral value: Double) { self = .double(value) }
+    public init(arrayLiteral values: Value...) { self = .array(values) }
+    public init(dictionaryLiteral fields: (String, Value)...) {
+        self = .object(Dictionary(fields) { _, last in last })
+    }
+}
+
 /// A Swift type that a field can be read as.
 public protocol FieldValue: Sendable {
     init?(field: Value)

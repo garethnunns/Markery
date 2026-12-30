@@ -20,6 +20,7 @@ let package = Package(
             linkerSettings: [.linkedFramework("CoreAudio")]),
         .target(name: "MarkeryEngine", dependencies: ["MarkeryEngineCore", "MarkeryModel"]),
         .target(name: "MarkeryFormats", dependencies: ["MarkeryModel"]),
+        .target(name: "MarkeryRemote"),
         .target(
             name: "MarkeryAnalysis", dependencies: ["MarkeryModel"],
             // as above: unoptimised, a song takes minutes
@@ -27,7 +28,7 @@ let package = Package(
         .executableTarget(
             name: "Markery",
             dependencies: [
-                "MarkeryAnalysis", "MarkeryEngine", "MarkeryFormats", "MarkeryModel",
+                "MarkeryAnalysis", "MarkeryEngine", "MarkeryFormats", "MarkeryModel", "MarkeryRemote",
                 .product(name: "MarkeryStems", package: "markery-stems"),
             ]),
         .executableTarget(name: "playback-soak", dependencies: ["MarkeryEngine"]),
@@ -35,7 +36,7 @@ let package = Package(
         .executableTarget(name: "demo-project", dependencies: ["MarkeryEngine", "MarkeryEngineCore", "MarkeryModel"]),
         .testTarget(
             name: "MarkeryTests",
-            dependencies: ["Markery", .product(name: "MarkeryStems", package: "markery-stems")]),
+            dependencies: ["Markery", "MarkeryRemote", .product(name: "MarkeryStems", package: "markery-stems")]),
         .testTarget(
             name: "MarkeryAnalysisTests", dependencies: ["MarkeryAnalysis", "MarkeryModel"],
             // they make a lot of music

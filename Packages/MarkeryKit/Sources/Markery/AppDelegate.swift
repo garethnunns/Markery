@@ -10,6 +10,7 @@ extension UTType {
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var windows: [ProjectWindow] = []
     private var welcome: NSWindow?
+    private var settings: NSWindow?
 
     /// Outside any project: which writer this Mac was in each.
     private static let memory = URL.applicationSupportDirectory.appending(path: "Markery/writers")
@@ -27,6 +28,16 @@ extension UTType {
     func applicationDidFinishLaunching(_ notification: Notification) {
         if windows.isEmpty { showWelcome() }
         NSApp.activate()
+        RemoteControl.shared.host = RemoteHost(
+            documents: { [unowned self] in windows.map(\.project) },
+            front: { [unowned self] in
+                let front = NSApp.orderedWindows.lazy.compactMap { $0.windowController as? ProjectWindow }.first
+                return (front ?? windows.last)?.project
+            }, window: { [unowned self] document in windows.first { $0.project === document }?.window },
+            open: { [unowned self] url in
+                open(url)
+                return windows.first { $0.project.url.standardizedFileURL == url.standardizedFileURL }?.project
+            }, menu: { NSApp.mainMenu })
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -98,6 +109,18 @@ extension UTType {
         window.showWindow(nil)
         welcome?.close()
         NSDocumentController.shared.noteNewRecentDocumentURL(file.url)
+    }
+
+    @objc func showSettings(_ sender: Any?) {
+        if settings == nil {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
+            window.title = "Settings"
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            window.center()
+            settings = window
+        }
+        settings?.makeKeyAndOrderFront(nil)
     }
 
     static func show(_ text: String, title: String) {

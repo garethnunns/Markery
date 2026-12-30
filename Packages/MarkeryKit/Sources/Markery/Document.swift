@@ -638,11 +638,13 @@ import Observation
         }
     }
 
-    func performImport() {
-        guard let plan else { return }
+    /// `then` is given what it added, or nil if it couldn't.
+    func performImport(then: @escaping @MainActor (Edit?) -> Void = { _ in }) {
+        guard let plan, !isImporting else { return then(nil) }
         let before = Set(project.all(.song).map(\.id))
         perform(plan) { [self] edit in
             self.plan = nil
+            defer { then(edit) }
             guard let edit else { return }
             let rows: [Row] = lists.flatMap { self.rows(in: $0) } + loose
             let added =
