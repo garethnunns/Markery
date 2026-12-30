@@ -54,13 +54,15 @@ func writeVideo(_ url: URL, frames: Int, rate: Int32 = 25) async throws {
         let follower = VideoFollower(transport)
         follower.show(document.stems[0].url)
         @MainActor func off() -> Double { follower.player.currentTime().seconds - transport.position }
-        @MainActor func settle(within most: Double) async throws {
+        @MainActor func settle(within most: Double, rate: Float = 0) async throws {
             let end = ContinuousClock.now + .seconds(10)
             repeat {
                 follower.follow()
                 try await Task.sleep(for: .milliseconds(20))
-            } while (follower.player.currentItem?.status != .readyToPlay || abs(off()) > most) && .now < end
+            } while (follower.player.currentItem?.status != .readyToPlay || abs(off()) > most
+                || follower.player.rate != rate) && .now < end
             #expect(abs(off()) <= most, "\(off())")
+            #expect(follower.player.rate == rate)
         }
         transport.seek(to: 4)
         try await settle(within: 0.002)
@@ -69,15 +71,13 @@ func writeVideo(_ url: URL, frames: Int, rate: Int32 = 25) async throws {
         transport.scrub = nil
         transport.play()
         try await wait { transport.position < 4.1 }
-        try await settle(within: 0.04)
-        #expect(follower.player.rate == 1)
+        try await settle(within: 0.04, rate: 1)
         // and back, as a loop does
         transport.seek(to: 1)
-        try await settle(within: 0.04)
-        #expect(follower.player.rate == 1 && transport.position < 5)
+        try await settle(within: 0.04, rate: 1)
+        #expect(transport.position < 5)
         transport.pause()
         try await settle(within: 0.002)
-        #expect(follower.player.rate == 0)
         follower.close()
 
         let view = VideoView(document) { #expect(!$0) }

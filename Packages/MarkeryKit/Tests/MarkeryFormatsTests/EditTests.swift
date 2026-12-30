@@ -37,14 +37,16 @@ private func song() -> SongSheet {
     #expect(try values("/xmeml/sequence/duration") == ["1500"])
     #expect(try values("/xmeml/sequence/timecode/string") == ["01:00:00:00"])
     #expect(try values("/xmeml/sequence/timecode/frame") == ["90000"])
-    #expect(try values("/xmeml/sequence/marker/name") == ["1 Intro", "Kick: 4 Hit", "Kick", "Kick: Off", "2 Verse"])
-    #expect(try values("/xmeml/sequence/marker/in") == ["0", "50", "50", "75", "250"])
-    #expect(try values("/xmeml/sequence/marker/out") == ["250", "75", "-1", "-1", "1500"])
+    #expect(try values("/xmeml/sequence/marker/name") == ["1 Intro", "Kick: 4 Hit, Kick", "Kick: Off", "2 Verse"])
+    #expect(try values("/xmeml/sequence/marker/in") == ["0", "50", "75", "250"])
+    #expect(try values("/xmeml/sequence/marker/out") == ["250", "75", "-1", "1500"])
     #expect(try values("/xmeml/sequence/marker[2]/comment") == ["\"Big\""])
     // blue, green and red, after solid
     #expect(try values("/xmeml/sequence/marker[2]/pproColor") == ["4294741314"])
     #expect(try values("//video/track/clipitem/name") == ["Film"])
     #expect(try values("//audio/track/clipitem/name") == ["Kick", "Kick", "Film"])
+    // by another name, Premiere leaves the audio out
+    #expect(try values("//audio/track/@currentExplodedTrackIndex") == ["0", "1", "0"])
     #expect(try values("//audio/track/enabled") == ["TRUE", "TRUE", "FALSE"])
     // each file is told once
     let paths = try values("//file/pathurl")
@@ -61,7 +63,25 @@ private func song() -> SongSheet {
     settings.path = { _ in nil }
     let bare = try XMLDocument(xmlString: song().premiere(settings))
     #expect(try bare.nodes(forXPath: "//clipitem").isEmpty)
-    #expect(try bare.nodes(forXPath: "//marker").count == 3)
+    #expect(try bare.nodes(forXPath: "//marker").count == 2)
+}
+
+@Test func coloursAreTheOnesTheyLookLike() {
+    let colours = SongSheet.premiereColours
+    func nearest(_ hex: String) -> String? { SongSheet.nearest(hex, in: colours).map { colours[$0] } }
+    #expect(nearest("#F2555A") == "#D22C36" && nearest("#F76B15") == "#E96F24")
+    #expect(nearest("#30A46C") == "#718637" && nearest("#3E8BFF") == "#428DFC")
+    #expect(nearest("red") == nil)
+}
+
+@Test func aDropFrameCompForAfterEffects() throws {
+    var song = song()
+    (song.rate, song.length) = (.fps2997Drop, Ticks(seconds: 60))
+    let script = try song.afterEffects(EditSettings { _ in nil })
+    #expect(script.contains("\"isDrop\":true"))
+    // a minute is 1798.2 frames
+    let length = try #require(script.firstMatch(of: /"length":([0-9.]+),"name":"O/)?.output.1)
+    #expect(abs(try #require(Double(length)) * 30_000 / 1001 - 1799) < 0.001)
 }
 
 /// Run against a stand-in for After Effects, as that isn't on most computers.

@@ -95,7 +95,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Reaper | ✓ | ✓ | ✓ | `.RPP` both ways (tracks, tempo, markers and regions), and reading the markers of an open project through its web interface, are done. The rest of the link is 0.5. |
 | grandMA3 | ✓ | ✓ | ✓ | Sending songs through [MAson](https://github.com/garethnunns/MAson) is done. Reading and the live link are 0.5. |
 | CSV and TSV | ✓ | ✓ | | Done, laid out as Reaper's |
-| Premiere, After Effects | | ✓ | | Done, but not tried in either: they aren't on the Mac it was made on. After Effects' script is tested against a stand-in. |
+| Premiere, After Effects | | ✓ | | Done, and tried in Premiere and After Effects 2027 with made-up songs. The tests run After Effects' script against a stand-in, so a change to either is tried in the real one too. |
 | Disguise, Pixera | ✓ | ✓ | ✓ | 0.5 |
 | Ableton, Logic, LiveEdit, CuePilot | ✓ | | | 0.5 |
 | CuePoints | ✓ | ✓ | | 0.5 |

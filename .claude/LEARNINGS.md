@@ -147,3 +147,15 @@ MAson's own `.claude/LEARNINGS.md` has grandMA3's quirks. What Markery has neede
 ## GitHub's compiler
 
 - It's slower than this Mac's, and gives up on long expressions that are fine here, one file at a time. To find them all at once, build into a folder of its own with `-Xswiftc -Xfrontend -Xswiftc -warn-long-expression-type-checking=100`, and split up what's slowest.
+
+## Premiere and After Effects
+
+Found in 2027 (27.0.1).
+
+- After Effects runs a script sent by AppleScript: `osascript -e 'tell application "<path to the app>" to DoScriptFile "<file.jsx>"'`. It only hands back numbers, so have the script write what it found to a file.
+- Premiere has no such command, but takes scripts from After Effects through `BridgeTalk`, with `premierepro` as the target. `send(seconds)` waits for the answer.
+- Premiere imports the XML without its audio, and says nothing, if a track has `totalExplodedTrackCount` without `currentExplodedTrackIndex` spelt just so. The files are in the bin, but the track is empty. To see how it writes something itself, use `sequence.exportAsFinalCutProXML(path, 1)`.
+- Premiere keeps one marker in each frame, and drops the rest as it imports.
+- Premiere's scripts give a clip's volume as 0.178 for 0 dB, as the most is 15 dB.
+- A new comp in After Effects at 29.97 doesn't count in drop frame until `comp.dropFrame` is set. `timeToCurrentFormat` ignores that setting; `displayStartFrame` shows what's right.
+- After Effects rounds a comp's length down to a whole frame.

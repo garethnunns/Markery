@@ -241,7 +241,7 @@ To bring one in, import its `.RPP` file as you would a song. To read the markers
 
 **File > Export > For Premiere…** and **File > Export > For After Effects…** take the song's audio, video, sections and the lanes you choose.
 
-- **Premiere**: import the file it makes. The song is a sequence, with the sections and markers on it.
+- **Premiere**: import the file it makes. The song is a sequence, with the sections and markers on it. Premiere has one marker in a frame, so markers that are together become one, with all their names.
 - **After Effects**: in its own menus, choose File, Scripts and then Run Script File, then the script it makes. It adds a comp with the sections as its markers, and a layer of markers for each lane.
 
 Files that are copied into the project are copied again into a folder beside the export, so keep the two together.

@@ -105,8 +105,10 @@ private func write(_ url: URL, pitch: Double, seconds: Double = 1) throws {
         document.switchVersion()
         #expect(transport.isPlaying && transport.isLoading, "the one before carries on until it's ready")
         try await wait { transport.isLoading }
-        #expect(transport.isPlaying && transport.position > 5.1 && transport.position < 20)
         let place = transport.position
+        #expect(transport.isPlaying && transport.problem == nil)
+        // it's from when it's heard, so can be a little back from where it was
+        #expect(place > 5.05 && place < 20)
         let end = ContinuousClock.now + .seconds(10)
         try await wait { transport.position <= place + 0.1 && .now < end }
         #expect(transport.position > place + 0.1)

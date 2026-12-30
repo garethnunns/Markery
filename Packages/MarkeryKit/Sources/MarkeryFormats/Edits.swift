@@ -14,18 +14,29 @@ public struct EditSettings {
 }
 
 extension SongSheet {
-    /// The nearest of some colours that a program has.
+    /// The nearest of some colours that a program has, by how they look (in
+    /// Oklab) and more by hue than by how light they are: by their red, green
+    /// and blue, a light red is nearer to orange.
     static func nearest(_ hex: String?, in colours: [String]) -> Int? {
-        func parts(_ hex: String) -> [Int]? {
+        func look(_ hex: String) -> [Double]? {
             guard hex.count == 7, let value = Int(hex.dropFirst(), radix: 16) else { return nil }
-            return [value >> 16 & 255, value >> 8 & 255, value & 255]
+            let (r, g, b) = (light(value >> 16 & 255), light(value >> 8 & 255), light(value & 255))
+            let l = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+            let m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+            let s = cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+            return [
+                (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s) / 2,
+                1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+                0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+            ]
         }
-        guard let wanted = hex.flatMap(parts) else { return nil }
-        func apart(_ other: String) -> Int {
-            zip(wanted, parts(other)!).reduce(0) { sum, pair in
-                let gap = pair.0 - pair.1
-                return sum + gap * gap
-            }
+        func light(_ part: Int) -> Double {
+            let part = Double(part) / 255
+            return part <= 0.04045 ? part / 12.92 : pow((part + 0.055) / 1.055, 2.4)
+        }
+        guard let wanted = hex.flatMap(look) else { return nil }
+        func apart(_ other: String) -> Double {
+            zip(wanted, look(other)!).reduce(0) { $0 + ($1.0 - $1.1) * ($1.0 - $1.1) }
         }
         return colours.indices.min { apart(colours[$0]) < apart(colours[$1]) }
     }
@@ -108,29 +119,47 @@ extension SongSheet {
                             XML("outputchannelindex", "\(side)"),
                         ],
                         [
-                            "currentExplodedIndex": "\(side - 1)", "totalExplodedTrackCount": isStereo ? "2" : "1",
+                            "currentExplodedTrackIndex": "\(side - 1)", "totalExplodedTrackCount": isStereo ? "2" : "1",
                             "premiereTrackType": isStereo ? "Stereo" : "Mono",
                         ]))
             }
         }
 
-        func marker(_ name: String, _ note: String, _ colour: String?, _ time: Ticks, _ length: Ticks?) -> XML {
-            let end = length.flatMap { $0 > Ticks(0) ? "\(frame(time + $0))" : nil } ?? "-1"
-            let parts = [XML("comment", note), XML("name", name), XML("in", "\(frame(time))"), XML("out", end)]
-            return XML("marker", parts + (Self.premiereColour(colour).map { [XML("pproColor", "\($0)")] } ?? []))
+        // It keeps one marker in each frame, so those in the same frame are one.
+        var markers: [(frame: Int64, end: Int64, names: [String], notes: [String], colour: String?)] = []
+        func add(_ name: String, _ note: String, _ colour: String?, _ time: Ticks, _ length: Ticks?) {
+            let end = frame(time + (length ?? Ticks(0)))
+            markers.append((frame(time), end, [name], note.isEmpty ? [] : [note], colour))
         }
-        var markers: [(time: Ticks, xml: XML)] = []
         for section in sections where settings.hasSections {
-            let length = section.end - section.time
-            markers.append((section.time, marker(section.label, "", section.colour, section.time, length)))
+            add(section.label, "", section.colour, section.time, section.end - section.time)
         }
         for lane in lanes {
             for one in lane.markers {
                 let name = one.label.isEmpty ? lane.name : "\(lane.name): \(one.label)"
-                markers.append((one.time, marker(name, one.note, one.colour ?? lane.colour, one.time, one.length)))
+                add(name, one.note, one.colour ?? lane.colour, one.time, one.length)
             }
         }
-        markers.sort { $0.time < $1.time }
+        // sections before lanes, and those in order, where they're together
+        let order = markers.indices.sorted { (markers[$0].frame, $0) < (markers[$1].frame, $1) }
+        var joined: [(frame: Int64, end: Int64, names: [String], notes: [String], colour: String?)] = []
+        for marker in order.map({ markers[$0] }) {
+            if let last = joined.indices.last, joined[last].frame == marker.frame {
+                joined[last].end = max(joined[last].end, marker.end)
+                joined[last].names += marker.names.filter { !joined[last].names.contains($0) }
+                joined[last].notes += marker.notes
+            } else {
+                joined.append(marker)
+            }
+        }
+        let marks = joined.map { one in
+            XML(
+                "marker",
+                [
+                    XML("comment", one.notes.joined(separator: "\n")), XML("name", one.names.joined(separator: ", ")),
+                    XML("in", "\(one.frame)"), XML("out", one.end > one.frame ? "\(one.end)" : "-1"),
+                ] + (Self.premiereColour(one.colour).map { [XML("pproColor", "\($0)")] } ?? []))
+        }
 
         let begin = Timecode(at: (start ?? Ticks(0)) + half, rate: rate)
         let timecode = XML(
@@ -142,7 +171,7 @@ extension SongSheet {
         let audio = [XML("numOutputChannels", "2"), XML("format", [sound])] + sounds
         let media = XML("media", [XML("video", [XML("format", [picture])] + pictures), XML("audio", audio)])
         let about = [XML("name", name), XML("duration", "\(max(1, frame(longest)))"), rates, timecode, media]
-        let sequence = XML("sequence", about + markers.map(\.xml), ["id": "sequence-1"])
+        let sequence = XML("sequence", about + marks, ["id": "sequence-1"])
         return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE xmeml>\n"
             + XML("xmeml", [sequence], ["version": "4"]).text()
     }
@@ -240,6 +269,7 @@ extension SongSheet {
         var width: Int
         var height: Int
         var rate: Double
+        var isDrop: Bool
         var start: Double
         var length: Double
         var sections: [Mark]
@@ -288,11 +318,14 @@ extension SongSheet {
             return Layer(name: lane.name, label: label(lane.colour), marks: joined(marks))
         }
         let longest = max(length, stems.map(\.length).max() ?? length)
+        let frames = rate.isDrop ? 30_000.0 / 1001 : Double(rate.nominal)
         let comp = Comp(
             name: name, width: settings.width, height: settings.height,
-            rate: rate.isDrop ? 30_000.0 / 1001 : Double(rate.nominal), start: start?.seconds ?? 0,
-            // three hours is the longest a comp can be
-            length: min(max(longest.seconds, 1), 10_800), sections: settings.hasSections ? joined(parts) : [],
+            rate: frames, isDrop: rate.isDrop, start: start?.seconds ?? 0,
+            // whole frames, or it leaves the last part of one off; and three
+            // hours is the longest a comp can be
+            length: min((max(longest.seconds, 1) * frames - 0.001).rounded(.up) / frames, 10_800),
+            sections: settings.hasSections ? joined(parts) : [],
             lanes: layers, files: files)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -338,14 +371,19 @@ extension SongSheet {
                 var folder = app.project.items.addFolder(song.name);
                 var comp = app.project.items.addComp(song.name, song.width, song.height, 1, song.length, song.rate);
                 comp.parentFolder = folder;
+                if (song.isDrop) { comp.dropFrame = true; }
                 comp.displayStartTime = song.start;
+                var imported = {};
                 for (var f = song.files.length - 1; f >= 0; f--) {
                     var about = song.files[f];
-                    var file = new File(about.path);
-                    var item = null;
-                    try { if (file.exists) { item = app.project.importFile(new ImportOptions(file)); } } catch (e) {}
-                    if (!item) { missing.push(about.name); continue; }
-                    item.parentFolder = folder;
+                    var item = imported[about.path];
+                    if (!item) {
+                        var file = new File(about.path);
+                        try { if (file.exists) { item = app.project.importFile(new ImportOptions(file)); } } catch (e) {}
+                        if (!item) { missing.push(about.name); continue; }
+                        item.parentFolder = folder;
+                        imported[about.path] = item;
+                    }
                     var layer = comp.layers.add(item);
                     layer.name = about.name;
                     if (layer.hasAudio) {
