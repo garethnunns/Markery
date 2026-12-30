@@ -22,7 +22,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Video, linked where it is unless it's copied in, and whole show records | 0.4. It can be imported, but not played. |
 | Split stems: individual drums, vocals, bass, guitar, keys and synths. It's on the Mac, included in the app, with no account. Those the song hasn't got are left out. | Done, with MVSEP's 53-stem model through [markery-stems](https://github.com/garethnunns/markery-stems) |
 | Lyrics, transcribed on the Mac from the vocals, or pasted in and only timed | 0.3 |
-| Tick boxes when importing a song, to split it into stems and transcribe it | Splitting next, transcribing in 0.3 |
+| Tick boxes when importing a song, to split it into stems and transcribe it | Splitting done, one song after another. Transcribing in 0.3 |
 | Versions of a song's audio, compared when a new one arrives | 0.4. The format has them. |
 
 ## The timeline

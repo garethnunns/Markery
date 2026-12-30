@@ -330,6 +330,23 @@ import Testing
     #expect(Shortcut.of(#selector(ProjectWindow.importFromReaper(_:)), in: NSMenu()) == nil)
 }
 
+/// Makes something too loud for whole numbers, and says there's no guitar.
+private let pretendSplit: Markery.Document.Splitter = { _, parts, folder, progress in
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    progress(0.5)
+    return try parts.map { part in
+        let file = folder.appending(path: "\(part.rawValue).wav")
+        let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)!
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100)!
+        buffer.frameLength = 44_100
+        for channel in 0..<2 {
+            for at in 0..<44_100 { buffer.floatChannelData![channel][at] = 1.25 * sin(Float(at) / 20) }
+        }
+        try AVAudioFile(forWriting: file, settings: format.settings).write(from: buffer)
+        return SplitStem(stem: part, file: file, loudest: part == .guitar ? -60 : -3)
+    }
+}
+
 @MainActor @Test func aStemIsSplitAndWhatIsFoundIsAdded() async throws {
     try await withDocument { document, songs in
         document.offer([songs.appending(path: "Two.wav")])
@@ -341,22 +358,7 @@ import Testing
         document.splitter = nil
         #expect(document.stemToSplit == nil, "there are no models")
 
-        // makes something too loud for whole numbers, and says one isn't there
-        document.splitter = { _, parts, folder, progress in
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            progress(0.5)
-            return try parts.map { part in
-                let file = folder.appending(path: "\(part.rawValue).wav")
-                let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)!
-                let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100)!
-                buffer.frameLength = 44_100
-                for channel in 0..<2 {
-                    for at in 0..<44_100 { buffer.floatChannelData![channel][at] = 1.25 * sin(Float(at) / 20) }
-                }
-                try AVAudioFile(forWriting: file, settings: format.settings).write(from: buffer)
-                return SplitStem(stem: part, file: file, loudest: part == .guitar ? -60 : -3)
-            }
-        }
+        document.splitter = pretendSplit
         #expect(document.stemToSplit?.id == whole.id)
         document.split(whole, into: [.hats, .kick, .guitar])
         #expect(document.stemToSplit == nil, "one at a time")
@@ -391,5 +393,32 @@ import Testing
         #expect(document.splitting?.problem == "\(whole.url!.lastPathComponent) couldn't be split.")
         document.cancelSplitting()
         #expect(document.stemToSplit != nil)
+    }
+}
+
+@MainActor @Test func songsAreSplitOnceTheyAreImported() async throws {
+    try await withDocument { document, songs in
+        document.splitter = pretendSplit
+        document.offer([songs])
+        try await wait { document.isScanning }
+        // One has its own stems, so there's nothing to split
+        #expect(document.plan?.songs.map { $0.whole != nil } == [false, true, true])
+        for place in 0..<3 { document.plan?.songs[place].splits = true }
+        #expect(document.plan?.songs.map(\.splits) == [false, true, true])
+        document.performImport()
+        try await wait { document.isImporting }
+        #expect(document.splitting?.stem.name == "Three" && document.splitQueue.count == 1)
+        let shown = document.selection
+        try await wait { document.splitting != nil }
+        #expect(document.selection == shown && document.splitQueue.isEmpty)
+        for song in document.project.all(.song) {
+            let stems = document.stems(of: song)
+            if song[.name] == "One" {
+                #expect(stems.count == 2)
+            } else {
+                #expect(stems.count > 5 && !stems.contains { $0.name == "Guitar" })
+                #expect(stems.map(\.isMuted) == [false] + stems.dropFirst().map { _ in true })
+            }
+        }
     }
 }

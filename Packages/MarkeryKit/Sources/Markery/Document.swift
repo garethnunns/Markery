@@ -143,6 +143,8 @@ import Observation
     var splitting: Splitting?
     /// The one the sheet that asks what to split it into is for.
     var splitAsked: Stem?
+    /// The tracks to split next, one after another.
+    var splitQueue: [String] = []
     /// Nil if there are no models to do it with.
     @ObservationIgnored var splitter = Document.modelSplitter
     @ObservationIgnored private var shown: String?
@@ -165,6 +167,7 @@ import Observation
     var isImporting: Bool { imported != nil }
 
     func close() {
+        splitQueue = []
         cancelSplitting()
         transport.close()
         // An import that's still going has the file to itself. Without the
@@ -446,6 +449,20 @@ import Observation
         timecodeRuns[media.id] = runs
     }
 
+    func stems(of song: Item) -> [Stem] {
+        let clips = Dictionary(
+            project.all(.clip, of: .version, song[.version] ?? "").map { ($0[.track], $0) }
+        ) { first, _ in first }
+        // Clips all play from the start of the song: nothing makes any other
+        // kind yet.
+        return project.all(.track, of: .song, song.id).sorted(by: .order).map { track in
+            let media = clips[track.id]?[.media].flatMap { project[$0] }
+            return Stem(
+                track: track, type: track[.stemType].flatMap { project[$0] }, media: media,
+                state: media.map(file.find) ?? .missing)
+        }
+    }
+
     private func songChanged() {
         let song = song
         let isAnother = song?.id != shown
@@ -466,20 +483,7 @@ import Observation
             view.fit()
         }
         let soloed = Set(stems.filter(\.isSolo).map(\.id))
-        stems =
-            song.map { song in
-                let clips = Dictionary(
-                    project.all(.clip, of: .version, song[.version] ?? "").map { ($0[.track], $0) }
-                ) { first, _ in first }
-                // Clips all play from the start of the song: nothing makes any
-                // other kind yet.
-                return project.all(.track, of: .song, song.id).sorted(by: .order).map { track in
-                    let media = clips[track.id]?[.media].flatMap { project[$0] }
-                    return Stem(
-                        track: track, type: track[.stemType].flatMap { project[$0] }, media: media,
-                        state: media.map(file.find) ?? .missing)
-                }
-            } ?? []
+        stems = song.map(stems(of:)) ?? []
         if !isAnother { expandSoloed(from: soloed, to: Set(stems.filter(\.isSolo).map(\.id))) }
         let gone = chosenStems.subtracting(stems.map(\.id))
         if !gone.isEmpty { chosenStems.subtract(gone) }
@@ -636,23 +640,36 @@ import Observation
 
     func performImport() {
         guard let plan else { return }
-        perform(plan) { [self] _ in self.plan = nil }
+        let before = Set(project.all(.song).map(\.id))
+        perform(plan) { [self] edit in
+            self.plan = nil
+            guard let edit else { return }
+            let rows: [Row] = lists.flatMap { self.rows(in: $0) } + loose
+            let added =
+                rows.first { !before.contains($0.song.id) }
+                ?? rows.first { $0.song.id == plan.songs.first?.existing }
+            if let added { selection = added.id }
+            // They were added in the order they're in the plan.
+            let tracks = edit.set.filter { $0.fields["kind"] == .string(Kind.track.rawValue) }.map(\.id)
+            let wholes = plan.songs.flatMap { song in song.stems.map { song.splits && $0.id == song.whole?.id } }
+            splitQueue += zip(tracks, wholes).filter(\.1).map(\.0)
+            splitNext()
+        }
     }
 
-    /// Does an import, then says whether it was done.
-    func perform(_ plan: ImportPlan, then: @escaping @MainActor (Bool) -> Void) {
+    /// Does an import, then says what it added, or nil if it couldn't.
+    func perform(_ plan: ImportPlan, then: @escaping @MainActor (Edit?) -> Void) {
         guard !isImporting else { return }
         imported = 0
         let list = lists.first?.id
-        let before = Set(project.all(.song).map(\.id))
         let person = NSFullUserName()
         importing = Task {
             nonisolated(unsafe) let file = file
             let finished = { @MainActor @Sendable (done: Int) in if self.imported != nil { self.imported = done } }
-            let work = Task.detached { () -> Result<Void, Error> in
+            let work = Task.detached { () -> Result<Edit?, Error> in
                 Result {
                     try file.introduce(as: person)
-                    _ = try file.perform(plan, into: list) { done in
+                    return try file.perform(plan, into: list) { done in
                         try Task.checkCancellation()
                         Task { await finished(done) }
                     }
@@ -662,20 +679,11 @@ import Observation
             imported = nil
             importing = nil
             update()
-            var isDone = false
-            defer { then(isDone) }
             switch result {
-            case .success:
-                isDone = true
-                // one for the song that's on screen leaves it there
-                if song != nil, song?.id == plan.songs.first?.existing { break }
-                let rows: [Row] = lists.flatMap { self.rows(in: $0) } + loose
-                let added =
-                    rows.first { !before.contains($0.song.id) }
-                    ?? rows.first { $0.song.id == plan.songs.first?.existing }
-                if let added { selection = added.id }
-            case .failure(let error) where !(error is CancellationError): self.error = Self.say(error)
-            case .failure: break
+            case .success(let edit): then(edit)
+            case .failure(let error):
+                if !(error is CancellationError) { self.error = Self.say(error) }
+                then(nil)
             }
         }
     }

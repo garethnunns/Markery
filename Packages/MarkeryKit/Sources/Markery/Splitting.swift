@@ -7,6 +7,11 @@ typealias SplitPart = MarkeryStems.Stem
 
 extension SplitPart {
     static let drumParts: [SplitPart] = [.drums, .kick, .snare, .hats, .toms, .percussion]
+    /// What was chosen last time, or the usual ones.
+    static var last: Set<SplitPart> {
+        let last = UserDefaults.standard.stringArray(forKey: "splitInto") ?? []
+        return last.isEmpty ? usual : Set(last.compactMap(SplitPart.init))
+    }
     static let voices: [SplitPart] = [.vocals, .leadVocal, .backingVocal]
     /// All but the ones that are part of another, or made up of others.
     static let usual = Set(allCases).subtracting([.drums, .piano, .leadVocal, .backingVocal])
@@ -63,12 +68,14 @@ extension SplitPart {
     /// Whether the new ones are heard and the one they came from muted, or the
     /// other way round.
     var playsNew = false
+    /// Asked for with an import, so what's found is added without asking.
+    let isAutomatic: Bool
     fileprivate(set) var problem: String?
     fileprivate let folder: URL
     @ObservationIgnored fileprivate var work: Task<Void, Never>?
 
-    fileprivate init(_ stem: Document.Stem, of song: String) {
-        (self.stem, self.song) = (stem, song)
+    fileprivate init(_ stem: Document.Stem, of song: String, isAutomatic: Bool) {
+        (self.stem, self.song, self.isAutomatic) = (stem, song, isAutomatic)
         folder = FileManager.default.temporaryDirectory.appending(path: "Markery stems \(UUID().uuidString)")
     }
 }
@@ -109,9 +116,25 @@ extension Document {
         return chosen.count < 2 ? stem.flatMap { canSplit($0) ? $0 : nil } : nil
     }
 
+    /// Starts on the next that's waiting, if nothing else is being split.
+    func splitNext() {
+        guard splitting == nil, !isImporting else { return }
+        while !splitQueue.isEmpty {
+            let track = splitQueue.removeFirst()
+            guard let song = project[track]?[.song].flatMap({ project[$0] }), !song.isRemoved,
+                let stem = stems(of: song).first(where: { $0.id == track }), canSplit(stem)
+            else { continue }
+            return split(stem, into: SplitPart.last, of: song, isAutomatic: true)
+        }
+    }
+
     func split(_ stem: Stem, into parts: Set<SplitPart>) {
-        guard canSplit(stem), let splitter, let source = stem.url, let song, !parts.isEmpty else { return }
-        let splitting = Splitting(stem, of: song.id)
+        if let song { split(stem, into: parts, of: song, isAutomatic: false) }
+    }
+
+    private func split(_ stem: Stem, into parts: Set<SplitPart>, of song: Item, isAutomatic: Bool) {
+        guard canSplit(stem), let splitter, let source = stem.url, !parts.isEmpty else { return }
+        let splitting = Splitting(stem, of: song.id, isAutomatic: isAutomatic)
         self.splitting = splitting
         let folder = splitting.folder
         let name = source.lastPathComponent
@@ -142,6 +165,11 @@ extension Document {
             case .success(let found):
                 splitting.parts = found
                 splitting.chosen = Set(found.filter { !$0.isEmpty }.map(\.id))
+                guard splitting.isAutomatic else { return }
+                if splitting.chosen.isEmpty { return cancelSplitting() }
+                // an import has the project to itself until it's done
+                while isImporting { try? await Task.sleep(for: .milliseconds(100)) }
+                if self.splitting === splitting { addSplit() }
             case .failure(let error):
                 Self.clear(folder)
                 splitting.problem =
@@ -160,11 +188,18 @@ extension Document {
         // one that's still being written to clears up after itself
         if splitting.parts != nil { Self.clear(splitting.folder) }
         self.splitting = nil
+        splitNext()
+    }
+
+    /// This one and those waiting.
+    func cancelAllSplitting() {
+        splitQueue = []
+        cancelSplitting()
     }
 
     /// Adds the ones that are chosen to the song they came from.
     func addSplit() {
-        guard let splitting, let parts = splitting.parts, !isImporting, plan == nil else { return }
+        guard let splitting, let parts = splitting.parts, !isImporting else { return }
         let source = splitting.stem
         let chosen = parts.filter { splitting.chosen.contains($0.id) }
         guard !chosen.isEmpty else { return }
@@ -177,9 +212,9 @@ extension Document {
         }
         var song = ImportPlan.Song(existing: splitting.song, stems: stems)
         if splitting.playsNew, let track { song.mutes = [track.id] }
-        perform(ImportPlan(songs: [song], label: "Split \(source.name)")) { [self] isDone in
+        perform(ImportPlan(songs: [song], label: "Split \(source.name)")) { [self] edit in
             // left there to try again if it couldn't be added
-            if isDone { cancelSplitting() }
+            if edit != nil { cancelSplitting() }
         }
     }
 }
@@ -191,10 +226,7 @@ struct SplitSheet: View {
     let document: Document
     let stem: Document.Stem
     @Environment(\.dismiss) private var dismiss
-    @State private var parts: Set<SplitPart> = {
-        let last = UserDefaults.standard.stringArray(forKey: "splitInto")
-        return last.map { Set($0.compactMap(SplitPart.init)) } ?? SplitPart.usual
-    }()
+    @State private var parts = SplitPart.last
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -251,13 +283,16 @@ struct SplittingBar: View {
             } else if let parts = splitting.parts {
                 found(parts)
             } else {
-                Text("Splitting \(splitting.stem.name)").foregroundStyle(.secondary)
+                Text("Splitting \(splitting.stem.name)\(waiting)").foregroundStyle(.secondary)
                 ProgressView(value: splitting.progress).frame(maxWidth: 260)
                 Text(splitting.progress.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit()
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
             // no key for it: Escape could lose what took a few minutes
+            if splitting.problem == nil, !document.splitQueue.isEmpty {
+                Button("Cancel All") { document.cancelAllSplitting() }.disabled(document.isImporting)
+            }
             Button(splitting.problem == nil ? "Cancel" : "Close", role: .cancel) { document.cancelSplitting() }
                 .disabled(document.isImporting)
             if splitting.parts != nil {
@@ -269,6 +304,8 @@ struct SplittingBar: View {
         .controlSize(.small).lineLimit(1).fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 12).frame(height: FindingBar.height).background(.bar)
     }
+
+    private var waiting: String { document.splitQueue.isEmpty ? "" : ", then \(document.splitQueue.count) more" }
 
     @ViewBuilder private func found(_ parts: [Splitting.Part]) -> some View {
         let empty = parts.filter(\.isEmpty)

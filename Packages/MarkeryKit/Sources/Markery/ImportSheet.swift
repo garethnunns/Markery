@@ -14,6 +14,16 @@ struct ImportSheet: View {
             HStack {
                 Text("Import").font(.title2.bold())
                 Spacer()
+                let wholes = songs.filter { $0.whole != nil }
+                if wholes.count > 1, document.splitter != nil {
+                    Toggle(
+                        "Split All into Stems",
+                        isOn: Binding<Bool>(
+                            get: { wholes.allSatisfy(\.splits) },
+                            set: { isOn in
+                                for place in songs.indices { document.plan?.songs[place].splits = isOn }
+                            }))
+                }
                 if songs.count > 1 {
                     Button("Make One Song") { document.plan?.join() }.help("Use all of these as one song's stems")
                 }
@@ -113,6 +123,10 @@ private struct SongPlan: View {
             .help(stem.file.url.lastPathComponent)
             .padding(.leading, 22)
             .disabled(document.isImporting)
+        }
+        if song.whole != nil, document.splitter != nil {
+            Toggle("Split into stems", isOn: $song.splits).padding(.leading, 22).disabled(document.isImporting)
+                .help("They're added muted, once it's done")
         }
     }
 }

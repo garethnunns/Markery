@@ -33,6 +33,8 @@ public struct ImportPlan: Hashable, Sendable {
         public var isSolo = false
         /// As a track has it, or nil for the first two.
         public var output: String?
+        /// Into the stems inside it, once it's in.
+        public var splits = false
 
         public init(
             file: MediaFile, name: String, stemType: String?, copies: Bool, gain: Double = 1, isMuted: Bool = false,
@@ -60,6 +62,23 @@ public struct ImportPlan: Hashable, Sendable {
 
         init(name: String, existing: String?, stems: [Stem], sheet: SongSheet? = nil) {
             (self.name, self.existing, self.stems, self.sheet) = (name, existing, stems, sheet)
+        }
+
+        /// The stem that could be the whole song: its only one, or the only
+        /// one of no type.
+        public var whole: Stem? {
+            let plain = stems.filter { $0.stemType == nil }
+            let stem = stems.count == 1 ? stems[0] : plain.count == 1 ? plain[0] : nil
+            return stem.flatMap { $0.stemType == StemType.timecode.id || $0.file.isVideo ? nil : $0 }
+        }
+
+        /// Whether that one is to be split.
+        public var splits: Bool {
+            get { whole?.splits ?? false }
+            set {
+                guard let place = stems.firstIndex(where: { $0.id == whole?.id }) else { return }
+                stems[place].splits = newValue
+            }
         }
 
         /// Stems for a song that's there already.
