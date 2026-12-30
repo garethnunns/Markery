@@ -18,12 +18,15 @@ struct Transcriber: Sendable {
 
     static let rate = 16_000
     var languages: @Sendable () async -> [Locale]
+    /// Whether it could do one offline.
+    var isReady: @Sendable (Locale) async -> Bool = { _ in true }
+    var fetch: @Sendable (Locale) async throws -> Void = { _ in }
     var work: Work
 
     /// macOS's own, which came with version 26.
     static let apple: Transcriber? = {
         guard #available(macOS 26, *), SpeechTranscriber.isAvailable else { return nil }
-        return Transcriber(languages: { await SpeechTranscriber.supportedLocales }) { sound, language, progress in
+        var apple = Transcriber(languages: { await SpeechTranscriber.supportedLocales }) { sound, language, progress in
             guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: language) else {
                 throw Problem.language
             }
@@ -74,6 +77,19 @@ struct Transcriber: Sendable {
             }
             return try await words
         }
+        let module = { @Sendable (language: Locale) async -> SpeechTranscriber? in
+            await SpeechTranscriber.supportedLocale(equivalentTo: language)
+                .map { SpeechTranscriber(locale: $0, preset: .transcription) }
+        }
+        apple.isReady = { language in
+            guard let module = await module(language) else { return true }
+            return await AssetInventory.status(forModules: [module]) == .installed
+        }
+        apple.fetch = { language in
+            guard let module = await module(language) else { throw Problem.language }
+            try await AssetInventory.assetInstallationRequest(supporting: [module])?.downloadAndInstall()
+        }
+        return apple
     }()
 
     /// In pieces of a second, in the format it wants.

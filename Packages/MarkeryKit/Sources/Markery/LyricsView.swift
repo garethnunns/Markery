@@ -31,11 +31,11 @@ final class LyricsView: TimelinePart {
                 xRadius: 3, yRadius: 3
             ).fill()
             let words = lyric.words
-            let left = words.map { view.x($0.time) + start - view.x(lyric.time.seconds) }
-            let widths = words.map { (String($0.text) as NSString).size(withAttributes: attributes).width }
+            let left: [Double] = words.map { view.x($0.time) + start - view.x(lyric.time.seconds) }
+            let widths: [Double] = words.map { (String($0.text) as NSString).size(withAttributes: attributes).width }
             let next = place + 1 < document.lyrics.count ? x(of: document.lyrics[place + 1]).start : .infinity
-            let fits =
-                !words.isEmpty && zip(zip(left, widths), left.dropFirst() + [next]).allSatisfy { $0.0 + $0.1 + 3 < $1 }
+            let ends = Array(left.dropFirst()) + [next]
+            let fits = !words.isEmpty && words.indices.allSatisfy { left[$0] + widths[$0] + 3 < ends[$0] }
             if fits {
                 for (word, x) in zip(words, left) where x < bounds.width {
                     (String(word.text) as NSString).draw(at: NSPoint(x: x + 3, y: 4), withAttributes: attributes)
@@ -139,11 +139,9 @@ struct LyricsPanel: View {
                     Label("No Lyrics", systemImage: Panel.lyrics.icon)
                 } description: {
                     Text(
-                        document.transcriber == nil
-                            ? "Finding them needs macOS 26 or later."
-                            : "They can be written down from the song, or timed if you have them.")
+                        "They can be written down from the song, or timed if you have them.")
                 } actions: {
-                    Button("Find Lyrics…") { document.asksForLyrics = true }.disabled(!document.canTranscribe)
+                    Button("Find Lyrics…") { document.asksForLyrics = true }.disabled(!document.canAskForLyrics)
                 }
             } else {
                 ScrollViewReader { list in
@@ -164,7 +162,7 @@ struct LyricsPanel: View {
                 }
                 Divider()
                 HStack {
-                    Button("Find Again…") { document.asksForLyrics = true }.disabled(!document.canTranscribe)
+                    Button("Find Again…") { document.asksForLyrics = true }.disabled(!document.canAskForLyrics)
                     Spacer()
                     Button("Copy") {
                         NSPasteboard.general.clearContents()
@@ -251,7 +249,8 @@ struct LyricsSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Find Lyrics").font(.title2.bold())
-            LanguagePicker(language: $language, transcriber: document.transcriber)
+            LyricFinderRows()
+            LyricLanguageRows(language: $language, transcriber: document.transcriber)
             Picker("Lyrics", selection: $hasWords) {
                 Text("Write down what's sung").tag(false)
                 Text("I have the words, and only want them timed").tag(true)
@@ -288,26 +287,6 @@ struct LyricsSheet: View {
         return "\(source) It's done on this Mac."
             + (document.lyrics.isEmpty ? "" : " The lyrics that are there are replaced.")
     }
-}
-
-struct LanguagePicker: View {
-    @Binding var language: String
-    let transcriber: Transcriber?
-    @State private var languages: [(id: String, name: String)] = []
-
-    var body: some View {
-        Picker("Language", selection: $language) {
-            if !languages.contains(where: { $0.id == language }) { Text(Self.name(language)).tag(language) }
-            ForEach(languages, id: \.id) { Text($0.name).tag($0.id) }
-        }
-        .task {
-            let all = await transcriber?.languages() ?? []
-            languages = all.map { ($0.identifier, Self.name($0.identifier)) }
-                .sorted { $0.1.localizedStandardCompare($1.1) == .orderedAscending }
-        }
-    }
-
-    private static func name(_ id: String) -> String { Locale.current.localizedString(forIdentifier: id) ?? id }
 }
 
 /// How finding them is getting on.

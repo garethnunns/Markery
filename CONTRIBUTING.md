@@ -34,6 +34,8 @@ scripts/swift run -c release timeline-spike --seconds 20
 
 `scripts/app` puts the models that split stems in the app, fetching them (96 MB) the first time. Without the app, `MARKERY_STEMS="$(scripts/stems)"` says where they are. The checks don't need them.
 
+It also builds [whisper.cpp](https://github.com/ggml-org/whisper.cpp) the first time, for finding lyrics, which needs CMake (`brew install cmake`). Without the app, `MARKERY_WHISPER="$(scripts/whisper)"` says where it is. Its model isn't in the app: Markery fetches it when it's asked to.
+
 `playback-soak` plays made-up stems with its output muted, while it blocks the main thread on purpose, and says if anything dropped out. `--device` picks an output by name.
 
 ## Ground rules

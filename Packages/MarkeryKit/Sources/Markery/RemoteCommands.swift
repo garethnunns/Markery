@@ -473,7 +473,9 @@ extension RemoteCommand {
         ) { call in
             let document = try call.document
             let song = try call.song(in: document)
-            guard document.transcriber != nil else { throw WebProblem(409, "Finding lyrics needs macOS 26 or later.") }
+            guard document.transcriber != nil else {
+                throw WebProblem(409, "Whisper has to be fetched first, in Markery's settings.")
+            }
             guard !document.voices(in: song).isEmpty else {
                 throw WebProblem(409, "The song has nothing to listen to.")
             }

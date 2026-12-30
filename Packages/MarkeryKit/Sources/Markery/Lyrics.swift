@@ -51,8 +51,11 @@ extension Document {
         return whole.isEmpty ? stems : whole
     }
 
-    var canTranscribe: Bool {
-        transcriber != nil && canEdit && !isImporting && transcribing == nil
+    var canTranscribe: Bool { transcriber != nil && canAskForLyrics }
+
+    /// Whisper can be fetched from the sheet that asks.
+    var canAskForLyrics: Bool {
+        !(transcriber == nil && LyricFinders.shared.choices.isEmpty) && canEdit && !isImporting && transcribing == nil
             && song.map { !voices(in: $0).isEmpty } == true
     }
 

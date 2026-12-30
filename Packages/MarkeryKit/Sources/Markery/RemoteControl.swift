@@ -173,6 +173,7 @@ enum RemoteLevel: String, CaseIterable, Comparable, Sendable {
 struct SettingsView: View {
     @Bindable var remote = RemoteControl.shared
     @State private var hasCopied = false
+    @State private var language = Document.lyricLanguage.identifier
     private let command = "claude mcp add --transport http markery http://localhost:\(RemoteControl.port)/mcp"
 
     var body: some View {
@@ -202,6 +203,18 @@ struct SettingsView: View {
                     "Programs on this Mac can use Markery over HTTP, and AI assistants over MCP. Other computers can't."
                 )
                 .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if !LyricFinders.shared.choices.isEmpty {
+                Section {
+                    LyricFinderRows()
+                    LyricLanguageRows(language: $language, transcriber: LyricFinders.shared.transcriber)
+                        .onChange(of: language) { Document.lyricLanguage = Locale(identifier: language) }
+                } header: {
+                    Text("Lyrics")
+                } footer: {
+                    Text("Fetch what you need before you're somewhere without internet.")
+                        .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
         .formStyle(.grouped).frame(width: 480).fixedSize(horizontal: false, vertical: true)

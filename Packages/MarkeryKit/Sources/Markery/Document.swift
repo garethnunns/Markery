@@ -107,7 +107,11 @@ import Observation
     /// Asking how to find them.
     var asksForLyrics = false
     /// Nil if this Mac has no way to find them.
-    @ObservationIgnored var transcriber = Transcriber.apple
+    var transcriber: Transcriber? {
+        get { ownTranscriber ?? LyricFinders.shared.transcriber }
+        set { ownTranscriber = .some(newValue) }
+    }
+    @ObservationIgnored private var ownTranscriber: Transcriber??
     var transcribing: Transcribing?
     /// The songs to find them for next, by their ids.
     var lyricQueue: [String] = []

@@ -33,4 +33,4 @@ scripts/verify   # runs the checks
 
 [AGPL-3.0](LICENSE), held by Generative Noise. You can use it, change it and host it yourself. If you change it and offer it to others, including over a network, you have to share your changes under the same licence.
 
-Stems are split by [MVSEP's 53-stem model](https://github.com/ZFTurbo/Music-Source-Separation-Training), by Roman Solovyev, which is MIT. Its licence is in the app with it.
+Stems are split by [MVSEP's 53-stem model](https://github.com/ZFTurbo/Music-Source-Separation-Training), by Roman Solovyev, which is MIT. Its licence is in the app with it. Lyrics can be found by [Whisper](https://github.com/openai/whisper), run by [whisper.cpp](https://github.com/ggml-org/whisper.cpp): both are MIT, and the licence is in the app too.

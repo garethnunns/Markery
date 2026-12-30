@@ -1,0 +1,28 @@
+#!/bin/sh
+# Builds Whisper's command line tool, once, and prints the folder it and its
+# licence are in. It needs cmake. The model it uses isn't here: the app fetches
+# that if it's asked to.
+# To run without the app: MARKERY_WHISPER="$(scripts/whisper)" scripts/swift run Markery
+set -e
+cd "$(dirname "$0")/.."
+version=1.9.6
+commit=96ec4d9823e9d0211944172da35f9f29134af990
+folder=$PWD/.build-whisper/$version
+if [ ! -d "$folder" ]; then
+    command -v cmake >/dev/null || { echo "Whisper needs cmake to build: brew install cmake" >&2; exit 1; }
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' EXIT
+    git clone -q --depth 1 -b "v$version" -c advice.detachedHead=false https://github.com/ggml-org/whisper.cpp "$work/src"
+    [ "$(git -C "$work/src" rev-parse HEAD)" = "$commit" ] || { echo "Whisper's v$version isn't what it was" >&2; exit 1; }
+    # nothing of this Mac's own processor, as others will run it
+    cmake -S "$work/src" -B "$work/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF \
+        -DGGML_METAL_EMBED_LIBRARY=ON -DGGML_OPENMP=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF \
+        -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 >"$work/log" 2>&1 &&
+        cmake --build "$work/build" -j 6 --target whisper-cli >>"$work/log" 2>&1 || { tail -20 "$work/log" >&2; exit 1; }
+    mkdir -p "$folder.new"
+    cp "$work/build/bin/whisper-cli" "$folder.new/"
+    strip "$folder.new/whisper-cli" 2>/dev/null
+    cp "$work/src/LICENSE" "$folder.new/Whisper licence.txt"
+    mv "$folder.new" "$folder"
+fi
+echo "$folder"

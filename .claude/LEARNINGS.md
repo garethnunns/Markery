@@ -119,3 +119,10 @@ MAson's own `.claude/LEARNINGS.md` has grandMA3's quirks. What Markery has neede
 - It gives times for each word, end to end: a word before a pause is stretched over it, and one after can start in the silence. `Lyrics.settle` puts them right from the sound.
 - It needs no permission from the user, but each language is fetched once. `assetInstallationRequest` still gives a request when the language is there already, so ask `AssetInventory.status` first or it won't work offline.
 - An instrument or a chopped-up vocal comes out as one letter over and over.
+
+## Whisper (whisper.cpp 1.9.6)
+
+- Its usual settings do best. `-mc 0 -sns`, often suggested to stop it repeating itself, lost the last 40 seconds of a song.
+- With `-dtw`, its word times come about 0.17 s after the voice on split vocals, so that's taken off.
+- A letter that isn't in English can be split across two tokens, so what it writes isn't always proper UTF-8 and has to be mended before it's read as JSON.
+- Turbo took 4 to 9 seconds for a minute of song, where Apple's took 1.4.

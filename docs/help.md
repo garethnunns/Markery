@@ -145,11 +145,18 @@ Drag where one starts to move it. Double-click it to change its name, cue number
 
 ## Lyrics
 
-Markery can write down what's sung, with when. Choose **Markers > Find Lyrics…**, or tick **Transcribe the lyrics** when you import a song. It needs macOS 26 or later, and it's all done on your Mac. A language is fetched the first time you use it, so do that before you're somewhere without internet.
+Markery can write down what's sung, with when. Choose **Markers > Find Lyrics…**, or tick **Transcribe the lyrics** when you import a song. It's all done on your Mac.
 
 - It listens to the song's vocal stems if it has them, and otherwise to all of it. Splitting the song first can help.
 - If you have the words, choose **I have the words, and only want them timed** and paste them in, a line at a time. Lines in square brackets, such as `[Chorus]`, are left out.
 - They won't all be right: check them, above all where a voice is chopped up or has a lot of effects on it.
+
+Two things can find them, and you choose which under **Found by**, there or in **Markery > Settings…**:
+
+- **macOS** is the quicker one. It needs macOS 26 or later, and fetches a language the first time you use it.
+- **Whisper** knows more languages, and works on macOS 15 too. It's a 574 MB download, once. You can delete it again in the settings.
+
+Fetch what you need in the settings before you're somewhere without internet.
 
 The lines are along the timeline, under the sections. Zoom in and each word is where it's sung. Click one to go there, or drag it to move it.
 
