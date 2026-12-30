@@ -75,9 +75,9 @@ extension Document {
     func findTempo() {
         guard canFind else { return }
         let isDrum = { (stem: Stem) in stem.type.map { StemType.kit.contains($0.id) } ?? false }
-        let all = heard.compactMap(\.url)
-        let drums = heard.filter(isDrum).compactMap(\.url)
-        let notes = heard.filter { !isDrum($0) }.compactMap(\.url)
+        let all = heard.compactMap(\.part)
+        let drums = heard.filter(isDrum).compactMap(\.part)
+        let notes = heard.filter { !isDrum($0) }.compactMap(\.part)
         look(.tempo) { finding in
             let work = Task.detached(priority: .userInitiated) {
                 () -> Result<(FoundTempo?, [Keys.Match]), Error> in
@@ -110,15 +110,15 @@ extension Document {
 
     /// Finds where sounds start in some stems, to make markers of.
     func findTransients(in stems: [Stem], name: String, type: String?) {
-        let urls = stems.compactMap(\.url)
-        guard canFind, !urls.isEmpty else { return }
+        let parts = stems.compactMap(\.part)
+        guard canFind, !parts.isEmpty else { return }
         if stems.contains(where: { StemType.kit.contains($0.type?.id ?? "") }) { foldsDrums = false }
         look(.transients(stems, name: name, type: type)) { [self] finding in
             finding.lane = lane(for: type, name)?.id
             let work = Task.detached(priority: .userInitiated) {
                 () -> Result<[Transients.Part: Transients], Error> in
                 do {
-                    let sound = try await Self.sound(urls)
+                    let sound = try await Self.sound(parts)
                     async let all = Transients(sound, .all)
                     async let low = Transients(sound, .low)
                     return .success([.all: try await all, .low: try await low])
@@ -145,12 +145,12 @@ extension Document {
         }
     }
 
-    private nonisolated static func sound(_ urls: [URL]) async throws -> Sound {
-        Sound(try await Mixdown.read(urls.map { ($0, 1) }, rate: analysisRate), rate: Double(analysisRate))
+    private nonisolated static func sound(_ parts: [MediaPart]) async throws -> Sound {
+        Sound(try await Mixdown.read(parts.map { ($0, 1) }, rate: analysisRate), rate: Double(analysisRate))
     }
 
-    private nonisolated static func keys(_ urls: [URL]) async throws -> [Keys.Match] {
-        try Keys(try await sound(urls)).matches
+    private nonisolated static func keys(_ parts: [MediaPart]) async throws -> [Keys.Match] {
+        try Keys(try await sound(parts)).matches
     }
 
     private func lane(for type: String?, _ name: String) -> Lane? {

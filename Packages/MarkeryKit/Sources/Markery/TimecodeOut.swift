@@ -154,7 +154,7 @@ extension Document {
 
     /// What the song's own LTC starts at, going by the first there is of it.
     var ltcStart: Timecode? {
-        let run = timecode.lazy.compactMap { self.timecodeRuns[$0.media?.id ?? ""]?.first }.first
+        let run = timecode.lazy.compactMap { self.timecodeRuns(of: $0)?.first }.first
         return run.flatMap { $0.offset >= 0 ? Timecode(frame: $0.offset, rate: $0.first.rate) : nil }
     }
 }

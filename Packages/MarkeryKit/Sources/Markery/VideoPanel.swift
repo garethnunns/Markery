@@ -8,6 +8,9 @@ import SwiftUI
     let player = AVPlayer()
     private let transport: Transport
     private(set) var url: URL?
+    /// Where in the video the song starts, in seconds.
+    private var offset = 0.0
+    private var ends = Double.infinity
     /// It's on its way somewhere, and is asked again once it's there.
     private var isSeeking = false
     /// Not put right again until this, in seconds of the Mac's own clock.
@@ -26,7 +29,10 @@ import SwiftUI
         player.actionAtItemEnd = .pause
     }
 
-    func show(_ url: URL?) {
+    func show(_ part: MediaPart?) {
+        let url = part?.url
+        offset = part?.offset.seconds ?? 0
+        ends = part.flatMap { part in part.length.map { (part.start + $0).seconds } } ?? .infinity
         guard url != self.url else { return }
         self.url = url
         isSeeking = false
@@ -53,13 +59,14 @@ import SwiftUI
     /// Asked for each frame while it plays, and whenever the playhead moves.
     func follow() {
         guard let item = player.currentItem, item.status == .readyToPlay, !isSeeking else { return }
-        let place = transport.position
-        let length = item.duration.isNumeric ? item.duration.seconds : 0
-        let isPlaying = transport.isPlaying && transport.scrub == nil && place < length
-        let off = player.currentTime().seconds - min(place, length)
+        let place = transport.position + offset
+        let length = min(item.duration.isNumeric ? item.duration.seconds : 0, ends)
+        let isPlaying = transport.isPlaying && transport.scrub == nil && place < length && place >= 0
+        let still = max(0, min(place, length))
+        let off = player.currentTime().seconds - still
         guard isPlaying else {
             if player.rate != 0 { player.pause() }
-            if abs(off) > 0.002 { seek(to: min(place, length)) }
+            if abs(off) > 0.002 { seek(to: still) }
             return
         }
         if player.rate == 0 || abs(off) > 0.5 {
@@ -73,7 +80,7 @@ import SwiftUI
     /// Exactly in time, from where the song is now.
     private func start() {
         let now = CMClockGetTime(CMClockGetHostTimeClock())
-        player.setRate(1, time: Self.time(transport.position), atHostTime: now)
+        player.setRate(1, time: Self.time(max(0, transport.position + offset)), atHostTime: now)
         settled = now.seconds + 1
     }
 
@@ -132,8 +139,8 @@ final class VideoView: NSView {
         link?.add(to: .main, forMode: .common)
     }
 
-    func show(_ url: URL?) {
-        follower.show(url)
+    func show(_ part: MediaPart?) {
+        follower.show(part)
         link?.isPaused = !document.transport.isPlaying
         follower.follow()
     }
@@ -143,7 +150,7 @@ final class VideoView: NSView {
 
 private struct Picture: NSViewRepresentable {
     let document: Document
-    let url: URL
+    let part: MediaPart
     @Binding var hasFailed: Bool
 
     func makeNSView(context: Context) -> VideoView {
@@ -157,7 +164,7 @@ private struct Picture: NSViewRepresentable {
         let transport = document.transport
         // so it's put right when any of these change
         _ = (transport.isPlaying, transport.position)
-        view.show(url)
+        view.show(part)
     }
 
     static func dismantleNSView(_ view: VideoView, coordinator: ()) { view.follower.close() }
@@ -180,9 +187,9 @@ struct VideoPanel: View {
                     }
                     .labelsHidden().controlSize(.small).padding(6)
                 }
-                if let url = video.url {
+                if let part = video.part {
                     ZStack {
-                        Picture(document: document, url: url, hasFailed: $hasFailed).accessibilityLabel(video.name)
+                        Picture(document: document, part: part, hasFailed: $hasFailed).accessibilityLabel(video.name)
                         if hasFailed {
                             Label("This Mac can't play \(video.name)", systemImage: "exclamationmark.triangle.fill")
                                 .symbolRenderingMode(.multicolor).padding(10).background(.regularMaterial)

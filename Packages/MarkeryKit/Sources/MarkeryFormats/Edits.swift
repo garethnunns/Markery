@@ -115,7 +115,7 @@ extension SongSheet {
         let half = Ticks(rate.ticksPerFrame / 2)
         func frame(_ time: Ticks) -> Int64 { Timecode(at: time + half, rate: rate).frame }
         let there = stems.compactMap { stem in settings.path(stem).map { (stem: stem, url: $0) } }
-        let longest = max(length, there.map(\.stem.length).max() ?? length)
+        let longest = max(length, there.map(\.stem.end).max() ?? length)
         let size = [XML("width", "\(settings.width)"), XML("height", "\(settings.height)")]
         let picture = XML("samplecharacteristics", [rates] + size + [XML("pixelaspectratio", "square")])
         let sound = XML("samplecharacteristics", [XML("depth", "16"), XML("samplerate", "48000")])
@@ -129,22 +129,26 @@ extension SongSheet {
             var media: [XML] = []
             if stem.isVideo { media.append(XML("video", [picture])) }
             if stem.channels > 0 {
-                media.append(XML("audio", [sound, XML("channelcount", "\(min(2, stem.channels))")]))
+                media.append(
+                    XML("audio", [sound, XML("channelcount", "\(max(min(2, stem.channels), stem.picked.max() ?? 0))")]))
             }
             let path = "file://localhost" + url.absoluteURL.path(percentEncoded: true)
             return XML(
                 "file",
                 [
                     XML("name", url.lastPathComponent), XML("pathurl", path), rates,
-                    XML("duration", "\(frame(stem.length))"), XML("media", media),
+                    XML("duration", "\(frame(stem.fileLength ?? stem.length))"), XML("media", media),
                 ], id)
         }
         func clip(_ place: Int, _ id: String, _ rest: [XML], _ kind: [String: String] = [:]) -> XML {
             let stem = there[place].stem
-            let length = "\(max(1, frame(stem.length)))"
+            let length = max(1, frame(stem.length))
+            let (start, from) = (frame(stem.time), frame(stem.mediaStart))
             let parts = [
-                XML("name", stem.name), XML("enabled", "TRUE"), XML("duration", length), rates, XML("start", "0"),
-                XML("end", length), XML("in", "0"), XML("out", length), file(place),
+                XML("name", stem.name), XML("enabled", "TRUE"),
+                XML("duration", "\(max(length, frame(stem.fileLength ?? stem.length)))"), rates,
+                XML("start", "\(start)"), XML("end", "\(start + length)"), XML("in", "\(from)"),
+                XML("out", "\(from + length)"), file(place),
             ]
             return XML("clipitem", parts + rest, kind.merging(["id": id]) { $1 })
         }
@@ -154,11 +158,12 @@ extension SongSheet {
         }
         var sounds: [XML] = []
         for (place, (stem, _)) in there.enumerated() where stem.channels > 0 {
-            let isStereo = stem.channels > 1
+            let picked = stem.picked
+            let isStereo = picked.count > 1
             // each side has a track, which Premiere puts together as one
             for side in 1...(isStereo ? 2 : 1) {
                 var rest = stem.gain == 1 ? [] : [Self.level(stem.gain)]
-                rest.append(XML("sourcetrack", [XML("mediatype", "audio"), XML("trackindex", "\(side)")]))
+                rest.append(XML("sourcetrack", [XML("mediatype", "audio"), XML("trackindex", "\(picked[side - 1])")]))
                 if isStereo {
                     for other in 1...2 {
                         let id = XML("linkclipref", "audio-\(place + 1)-\(other)")
@@ -361,6 +366,11 @@ extension SongSheet {
         var isMuted: Bool
         /// In decibels.
         var level: Double
+        /// Where in the song it starts, where in the file, and for how long, in
+        /// seconds.
+        var time: Double
+        var from: Double
+        var length: Double
     }
     private struct Comp: Encodable {
         var id: String
@@ -383,7 +393,7 @@ extension SongSheet {
     public func afterEffects(_ settings: EditSettings) throws -> String {
         let rate = rate ?? .fps25
         let frames = rate.isDrop ? 30_000.0 / 1001 : Double(rate.nominal)
-        let longest = max(length, stems.map(\.length).max() ?? length)
+        let longest = max(length, stems.map(\.end).max() ?? length)
         // Whole frames, or it leaves the last part of one off; and three hours
         // is the longest a comp can be.
         let last = min((max(longest.seconds, 1) * frames - 0.001).rounded(.up), (10_800 * frames).rounded(.down))
@@ -403,7 +413,8 @@ extension SongSheet {
             guard let url = settings.path(stem) else { return nil }
             return Footage(
                 id: stem.id, name: stem.name, path: url.absoluteURL.path(percentEncoded: true), isMuted: stem.isMuted,
-                level: stem.gain > 0 ? 20 * log10(stem.gain) : -192)
+                level: stem.gain > 0 ? 20 * log10(stem.gain) : -192, time: stem.time.seconds,
+                from: stem.mediaStart.seconds, length: stem.length.seconds)
         }
         let parts = Lane(
             name: "Sections",
@@ -542,6 +553,11 @@ extension SongSheet {
                     sound.name = about.name;
                     sound.comment = tag(about.id);
                     if (!item.hasVideo) { sound.label = GREEN; }
+                    if (about.from > 0 || about.time > 0 || about.length < item.duration - 0.05) {
+                        sound.startTime = about.time - about.from;
+                        sound.inPoint = about.time;
+                        sound.outPoint = about.time + about.length;
+                    }
                     if (sound.hasAudio) {
                         sound.audioEnabled = !about.isMuted;
                         if (about.level !== 0) {

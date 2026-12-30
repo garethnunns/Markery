@@ -886,7 +886,7 @@ extension Document {
         let sections = project.all(.section, of: .song, song.id).sorted(by: .time)
         let numbers = CueNumber.fill(sections.map { $0[.number] ?? "" })
         let stems = stems(of: song)
-        let length = stems.compactMap { $0.media?[.length]?.seconds }.max() ?? 0
+        let length = stems.map(\.end).max() ?? 0
         // one at a time: all together takes the compiler too long
         let stemValues: [Value] = stems.map { stem in
             .having([

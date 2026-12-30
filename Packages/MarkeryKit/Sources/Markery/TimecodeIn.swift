@@ -243,7 +243,7 @@ extension Document {
             guard at > -0.001 else { return nil }
             return (song, max(0, at))
         }
-        let near = project.all(.song).filter { $0[.startTimecode] != nil }.compactMap(place)
+        let near = project.all(.song).filter { $0[.startTimecode] != nil && $0[.show] != true }.compactMap(place)
             .sorted { ($0.seconds, $0.song.id == song?.id ? 0 : 1) < ($1.seconds, $1.song.id == song?.id ? 0 : 1) }
         let found = near.first { $0.seconds < length(of: $0.song) }
         if let found { return found }
@@ -251,10 +251,10 @@ extension Document {
         return own
     }
 
-    private func length(of song: Item) -> Double {
+    func length(of song: Item) -> Double {
         if song.id == self.song?.id { return length }
         // Not through its stems, which are looked for on the disk.
         return project.all(.clip, of: .version, song[.version] ?? "")
-            .compactMap { $0[.media].flatMap { project[$0] }?[.length]?.seconds }.max() ?? 0
+            .compactMap { project.end(of: $0)?.seconds }.max() ?? 0
     }
 }

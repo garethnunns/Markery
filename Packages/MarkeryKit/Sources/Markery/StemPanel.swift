@@ -25,6 +25,7 @@ struct StemPanel: View {
                     colour(of: stems)
                     Level(document: document, stems: stems)
                     outputs(of: stems)
+                    side(of: stems)
                 }
                 .disabled(!document.canEdit)
                 if stems.count == 1 {
@@ -34,6 +35,8 @@ struct StemPanel: View {
                                 .disabled(!document.canSplit(stems[0]))
                         }
                     }
+                    Section("In the Song") { StemPlace(document: document, stem: stems[0]).id(stems[0].id) }
+                        .disabled(!document.canEdit)
                     file(of: stems[0])
                 }
             }
@@ -107,6 +110,22 @@ struct StemPanel: View {
         }
     }
 
+    /// For the two halves of a mix, recorded to a file each.
+    private func side(of stems: [Document.Stem]) -> some View {
+        let now: String? = shared(stems.map { $0.track[.side]?.rawValue ?? "" })
+        return Picker(
+            "Side",
+            selection: Binding<String?>(
+                get: { now },
+                set: { document.set(.side, $0.flatMap(MediaPart.Side.init), of: stems, "Change side of") })
+        ) {
+            if now == nil { Text("Mixed").tag(String?.none) }
+            Text("Both").tag(String?.some(""))
+            Text("Left Only").tag(String?.some("left"))
+            Text("Right Only").tag(String?.some("right"))
+        }
+    }
+
     @ViewBuilder private func file(of stem: Document.Stem) -> some View {
         Section("File") {
             if let media = stem.media {
@@ -138,6 +157,57 @@ struct StemPanel: View {
                 Label("The file has changed since it was added", systemImage: "exclamationmark.triangle")
             }
         }
+    }
+}
+
+/// Where a stem's file starts in its song, and which of its channels it plays.
+private struct StemPlace: View {
+    let document: Document
+    let stem: Document.Stem
+    @State private var draft = ""
+    @FocusState private var isFocused: Bool
+
+    private var place: Double { stem.start - (stem.clip?[.mediaStart]?.seconds ?? 0) }
+    private static func text(_ seconds: Double) -> String {
+        (seconds < 0 ? "-" : "") + Markery.text(Ticks(seconds: abs(seconds)))
+    }
+
+    var body: some View {
+        TextField("Starts at", text: $draft).focused($isFocused)
+            .help("Where its file starts. Put a minus for before the song does.")
+            .onSubmit { isFocused = false }
+            .onChange(of: isFocused) { if !isFocused { finish() } }
+            .onChange(of: place, initial: true) { draft = Self.text(place) }
+        if let count = stem.media?[.channels], count > 1 {
+            Picker(
+                "Channels",
+                selection: Binding<[Int]>(
+                    get: { stem.channels ?? [] },
+                    set: { chosen in
+                        guard let clip = stem.clip else { return }
+                        document.edit(
+                            "Change channels of \(stem.name)",
+                            [Change(clip.id).setting(.fileChannels, chosen.isEmpty ? nil : chosen)])
+                    })
+            ) {
+                Text("1 and 2").tag([Int]())
+                ForEach(Array(stride(from: 3, to: count, by: 2)), id: \.self) {
+                    Text("\($0) and \($0 + 1)").tag([$0, $0 + 1])
+                }
+                ForEach(1...count, id: \.self) { Text("Only \($0)").tag([$0]) }
+                if let channels = stem.channels, channels.count > 1, channels[0] % 2 == 0 || channels[0] == 1 {
+                    Text(channels.map(String.init).joined(separator: " and ")).tag(channels)
+                }
+            }
+        }
+    }
+
+    private func finish() {
+        let isBefore = draft.hasPrefix("-")
+        if draft != Self.text(place), let typed = moment(isBefore ? String(draft.dropFirst()) : draft) {
+            document.place(stem, at: isBefore ? -typed.seconds : typed.seconds)
+        }
+        draft = Self.text(place)
     }
 }
 

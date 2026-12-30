@@ -6,7 +6,7 @@ import Testing
 @testable import MarkeryModel
 
 /// LTC from the engine, starting at a frame.
-private func ltc(_ start: Timecode, seconds: Double, sampleRate: Int = 48_000) -> [Float] {
+func ltc(_ start: Timecode, seconds: Double, sampleRate: Int = 48_000) -> [Float] {
     let bench = Bench(rate: sampleRate, outputs: 3)
     mk_set_ltc(bench.engine, 2, Int32(start.rate.rawValue), Int32(start.frame), 0.5)
     mk_set_playing(bench.engine, true)

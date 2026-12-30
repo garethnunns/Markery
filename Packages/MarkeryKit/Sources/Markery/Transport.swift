@@ -7,7 +7,7 @@ import Observation
 @MainActor @Observable final class Transport {
     private struct Source: Equatable {
         var song: String?
-        var urls: [URL]
+        var parts: [MediaPart]
         var device: AudioDevice?
     }
 
@@ -40,7 +40,7 @@ import Observation
     /// watched, or the window would be laid out again each time.
     @ObservationIgnored private var seen = 0.0
     @ObservationIgnored private var player: Player?
-    @ObservationIgnored private var source = Source(song: nil, urls: [], device: nil)
+    @ObservationIgnored private var source = Source(song: nil, parts: [], device: nil)
     @ObservationIgnored private var stems: [Document.Stem] = []
     /// The stems being played, in the player's order.
     @ObservationIgnored private var tracks: [String] = []
@@ -94,16 +94,16 @@ import Observation
 
     private func reload(song: String? = nil) {
         let song = song ?? source.song
-        let new = Source(song: stems.isEmpty ? nil : song, urls: stems.compactMap(\.url), device: device)
+        let new = Source(song: stems.isEmpty ? nil : song, parts: stems.compactMap(\.part), device: device)
         guard new != source else { return setMix() }
         // The Mac's output changing doesn't interrupt what's playing.
-        if isPlaying, new.song == source.song, new.urls == source.urls, chosen == nil { return setMix() }
+        if isPlaying, new.song == source.song, new.parts == source.parts, chosen == nil { return setMix() }
         // another song starts from its beginning, wherever the last one was
         let at = new.song != source.song ? 0 : isPlaying ? position : resting
         // Another version of what's playing: this one carries on until it's
         // ready, so they can be compared.
         let isSwap =
-            isPlaying && player != nil && new.song == source.song && new.device == source.device && !new.urls.isEmpty
+            isPlaying && player != nil && new.song == source.song && new.device == source.device && !new.parts.isEmpty
         source = new
         if !isSwap {
             letGo()
@@ -114,22 +114,22 @@ import Observation
         loads += 1
         let load = loads
         isLoading = false
-        guard !new.urls.isEmpty else { return }
+        guard !new.parts.isEmpty else { return }
         guard let device = new.device else {
             problem = "\(chosen ?? "An output") isn't connected."
             return
         }
-        let wanted = stems.compactMap { stem in stem.url.map { (id: stem.id, url: $0) } }
+        let wanted = stems.compactMap { stem in stem.part.map { (id: stem.id, part: $0) } }
         // a video can go on after the music, or have no sound at all
-        let least = stems.filter { $0.isVideo && $0.url != nil }.compactMap { $0.media?[.length]?.seconds }.max() ?? 0
+        let least = stems.filter { $0.isVideo && $0.url != nil }.map(\.end).max() ?? 0
         isLoading = true
         Task {
             let result = await Task.detached { () -> Result<(Player?, [String]), Error> in
                 Result {
-                    let playable = wanted.filter { Peaks.canPlay($0.url) }
+                    let playable = wanted.filter { Peaks.canPlay($0.part.url) }
                     if playable.isEmpty, least == 0 { return (nil, []) }
                     let player = try Player(
-                        stems: playable.map(\.url), sampleRate: device.sampleRate, outputs: device.outputs,
+                        stems: playable.map(\.part), sampleRate: device.sampleRate, outputs: device.outputs,
                         least: least)
                     return (player, playable.map(\.id))
                 }
@@ -272,7 +272,7 @@ import Observation
 
     func play() {
         guard let player, let device = source.device else {
-            playsWhenLoaded = !source.urls.isEmpty && problem == nil
+            playsWhenLoaded = !source.parts.isEmpty && problem == nil
             return
         }
         if resting >= length { seek(to: loop?.lowerBound ?? 0) }
@@ -312,6 +312,17 @@ import Observation
         guard let player else { return }
         out.follow(player, of: self, start: start, cues: cues)
         player.seek(to: Int64((resting * Double(player.sampleRate)).rounded()))
+    }
+
+    /// The same for a song that may not have loaded yet.
+    func begin(at seconds: Double, plays: Bool) {
+        if isLoading {
+            (resting, seen, playsWhenLoaded) = (seconds, seconds, plays)
+            moved(seconds)
+        } else {
+            seek(to: seconds)
+            if plays { play() }
+        }
     }
 
     /// Notices the end of the song, or a file that has gone.

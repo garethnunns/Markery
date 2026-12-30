@@ -138,6 +138,9 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         guard let song = project.song else { return }
         choose("Add") { [project] in project.offer($0, to: song, asVersion: true) }
     }
+    @objc func splitShow(_ sender: Any?) { project.splitsShow = true }
+    @objc func lineUp(_ sender: Any?) { project.lineUp() }
+    @objc func goBetween(_ sender: Any?) { project.goBetweenShowAndSong() }
     @objc func toggleHistory(_ sender: Any?) { project.layout.toggle(.history) }
     @objc func useLayout(_ item: NSMenuItem) {
         if let named = Layouts.shared.all.first(where: { $0.name == item.title }) { project.layout = named.layout }
@@ -238,6 +241,12 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         case #selector(toggleVersions(_:)):
             item.title = project.layout.shows(.versions) ? "Hide Versions" : "Show Versions"
             return project.song != nil
+        case #selector(splitShow(_:)): return project.isShow && project.canEdit && !project.isImporting
+        case #selector(lineUp(_:)): return project.canLineUp
+        case #selector(goBetween(_:)):
+            let name = project.otherSide
+            item.title = name.map { "Go to \($0)" } ?? "Go Between Show and Song"
+            return name != nil
         case #selector(switchVersion(_:)): return project.versions.count > 1
         case #selector(addVersion(_:)):
             return project.song != nil && project.canEdit && !project.isImporting && project.plan == nil

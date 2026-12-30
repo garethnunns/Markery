@@ -23,8 +23,6 @@ You can keep a project in Dropbox, Google Drive or on a shared drive, and more t
 
 Audio is copied into the project when you import it, and video is linked to where it is. You can choose for each file. If a linked file goes missing, the stem says so, and nothing is removed.
 
-Video can be imported, but not watched yet.
-
 ## Songs and lists
 
 The songs are on the left, in lists. Double-click a song or list to rename it, or right-click it for the rest.
@@ -42,6 +40,8 @@ Before anything is added, you see what it will do:
 - Files named after instruments become one song's stems, with their types filled in. Others are a song each. **Make One Song** and **Split** change it, if it's wrong.
 - **Copy** keeps the file in the project. **Link** uses it from where it is.
 - **Split into stems** starts splitting the song once it's imported.
+- A file with timecode on one of its channels, as recorders and OBS make, becomes two stems: the timecode, and the sound.
+- Recordings of 20 minutes or more are taken for [a whole show](#recordings-of-a-whole-show), and linked.
 
 ## Stems
 
@@ -275,7 +275,7 @@ You can import one too. Add it to a song that's there already, or make a new one
 
 ## Video
 
-Drop a video on a song, or import one with its stems. It's linked where it is, unless you choose to copy it. **View > Show Video** shows it, in step with the playhead as you play, jump about or drag. The panel can have [a window of its own](#panels-and-layouts) on another screen. A video starts where the song does.
+Drop a video on a song, or import one with its stems. It's linked where it is, unless you choose to copy it. **View > Show Video** shows it, in step with the playhead as you play, jump about or drag. The panel can have [a window of its own](#panels-and-layouts) on another screen. It starts where the song does, unless you change **Starts at** in **View > Show Stem Details**.
 
 Its sound is a stem like any other, so it has its own level and mute.
 
@@ -291,6 +291,25 @@ When a new mix or new stems arrive, drop them on the song. If the song has all o
 - If the start has moved, or a chorus has been added or cut, **Move Markers to Match** takes the markers, sections, tempos, notes and lyrics to where the same music is now.
 
 Markers belong to the song, so they're the same in all its versions.
+
+## Recordings of a whole show
+
+A recording of a show stays in one piece, with the songs marked along it. Each song then has its part of the recording as a version, to compare with the original.
+
+1. Import the recording: the camera's video, the desk's audio and the timecode together. If they come up as a song each, click **Make One Song** and turn on **A whole show**.
+2. Files that weren't started together are lined up, by their timecode or by how they sound. **File > Line Up Recordings** does it again. To move one by hand, click its name and change **Starts at** in **View > Show Stem Details**.
+3. Choose **File > Split Show into Songs…**. It finds the songs by the timecode that ran for each, going by the start timecodes of the songs in the project. If there's no timecode, add a section where each song starts and choose **Sections**.
+4. Check the list and click **Split**. Songs that are in the project get a new version, and the rest are added as new songs.
+
+Nothing is cut from the recording. Each song's part carries on into the next song, for as long as you choose, so you can see how one goes into the other.
+
+- **Go between them**: press **G** in the show to go to the song that's playing, at the same moment, and **G** again to go back. A section's menu has it too.
+- **Compare**: press **V** in a song to switch between the show and the original.
+- **Split it again** after moving the sections, and the songs' parts are put right.
+
+If the desk recorded left and right to a file each, they're played on their own sides. **Side** and **Channels** in **View > Show Stem Details** change that.
+
+In After Effects, a file with timecode beside the sound comes in with all its channels, so turn the timecode down there.
 
 ## The history
 
@@ -388,6 +407,7 @@ An assistant sees what it asks for, so think about whose music and show it is fi
 | Playback | Go to Start | **Return** |
 | Playback | Loop | **L** |
 | Playback | Switch Version | **V** |
+| Playback | Go Between Show and Song | **G** |
 | Help | Markery Help | **⌘?** |
 <!-- end -->
 

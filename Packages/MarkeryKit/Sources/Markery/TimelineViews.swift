@@ -416,12 +416,17 @@ struct Seeker: View {
 
 struct Waveform: View {
     let document: Document
-    let media: String
+    let stem: Document.Stem
     let colour: String?
 
     var body: some View {
         let view = document.view
-        let peaks = document.peaks[media]
+        let peaks = document.peaks(of: stem)
+        // tiles are of the song's part, not of the file
+        let media =
+            stem.isPart
+            ? "\(stem.source) \(stem.clip?.id ?? "") \(stem.start) \(stem.clip?[.mediaStart]?.value ?? 0) \(stem.end)"
+            : stem.source
         Part(place: [view.start, view.perPoint, view.length]) {
             WaveView(document)
         } update: {

@@ -328,7 +328,7 @@ private func marker(_ id: String, _ time: Int64) -> Change {
     try FileManager.default.copyItem(at: fixture, to: bench.show)
     let file = try bench.open()
     #expect(file.problems.isEmpty)
-    let song = try #require(file.project.all(.song).first)
+    let song = try #require(file.project.all(.song).first { $0[.show] != true })
     #expect(song[.name] == "Paper Lanterns")
     #expect(song[.startTimecode] == "01:00:00:00")
     #expect(file.project.all(.project).first?[.frameRate] == .fps25)
@@ -346,7 +346,15 @@ private func marker(_ id: String, _ time: Int64) -> Change {
     #expect(markers.first?.fields["shimmer"]?.value == .array([.int(1), .double(2.5), .null]))
     #expect(file.project["00000000-0000-4000-8000-000000000009"]?.kind == nil)
     #expect(file.project["00000000-0000-4000-8000-000000000009"]?[.name] == "Unknown")
-    #expect(file.project.all(.media).first.map(file.find) == .missing)
+    #expect(file.project.all(.media).first { $0[.sha256] != nil }.map(file.find) == .missing)
+    let version = try #require(file.project.versions(of: song.id).last)
+    let (show, section) = try #require(file.project.show(of: version.id))
+    #expect(show[.name] == "Night One" && section[.plays] == song.id)
+    // a hundred seconds into the file, which starts ten into the show
+    #expect(
+        file.project.shift(from: version.id, to: show) == Ticks(seconds: 110) && section[.time] == Ticks(seconds: 110))
+    let clip = try #require(file.project.all(.clip, of: .version, version.id).first)
+    #expect(clip[.fileChannels] == [3] && file.project.end(of: clip) == Ticks(seconds: 200))
     try file.perform("Move", [Change(markers[1].id).setting(.time, Ticks(1))])
     #expect(contents(try bench.open("ben").project) == contents(file.project))
 }

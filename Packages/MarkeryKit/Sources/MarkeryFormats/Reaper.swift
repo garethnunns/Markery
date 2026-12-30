@@ -355,7 +355,6 @@ extension SongSheet {
             guard !items.isEmpty else { continue }
             let sources = items.compactMap { $0.first("SOURCE") }
             guard items.count == 1, let path = sources.first?.first("FILE")?.word(1), !path.isEmpty,
-                items[0].first("SOFFS").map({ abs($0.number(1)) < 0.001 }) ?? true,
                 items[0].first("PLAYRATE").map({ $0.number(1) == 1 }) ?? true
             else {
                 // MIDI and empty items aren't anybody's stems
@@ -372,6 +371,16 @@ extension SongSheet {
                 name: track.first("NAME").map { $0.word(1) }.flatMap { $0.isEmpty ? nil : $0 }
                     ?? url.deletingPathExtension().lastPathComponent, url: url.standardizedFileURL)
             stem.gain = track.first("VOLPAN")?.number(1) ?? 1
+            // Hard to one side is one of a pair. Anything between isn't kept.
+            let pan = track.first("VOLPAN")?.number(2) ?? 0
+            stem.side = pan <= -0.99 ? .left : pan >= 0.99 ? .right : nil
+            stem.mediaStart = Ticks(seconds: max(0, items[0].first("SOFFS")?.number(1) ?? 0))
+            stem.length = Ticks(seconds: max(0, items[0].first("LENGTH")?.number(1) ?? 0))
+            switch Int(items[0].first("CHANMODE")?.number(1) ?? 0) {
+            case let mode where (3...66).contains(mode): stem.fileChannels = [mode - 2]
+            case let mode where (67...130).contains(mode): stem.fileChannels = [mode - 66, mode - 65]
+            default: break
+            }
             // Muting or soloing a folder does it to what's in it.
             stem.isMuted = isMuted || around.contains(where: \.isMuted)
             stem.isSolo = isSolo || around.contains(where: \.isSolo)
@@ -380,17 +389,30 @@ extension SongSheet {
         // Where most of them start is the start of the song.
         let starts = Dictionary(grouping: found) { ($0.position * 1000).rounded() }
         let begins = starts.max { ($0.value.count, -$0.key) < ($1.value.count, -$1.key) }
-        stems = begins?.value.map(\.stem) ?? []
+        let origin = begins?.value.first?.position ?? 0
+        stems = found.compactMap { stem, position in
+            var stem = stem
+            let time = Ticks(seconds: position - origin)
+            if time >= Ticks(0) {
+                stem.time = time.seconds < 0.001 ? Ticks(0) : time
+            } else {
+                // what's before the start of the song isn't in it
+                stem.mediaStart = stem.mediaStart - time
+                stem.length = stem.length + time
+                if stem.length <= Ticks(0) { return nil }
+            }
+            return stem
+        }
         leftOut += found.count - stems.count
         if leftOut > 0 {
             notices.append(
-                "\(leftOut) track\(leftOut == 1 ? " is" : "s are") left out, as \(leftOut == 1 ? "it isn't" : "they aren't") one whole file from the start. Render \(leftOut == 1 ? "it" : "them") as stems to bring \(leftOut == 1 ? "it" : "them") in."
+                "\(leftOut) track\(leftOut == 1 ? " is" : "s are") left out, as \(leftOut == 1 ? "it isn't" : "they aren't") one file played once. Render \(leftOut == 1 ? "it" : "them") as stems to bring \(leftOut == 1 ? "it" : "them") in."
             )
         }
         if missing > 0 {
             notices.append("\(missing) track\(missing == 1 ? "'s file" : "s' files") can't be found.")
         }
-        return begins?.value.first?.position ?? 0
+        return origin
     }
 
     /// For a song that starts part way along.
@@ -514,14 +536,17 @@ extension SongSheet {
             lines.append("  <TRACK")
             add("  NAME \(ReaperChunk.quoted(stem.name))")
             add("  PEAKCOL \(Self.reaper(stem.colour, isTrack: true))")
-            add("  VOLPAN \(number(stem.gain)) 0 -1 -1 1")
+            add("  VOLPAN \(number(stem.gain)) \(stem.side == .left ? -1 : stem.side == .right ? 1 : 0) -1 -1 1")
             add("  MUTESOLO \(stem.isMuted ? 1 : 0) \(stem.isSolo ? 2 : 0) 0")
             lines.append("    <ITEM")
-            add("    POSITION 0")
+            add("    POSITION \(seconds(stem.time))")
             add("    LENGTH \(seconds(stem.length))")
             add("    LOOP 0")
             add("    NAME \(ReaperChunk.quoted(stem.name))")
-            add("    SOFFS 0")
+            add("    SOFFS \(seconds(stem.mediaStart))")
+            if let picked = stem.fileChannels, let first = picked.first {
+                add("    CHANMODE \(picked.count > 1 ? 66 + first : 2 + first)")
+            }
             let kind =
                 switch stem.url.pathExtension.lowercased() {
                 case "mp3": "MP3"

@@ -34,10 +34,10 @@ extension Document {
             csv: text, name: url.deletingPathExtension().lastPathComponent, rate: frameRate, grid: tempo)
     }
 
-    /// The song that's chosen, to write.
+    /// The song that's chosen, to write, with the version that's playing.
     var sheet: SongSheet? {
         song.map { song in
-            SongSheet(song, in: project, length: Ticks(seconds: length)) { media in
+            SongSheet(song, version: version(of: song), in: project, length: Ticks(seconds: length)) { media in
                 stems.first { $0.media?.id == media.id }?.url
             }
         }

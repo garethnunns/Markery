@@ -33,6 +33,7 @@ struct ProjectView: View {
         }
         .sheet(item: $document.typeAsked) { TypeSheet(document: document, draft: $0) }
         .sheet(item: $document.splitAsked) { SplitSheet(document: document, stem: $0) }
+        .sheet(isPresented: $document.splitsShow) { ShowSheet(document: document) }
         .sheet(isPresented: $document.asksForLyrics) { LyricsSheet(document: document) }
         .sheet(isPresented: $document.savesLayout) { SaveLayoutSheet(document: document) }
         .sheet(item: $document.exchange) {
@@ -203,8 +204,9 @@ struct ProjectView: View {
             .menuIndicator(.hidden).help("Choose which panels are open and where")
         }
         ToolbarItem(placement: .primaryAction) {
-            if document.isScanning {
+            if document.isScanning || document.isLiningUp {
                 ProgressView().controlSize(.small)
+                    .help(document.isLiningUp ? "Lining up the recordings" : "Looking through the files")
             } else {
                 Button("Import", systemImage: "plus", action: chooseFiles).help(
                     "Add songs or stems", as: #selector(ProjectWindow.importFiles(_:))

@@ -7,8 +7,14 @@ public struct MediaFile: Hashable, Sendable {
     public var length: Ticks
     public var sampleRate: Int
     public var channels: Int
+    /// The channels with timecode on, from 1. Recorders put it beside the sound.
+    public var timecode: [Int]
 
-    public init(url: URL, isVideo: Bool, length: Ticks, sampleRate: Int, channels: Int) {
+    /// Long enough to be a whole show: longer than nearly all songs.
+    var isShow: Bool { length >= Ticks(seconds: 20 * 60) }
+
+    public init(url: URL, isVideo: Bool, length: Ticks, sampleRate: Int, channels: Int, timecode: [Int] = []) {
+        self.timecode = timecode
         self.url = url
         self.isVideo = isVideo
         self.length = length
@@ -37,6 +43,12 @@ public struct ImportPlan: Hashable, Sendable {
         public var replaces: String?
         /// Into the stems inside it, once it's in.
         public var splits = false
+        /// What it plays of the file, which is all of it unless it says.
+        public var mediaStart = Ticks(0)
+        public var length: Ticks?
+        public var time = Ticks(0)
+        public var channels: [Int]?
+        public var side: MediaPart.Side?
 
         public init(
             file: MediaFile, name: String, stemType: String?, copies: Bool, gain: Double = 1, isMuted: Bool = false,
@@ -65,6 +77,8 @@ public struct ImportPlan: Hashable, Sendable {
         public var version: Version?
         /// Which of its versions to add stems to, if not the one in use.
         public var into: String?
+        /// It's a recording of a whole show.
+        public var isShow = false
         /// Its lyrics are to be found, once it's in and split if it's to be.
         public var transcribes = false
 
@@ -107,15 +121,25 @@ public struct ImportPlan: Hashable, Sendable {
         let known = Dictionary(files.map { ($0.url.standardizedFileURL, $0) }) { first, _ in first }
         let stems = sheet.stems.compactMap { stem -> Stem? in
             guard let file = known[stem.url.standardizedFileURL] else { return nil }
-            return Stem(
-                file: file, name: stem.name, stemType: StemType.guess(from: stem.name, own: own)?.id,
-                copies: !file.isVideo,
-                gain: stem.gain, isMuted: stem.isMuted, isSolo: stem.isSolo)
+            var made = Stem(
+                file: file, name: stem.name,
+                // a channel of timecode says so whatever it's called
+                stemType: !file.timecode.isEmpty && file.timecode.count >= max(1, file.channels)
+                    ? StemType.timecode.id : StemType.guess(from: stem.name, own: own)?.id,
+                copies: !file.isVideo && !file.isShow, gain: stem.gain, isMuted: stem.isMuted, isSolo: stem.isSolo)
+            (made.mediaStart, made.time, made.channels) = (stem.mediaStart, stem.time, stem.fileChannels)
+            // a stereo file that's all to one side is only turned that way
+            made.side = file.channels == 1 || stem.fileChannels?.count == 1 ? stem.side : nil
+            // to the end of the file, unless it stops before that
+            let rest = file.length - stem.mediaStart
+            if stem.length > Ticks(0), stem.length < rest - Ticks(seconds: 0.02) { made.length = stem.length }
+            return made
         }
         var song = Song(name: sheet.name, existing: existing?.id, stems: stems, sheet: sheet)
         // A song that's there keeps its own start, and its grid if it has one.
         song.parts = sheet.parts
         if existing != nil { song.parts.formIntersection([.markers, .sections]) }
+        song.isShow = existing == nil && !files.isEmpty && files.allSatisfy(\.isShow)
         songs = [song]
     }
 
@@ -145,6 +169,8 @@ public struct ImportPlan: Hashable, Sendable {
             }
             let song = Self.song(files, named: Self.tidy(folder.url.lastPathComponent), own)
             let known = song.stems.count { $0.stemType != nil }
+            // a camera and a desk's recording of the same show
+            if files.allSatisfy(\.isShow) { return [song] }
             return files.count > 1 && known * 2 >= files.count ? [song] : files.map(Self.song)
         }
     }
@@ -157,6 +183,7 @@ public struct ImportPlan: Hashable, Sendable {
         var song = Self.song(songs.flatMap { $0.stems.map(\.file) }, named: first.name, own)
         song.existing = first.existing
         for index in song.stems.indices { song.stems[index].copies = copies[song.stems[index].file] ?? true }
+        song.isShow = first.isShow
         songs = [song]
     }
 
@@ -173,18 +200,59 @@ public struct ImportPlan: Hashable, Sendable {
 
     private static func song(_ files: [MediaFile], named name: String, _ types: [StemType]) -> Song {
         let own = withoutShared(files.map { $0.url.deletingPathExtension().lastPathComponent })
-        let stems = zip(files, own).map { file, name in
-            Stem(
-                file: file, name: tidy(name), stemType: StemType.guess(from: name, own: types)?.id,
-                copies: !file.isVideo)
+        let sides = sides(of: files)
+        let stems = zip(files, own).enumerated().flatMap { place, file in
+            self.stems(file.0, named: tidy(file.1), StemType.guess(from: file.1, own: types)?.id, sides[place])
         }
-        return Song(name: name, existing: nil, stems: stems)
+        var song = Song(name: name, existing: nil, stems: stems)
+        song.isShow = files.allSatisfy(\.isShow)
+        return song
+    }
+
+    /// A file's stem, or two for one with timecode beside the sound.
+    private static func stems(
+        _ file: MediaFile, named name: String, _ type: String?, _ side: MediaPart.Side? = nil
+    ) -> [Stem] {
+        var stem = Stem(file: file, name: name, stemType: type, copies: !file.isVideo && !file.isShow)
+        stem.side = side
+        let sound = (1...max(1, file.channels)).filter { !file.timecode.contains($0) }
+        guard !file.timecode.isEmpty else { return [stem] }
+        // for a picture with only timecode there's still the picture
+        if sound.isEmpty, !file.isVideo {
+            stem.stemType = StemType.timecode.id
+            return [stem]
+        }
+        var timecode = Stem(file: file, name: "Timecode", stemType: StemType.timecode.id, copies: stem.copies)
+        timecode.channels = [file.timecode[0]]
+        if stem.stemType == StemType.timecode.id { stem.stemType = nil }
+        if !sound.isEmpty { stem.channels = Array(sound.prefix(2)) }
+        stem.isMuted = sound.isEmpty
+        return [stem, timecode]
+    }
+
+    /// Two files of one channel whose names only differ by L and R are the two
+    /// sides of a pair.
+    static func sides(of files: [MediaFile]) -> [MediaPart.Side?] {
+        let names: [(words: [String], side: MediaPart.Side)?] = files.map { file in
+            guard file.channels == 1 else { return nil }
+            let words = file.url.deletingPathExtension().lastPathComponent.lowercased()
+                .split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { Int($0) == nil }
+            let sides = words.filter { ["l", "r", "left", "right"].contains($0) }
+            guard sides.count == 1 else { return nil }
+            return (words.filter { $0 != sides[0] }, sides[0].hasPrefix("l") ? .left : .right)
+        }
+        return names.map { name in
+            guard let name else { return nil }
+            let same = names.compactMap { $0 }.filter { $0.words == name.words }
+            return same.count == 2 && same[0].side != same[1].side ? name.side : nil
+        }
     }
 
     private static func song(_ file: MediaFile) -> Song {
         let name = tidy(file.url.deletingPathExtension().lastPathComponent)
-        return Song(
-            name: name, existing: nil, stems: [Stem(file: file, name: name, stemType: nil, copies: !file.isVideo)])
+        var song = Song(name: name, existing: nil, stems: stems(file, named: name, nil))
+        song.isShow = file.isShow
+        return song
     }
 
     /// Takes off what all the names start with, which is the song's:
@@ -208,6 +276,14 @@ public struct ImportPlan: Hashable, Sendable {
         }
         tidied = tidied.split(separator: " ").joined(separator: " ").trimmingCharacters(in: .init(charactersIn: " -"))
         return tidied.isEmpty ? name : tidied
+    }
+}
+
+extension ImportPlan.Stem {
+    fileprivate func clip(of media: String, on track: String, in version: String) -> Change {
+        Change(new: .clip).setting(.track, track).setting(.version, version).setting(.media, media)
+            .setting(.time, time).setting(.mediaStart, mediaStart == Ticks(0) ? nil : mediaStart)
+            .setting(.length, length).setting(.fileChannels, channels)
     }
 }
 
@@ -248,7 +324,8 @@ extension ProjectFile {
                         changes.append(
                             Change(new: .clip).setting(.track, track).setting(.version, version)
                                 .setting(.media, clip[.media]).setting(.time, clip[.time])
-                                .setting(.mediaStart, clip[.mediaStart]).setting(.length, clip[.length]))
+                                .setting(.mediaStart, clip[.mediaStart]).setting(.length, clip[.length])
+                                .setting(.fileChannels, clip[.fileChannels]))
                     }
                 } else {
                     version = song.into ?? current
@@ -257,7 +334,10 @@ extension ProjectFile {
                 let new = Change(new: .song)
                 let first = Change(new: .version).setting(.song, new.id).setting(.name, "1")
                     .setting(.order, Order.start(0))
-                changes += [new.setting(.name, song.name).setting(.version, first.id), first]
+                changes += [
+                    new.setting(.name, song.name).setting(.version, first.id).setting(.show, song.isShow ? true : nil),
+                    first,
+                ]
                 (id, version) = (new.id, first.id)
                 if let list {
                     last = Order.between(last, nil)
@@ -280,9 +360,7 @@ extension ProjectFile {
                 }
                 done += 1
                 if song.version != nil, let track = stem.replaces {
-                    changes.append(
-                        Change(new: .clip).setting(.track, track).setting(.version, version).setting(.media, media)
-                            .setting(.time, Ticks(0)))
+                    changes.append(stem.clip(of: media, on: track, in: version))
                     continue
                 }
                 if let type = stem.stemType, project[type] == nil,
@@ -296,11 +374,9 @@ extension ProjectFile {
                     // nobody wants to hear timecode
                     .setting(.muted, stem.isMuted || stem.stemType == StemType.timecode.id ? true : nil)
                     .setting(.solo, stem.isSolo ? true : nil).setting(.gain, stem.gain == 1 ? nil : stem.gain)
-                    .setting(.output, stem.output)
+                    .setting(.output, stem.output).setting(.side, stem.side)
                 changes.append(track)
-                changes.append(
-                    Change(new: .clip).setting(.track, track.id).setting(.version, version).setting(.media, media)
-                        .setting(.time, Ticks(0)))
+                changes.append(stem.clip(of: media, on: track.id, in: version))
             }
             changes += song.mutes.map { Change($0).setting(.muted, true).setting(.solo, nil) }
             if let sheet = song.sheet {

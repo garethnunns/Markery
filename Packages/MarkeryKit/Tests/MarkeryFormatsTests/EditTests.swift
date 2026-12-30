@@ -191,3 +191,48 @@ private func song() -> SongSheet {
     #expect(value("made.keys") == "[[0,0],[2,100],[3,100],[3.2,100],[3.6,0]]")
     #expect(value("made.curves") == "[\"hold\",\"hold\",\"linear\",\"linear\",\"hold\"]")
 }
+
+/// A song's part of a show, five seconds after a camera was started.
+private func part() -> SongSheet {
+    var part = song()
+    for place in part.stems.indices {
+        part.stems[place].fileLength = Ticks(seconds: 5000)
+        part.stems[place].mediaStart = Ticks(seconds: 100)
+    }
+    part.stems[0].fileChannels = [3]
+    part.stems[1].mediaStart = Ticks(0)
+    part.stems[1].time = Ticks(seconds: 5)
+    return part
+}
+
+@Test func partsOfFilesGoToVideoEditors() throws {
+    let document = try XMLDocument(xmlString: part().premiere(EditSettings { $0.url }))
+    func values(_ path: String) throws -> [String] { try document.nodes(forXPath: path).map { $0.stringValue ?? "" } }
+    let picture = "//video/track[1]/clipitem"
+    #expect(
+        try ["start", "end", "in", "out"].flatMap { try values("\(picture)/\($0)") } == ["125", "1375", "0", "1250"])
+    let sound = "//audio/track[1]/clipitem"
+    #expect(
+        try ["start", "end", "in", "out"].flatMap { try values("\(sound)/\($0)") } == ["0", "1500", "2500", "4000"])
+    #expect(try values(sound + "/sourcetrack/trackindex") == ["3"] && values("//audio/track").count == 2)
+    #expect(try values("//file/duration") == ["125000", "125000"])
+
+    let script = try part().afterEffects(EditSettings { $0.url })
+    #expect(script.contains("\"from\":100,") && script.contains("\"time\":5"))
+}
+
+@Test func partsOfFilesGoToReaperAndBack() throws {
+    var sheet = part()
+    sheet.stems[0].side = .left
+    let back = try SongSheet(reaper: sheet.reaper(), at: URL(filePath: "/a.rpp")) { _ in true }
+    #expect(back.stems.map(\.mediaStart.seconds) == [100, 0] && back.stems.map(\.time.seconds) == [0, 5])
+    #expect(back.stems.map(\.length.seconds) == [60, 50] && back.stems.map(\.fileChannels) == [[3], nil])
+    #expect(back.stems.map(\.side) == [.left, nil] && back.notices.isEmpty)
+    // only what's played of each
+    let files = sheet.stems.map {
+        MediaFile(url: $0.url, isVideo: false, length: Ticks(seconds: 5000), sampleRate: 48_000, channels: 3)
+    }
+    let plan = ImportPlan(sheet: back, files: files, into: nil)
+    #expect(plan.songs[0].isShow && plan.songs[0].stems.map(\.length?.seconds) == [60, 50])
+    #expect(plan.songs[0].stems.allSatisfy { !$0.copies })
+}

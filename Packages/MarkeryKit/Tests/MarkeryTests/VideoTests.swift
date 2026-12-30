@@ -52,7 +52,7 @@ func writeVideo(_ url: URL, frames: Int, rate: Int32 = 25) async throws {
         #expect(transport.problem == nil && abs(transport.length - 10) < 0.05, "it plays, with no sound of its own")
 
         let follower = VideoFollower(transport)
-        follower.show(document.stems[0].url)
+        follower.show(document.stems[0].part)
         @MainActor func off() -> Double { follower.player.currentTime().seconds - transport.position }
         @MainActor func settle(within most: Double, rate: Float = 0) async throws {
             // A busy computer can take seconds over one turn, so it's given
@@ -90,7 +90,7 @@ func writeVideo(_ url: URL, frames: Int, rate: Int32 = 25) async throws {
             defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = view
-        view.show(document.stems[0].url)
+        view.show(document.stems[0].part)
         let end = ContinuousClock.now + .seconds(10)
         try await wait { !view.picture.isReadyForDisplay && .now < end }
         #expect(view.picture.isReadyForDisplay, "there's a frame to show")

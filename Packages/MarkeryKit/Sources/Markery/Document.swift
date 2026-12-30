@@ -16,6 +16,7 @@ import UniformTypeIdentifiers
         let track: Item
         let type: Item?
         let media: Item?
+        let clip: Item?
         let state: ProjectFile.MediaState
 
         var id: String { track.id }
@@ -28,7 +29,23 @@ import UniformTypeIdentifiers
         /// Its type's, which is the same in all songs, or its own with no type.
         var colour: String { type?[.colour] ?? track[.colour] ?? Colours.plain }
         var url: URL? { if case .found(let url) = state { url } else { nil } }
-        var isVideo: Bool { media?.isVideo ?? false }
+        /// What it plays of its file.
+        var part: MediaPart? { url.map { MediaPart($0, clip: clip, side: track[.side]) } }
+        /// Which of the file's channels, or nil for the usual ones.
+        var channels: [Int]? { clip?[.fileChannels] }
+        /// What a waveform or timecode that's been read is kept under.
+        var source: String {
+            (media?.id ?? "") + (channels.map { " " + $0.map(String.init).joined(separator: "-") } ?? "")
+        }
+        var start: Double { max(0, clip?[.time]?.seconds ?? 0) }
+        /// Where in the song it ends, in seconds, if the file's length is known.
+        var end: Double {
+            guard let length = media?[.length] else { return 0 }
+            return MediaPart(URL(filePath: "/"), clip: clip).end(of: length).seconds
+        }
+        /// It's a part of a longer file, or doesn't start when the song does.
+        var isPart: Bool { clip?[.mediaStart] != nil || clip?[.length] != nil || (clip?[.time]?.value ?? 0) > 0 }
+        var isVideo: Bool { media?.isVideo == true && !isTimecode }
         /// It has a row of its own, above the music.
         var isTimecode: Bool { type?.id == StemType.timecode.id }
         /// Soloing it unmutes it, for as long as it's soloed.
@@ -280,7 +297,7 @@ import UniformTypeIdentifiers
 
     /// How long the song is, in seconds, going by what's been read of it.
     var length: Double {
-        max(transport.length, stems.compactMap { $0.media?[.length]?.seconds }.max() ?? 0)
+        max(transport.length, stems.map(\.end).max() ?? 0)
     }
 
     func set<T: FieldValue>(_ field: Field<T>, _ value: T?, of stem: Stem, _ label: String) {
@@ -515,17 +532,27 @@ import UniformTypeIdentifiers
     /// Reads a stem's waveform, if it hasn't been. The project keeps it, so
     /// it's only made once.
     func readPeaks(of stem: Stem) async {
-        guard let media = stem.media, peaks[media.id] == nil else { return }
-        let saved = file.waveform(of: media)
-        guard let read = try? await Peaks.read(stem.url, saved: saved, saves: canEdit) else { return }
-        peaks[media.id] = read
+        guard let media = stem.media, peaks[stem.source] == nil else { return }
+        let saved = file.waveform(of: media, channels: stem.channels)
+        let read = try? await Peaks.read(stem.url, channels: stem.channels, saved: saved, saves: canEdit)
+        if let read { peaks[stem.source] = read }
+    }
+
+    /// A stem's own part of its file's waveform, if that's been read.
+    func peaks(of stem: Stem) -> Peaks? {
+        peaks[stem.source].map { $0.of(MediaPart(URL(filePath: "/"), clip: stem.clip)) }
+    }
+
+    /// The timecode in a stem, by where it is in the song.
+    func timecodeRuns(of stem: Stem) -> [TimecodeRun]? {
+        timecodeRuns[stem.source].map { TimecodeRun.runs($0, in: MediaPart(URL(filePath: "/"), clip: stem.clip)) }
     }
 
     /// Reads the timecode in a stem, if it hasn't been.
     func readTimecode(of stem: Stem) async {
-        guard let media = stem.media, let url = stem.url, timecodeRuns[media.id] == nil else { return }
-        guard let runs = try? await TimecodeRun.read(url) else { return }
-        timecodeRuns[media.id] = runs
+        guard let url = stem.url, timecodeRuns[stem.source] == nil else { return }
+        guard let runs = try? await TimecodeRun.read(url, channels: stem.channels) else { return }
+        timecodeRuns[stem.source] = runs
     }
 
     /// A version being listened to, rather than the song's own.
@@ -533,9 +560,12 @@ import UniformTypeIdentifiers
     /// The one that was heard before it.
     @ObservationIgnored var versionBefore: String?
     var comparing: Comparing?
+    /// Asking which songs are where in a show.
+    var splitsShow = false
+    var isLiningUp = false
     func reloadSong() { songChanged() }
     func url(of media: Item) -> URL? { if case .found(let url) = file.find(media) { url } else { nil } }
-    func waveform(of media: Item) -> URL? { file.waveform(of: media) }
+    func waveform(of media: Item, channels: [Int]?) -> URL? { file.waveform(of: media, channels: channels) }
 
     func stems(of song: Item) -> [Stem] {
         let version = version(of: song)
@@ -545,13 +575,11 @@ import UniformTypeIdentifiers
         // A stem with nothing in this version isn't missing if it's in another.
         let others = project.versions(of: song.id).filter { $0.id != version }
         let elsewhere = Set(others.flatMap { project.all(.clip, of: .version, $0.id) }.compactMap { $0[.track] })
-        // Clips all play from the start of the song: nothing makes any other
-        // kind yet.
         return project.all(.track, of: .song, song.id).sorted(by: .order).compactMap { track in
             if clips[track.id] == nil, elsewhere.contains(track.id) { return nil }
             let media = clips[track.id]?[.media].flatMap { project[$0] }
             return Stem(
-                track: track, type: track[.stemType].flatMap { project[$0] }, media: media,
+                track: track, type: track[.stemType].flatMap { project[$0] }, media: media, clip: clips[track.id],
                 state: media.map(file.find) ?? .missing)
         }
     }
@@ -807,6 +835,8 @@ import UniformTypeIdentifiers
             where !lyricQueue.contains(song) { lyricQueue.append(song) }
             splitNext()
             transcribeNext()
+            // a camera and a desk weren't started together
+            if song?[.show] == true, plan.songs.count == 1, plan.songs[0].sheet == nil { lineUp() }
         }
     }
 

@@ -40,7 +40,8 @@ final class SectionsView: TimelinePart, NSMenuItemValidation {
             guard end - left > 12 else { continue }
             let style = NSMutableParagraphStyle()
             style.lineBreakMode = .byTruncatingTail
-            (section.label as NSString).draw(
+            let goes = document.song(playedIn: section) != nil ? " ›" : ""
+            ((section.label + goes) as NSString).draw(
                 in: NSRect(x: left, y: 5, width: end - left - 4, height: 15),
                 withAttributes: [
                     .font: NSFont.systemFont(ofSize: 11),
@@ -129,7 +130,10 @@ final class SectionsView: TimelinePart, NSMenuItemValidation {
                 .withSymbolConfiguration(.init(paletteColors: [NSColor(cgColor: .hex(value))!]))
             colour.submenu?.addItem(item)
         }
-        menu.items = [
+        if let song = document.song(playedIn: section) {
+            menu.items = [item("Go to \(song[.name] ?? "Song")", #selector(goInto(_:))), .separator()]
+        }
+        menu.items += [
             item("Edit…", #selector(editSection(_:))), name, colour, .separator(),
             item("Loop", #selector(loopSection(_:))), .separator(), item("Delete", #selector(delete(_:))),
         ]
@@ -146,13 +150,14 @@ final class SectionsView: TimelinePart, NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
         case #selector(selectAll(_:)): !document.markers.isEmpty
-        case #selector(loopSection(_:)): chosen != nil
+        case #selector(loopSection(_:)), #selector(goInto(_:)): chosen != nil
         default: document.canEdit && (chosen != nil || !document.chosenMarkers.isEmpty)
         }
     }
 
     @objc private func editSection(_ sender: Any?) { if let chosen { edit(chosen) } }
     @objc private func loopSection(_ sender: Any?) { if let chosen { document.loop(chosen.range) } }
+    @objc private func goInto(_ sender: Any?) { if let chosen { document.goInto(chosen) } }
     @objc private func setName(_ item: NSMenuItem) {
         if let chosen, let name = item.representedObject as? String { document.change(chosen, name: name) }
     }

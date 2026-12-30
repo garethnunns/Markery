@@ -48,6 +48,8 @@ private final class MenuBar: NSMenu {
                 item("Add Version…", #selector(ProjectWindow.addVersion(_:))),
                 item("Import from Reaper…", #selector(ProjectWindow.importFromReaper(_:))),
                 item("Split into Stems…", #selector(ProjectWindow.splitStem(_:))),
+                item("Split Show into Songs…", #selector(ProjectWindow.splitShow(_:))),
+                item("Line Up Recordings", #selector(ProjectWindow.lineUp(_:))),
                 .separator(),
                 export,
                 item("Send to grandMA3…", #selector(ProjectWindow.sendToGrandMA3(_:)), "g", [.command, .shift]),
@@ -148,6 +150,7 @@ private final class MenuBar: NSMenu {
                 item("Loop", #selector(ProjectWindow.toggleLoop(_:)), "l", []),
                 .separator(),
                 item("Switch Version", #selector(ProjectWindow.switchVersion(_:)), "v", []),
+                item("Go Between Show and Song", #selector(ProjectWindow.goBetween(_:)), "g", []),
             ])
         let windows = add(
             "Window", to: main,

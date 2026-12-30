@@ -169,8 +169,13 @@ struct SongList: View {
     }
 
     private func row(_ row: Document.Row, in list: Item?) -> some View {
-        Name(text: row.song[.name] ?? "Untitled", isEditing: editing(row.id), takesClicks: false) {
-            document.rename(row.song, to: $0)
+        HStack(spacing: 5) {
+            if row.song[.show] == true {
+                Image(systemName: "film.stack").foregroundStyle(.secondary).accessibilityLabel("Show")
+            }
+            Name(text: row.song[.name] ?? "Untitled", isEditing: editing(row.id), takesClicks: false) {
+                document.rename(row.song, to: $0)
+            }
         }
         .tag(row.id)
         .contextMenu {
@@ -185,6 +190,9 @@ struct SongList: View {
                     Divider()
                     Button("New List") { renaming = document.addList(with: [row.song]) }
                 }
+                Toggle(
+                    "A Whole Show",
+                    isOn: Binding(get: { row.song[.show] == true }, set: { document.setShow($0, row.song) }))
                 Divider()
                 if let list {
                     Button("Remove from \(list[.name] ?? "List")") { document.removeFromList(row) }

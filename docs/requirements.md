@@ -19,7 +19,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Stem types with icons: Drums, Kick, Snare, Clap, Toms, Hihat, Crash, Percussion, Bass, Guitar, Keys, Synth, Vocals, Backing Vocals, Timecode | Done |
 | A project's own stem types, added to that list | Done |
 | Drums grouped together, and the timecode in a row of its own at the top | Done. The group has mute and solo, with no level of its own. |
-| Video, linked where it is unless it's copied in, and whole show records | Video is done: it plays in step with the song in a panel, which can have its own window. It starts where the song does. Whole show records, with each song playing its part of one, are still to do. |
+| Video, linked where it is unless it's copied in, and whole show records | Video is done: it plays in step with the song in a panel, which can have its own window. So are whole show records: the recording stays whole, with its songs marked along it, and each song has its part as a version that carries on into the next. The songs are found by timecode or from sections, and a camera is lined up with a desk's recording by timecode or by sound. |
 | Split stems: individual drums, vocals, bass, guitar, keys and synths. It's on the Mac, included in the app, with no account. Those the song hasn't got are left out. | Done, with MVSEP's 53-stem model through [markery-stems](https://github.com/garethnunns/markery-stems) |
 | Lyrics, transcribed on the Mac from the vocals or whichever stems are chosen, or pasted in and only timed | Done, with Apple's transcription on macOS 26 or later, or Whisper as a download |
 | Tick boxes when importing a song, to split it into stems and transcribe it | Done, one song after another |
@@ -122,7 +122,7 @@ None has a version yet, but nothing built before then should rule them out.
 - Camera cutting for Blackmagic ATEM and Ross
 - Recording audio, video, MIDI and OSC as they come in
 - Streaming what comes in, locally or over the web, for review live or afterwards
-- Splitting a long show record into songs by its timecode
+- Making the show records: recording a camera or capture card, the desk's audio and the timecode straight into the project
 - Controlling HyperDecks to record, and importing what they recorded (low priority)
 - Deep control of Resolume
 - Webhooks and the like, to link to Airtable and Google Sheets

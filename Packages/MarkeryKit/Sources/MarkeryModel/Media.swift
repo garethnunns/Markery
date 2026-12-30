@@ -90,8 +90,9 @@ extension ProjectFile {
 
     /// Where a file's waveform is kept, for everyone who opens the project, even
     /// without the file. It may not have been made yet.
-    public func waveform(of media: Item) -> URL? {
-        media[.sample].map { url.appending(path: "waveforms/\($0).peaks") }
+    public func waveform(of media: Item, channels: [Int]? = nil) -> URL? {
+        let which = channels.map { "-" + $0.map(String.init).joined(separator: "-") } ?? ""
+        return media[.sample].map { url.appending(path: "waveforms/\($0)\(which).peaks") }
     }
 
     /// Whether media is still what was added: to the last byte if it's been

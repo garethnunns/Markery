@@ -41,8 +41,8 @@ public final class Player: Sendable {
 
     /// `readAhead` is in seconds, and so is `least`: how long it plays for, if
     /// the stems are shorter.
-    public init(stems: [URL], sampleRate: Int, outputs: Int, readAhead: Double = 2, least: Double = 0) throws {
-        let files = try stems.map { try AudioFile(url: $0, sampleRate: sampleRate) }
+    public init(stems: [MediaPart], sampleRate: Int, outputs: Int, readAhead: Double = 2, least: Double = 0) throws {
+        let files = try stems.map { try AudioFile($0, sampleRate: sampleRate) }
         let blocks = max(4, Int(readAhead * Double(sampleRate)) / Int(MK_BLOCK_FRAMES))
         guard let engine = mk_create(Int32(sampleRate), Int32(max(1, stems.count)), Int32(outputs), Int32(blocks))
         else { throw AudioError("Couldn't make an engine for \(stems.count) stems and \(outputs) outputs", 0) }
@@ -58,6 +58,12 @@ public final class Player: Sendable {
         feeder.name = "Markery feeder"
         feeder.qualityOfService = .userInteractive
         feeder.start()
+    }
+
+    /// All of some files, from the start.
+    public convenience init(stems: [URL], sampleRate: Int, outputs: Int, readAhead: Double = 2) throws {
+        try self.init(
+            stems: stems.map { MediaPart($0) }, sampleRate: sampleRate, outputs: outputs, readAhead: readAhead)
     }
 
     /// Stops everything. A player can't be used after it.

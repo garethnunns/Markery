@@ -112,6 +112,10 @@ private struct SongPlan: View {
         .disabled(document.isImporting)
         if let sheet = song.sheet { SheetParts(document: document, sheet: sheet, song: $song) }
         if song.existing != nil, song.sheet == nil, !song.stems.isEmpty { version }
+        if song.existing == nil, song.stems.contains(where: { $0.file.length >= Ticks(seconds: 1_200) }) {
+            Toggle("A whole show", isOn: $song.isShow).padding(.leading, 22).disabled(document.isImporting)
+                .help("You can split it into its songs afterwards")
+        }
         ForEach($song.stems) { $stem in
             HStack {
                 if song.version != nil { replaces($stem) }
@@ -141,11 +145,11 @@ private struct SongPlan: View {
             .padding(.leading, 22)
             .disabled(document.isImporting)
         }
-        if song.whole != nil, song.version == nil, document.splitter != nil {
+        if song.whole != nil, !song.isShow, song.version == nil, document.splitter != nil {
             Toggle("Split into stems", isOn: $song.splits).padding(.leading, 22).disabled(document.isImporting)
                 .help("They're added muted, once it's done")
         }
-        if !song.stems.isEmpty, song.version == nil, document.transcriber != nil {
+        if !song.stems.isEmpty, !song.isShow, song.version == nil, document.transcriber != nil {
             Toggle("Transcribe the lyrics", isOn: $song.transcribes).padding(.leading, 22)
                 .disabled(document.isImporting)
         }

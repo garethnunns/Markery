@@ -4,13 +4,15 @@ import MarkeryModel
 import SwiftUI
 
 /// Over a timecode stem's waveform: the timecode's offset, where it's first
-/// read and again wherever it stops or jumps.
+/// read and again wherever it stops or jumps. In a show, where songs have their
+/// own, it's what the timecode is there.
 final class TimecodeView: SeekingView, NSViewToolTipOwner {
     /// Nil until they've been read.
     private var runs: [TimecodeRun]?
+    private var isShow = false
 
-    func show(_ runs: [TimecodeRun]?) {
-        self.runs = runs
+    func show(_ runs: [TimecodeRun]?, isShow: Bool) {
+        (self.runs, self.isShow) = (runs, isShow)
         needsDisplay = true
         removeAllToolTips()
         for (_, place) in labels { addToolTip(place, owner: self, userData: nil) }
@@ -18,14 +20,14 @@ final class TimecodeView: SeekingView, NSViewToolTipOwner {
 
     override func layout() {
         super.layout()
-        show(runs)
+        show(runs, isShow: isShow)
     }
 
     private static let attributes: [NSAttributedString.Key: Any] = [
         .font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium), .foregroundColor: NSColor.labelColor,
     ]
 
-    private static func text(_ run: TimecodeRun) -> String { run.offsetText }
+    private func text(_ run: TimecodeRun) -> String { isShow ? run.first.description : run.offsetText }
 
     /// The labels there's room for. One whose run started off to the left stays
     /// at the edge until the next gets there.
@@ -36,7 +38,7 @@ final class TimecodeView: SeekingView, NSViewToolTipOwner {
             let next = i + 1 < runs.count ? view.x(runs[i + 1].start) : .infinity
             let x = view.x(run.start)
             guard next > 0, x < bounds.width else { return nil }
-            let width = (Self.text(run) as NSString).size(withAttributes: Self.attributes).width.rounded(.up) + 10
+            let width = (text(run) as NSString).size(withAttributes: Self.attributes).width.rounded(.up) + 10
             let left = max(x, 0) + 3
             guard left + width + 2 <= next else { return nil }
             return (run, NSRect(x: left, y: (bounds.height - 16) / 2, width: width, height: 16))
@@ -50,7 +52,7 @@ final class TimecodeView: SeekingView, NSViewToolTipOwner {
             let x = view.x(run.start)
             if x >= -1, x <= bounds.width { NSRect(x: x, y: 2, width: 1, height: bounds.height - 4).fill() }
         }
-        for (run, place) in labels { draw(Self.text(run), in: place) }
+        for (run, place) in labels { draw(text(run), in: place) }
         if runs.isEmpty {
             draw("No timecode found", in: NSRect(x: 3, y: (bounds.height - 16) / 2, width: 112, height: 16))
         }
@@ -75,7 +77,7 @@ final class TimecodeView: SeekingView, NSViewToolTipOwner {
 
     override func isAccessibilityElement() -> Bool { false }
     override func accessibilityChildren() -> [Any]? {
-        labels.map { element("Offset \(Self.text($0.run)). \(Self.about($0.run))", $0.place) }
+        labels.map { element("\(isShow ? "Timecode" : "Offset") \(text($0.run)). \(Self.about($0.run))", $0.place) }
     }
 }
 
@@ -85,12 +87,15 @@ struct TimecodeOffsets: View {
 
     var body: some View {
         let view = document.view
-        let runs = document.timecodeRuns[stem.media?.id ?? ""]
+        let runs = document.timecodeRuns(of: stem)
+        let isShow =
+            document.isShow
+            || document.song.map { document.project.show(of: document.version(of: $0)) != nil } == true
         Part(place: [view.start, view.perPoint, view.length]) {
             TimecodeView(document)
         } update: {
-            $0.show(runs)
+            $0.show(runs, isShow: isShow)
         }
-        .task(id: "\(stem.media?.id ?? "") \(stem.url?.path ?? "")") { await document.readTimecode(of: stem) }
+        .task(id: "\(stem.source) \(stem.url?.path ?? "")") { await document.readTimecode(of: stem) }
     }
 }

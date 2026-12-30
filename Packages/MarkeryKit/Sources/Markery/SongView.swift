@@ -273,8 +273,8 @@ private struct DrumsRow: View {
             ZStack {
                 if document.foldsDrums {
                     let drums = Colours.stem("drums") ?? Colours.plain
-                    let length = stems.compactMap { $0.media?[.length]?.seconds }.max() ?? 0
-                    Region(document: document, name: "Drums", colour: drums, length: length)
+                    let length = stems.map(\.end).max() ?? 0
+                    Region(document: document, name: "Drums", colour: drums, range: 0..<length)
                     ForEach(stems) { stem in
                         if stem.media != nil { StemWave(document: document, stem: stem).opacity(0.75) }
                     }
@@ -304,12 +304,12 @@ private struct StemWave: View {
 
     var body: some View {
         Waveform(
-            document: document, media: stem.media?.id ?? "",
+            document: document, stem: stem,
             colour: document.isColoured ? nil : stem.colour
         )
         .opacity(stem.isMuted || stem.url == nil ? 0.3 : 1)
         .padding(.vertical, 4)
-        .task(id: "\(stem.media?.id ?? "") \(stem.url?.path ?? "")") { await document.readPeaks(of: stem) }
+        .task(id: "\(stem.source) \(stem.url?.path ?? "")") { await document.readPeaks(of: stem) }
         .accessibilityHidden(true)
     }
 }
@@ -449,7 +449,7 @@ private struct StemRow: View {
             if stem.media != nil {
                 Region(
                     document: document, name: hasTitle ? stem.media?[.name] ?? "" : "", colour: stem.colour,
-                    length: stem.media?[.length]?.seconds ?? 0
+                    range: stem.start..<max(stem.start, stem.end)
                 )
                 .opacity(stem.isMuted || stem.url == nil ? 0.4 : 1)
                 StemWave(document: document, stem: stem)

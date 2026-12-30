@@ -92,7 +92,7 @@ extension Document {
         guard let transcriber else { return }
         let transcribing = Transcribing(song, isAutomatic: isAutomatic)
         self.transcribing = transcribing
-        let files = (stems ?? voices(in: song)).compactMap(\.url).map { (url: $0, gain: 1.0) }
+        let files = (stems ?? voices(in: song)).compactMap(\.part).map { (part: $0, gain: 1.0) }
         let language = Self.lyricLanguage
         let progress = { @MainActor @Sendable (done: Double?) in transcribing.progress = done }
         transcribing.work = Task {

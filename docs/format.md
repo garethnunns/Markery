@@ -54,18 +54,22 @@ Lengths and moments are whole numbers of ticks, 705,600,000 a second, from the s
 | `person` | `name` |
 | `list` | `name`, `order` |
 | `item` | `list`, `song`, `order`: a song's place in a list. A song can be in several. |
-| `song` | `name`, `artist`, `startTimecode` (`01:00:00:00`, or midnight if left out; if the frame rate has changed and it has no such frame, the first of that second), `key` (`C`, or `F#m` for F sharp minor), `version` (the one in use), `ordersDrums`: the drums are in the order of their tracks, rather than in Markery's order for a kit |
+| `song` | `name`, `artist`, `startTimecode` (`01:00:00:00`, or midnight if left out; if the frame rate has changed and it has no such frame, the first of that second), `key` (`C`, or `F#m` for F sharp minor), `version` (the one in use), `ordersDrums`: the drums are in the order of their tracks, rather than in Markery's order for a kit, `show`: it's [a recording of a whole show](#shows) |
 | `version` | `song`, `name`, `order` |
-| `track` | `song`, `name`, `stemType`, `order`, `gain` (1 is as recorded, 0.5 is half), `muted`, `solo`, `output` (the first of the pair it plays on, counted from 1, as text; the first pair if left out), `colour` (only used without a `stemType`, whose colour it has otherwise) |
-| `clip` | `track`, `version`, `media`, `time`: what a track plays in one version of the song. `mediaStart` is where in the file it starts and `length` how much it plays, or all of it if they're left out. A track with a clip in another version and none in this one isn't part of it. |
+| `track` | `song`, `name`, `stemType`, `order`, `gain` (1 is as recorded, 0.5 is half), `muted`, `solo`, `output` (the first of the pair it plays on, counted from 1, as text; the first pair if left out), `colour` (only used without a `stemType`, whose colour it has otherwise), `side` (`left` or `right`, for a file that's one side of a pair; both if left out) |
+| `clip` | `track`, `version`, `media`, `time`: what a track plays in one version of the song. `time` is where in the song it starts, `mediaStart` where in the file, and `length` how much it plays, or the rest of it if that's left out. `fileChannels` is a list of which of the file's channels it plays, counted from 1: one, or a left and a right. It's the first two if left out. A track with a clip in another version and none in this one isn't part of it. |
 | `media` | `name` (as imported), `extension`, `size` in bytes, `sample`, `sha256` if copied, `path` if linked, `length`, `sampleRate`, `channels` |
 | `stemType` | `name`, `icon` (an SF Symbol, or `snare`, which Markery draws), `colour`, `order`. The ones Markery starts with have the same `id` in all projects (`kick`, `backing-vocals`), so two people adding Kick add the same one. They're added when first used. |
 | `lane` | `name`, `colour`, `stemType`, `order`, `sends`, and its [fades](#fades): shared by the whole project, so Kick is the same lane in each song. One with a `stemType` is shown with the stem of that type and in its colour, a little lighter or darker for each after the first, whatever its own `colour` says. `below` puts it somewhere other than with its stem: under the first stem of the type with that `id`, under the stem with a name (`stem:Riser`, in capitals or not), or at the top (`top`). In a song with no stem of that name it's with its `stemType`, if it has one. Older projects can also have `untyped`: under the first stem with no type. |
 | `marker` | `song`, `lane`, `time`, `length`, `name`, `number`, `note`, `colour`, `sends` and [fades](#fades) (the lane's, if left out) |
-| `section` | `song`, `time`, `number`, `name`, `colour`: lasts until the next. `number` is its cue number. One with none has the next whole number after the one before, or one between if that's taken (3.5). `sends` is the project's, if left out. `fadeIn` is how long it takes to come in. |
+| `section` | `song`, `time`, `number`, `name`, `colour`: lasts until the next. `number` is its cue number. One with none has the next whole number after the one before, or one between if that's taken (3.5). `sends` is the project's, if left out. `fadeIn` is how long it takes to come in. In a show, `plays` is the song it is and `version` the one of that song's versions that plays this part of the recording. |
 | `tempo` | `song`, `time`, `bpm`, `ramp`, `beats`, `unit`: see [the beat grid](#the-beat-grid) |
 | `lyric` | `song`, `time`, `length`, `text`, `words`: a line of the lyrics. `words` is a list of when each word starts, counted from `time`, with one for each word of `text` split at spaces. If it's left out, or there are more or fewer, it isn't known. |
 | `note` | `song`, `time` (left out for the whole song), `text`, `done` |
+
+### Shows
+
+A song with `show` is a recording of a whole show. Its sections can say which songs they are, with `plays` and `version`. That version's clips play the same media as the show's, from further into it, and can go on past the end of the section. Nothing is cut: how far apart the two are is worked out from where each plays the same file.
 
 ### Fades
 
@@ -109,7 +113,7 @@ A file is copied into `media`, or linked where it is with a `path`. A project ca
 
 ### Waveforms
 
-A file's waveform is kept in `waveforms`, named after its media's `sample`, so that it's only worked out once and still shows for somebody who hasn't got the file. One that's missing or can't be read is made again. Numbers are little-endian:
+A file's waveform is kept in `waveforms`, named after its media's `sample` (and the channels, if a clip chooses them: `<sample>-3.peaks`), so that it's only worked out once and still shows for somebody who hasn't got the file. One that's missing or can't be read is made again. Numbers are little-endian:
 
 | Bytes | |
 | --- | --- |

@@ -47,27 +47,33 @@ extension Document {
     // MARK: Comparing
 
     /// The stems of a version, by their tracks.
-    private func media(in version: String) -> [String: Item] {
+    private func clips(in version: String) -> [String: Item] {
         Dictionary(
             project.all(.clip, of: .version, version).compactMap { clip in
                 guard let track = clip[.track], project[track]?.isRemoved == false,
-                    let media = clip[.media].flatMap({ project[$0] })
+                    clip[.media].flatMap({ project[$0] }) != nil
                 else { return nil }
-                return (track, media)
+                return (track, clip)
             }
         ) { first, _ in first }
     }
 
+    /// Whether two clips play the same part of the same file.
+    private func isSame(_ a: Item, _ b: Item) -> Bool {
+        a[.media] == b[.media] && a[.mediaStart] == b[.mediaStart] && a[.time] ?? Ticks(0) == b[.time] ?? Ticks(0)
+            && a[.length] == b[.length] && a[.fileChannels] == b[.fileChannels]
+    }
+
     /// Lists what's different, then listens for where.
     func compare(_ new: Item, with old: Item) {
-        let (before, after) = (media(in: old.id), media(in: new.id))
+        let (before, after) = (clips(in: old.id), clips(in: new.id))
         let comparing = Comparing(old: old.id, new: new.id)
         for track in Set(before.keys).union(after.keys).compactMap({ project[$0] }).sorted(by: .order) {
             let name = track[.name] ?? "Untitled"
             switch (before[track.id], after[track.id]) {
             case (nil, _): comparing.stems.append("\(name) is new")
             case (_, nil): comparing.stems.append("\(name) isn't in it")
-            case (let a?, let b?) where a.id != b.id: comparing.stems.append("\(name) has changed")
+            case (let a?, let b?) where !isSame(a, b): comparing.stems.append("\(name) has changed")
             default: break
             }
         }
@@ -75,9 +81,13 @@ extension Document {
         self.comparing = comparing
         guard !comparing.stems.isEmpty else { return }
         let isMusic = { (track: String) in self.project[track]?[.stemType] != StemType.timecode.id }
-        let wanted = [before, after].map { media in
-            media.filter { isMusic($0.key) }.values.map { ($0, url(of: $0), waveform(of: $0)) }
-                .map { (url: $0.1, saved: $0.2) }
+        let wanted = [before, after].map { clips in
+            clips.filter { isMusic($0.key) }.values.compactMap { clip in
+                clip[.media].flatMap { project[$0] }.map { media in
+                    let part = MediaPart(url(of: media) ?? URL(filePath: "/"), clip: clip)
+                    return (url: url(of: media), part: part, saved: waveform(of: media, channels: part.channels))
+                }
+            }
         }
         let saves = canEdit
         comparing.isWorking = true
@@ -87,9 +97,9 @@ extension Document {
                 for files in wanted {
                     var read: [Peaks] = []
                     for file in files {
-                        if let one = try? await Peaks.read(file.url, saved: file.saved, saves: saves) {
-                            read.append(one)
-                        }
+                        let one = try? await Peaks.read(
+                            file.url, channels: file.part.channels, saved: file.saved, saves: saves)
+                        if let one { read.append(one.of(file.part)) }
                         if Task.isCancelled { return nil }
                     }
                     peaks.append(read)
@@ -199,6 +209,13 @@ struct VersionsPanel: View {
                 }
             }
             Spacer()
+            if let show = document.project.show(of: version.id)?.show {
+                Button("Show in \(show[.name] ?? "Show")", systemImage: "film.stack") {
+                    document.hear(version)
+                    document.goBetweenShowAndSong()
+                }
+                .labelStyle(.iconOnly).buttonStyle(.borderless).help("Go to \(show[.name] ?? "the show")")
+            }
             if isUsed {
                 Text("In use").font(.caption).foregroundStyle(.secondary)
             } else {

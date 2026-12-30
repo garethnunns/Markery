@@ -38,7 +38,7 @@ public struct MediaScan: Sendable {
         if let about = try? AudioFile.about(url), about.frames > 0, !mayHavePicture {
             return MediaFile(
                 url: url, isVideo: false, length: Ticks(frames: about.frames, rate: about.rate),
-                sampleRate: Int(about.rate), channels: about.channels)
+                sampleRate: Int(about.rate), channels: about.channels, timecode: TimecodeRun.channels(in: url))
         }
         let asset = AVURLAsset(url: url)
         guard let length = try? await asset.load(.duration), length.isNumeric, length > .zero else { return nil }
@@ -48,7 +48,8 @@ public struct MediaScan: Sendable {
         guard pictures?.isEmpty == false || format != nil else { return nil }
         return MediaFile(
             url: url, isVideo: pictures?.isEmpty == false, length: Ticks(seconds: length.seconds),
-            sampleRate: Int(format?.mSampleRate ?? 0), channels: Int(format?.mChannelsPerFrame ?? 0))
+            sampleRate: Int(format?.mSampleRate ?? 0), channels: Int(format?.mChannelsPerFrame ?? 0),
+            timecode: TimecodeRun.channels(in: url))
     }
 }
 

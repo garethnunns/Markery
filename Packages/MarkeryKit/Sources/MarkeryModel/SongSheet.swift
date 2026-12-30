@@ -71,10 +71,29 @@ public struct SongSheet: Hashable, Sendable {
         public var isVideo = false
         /// Of sound: none for a silent video.
         public var channels = 2
+        /// How much of its file is played.
         public var length = Ticks(0)
+        /// Where in the file it starts, and where in the song. Most are the
+        /// whole of a file from the start.
+        public var mediaStart = Ticks(0)
+        public var time = Ticks(0)
+        /// Of the whole file, if that's known.
+        public var fileLength: Ticks?
+        /// Which of the file's channels, from 1, or nil for the first two.
+        public var fileChannels: [Int]?
+        /// The only side it's played on, if it's one of a pair.
+        public var side: MediaPart.Side?
         public var gain = 1.0
         public var isMuted = false
         public var isSolo = false
+
+        /// Where in the song it ends.
+        public var end: Ticks { time + length }
+        /// The channels that are played: one, or a left and a right.
+        public var picked: [Int] {
+            if let fileChannels, !fileChannels.isEmpty { return Array(fileChannels.prefix(2)) }
+            return channels > 1 ? [1, 2] : channels == 1 ? [1] : []
+        }
 
         public init(name: String, url: URL) { (self.name, self.url) = (name, url) }
     }
@@ -132,8 +151,8 @@ extension Project {
 
 extension SongSheet {
     /// What's in a project's song. `find` says where a stem's file is, if it's
-    /// there.
-    public init(_ song: Item, in project: Project, length: Ticks, find: (Item) -> URL?) {
+    /// there. Its stems are from the version it's set to, or another.
+    public init(_ song: Item, version: String? = nil, in project: Project, length: Ticks, find: (Item) -> URL?) {
         self.init(name: song[.name] ?? "Untitled")
         id = song.id
         let rate = project.all(.project).first?[.frameRate] ?? .fps25
@@ -168,19 +187,22 @@ extension SongSheet {
             return made
         }
         let clips = Dictionary(
-            project.all(.clip, of: .version, song[.version] ?? "").map { ($0[.track] ?? "", $0) }
+            project.all(.clip, of: .version, version ?? song[.version] ?? "").map { ($0[.track] ?? "", $0) }
         ) { first, _ in first }
         stems = project.all(.track, of: .song, song.id).sorted(by: .order).compactMap { track in
-            guard let media = clips[track.id]?[.media].flatMap({ project[$0] }), let url = find(media) else {
-                return nil
-            }
+            guard let clip = clips[track.id], let media = clip[.media].flatMap({ project[$0] }), let url = find(media)
+            else { return nil }
+            let part = MediaPart(url, clip: clip)
             var stem = Stem(name: track[.name] ?? "Untitled", url: url)
             stem.id = track.id
             stem.colour = track[.stemType].flatMap { project[$0]?[.colour] }
             stem.isInProject = media[.sha256] != nil
-            stem.isVideo = media.isVideo
+            stem.isVideo = media.isVideo && track[.stemType] != StemType.timecode.id
             stem.channels = media[.channels] ?? 2
-            stem.length = media[.length] ?? Ticks(0)
+            stem.fileLength = media[.length]
+            (stem.mediaStart, stem.time) = (part.start, part.time)
+            stem.length = part.end(of: media[.length] ?? Ticks(0)) - part.time
+            (stem.fileChannels, stem.side) = (part.channels, track[.side])
             stem.gain = track[.gain] ?? 1
             stem.isMuted = track[.muted] == true
             stem.isSolo = track[.solo] == true

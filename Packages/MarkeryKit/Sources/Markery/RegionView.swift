@@ -12,7 +12,7 @@ final class RegionView: SeekingView {
     private let name = CATextLayer()
     private var text = ""
     private var colour = Colours.plain
-    private var length = 0.0
+    private var range = 0.0..<0.0
     /// Nearly black, or white in a light window, for a waveform with colours of its own.
     private var isDark = false
 
@@ -29,8 +29,8 @@ final class RegionView: SeekingView {
         layer?.addSublayer(body)
     }
 
-    func show(_ text: String, colour: String, length: Double, isDark: Bool) {
-        (self.text, self.colour, self.length, self.isDark) = (text, colour, length, isDark)
+    func show(_ text: String, colour: String, range: Range<Double>, isDark: Bool) {
+        (self.text, self.colour, self.range, self.isDark) = (text, colour, range, isDark)
         refresh()
     }
 
@@ -50,9 +50,9 @@ final class RegionView: SeekingView {
         defer { CATransaction.commit() }
         // Its ends are kept just out of sight, so a song that's zoomed in on
         // isn't a layer a mile long.
-        let start = max(view.x(0), -20)
-        let end = min(view.x(length), bounds.width + 20)
-        body.isHidden = length <= 0 || end <= start
+        let start = max(view.x(range.lowerBound), -20)
+        let end = min(view.x(range.upperBound), bounds.width + 20)
+        body.isHidden = range.isEmpty || end <= start
         guard !body.isHidden else { return }
         body.frame = CGRect(x: start, y: 1, width: max(2, end - start), height: bounds.height - 2)
         let isLight = isLight
@@ -80,7 +80,7 @@ struct Region: View {
     let document: Document
     let name: String
     let colour: String
-    let length: Double
+    let range: Range<Double>
 
     var body: some View {
         let view = document.view
@@ -88,7 +88,7 @@ struct Region: View {
         Part(place: [view.start, view.perPoint, view.length]) {
             RegionView(document)
         } update: {
-            $0.show(name, colour: colour, length: length, isDark: isDark)
+            $0.show(name, colour: colour, range: range, isDark: isDark)
         }
     }
 }

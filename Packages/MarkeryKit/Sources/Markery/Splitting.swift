@@ -133,19 +133,27 @@ extension Document {
     }
 
     private func split(_ stem: Stem, into parts: Set<SplitPart>, of song: Item, isAutomatic: Bool) {
-        guard canSplit(stem), let splitter, let source = stem.url, !parts.isEmpty else { return }
+        guard canSplit(stem), let splitter, let source = stem.part, !parts.isEmpty else { return }
         let splitting = Splitting(stem, of: song.id, isAutomatic: isAutomatic)
         self.splitting = splitting
         let folder = splitting.folder
-        let name = source.lastPathComponent
+        let name = source.url.lastPathComponent
         let title = ((stem.media?[.name] ?? stem.name) as NSString).deletingPathExtension
             .replacing("/", with: "-").replacing(":", with: "-")
         let wanted = SplitPart.allCases.filter(parts.contains)
+        let isWhole = !stem.isPart && stem.channels == nil && source.side == nil
         let progress = { @MainActor @Sendable (done: Double) in splitting.progress = max(splitting.progress, done) }
         splitting.work = Task {
             let work = Task.detached(priority: .userInitiated) { () -> Result<[Splitting.Part], Error> in
                 do {
-                    let made = try await splitter(source, wanted, folder) { done in Task { await progress(done) } }
+                    // a part of a longer file is made a file of its own first
+                    var whole = source.url
+                    if !isWhole {
+                        whole = folder.appending(path: "part.wav")
+                        try source.write(to: whole)
+                    }
+                    let made = try await splitter(whole, wanted, folder) { done in Task { await progress(done) } }
+                    if !isWhole { try? FileManager.default.removeItem(at: whole) }
                     var found: [Splitting.Part] = []
                     for stem in made {
                         let place = folder.appending(path: "\(title) - \(stem.stem.name).flac")

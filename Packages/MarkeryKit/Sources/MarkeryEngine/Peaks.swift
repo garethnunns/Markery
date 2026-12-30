@@ -1,5 +1,6 @@
 import Accelerate
 import Foundation
+import MarkeryModel
 
 /// How loud a file is all the way through, and how much of that is low, middle
 /// and high, to draw it with.
@@ -16,8 +17,20 @@ public struct Peaks: Sendable {
     private static let lowest = 200.0
     private static let highest = 2_500.0
     /// In seconds.
-    public let length: Double
+    public private(set) var length: Double
     private let perSecond: Double
+    /// Where in the file the song starts, and what's played of it, in seconds.
+    private var offset = 0.0
+    private var played = 0..<Double.infinity
+
+    /// Of a song's part of the file.
+    public func of(_ part: MediaPart) -> Peaks {
+        var peaks = self
+        peaks.offset = part.offset.seconds
+        peaks.length = part.end(of: Ticks(seconds: length)).seconds
+        peaks.played = part.start.seconds..<max(part.start.seconds, peaks.length + peaks.offset)
+        return peaks
+    }
 
     /// Whether the engine can play a file, without reading it all.
     public static func canPlay(_ url: URL) -> Bool { (try? AudioFile.about(url)) != nil }
@@ -25,10 +38,10 @@ public struct Peaks: Sendable {
     /// Reads what was saved in `saved` or, if there's nothing, all of the file,
     /// and then saves it if it may. Away from the main thread, and stops if the
     /// task it's in is cancelled.
-    public static func read(_ url: URL?, saved: URL?, saves: Bool) async throws -> Peaks {
+    public static func read(_ url: URL?, channels: [Int]? = nil, saved: URL?, saves: Bool) async throws -> Peaks {
         if let saved, let data = try? Data(contentsOf: saved), let peaks = Peaks(data) { return peaks }
         guard let url else { throw CocoaError(.fileNoSuchFile) }
-        let peaks = try Peaks(url)
+        let peaks = try Peaks(url, channels: channels)
         if let saved, saves {
             // It can be made again, so it doesn't matter if this fails. Only the
             // last folder is made, or a drive that has gone away would be made
@@ -40,9 +53,9 @@ public struct Peaks: Sendable {
         return peaks
     }
 
-    init(_ url: URL) throws {
+    init(_ url: URL, channels: [Int]? = nil) throws {
         let rate = Int(try AudioFile.about(url).rate)
-        let file = try AudioFile(url: url, sampleRate: rate)
+        let file = try AudioFile(MediaPart(url, channels: channels), sampleRate: rate)
         length = Double(file.length) / Double(rate)
         perSecond = Double(rate) / Double(Self.samples)
         let size = 1024 * Self.samples
@@ -96,8 +109,10 @@ public struct Peaks: Sendable {
     }
 
     private func most(_ band: [UInt8], _ perSecond: Double, _ from: Double, _ to: Double) -> UInt8 {
-        let first = max(0, Int(from * perSecond))
-        let last = min(band.count, max(first + 1, Int(to * perSecond)))
+        let (from, to) = (from + offset, to + offset)
+        guard to > played.lowerBound, from < played.upperBound else { return 0 }
+        let first = max(0, Int(max(from, played.lowerBound) * perSecond))
+        let last = min(band.count, max(first + 1, Int(min(to, played.upperBound) * perSecond)))
         guard first < last else { return 0 }
         return band.withUnsafeBufferPointer { band in
             var most: UInt8 = 0

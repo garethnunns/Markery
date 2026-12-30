@@ -21,11 +21,31 @@ public struct TimecodeRun: Equatable, Sendable {
         (offset < 0 ? "-" : "") + Timecode(frame: abs(offset), rate: first.rate).description
     }
 
+    /// Where in the file it gets to a moment of timecode, whether or not it
+    /// ever does.
+    public func seconds(at timecode: Timecode) -> Double {
+        start + Double(timecode.frame - first.frame) / fps
+    }
+
+    /// The runs in a song's part of a file, by where they are in the song.
+    public static func runs(_ runs: [TimecodeRun], in part: MediaPart) -> [TimecodeRun] {
+        let offset = part.offset.seconds
+        let until = part.length.map { ($0 + part.time).seconds } ?? .infinity
+        return runs.compactMap { run in
+            // from the first whole frame
+            let cut = max(0, ((part.start.seconds - run.start) * run.fps - 1e-6).rounded(.up))
+            let made = TimecodeRun(
+                start: run.start + cut / run.fps - offset, end: min(run.end - offset, until),
+                first: Timecode(frame: run.first.frame + Int64(cut), rate: run.first.rate), fps: run.fps)
+            return made.end > made.start ? made : nil
+        }
+    }
+
     /// Reads all the timecode in a file. Away from the main thread, and stops
     /// if the task it's in is cancelled.
-    public static func read(_ url: URL) async throws -> [TimecodeRun] {
+    public static func read(_ url: URL, channels: [Int]? = nil) async throws -> [TimecodeRun] {
         let rate = Int(try AudioFile.about(url).rate)
-        let file = try AudioFile(url: url, sampleRate: rate)
+        let file = try AudioFile(MediaPart(url, channels: channels), sampleRate: rate)
         let size = 65_536
         var left = [Float](repeating: 0, count: size)
         var right = left
@@ -39,12 +59,41 @@ public struct TimecodeRun: Equatable, Sendable {
                 try right.withUnsafeMutableBufferPointer { right in
                     try file.read(at: position, frames: frames, left: left.baseAddress!, right: right.baseAddress!)
                     sides[0].read(UnsafeBufferPointer(rebasing: left[..<frames]))
-                    sides[1].read(UnsafeBufferPointer(rebasing: right[..<frames]))
+                    if !file.mono { sides[1].read(UnsafeBufferPointer(rebasing: right[..<frames])) }
                 }
             }
             position += Int64(frames)
         }
         return runs(of: sides[1].frames.count > sides[0].frames.count ? sides[1].frames : sides[0].frames)
+    }
+
+    /// Which of a file's channels have timecode on, counted from 1, going by a
+    /// few seconds of it here and there. Recorders and OBS put it beside the
+    /// sound.
+    public static func channels(in url: URL) -> [Int] {
+        guard let about = try? AudioFile.about(url), about.frames > 0 else { return [] }
+        let rate = Int(about.rate)
+        let size = rate
+        // a show has gaps between its songs
+        let parts = Double(about.frames) / about.rate > 1_200 ? 12 : 3
+        let places = Set((0..<parts).map { about.frames * Int64(2 * $0 + 1) / Int64(2 * parts) / Int64(size) }).sorted()
+        var left = [Float](repeating: 0, count: size)
+        var right = left
+        return (1...max(1, min(about.channels, 16))).filter { channel in
+            guard let file = try? AudioFile(MediaPart(url, channels: [channel]), sampleRate: rate) else { return false }
+            return places.contains { place in
+                var reader = LTCReader(rate: Double(rate))
+                left.withUnsafeMutableBufferPointer { left in
+                    right.withUnsafeMutableBufferPointer { right in
+                        let read: Void? = try? file.read(
+                            at: place * Int64(size), frames: size, left: left.baseAddress!, right: right.baseAddress!)
+                        if read != nil { reader.read(UnsafeBufferPointer(left)) }
+                    }
+                }
+                // this much of it can't be by chance
+                return runs(of: reader.frames).contains { $0.end - $0.start > 0.3 }
+            }
+        }
     }
 
     static func runs(of frames: [LTCReader.Frame]) -> [TimecodeRun] {
