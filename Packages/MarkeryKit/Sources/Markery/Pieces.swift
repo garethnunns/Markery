@@ -51,8 +51,10 @@ struct Name: View {
             TextField("Name", text: $draft)
                 .textFieldStyle(.plain)
                 .focused($isFocused)
-                .onAppear {
-                    draft = text
+                .onAppear { draft = text }
+                // A list keeps the keys if it's asked for them as the field appears.
+                .task {
+                    try? await Task.sleep(for: .milliseconds(50))
                     isFocused = true
                 }
                 .onSubmit(finish)

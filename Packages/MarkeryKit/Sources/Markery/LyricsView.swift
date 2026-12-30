@@ -261,8 +261,10 @@ private struct LyricRow: View {
                 .frame(width: 46, alignment: .trailing)
             if isEditing {
                 TextField("Line", text: $draft).focused($isFocused)
-                    .onAppear {
-                        draft = lyric.text
+                    .onAppear { draft = lyric.text }
+                    // as for a `Name`
+                    .task {
+                        try? await Task.sleep(for: .milliseconds(50))
                         isFocused = true
                     }
                     .onSubmit(finish)

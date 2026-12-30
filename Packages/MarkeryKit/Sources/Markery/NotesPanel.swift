@@ -77,8 +77,10 @@ private struct NoteRow: View {
                 }
                 if isEditing {
                     TextField("Note", text: $draft, axis: .vertical).focused($isFocused)
-                        .onAppear {
-                            draft = note.text
+                        .onAppear { draft = note.text }
+                        // as for a `Name`
+                        .task {
+                            try? await Task.sleep(for: .milliseconds(50))
                             isFocused = true
                         }
                         .onSubmit(finish)
