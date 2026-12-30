@@ -19,8 +19,9 @@ To test against grandMA3, run `GrandMA3Tests` with `MASON=127.0.0.1:8089`: it ad
 ## Not tried yet
 
 - Lyrics on a whole song (only a minute each of three), in another language, on macOS 15, or fetching a language or Whisper's model for the first time in the app
-- MIDI and OSC cues into another program or a real MIDI device: only the tests have heard them. A MIDI device plugged in after it was chosen may need its tick turning off and on.
+- MIDI and OSC cues into another program or a real MIDI device: only the tests have heard them.
 - The key it finds, against songs whose key is known
+- Control from a real MIDI controller, or OSC from another computer or tablet: only the tests have pressed anything
 - EQ and delay on real speakers: only the tests have measured them
 - An interface with more than two outputs, and unplugging one while it plays
 - Our LTC into a console or Reaper, and reading LTC recorded off a real machine

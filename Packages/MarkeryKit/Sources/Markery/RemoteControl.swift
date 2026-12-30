@@ -169,8 +169,8 @@ enum RemoteLevel: String, CaseIterable, Comparable, Sendable {
     }
 }
 
-/// Markery > Settings.
-struct SettingsView: View {
+/// Remote control, and how lyrics are found.
+struct GeneralSettings: View {
     @Bindable var remote = RemoteControl.shared
     @State private var hasCopied = false
     @State private var language = Document.lyricLanguage.identifier

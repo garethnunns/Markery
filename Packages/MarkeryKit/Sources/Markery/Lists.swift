@@ -73,6 +73,20 @@ extension Document {
         if isChosen { choose(row: row.song) }
     }
 
+    /// The next song in the list that's on screen, or the one before.
+    func goToSong(_ direction: Int) {
+        let rows = rowsAround
+        guard let now = rows.firstIndex(where: { $0.id == selection }), rows.indices.contains(now + direction) else {
+            return
+        }
+        selection = rows[now + direction].id
+    }
+
+    /// The list the song on screen was chosen in, or the songs in none.
+    var rowsAround: [Row] {
+        lists.lazy.map { self.rows(in: $0) }.first { rows in rows.contains { $0.id == self.selection } } ?? loose
+    }
+
     /// Another place the same song is, so it stays on screen.
     private func choose(row song: Item) {
         let rows: [Row] = lists.flatMap { self.rows(in: $0) } + loose

@@ -1,4 +1,5 @@
 import AppKit
+import MarkeryEngine
 import MarkeryModel
 import SwiftUI
 import UniformTypeIdentifiers
@@ -25,6 +26,8 @@ extension UTType {
 
     // MARK: The app
 
+    func applicationWillFinishLaunching(_ notification: Notification) { MIDISetup.start() }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         if windows.isEmpty { showWelcome() }
         NSApp.activate()
@@ -41,6 +44,7 @@ extension UTType {
         TimecodeIn.shared.front = RemoteControl.shared.host?.front ?? { nil }
         TimecodeIn.shared.changed = { TimecodeOut.shared.start() }
         TimecodeIn.shared.start()
+        Controls.shared.front = TimecodeIn.shared.front
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {

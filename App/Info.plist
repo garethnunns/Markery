@@ -15,7 +15,7 @@
 	<key>LSApplicationCategoryType</key><string>public.app-category.music</string>
 	<key>LSMinimumSystemVersion</key><string>15.0</string>
 	<key>NSHighResolutionCapable</key><true/>
-	<key>NSLocalNetworkUsageDescription</key><string>To send timecode and cues to consoles and other computers, and follow their timecode.</string>
+	<key>NSLocalNetworkUsageDescription</key><string>To send timecode and cues to consoles and other computers, follow their timecode, and be controlled by them.</string>
 	<key>NSMicrophoneUsageDescription</key><string>To follow LTC that comes into an audio input.</string>
 	<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 	<key>NSHumanReadableCopyright</key><string>Generative Noise. AGPL-3.0.</string>

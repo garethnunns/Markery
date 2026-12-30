@@ -116,10 +116,10 @@ extension Document {
         if markers.contains(where: { $0.id == marker.id }) { chosenMarkers = [marker.id] }
     }
 
-    func addMarker(inLane place: Int) {
+    func addMarker(inLane place: Int, at seconds: Double? = nil) {
         guard lanes.indices.contains(place) else { return }
         chosenLane = lanes[place].id
-        addMarker(at: transport.position, in: lanes[place].id)
+        addMarker(at: seconds ?? transport.position, in: lanes[place].id)
     }
 
     private var chosen: [Marker] { markers.filter { chosenMarkers.contains($0.id) } }

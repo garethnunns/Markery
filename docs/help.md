@@ -234,6 +234,31 @@ To bring one in, import its `.RPP` file as you would a song. To read the markers
 
 You can import one too. Add it to a song that's there already, or make a new one.
 
+## Control by MIDI and OSC
+
+Buttons on a MIDI controller, a console or a tablet can work Markery. Choose **Markery > Settings…** and then **MIDI and OSC Control**. Both are off until you turn them on there, and they work the project in front.
+
+**MIDI**: click **Learn** beside what you want a button to do, then press the button. It can be a note, a control change or a program change. Other apps on your Mac can send to **Markery Control**.
+
+**OSC**: choose whether to listen to this Mac only, or to the network too, and send to your Mac's address and the port shown. OSC has no password, so anyone on that network could send these.
+
+| Address | What it does |
+| --- | --- |
+| `/markery/toggle` | Plays or pauses |
+| `/markery/play`, `/markery/pause` | Plays, or pauses |
+| `/markery/start` | Goes to the start |
+| `/markery/loop` | Turns the loop on or off |
+| `/markery/song/next`, `/markery/song/previous` | Goes to another song in the list |
+| `/markery/section/next`, `/markery/section/previous` | Goes to another section |
+| `/markery/marker/next`, `/markery/marker/previous` | Goes to another marker |
+| `/markery/marker/add`, `/markery/section/add` | Adds one at the playhead |
+| `/markery/lane/1` to `/markery/lane/9` | Adds a marker to that lane |
+| `/markery/song`, with a name or number | Goes to that song. The number is its place in the list. |
+| `/markery/section`, with a cue number or name | Goes to that section |
+| `/markery/time`, with a number of seconds | Goes there |
+
+A button that sends 1 when it's pressed and 0 when it's let go works once for each press. Nothing here can remove anything.
+
 ## Remote control
 
 Other apps and AI assistants on your Mac can read a project, play it and mark it up. It's off until you choose how much they can do in **Markery > Settings…**. [How to use it](https://github.com/garethnunns/markery/blob/main/docs/api.md) has the commands.

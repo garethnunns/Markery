@@ -222,21 +222,27 @@ extension Player {
     }
 }
 
-/// MIDI outputs, and a source of our own that other apps see as Markery.
-private final class MIDIOutput {
+/// MIDI outputs, and a source of our own that other apps see as Markery. All
+/// but the destinations is only set as it's made.
+private final class MIDIOutput: @unchecked Sendable {
     private var client = MIDIClientRef()
     private var source = MIDIEndpointRef()
     private var port = MIDIPortRef()
-    private let destinations: [MIDIEndpointRef]
+    private let destinations = Mutex<[MIDIEndpointRef]>([])
+    private var watch: MIDISetup.Watch?
 
     init?(_ name: String, ports: Set<String>) {
-        destinations = MIDIPorts.all().filter { ports.contains($0.name) }.map(\.endpoint)
         guard MIDIClientCreateWithBlock("Markery" as CFString, &client, nil) == noErr else { return nil }
         guard MIDISourceCreateWithProtocol(client, name as CFString, ._1_0, &source) == noErr,
             MIDIOutputPortCreate(client, "Markery" as CFString, &port) == noErr
         else {
             MIDIClientDispose(client)
             return nil
+        }
+        // one that's plugged in later is sent to as well
+        watch = MIDISetup.watch { [weak self] in
+            let there = MIDIPorts.all().filter { ports.contains($0.name) }.map(\.endpoint)
+            self?.destinations.withLock { $0 = there }
         }
     }
 
@@ -268,21 +274,84 @@ private final class MIDIOutput {
         let packet = MIDIEventListInit(&list, ._1_0)
         _ = MIDIEventListAdd(&list, MemoryLayout<MIDIEventList>.size, packet, 0, words.count, words)
         MIDIReceivedEventList(source, &list)
-        for destination in destinations { MIDISendEventList(port, destination, &list) }
+        for destination in destinations.withLock({ $0 }) { MIDISendEventList(port, destination, &list) }
     }
 }
 
-/// The MIDI outputs there are to choose from.
-public enum MIDIPorts {
-    static func all() -> [(name: String, endpoint: MIDIEndpointRef)] {
-        (0..<MIDIGetNumberOfDestinations()).compactMap { index in
-            let endpoint = MIDIGetDestination(index)
-            var name: Unmanaged<CFString>?
-            guard MIDIObjectGetStringProperty(endpoint, kMIDIPropertyDisplayName, &name) == noErr, let name else {
-                return nil
+/// Says when MIDI devices come and go.
+public enum MIDISetup {
+    private static let client = Mutex(MIDIClientRef())
+    private static let watching = Mutex<(next: Int, all: [Int: @Sendable () -> Void])>((0, [:]))
+
+    /// Before anything else uses MIDI. macOS only tells an app of what's plugged
+    /// in later, or even lists it, on the thread that made the app's first
+    /// client, and only while that thread runs its loop: so it's the main one.
+    @MainActor public static func start() {
+        client.withLock { client in
+            guard client == 0 else { return }
+            MIDIClientCreateWithBlock("Markery" as CFString, &client) { note in
+                guard note.pointee.messageID == .msgSetupChanged else { return }
+                for tell in watching.withLock({ Array($0.all.values) }) { tell() }
             }
-            return (name.takeRetainedValue() as String, endpoint)
         }
+    }
+
+    /// Stops when it's let go of.
+    final class Watch: Sendable {
+        fileprivate let id: Int
+        fileprivate init(_ id: Int) { self.id = id }
+        deinit { _ = MIDISetup.watching.withLock { [id] in $0.all.removeValue(forKey: id) } }
+    }
+
+    /// Straight away, and then at each change.
+    static func watch(_ tell: @escaping @Sendable () -> Void) -> Watch {
+        let watch = watching.withLock { watching in
+            watching.next += 1
+            watching.all[watching.next] = tell
+            return Watch(watching.next)
+        }
+        tell()
+        return watch
+    }
+}
+
+/// Has a port hear all the MIDI inputs there are, as they come and go.
+final class MIDISources: Sendable {
+    private let watch: MIDISetup.Watch
+
+    init(_ port: MIDIPortRef, except names: [String] = []) {
+        let connected = Mutex<Set<MIDIEndpointRef>>([])
+        watch = MIDISetup.watch {
+            connected.withLock { connected in
+                let all = MIDIPorts.sources().filter { !names.contains($0.name) }.map(\.endpoint)
+                for source in all where !connected.contains(source) {
+                    MIDIPortConnectSource(port, source, UnsafeMutableRawPointer(bitPattern: UInt(source)))
+                }
+                connected = Set(all)
+            }
+        }
+    }
+}
+
+/// The MIDI outputs there are to choose from, and the inputs.
+public enum MIDIPorts {
+    /// What Markery's own are called, as other apps see them.
+    static let ours = ["Markery Timecode", "Markery Cues"]
+
+    static func all() -> [(name: String, endpoint: MIDIEndpointRef)] {
+        (0..<MIDIGetNumberOfDestinations()).compactMap { named(MIDIGetDestination($0)) }
+    }
+
+    static func sources() -> [(name: String, endpoint: MIDIEndpointRef)] {
+        (0..<MIDIGetNumberOfSources()).compactMap { named(MIDIGetSource($0)) }
+    }
+
+    private static func named(_ endpoint: MIDIEndpointRef) -> (name: String, endpoint: MIDIEndpointRef)? {
+        var name: Unmanaged<CFString>?
+        guard MIDIObjectGetStringProperty(endpoint, kMIDIPropertyDisplayName, &name) == noErr, let name else {
+            return nil
+        }
+        return (name.takeRetainedValue() as String, endpoint)
     }
 
     public static var names: [String] { all().map(\.name) }

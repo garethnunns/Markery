@@ -142,6 +142,8 @@ private func play(
 
 /// One at a time, as they all hear each other.
 @Suite(.serialized) struct ThisMacsMIDI {
+    init() async { await MIDISetup.start() }
+
     /// Both, out of the sender and back in through the Mac's own network and MIDI.
     @Test func timecodeArrives() async throws {
         let socket = socket(AF_INET, SOCK_DGRAM, 0)

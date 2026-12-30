@@ -121,8 +121,8 @@ public struct CueMessage: Equatable, Sendable {
 }
 
 /// OSC 1.0's packets.
-enum OSC {
-    enum Argument: Equatable {
+public enum OSC {
+    public enum Argument: Equatable, Sendable {
         case int(Int32)
         case float(Float)
         case text(String)
@@ -160,6 +160,73 @@ enum OSC {
             }
         }
         return padded(address) + padded(tags) + data
+    }
+
+    public struct Message: Equatable, Sendable {
+        public var address: String
+        public var arguments: [Argument]
+    }
+
+    /// All the messages in a packet, or none if any of it isn't right. When a
+    /// bundle says to do them isn't followed.
+    public static func messages(in packet: [UInt8]) -> [Message] { messages(in: packet[...], depth: 0) ?? [] }
+
+    private static func messages(in packet: ArraySlice<UInt8>, depth: Int) -> [Message]? {
+        var rest = packet
+        guard let address = text(&rest) else { return nil }
+        guard address == "#bundle" else {
+            guard address.hasPrefix("/") else { return nil }
+            // some very old senders leave the types out
+            guard let tags = rest.isEmpty ? "," : text(&rest), tags.hasPrefix(",") else { return nil }
+            var arguments: [Argument] = []
+            for tag in tags.dropFirst() {
+                switch tag {
+                case "i":
+                    guard let value = number(&rest) else { return nil }
+                    arguments.append(.int(Int32(bitPattern: value)))
+                case "f":
+                    guard let value = number(&rest) else { return nil }
+                    arguments.append(.float(Float(bitPattern: value)))
+                case "s", "S":
+                    guard let value = text(&rest) else { return nil }
+                    arguments.append(.text(value))
+                case "d":
+                    guard let high = number(&rest), let low = number(&rest) else { return nil }
+                    arguments.append(.float(Float(Double(bitPattern: UInt64(high) << 32 | UInt64(low)))))
+                case "T": arguments.append(.bool(true))
+                case "F": arguments.append(.bool(false))
+                case "N", "I": break
+                default: return nil
+                }
+            }
+            return [Message(address: address, arguments: arguments)]
+        }
+        guard depth < 4, rest.count >= 8 else { return nil }
+        rest = rest.dropFirst(8)
+        var found: [Message] = []
+        while !rest.isEmpty {
+            guard let size = number(&rest).flatMap({ Int(exactly: $0) }), size <= rest.count,
+                let inside = messages(in: rest.prefix(size), depth: depth + 1)
+            else { return nil }
+            found += inside
+            rest = rest.dropFirst(size)
+        }
+        return found
+    }
+
+    private static func number(_ rest: inout ArraySlice<UInt8>) -> UInt32? {
+        guard rest.count >= 4 else { return nil }
+        defer { rest = rest.dropFirst(4) }
+        return rest.prefix(4).reduce(0) { $0 << 8 | UInt32($1) }
+    }
+
+    private static func text(_ rest: inout ArraySlice<UInt8>) -> String? {
+        guard let end = rest.firstIndex(of: 0) else { return nil }
+        let bytes = rest[..<end]
+        let size = (bytes.count / 4 + 1) * 4
+        guard size <= rest.count else { return nil }
+        rest = rest.dropFirst(size)
+        return String(bytes: bytes, encoding: .utf8)
     }
 
     private static func bigEndian(_ value: UInt32) -> [UInt8] { withUnsafeBytes(of: value.bigEndian, Array.init) }

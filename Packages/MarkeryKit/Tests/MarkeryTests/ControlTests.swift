@@ -1,0 +1,78 @@
+import Foundation
+import MarkeryEngine
+import Testing
+
+@testable import Markery
+@testable import MarkeryModel
+
+@MainActor @Test func buttonsWorkTheProject() async throws {
+    let name = "markery-test-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    try await withDocument { document, songs in
+        document.offer([songs])
+        try await wait { document.isScanning }
+        document.performImport()
+        try await wait { document.isImporting || document.transport.isLoading }
+        let controls = Controls(defaults)
+        controls.front = { document }
+        @MainActor func send(_ address: String, _ arguments: OSC.Argument...) {
+            controls.hear(.osc(.init(address: address, arguments: arguments)))
+        }
+
+        // learnt, and moved to something else
+        controls.learning = .nextSong
+        controls.hear(.midi("note 1 60"))
+        #expect(controls.learning == nil && document.song?[.name] == "One", "learning it doesn't do it")
+        controls.hear(.midi("note 1 60"))
+        #expect(document.song?[.name] == "Three")
+        controls.set("note 1 60", for: .previousSong)
+        #expect(controls.buttons == [.previousSong: "note 1 60"] && Controls(defaults).buttons == controls.buttons)
+        controls.hear(.midi("note 1 60"))
+        controls.hear(.midi("note 1 60"))
+        #expect(document.song?[.name] == "One", "and stays at the first")
+
+        send("/markery/song", .int(3))
+        #expect(document.song?[.name] == "Two")
+        for wrong in [OSC.Argument.int(0), .int(4), .float(.nan), .float(1e30), .text("Nothing"), .bool(true)] {
+            send("/markery/song", wrong)
+            send("/markery/time", wrong)
+        }
+        #expect(document.song?[.name] == "Two")
+        send("/markery/song", .text("One"))
+        #expect(document.song?[.name] == "One")
+        try await wait { document.transport.isLoading }
+
+        // sections, by number or name
+        document.addSection(at: 0)
+        document.addSection(at: 0.2)
+        send("/markery/section", .float(2))
+        #expect(document.transport.position == 0.2)
+        send("/markery/section", .text("Section 1"))
+        #expect(document.transport.position == 0)
+        send("/markery/time", .float(0.25))
+        #expect(document.transport.position == 0.25)
+
+        // a marker for a press, and none as it's let go
+        document.addLane()
+        send("/markery/lane/1", .float(1))
+        send("/markery/lane/1", .float(0))
+        send("/markery/lane/9")
+        #expect(document.markers.map(\.time.seconds) == [0.25])
+        send("/markery/start")
+        #expect(document.transport.position == 0)
+        send("/elsewhere/lane/1")
+        send("/markery/nonsense")
+        #expect(document.markers.count == 1 && controls.last == "/markery/nonsense")
+    }
+}
+
+@MainActor @Test func oscAddressesAreInTheHelp() throws {
+    let docs = URL(filePath: #filePath).appending(path: "../../../../../docs/help.md").standardizedFileURL
+    let text = try String(contentsOf: docs, encoding: .utf8)
+    for action in ControlAction.allCases {
+        if case .lane(let place) = action, (2...8).contains(place) { continue }
+        #expect(text.contains("`/markery/\(action.path)`"), "\(action.path)")
+    }
+    #expect(Set(ControlAction.allCases.map(\.path)).count == ControlAction.allCases.count)
+}

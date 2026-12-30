@@ -185,6 +185,7 @@ private final class MTCInput: TimecodeInput, @unchecked Sendable {
     private var client = MIDIClientRef()
     private var port = MIDIPortRef()
     private var destination = MIDIEndpointRef()
+    private var sources: MIDISources?
 
     /// What has come in so far. Each place it comes from is on its own, so two
     /// that send at once don't mix their quarters up.
@@ -250,30 +251,50 @@ private final class MTCInput: TimecodeInput, @unchecked Sendable {
             MIDIClientDispose(client)
             throw TimecodeProblem(description: "This Mac's MIDI isn't working.")
         }
-        for index in 0..<MIDIGetNumberOfSources() {
-            let source = MIDIGetSource(index)
-            MIDIPortConnectSource(port, source, UnsafeMutableRawPointer(bitPattern: UInt(source)))
+        sources = MIDISources(port)
+    }
+
+    func close() {
+        sources = nil
+        MIDIClientDispose(client)
+    }
+}
+
+private final class ArtNetInput: TimecodeInput {
+    private let input: UDPInput
+
+    init(port: UInt16, _ heard: @escaping @Sendable (IncomingClock.Frame) -> Void) throws {
+        // onPC and others on this Mac listen on the same port
+        input = try UDPInput("Art-Net", port: port, isShared: true) { packet in
+            if let code = Timecode(artNet: packet) { heard(.init(code: code, host: HostClock.now)) }
         }
     }
 
-    func close() { MIDIClientDispose(client) }
+    func close() { input.close() }
 }
 
-private final class ArtNetInput: TimecodeInput, @unchecked Sendable {
+/// Packets that arrive on a port.
+final class UDPInput: Sendable {
     private let source: any DispatchSourceRead
 
-    init(port: UInt16, _ heard: @escaping @Sendable (IncomingClock.Frame) -> Void) throws {
+    /// `isLocal` hears only this Mac. `isShared` lets others have the port too.
+    init(
+        _ name: String, port: UInt16, isLocal: Bool = false, isShared: Bool = false,
+        _ heard: @escaping @Sendable ([UInt8]) -> Void
+    ) throws {
         let socket = socket(AF_INET, SOCK_DGRAM, 0)
         guard socket >= 0 else { throw TimecodeProblem(description: "The network can't be used.") }
-        // onPC and others on this Mac listen on the same port
-        var on: Int32 = 1
-        for option in [SO_REUSEADDR, SO_REUSEPORT] {
-            setsockopt(socket, SOL_SOCKET, option, &on, socklen_t(MemoryLayout<Int32>.size))
+        if isShared {
+            var on: Int32 = 1
+            for option in [SO_REUSEADDR, SO_REUSEPORT] {
+                setsockopt(socket, SOL_SOCKET, option, &on, socklen_t(MemoryLayout<Int32>.size))
+            }
         }
         var address = sockaddr_in()
         address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         address.sin_family = sa_family_t(AF_INET)
         address.sin_port = port.bigEndian
+        address.sin_addr.s_addr = (isLocal ? INADDR_LOOPBACK : INADDR_ANY).bigEndian
         let isBound = withUnsafePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                 bind(socket, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0
@@ -281,17 +302,20 @@ private final class ArtNetInput: TimecodeInput, @unchecked Sendable {
         }
         guard isBound else {
             Darwin.close(socket)
-            throw TimecodeProblem(description: "Another app has Art-Net to itself. Close it and try again.")
+            throw TimecodeProblem(
+                description: isShared
+                    ? "Another app has \(name) to itself. Close it and try again."
+                    : "Another app is using port \(port) for \(name). Choose another.")
         }
         _ = fcntl(socket, F_SETFL, O_NONBLOCK)
         source = DispatchSource.makeReadSource(
-            fileDescriptor: socket, queue: DispatchQueue(label: "Art-Net in", qos: .userInteractive))
+            fileDescriptor: socket, queue: DispatchQueue(label: "\(name) in", qos: .userInteractive))
         source.setEventHandler {
-            var packet = [UInt8](repeating: 0, count: 600)
+            var packet = [UInt8](repeating: 0, count: 65_535)
             while true {
                 let count = recv(socket, &packet, packet.count, 0)
-                guard count > 0 else { return }
-                if let code = Timecode(artNet: packet.prefix(count)) { heard(.init(code: code, host: HostClock.now)) }
+                guard count >= 0 else { return }
+                heard(Array(packet.prefix(count)))
             }
         }
         source.setCancelHandler { Darwin.close(socket) }

@@ -71,7 +71,8 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Panels to arrange as wanted, with layouts to save and recall | Done: the songs, markers, notes and stem details go to the left, right or bottom |
 | More than one screen | 0.2 |
 | Control it by REST, from the same Mac | Done: [remote control](api.md) |
-| Control it by MIDI, OSC, sACN and Art-Net, and from other computers, with a password | 0.2 |
+| Control it by MIDI and OSC | Done: playing, moving around and adding markers. MIDI buttons are learnt, and OSC has set addresses. Off until it's turned on, and OSC from the network is a choice of its own, as it has no password. |
+| Control it by sACN and Art-Net, and from other computers by REST, with a password | 0.2 |
 | An MCP server, so AI assistants can read and mark up a project, with the same commands as REST | Done |
 | All changes kept, with who made them and when, media included | Done. Browsing and going back through them is 0.4. |
 | Tooltips throughout | As each part is made |

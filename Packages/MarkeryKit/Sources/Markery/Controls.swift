@@ -1,0 +1,318 @@
+import MarkeryEngine
+import MarkeryModel
+import SwiftUI
+
+/// What a MIDI button or an OSC message can do. OSC has no password, so none of
+/// these removes anything, and all they add can be undone.
+enum ControlAction: Hashable, CaseIterable {
+    case toggle, play, pause, start, loop
+    case nextSong, previousSong, nextSection, previousSection, nextMarker, previousMarker
+    case addMarker, addSection
+    case lane(Int)
+
+    static let lanes = 9
+    static let allCases: [ControlAction] =
+        [
+            .toggle, .play, .pause, .start, .loop, .nextSong, .previousSong, .nextSection, .previousSection,
+            .nextMarker, .previousMarker, .addMarker, .addSection,
+        ] + (1...lanes).map(ControlAction.lane)
+
+    /// What it's saved as, and its OSC address after /markery/.
+    var path: String {
+        switch self {
+        case .toggle: "toggle"
+        case .play: "play"
+        case .pause: "pause"
+        case .start: "start"
+        case .loop: "loop"
+        case .nextSong: "song/next"
+        case .previousSong: "song/previous"
+        case .nextSection: "section/next"
+        case .previousSection: "section/previous"
+        case .nextMarker: "marker/next"
+        case .previousMarker: "marker/previous"
+        case .addMarker: "marker/add"
+        case .addSection: "section/add"
+        case .lane(let place): "lane/\(place)"
+        }
+    }
+
+    var name: String {
+        switch self {
+        case .toggle: "Play or Pause"
+        case .play: "Play"
+        case .pause: "Pause"
+        case .start: "Go to Start"
+        case .loop: "Loop"
+        case .nextSong: "Next Song"
+        case .previousSong: "Previous Song"
+        case .nextSection: "Next Section"
+        case .previousSection: "Previous Section"
+        case .nextMarker: "Next Marker"
+        case .previousMarker: "Previous Marker"
+        case .addMarker: "Add Marker"
+        case .addSection: "Add Section"
+        case .lane(let place): "Add to Lane \(place)"
+        }
+    }
+}
+
+extension Document {
+    /// `late` is how long ago it was asked for, in seconds: a marker goes where
+    /// the song was then.
+    func perform(_ action: ControlAction, late: Double = 0) {
+        guard song != nil else { return }
+        let at = max(0, transport.position - (transport.isPlaying ? min(max(0, late), 1) : 0))
+        switch action {
+        case .toggle: transport.toggle()
+        case .play: if !transport.isPlaying { transport.play() }
+        case .pause: transport.pause()
+        case .start: transport.seek(to: 0)
+        case .loop: toggleLoop()
+        case .nextSong: goToSong(1)
+        case .previousSong: goToSong(-1)
+        case .nextSection: goToSection(1)
+        case .previousSection: goToSection(-1)
+        case .nextMarker: goToMarker(1)
+        case .previousMarker: goToMarker(-1)
+        case .addMarker: if canEdit { addMarker(at: at) }
+        case .addSection: if canEdit { addSection(at: at) }
+        case .lane(let place): if canEdit { addMarker(inLane: place - 1, at: at) }
+        }
+    }
+
+    /// Those that say where to go: /markery/song, /markery/section and
+    /// /markery/time.
+    func go(to place: String, _ argument: OSC.Argument) {
+        switch (place, argument) {
+        case ("song", .text(let name)):
+            // the one in this list, if it's in others too
+            let everywhere = lists.flatMap { rows(in: $0) } + loose
+            if let row = (rowsAround + everywhere).first(where: { $0.song[.name] == name }) { selection = row.id }
+        case ("song", .int), ("song", .float):
+            let rows = rowsAround
+            if let place = argument.number.flatMap({ Int(exactly: $0) }), rows.indices.contains(place - 1) {
+                selection = rows[place - 1].id
+            }
+        case ("section", _):
+            let wanted = argument.written
+            let found = sections.first { $0.number == wanted } ?? sections.first { $0.name == wanted }
+            guard let found else { return }
+            transport.seek(to: found.time.seconds)
+            chosenSection = found.id
+        case ("time", _):
+            if song != nil, let seconds = argument.number { transport.seek(to: seconds) }
+        default: break
+        }
+    }
+}
+
+extension OSC.Argument {
+    fileprivate var number: Double? {
+        switch self {
+        case .int(let value): Double(value)
+        case .float(let value): value.isFinite ? Double(value) : nil
+        case .text, .bool: nil
+        }
+    }
+
+    /// As a cue number is: 2 whether it's sent as 2 or 2.0.
+    fileprivate var written: String {
+        switch self {
+        case .int(let value): "\(value)"
+        case .float(let value): value == value.rounded() && abs(value) < 1e6 ? "\(Int(value))" : "\(value)"
+        case .text(let value): value
+        case .bool: ""
+        }
+    }
+
+    /// What a button sends as it's let go.
+    fileprivate var isRelease: Bool { self == .bool(false) || number == 0 }
+}
+
+/// Buttons somewhere else that work Markery. They're this Mac's, whichever
+/// project is open.
+@MainActor @Observable final class Controls {
+    static let shared = Controls(.standard)
+
+    var settings: ControlReceiver.Settings {
+        didSet {
+            guard settings != oldValue else { return }
+            defaults.set(settings.hearsMIDI, forKey: "hearsMIDI")
+            defaults.set(settings.osc.rawValue, forKey: "hearsOSC")
+            defaults.set(Int(settings.port), forKey: "oscPort")
+            if !settings.hearsMIDI { learning = nil }
+            listen()
+        }
+    }
+    /// The MIDI that does each thing, as "note 1 60".
+    private(set) var buttons: [ControlAction: String]
+    /// Waiting for a button to be pressed, to do this from now on.
+    var learning: ControlAction? {
+        didSet {
+            waiting?.cancel()
+            guard learning != nil else { return }
+            // or one pressed much later would be taken for it
+            waiting = Task {
+                try? await Task.sleep(for: .seconds(20))
+                if !Task.isCancelled { learning = nil }
+            }
+        }
+    }
+    private(set) var problem: String?
+    /// The last thing that came in, to see that something does.
+    private(set) var last: String?
+    /// The project in front. Nothing's listened to until there's somewhere to
+    /// look for it.
+    @ObservationIgnored var front: () -> Document? = { nil } { didSet { listen() } }
+
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var receiver: ControlReceiver?
+    @ObservationIgnored private var waiting: Task<Void, Never>?
+
+    init(_ defaults: UserDefaults) {
+        self.defaults = defaults
+        var settings = ControlReceiver.Settings()
+        settings.hearsMIDI = defaults.bool(forKey: "hearsMIDI")
+        settings.osc = defaults.string(forKey: "hearsOSC").flatMap(ControlReceiver.Settings.Reach.init) ?? .off
+        settings.port = UInt16(exactly: defaults.integer(forKey: "oscPort")).flatMap { $0 > 0 ? $0 : nil } ?? 8643
+        self.settings = settings
+        let saved = defaults.dictionary(forKey: "midiButtons") as? [String: String] ?? [:]
+        buttons = Dictionary(
+            uniqueKeysWithValues: ControlAction.allCases.compactMap { action in
+                saved[action.path].map { (action, $0) }
+            })
+    }
+
+    private func listen() {
+        if receiver == nil {
+            receiver = ControlReceiver { [weak self] message, host in
+                Task { @MainActor in self?.hear(message, late: HostClock.now - host) }
+            }
+        }
+        receiver?.use(settings)
+        problem = receiver?.problem
+    }
+
+    /// One button does one thing. Nil forgets it.
+    func set(_ button: String?, for action: ControlAction) {
+        if let button { buttons = buttons.filter { $0.value != button } }
+        buttons[action] = button
+        defaults.set(
+            Dictionary(uniqueKeysWithValues: buttons.map { ($0.key.path, $0.value) }), forKey: "midiButtons")
+    }
+
+    func hear(_ message: ControlReceiver.Message, late: Double = 0) {
+        switch message {
+        case .midi(let button):
+            last = Self.name(of: button)
+            if let action = learning {
+                set(button, for: action)
+                learning = nil
+            } else if let action = buttons.first(where: { $0.value == button })?.key {
+                front()?.perform(action, late: late)
+            }
+        case .osc(let message):
+            last = message.address
+            guard message.address.hasPrefix("/markery/") else { return }
+            let path = String(message.address.dropFirst("/markery/".count))
+            if let action = ControlAction.allCases.first(where: { $0.path == path }) {
+                if message.arguments.first?.isRelease != true { front()?.perform(action, late: late) }
+            } else if let argument = message.arguments.first {
+                front()?.go(to: path, argument)
+            }
+        }
+    }
+
+    /// "note 1 60" as "Note 60, channel 1".
+    static func name(of button: String) -> String {
+        let words = button.split(separator: " ")
+        guard words.count == 3 else { return button }
+        let kind = ["note": "Note", "control": "Control", "program": "Program"][words[0]] ?? String(words[0])
+        return "\(kind) \(words[2]), channel \(words[1])"
+    }
+}
+
+/// Markery > Settings.
+struct SettingsView: View {
+    var body: some View {
+        TabView {
+            GeneralSettings().tabItem { Text("General") }
+            ControlSettings().tabItem { Text("MIDI and OSC Control") }
+        }
+        .padding(.top, 8)
+    }
+}
+
+struct ControlSettings: View {
+    @Bindable var controls = Controls.shared
+    @State private var port = ""
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("MIDI", isOn: $controls.settings.hearsMIDI)
+                Picker("OSC", selection: $controls.settings.osc) {
+                    Text("Off").tag(ControlReceiver.Settings.Reach.off)
+                    Text("From this Mac").tag(ControlReceiver.Settings.Reach.thisMac)
+                    Text("From this Mac and the network").tag(ControlReceiver.Settings.Reach.network)
+                }
+                if controls.settings.osc != .off {
+                    TextField("Port", text: $port).onSubmit(usePort)
+                        .foregroundStyle(UInt16(port) ?? 0 > 0 ? Color.primary : Color(hex: Colours.warning))
+                }
+                if let problem = controls.problem {
+                    Label(problem, systemImage: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor)
+                } else if controls.settings.hearsMIDI || controls.settings.osc != .off {
+                    LabeledContent("Last heard", value: controls.last ?? "Nothing yet")
+                }
+            } footer: {
+                Text(
+                    "Buttons elsewhere can play, move around and add markers in the project in front. OSC has no password, so only let the network in if you trust who's on it."
+                )
+                .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Section {
+                ForEach(ControlAction.allCases, id: \.self, content: row)
+            } header: {
+                HStack {
+                    Text("What each does")
+                    Spacer()
+                    if controls.settings.hearsMIDI { Text("MIDI").foregroundStyle(.secondary) }
+                }
+            }
+        }
+        .formStyle(.grouped).frame(width: 480, height: 520)
+        .onAppear { port = String(controls.settings.port) }
+        .onDisappear {
+            usePort()
+            controls.learning = nil
+        }
+    }
+
+    private func row(_ action: ControlAction) -> some View {
+        LabeledContent {
+            if controls.settings.hearsMIDI {
+                let button = controls.buttons[action]
+                let isLearning = controls.learning == action
+                if let button, !isLearning {
+                    Text(Controls.name(of: button))
+                    Button("Forget", systemImage: "xmark.circle.fill") { controls.set(nil, for: action) }
+                        .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary).help("Forget it")
+                }
+                Button(isLearning ? "Press a Button…" : "Learn") { controls.learning = isLearning ? nil : action }
+                    .controlSize(.small).accessibilityLabel("Learn \(action.name)")
+            }
+        } label: {
+            Text(action.name)
+            if controls.settings.osc != .off {
+                Text(verbatim: "/markery/\(action.path)").font(.caption.monospaced()).textSelection(.enabled)
+            }
+        }
+    }
+
+    private func usePort() {
+        if let new = UInt16(port.trimmingCharacters(in: .whitespaces)), new > 0 { controls.settings.port = new }
+        port = String(controls.settings.port)
+    }
+}
