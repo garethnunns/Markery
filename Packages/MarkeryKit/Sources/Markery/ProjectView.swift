@@ -53,10 +53,10 @@ struct ProjectView: View {
                         get: { document.panel != nil }, set: { if !$0 { document.panel = nil } })
                 ) {
                     Group {
-                        if document.panel == .markers {
-                            MarkerList(document: document)
-                        } else {
-                            NotesPanel(document: document)
+                        switch document.panel {
+                        case .markers: MarkerList(document: document)
+                        case .stem: StemPanel(document: document)
+                        case .notes, nil: NotesPanel(document: document)
                         }
                     }
                     .inspectorColumnWidth(min: 240, ideal: 380, max: 700)
@@ -150,6 +150,8 @@ struct ProjectView: View {
         ToolbarItemGroup(placement: .primaryAction) {
             Toggle("Markers", systemImage: "list.bullet", isOn: shows(.markers)).help("All the markers and sections")
             Toggle("Notes", systemImage: "note.text", isOn: shows(.notes)).help("This song's notes")
+            Toggle("Stem Details", systemImage: "slider.horizontal.3", isOn: shows(.stem))
+                .help("Type, colour and file of the stems you've chosen")
         }
         ToolbarItem(placement: .primaryAction) {
             if document.isScanning {

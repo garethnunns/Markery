@@ -4,10 +4,22 @@ import UniformTypeIdentifiers
 
 /// Space plays and pauses whatever was clicked last: a list or a button would
 /// otherwise keep the key for itself.
-private final class PlayingWindow: NSWindow {
+final class PlayingWindow: NSWindow {
     var playOrPause: () -> Void = {}
 
+    /// A click away from what's being typed finishes it. Most of what can be
+    /// clicked here has no use for the keys, so it would never lose them.
+    func finishTyping(clickedAt place: NSPoint) {
+        guard let text = firstResponder as? NSText else { return }
+        // what's typed in is laid over the field it's for
+        let field = text.delegate as? NSView ?? text
+        if !field.bounds.contains(field.convert(place, from: nil)) { makeFirstResponder(nil) }
+    }
+
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown || event.type == .rightMouseDown {
+            finishTyping(clickedAt: event.locationInWindow)
+        }
         let isPlain = event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift])
         guard event.type == .keyDown, event.charactersIgnoringModifiers == " ", isPlain, attachedSheet == nil,
             !(firstResponder is NSText)
@@ -82,6 +94,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func addNote(_ sender: Any?) { project.askForNote() }
     @objc func toggleMarkers(_ sender: Any?) { project.panel = project.panel == .markers ? nil : .markers }
     @objc func toggleNotes(_ sender: Any?) { project.panel = project.panel == .notes ? nil : .notes }
+    @objc func toggleStem(_ sender: Any?) { project.panel = project.panel == .stem ? nil : .stem }
     @objc func followPlayhead(_ sender: Any?) { project.followsPlayhead.toggle() }
     @objc func toggleLoop(_ sender: Any?) { project.toggleLoop() }
     @objc func tapTempo(_ sender: Any?) { project.tap() }
@@ -142,6 +155,9 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             return project.song != nil
         case #selector(toggleNotes(_:)):
             item.title = project.panel == .notes ? "Hide Notes" : "Show Notes"
+            return project.song != nil
+        case #selector(toggleStem(_:)):
+            item.title = project.panel == .stem ? "Hide Stem Details" : "Show Stem Details"
             return project.song != nil
         case #selector(toggleMarkers(_:)):
             item.title = project.panel == .markers ? "Hide Marker List" : "Show Marker List"

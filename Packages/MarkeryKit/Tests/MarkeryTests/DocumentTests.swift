@@ -198,8 +198,8 @@ import Testing
         document.performImport()
         try await wait { document.isImporting }
         #expect(document.stems.map(\.name) == ["Bass", "Kick", "Three", "Two"])
-        document.setType(StemType.all.first { $0.id == "crash" }, of: document.stems[0])
-        document.setType(StemType.all.first { $0.id == "snare" }, of: document.stems[3])
+        document.setType(StemType.all.first { $0.id == "crash" }, of: [document.stems[0]])
+        document.setType(StemType.all.first { $0.id == "snare" }, of: [document.stems[3]])
         #expect(document.stemRows.count == 2 && document.stemRows[1].id == document.stems[2].id)
         guard case .drums(let kit) = document.stemRows[0] else {
             Issue.record("no drums")
@@ -230,7 +230,52 @@ import Testing
         #expect(document.stems.allSatisfy { !$0.isMuted && !$0.isSolo })
 
         // timecode isn't one of the instruments
-        document.setType(.timecode, of: document.stems[2])
+        document.setType(.timecode, of: [document.stems[2]])
         #expect(document.stemRows.map(\.id) == ["drums"] && document.timecode.map(\.name) == ["Three"])
+    }
+}
+
+@MainActor @Test func stemsCanBeChosenAndSoloedAlone() async throws {
+    try await withDocument { document, songs in
+        document.offer([songs.appending(path: "One")])
+        try await wait { document.isScanning }
+        document.performImport()
+        try await wait { document.isImporting }
+        @MainActor func stem(_ name: String) throws -> Markery.Document.Stem {
+            try #require(document.stems.first { $0.name == name })
+        }
+        @MainActor func soloed() -> [String] { document.stems.filter(\.isSolo).map(\.name) }
+
+        // only this one, then back to how it was
+        document.toggle(.solo, of: [try stem("Bass")], as: "Bass", "Solo", "Unsolo")
+        document.soloOnly([try stem("Kick")], as: "Kick")
+        #expect(soloed() == ["Kick"] && document.undoLabel == "Solo only Kick")
+        document.soloOnly([try stem("Kick")], as: "Kick")
+        #expect(soloed() == ["Bass"])
+        document.toggle(.solo, of: [try stem("Bass")], as: "Bass", "Solo", "Unsolo")
+        document.soloOnly([try stem("Kick")], as: "Kick")
+        document.soloOnly([try stem("Kick")], as: "Kick")
+        #expect(soloed() == [])
+
+        document.choose(try stem("Bass"))
+        document.choose(try stem("Kick"), .command)
+        #expect(document.chosenStems.count == 2)
+        document.choose(try stem("Kick"), .command)
+        #expect(document.chosenStems == [try stem("Bass").id])
+        document.choose(try stem("Kick"), .shift)
+        #expect(document.chosenStems.count == 2)
+
+        // a type's colour is all its stems', and its lanes'
+        let lane = document.addLane(following: try #require(StemType.all.first { $0.id == "kick" }))
+        document.setColour("#3E8BFF", of: [try stem("Kick")])
+        #expect(try stem("Kick").colour == "#3E8BFF" && stem("Bass").colour != "#3E8BFF")
+        #expect(document.lanes.first { $0.id == lane }?.colour == "#3E8BFF")
+        document.setType(nil, of: document.stems)
+        #expect(document.undoLabel == "Change type of 2 stems")
+        document.setColour("#E93D82", of: [try stem("Kick")])
+        #expect(try stem("Kick").colour == "#E93D82" && stem("Bass").colour == Colours.plain)
+
+        document.remove(try stem("Kick").track)
+        #expect(document.chosenStems == [try stem("Bass").id])
     }
 }

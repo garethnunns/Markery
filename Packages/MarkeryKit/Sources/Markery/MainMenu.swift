@@ -107,6 +107,7 @@ private final class MenuBar: NSMenu {
                 .separator(),
                 item("Show Marker List", #selector(ProjectWindow.toggleMarkers(_:)), "m", [.command, .option]),
                 item("Show Notes", #selector(ProjectWindow.toggleNotes(_:)), "n", [.command, .option]),
+                item("Show Stem Details", #selector(ProjectWindow.toggleStem(_:)), "i", [.command, .option]),
                 .separator(),
                 item("Colour Waveforms by Frequency", #selector(ProjectWindow.colourWaveforms(_:))),
             ])

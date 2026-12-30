@@ -24,7 +24,8 @@ import Observation
         var icon: String {
             type.flatMap { type in StemType.all.first { $0.id == type.id }?.icon ?? type[.icon] } ?? "waveform"
         }
-        var colour: String { type?[.colour] ?? Colours.plain }
+        /// Its type's, which is the same in all songs, or its own with no type.
+        var colour: String { type?[.colour] ?? track[.colour] ?? Colours.plain }
         var url: URL? { if case .found(let url) = state { url } else { nil } }
         /// It has a row of its own, above the music.
         var isTimecode: Bool { type?.id == StemType.timecode.id }
@@ -55,6 +56,12 @@ import Observation
     var chosenMarkers: Set<String> = [] {
         didSet { if !chosenMarkers.isEmpty { (chosenSection, chosenTempo) = (nil, nil) } }
     }
+    /// The stems whose details are shown.
+    var chosenStems: Set<String> = []
+    /// The last one chosen, for a shift-click to go from.
+    @ObservationIgnored private var lastStem: String?
+    /// What was soloed before only one was, to go back to.
+    @ObservationIgnored private var soloedBefore: Set<String> = []
     private(set) var tempo = TempoMap()
     var chosenTempo: String? { didSet { if chosenTempo != nil { (chosenMarkers, chosenSection) = ([], nil) } } }
     /// One that has just been added, for its details to be shown.
@@ -71,7 +78,7 @@ import Observation
     private(set) var notes: [Note] = []
     var chosenNote: String?
     /// What's down the right. It's for this Mac, not the project.
-    enum Panel: String { case markers, notes }
+    enum Panel: String { case markers, notes, stem }
     var panel = UserDefaults.standard.string(forKey: "panel").flatMap(Panel.init) {
         didSet { UserDefaults.standard.set(panel?.rawValue, forKey: "panel") }
     }
@@ -201,7 +208,48 @@ import Observation
     }
 
     func set<T: FieldValue>(_ field: Field<T>, _ value: T?, of stem: Stem, _ label: String) {
-        edit("\(label) \(stem.name)", [Change(stem.id).setting(field, value)])
+        set(field, value, of: [stem], label)
+    }
+
+    func set<T: FieldValue>(_ field: Field<T>, _ value: T?, of stems: [Stem], _ label: String) {
+        edit("\(label) \(Self.name(stems))", stems.map { Change($0.id).setting(field, value) })
+    }
+
+    private static func name(_ stems: [Stem]) -> String {
+        stems.count == 1 ? stems[0].name : "\(stems.count) stems"
+    }
+
+    /// A click chooses a stem, with Command it's added or taken away, and with
+    /// Shift so are the ones between.
+    func choose(_ stem: Stem, _ keys: NSEvent.ModifierFlags = []) {
+        let shown = timecode + stemRows.flatMap { $0.stems }
+        if keys.contains(.shift), let from = shown.firstIndex(where: { $0.id == lastStem }),
+            let to = shown.firstIndex(where: { $0.id == stem.id })
+        {
+            chosenStems.formUnion(shown[min(from, to)...max(from, to)].map(\.id))
+            return
+        }
+        if keys.contains(.command) { chosenStems.formSymmetricDifference([stem.id]) } else { chosenStems = [stem.id] }
+        lastStem = stem.id
+    }
+
+    /// A type's colour is the same in all songs, and its lanes go with it.
+    func setColour(_ colour: String, of stems: [Stem]) {
+        let types = Set(stems.compactMap { $0.type?.id })
+        let ids = types.sorted() + stems.filter { $0.type == nil }.map(\.id)
+        edit("Change colour of \(Self.name(stems))", ids.map { Change($0).setting(.colour, colour) })
+    }
+
+    /// Solos these and nothing else. Done again, what was soloed before is.
+    func soloOnly(_ stems: [Stem], as name: String) {
+        let wanted = Set(stems.map(\.id))
+        let now = Set(self.stems.filter(\.isSolo).map(\.id))
+        let isBack = now == wanted
+        let next = isBack ? soloedBefore.subtracting(wanted) : wanted
+        soloedBefore = isBack ? [] : now
+        edit(
+            isBack ? "Unsolo \(name)" : "Solo only \(name)",
+            now.symmetricDifference(next).sorted().map { Change($0).setting(.solo, next.contains($0) ? true : nil) })
     }
 
     /// Whether the drums are folded into one row. It's for this Mac, not the
@@ -219,6 +267,12 @@ import Observation
             switch self {
             case .stem(let stem): stem.id
             case .drums: "drums"
+            }
+        }
+        var stems: [Stem] {
+            switch self {
+            case .stem(let stem): [stem]
+            case .drums(let stems): stems
             }
         }
     }
@@ -300,10 +354,10 @@ import Observation
             })
     }
 
-    func setType(_ type: StemType?, of stem: Stem) {
-        var changes = [Change(stem.id).setting(.stemType, type?.id)]
+    func setType(_ type: StemType?, of stems: [Stem]) {
+        var changes = stems.map { Change($0.id).setting(.stemType, type?.id) }
         if let type, project[type.id] == nil { changes.append(type.change) }
-        edit("Change type of \(stem.name)", changes)
+        edit("Change type of \(Self.name(stems))", changes)
     }
 
     /// Whether waveforms are coloured by what's low, middle and high, rather
@@ -334,6 +388,8 @@ import Observation
         if isAnother {
             shown = song?.id
             chosenMarkers = []
+            chosenStems = []
+            soloedBefore = []
             chosenSection = nil
             chosenTempo = nil
             tempoAsked = nil
@@ -359,6 +415,8 @@ import Observation
                         state: media.map(file.find) ?? .missing)
                 }
             } ?? []
+        let gone = chosenStems.subtracting(stems.map(\.id))
+        if !gone.isEmpty { chosenStems.subtract(gone) }
         // first, or the timeline is as long as the last song
         transport.start = startTimecode
         transport.load(stems, song: song?.id)

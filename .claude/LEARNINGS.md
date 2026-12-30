@@ -63,6 +63,9 @@ Measured on 23 of Gareth's own Reaper projects, against the tempos and markers i
 
 Read from their own pages on 29 December 2026. Copies elsewhere are often labelled MIT when the original isn't.
 
+- MVSEP's 53-stem model runs in Core ML (`../markery-stems`): on an M1 Max with 32 GB the GPU does 10 seconds of song in 0.65 s, and about 0.02 s more for each stem, with a peak of 1 GB. A minute into 14 stems, each piece overlapping half the next, took 13 s. The trunk is 51 MB and each stem 24 MB, in half precision, and within -58 dB of the original.
+- The same model in PyTorch on the Mac's GPU took 38 GB of memory, swapping, and 38 s for 10 seconds of song. Don't run it like that: Core ML, or the CPU for a few seconds of sound.
+- A click on a view that has no use for the keys doesn't take them from a text field, so `PlayingWindow` does.
 - Demucs: the code is MIT, but its author says the licence of the weights "is not clear" and that they can't grant one. The six-stem one (guitar and piano) is probably non-commercial. The MIT tag on their Hugging Face page has been taken off. Not to be shipped.
 - Spleeter: Deezer's paper on it says the code and the trained models are both MIT. Two, four or five stems: vocals, drums, bass, piano and other. It's from 2019, and doesn't sound as good as Demucs.
 - Open-Unmix: the best weights (`umxl`) are non-commercial.

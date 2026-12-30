@@ -56,7 +56,7 @@ Lengths and moments are whole numbers of ticks, 705,600,000 a second, from the s
 | `item` | `list`, `song`, `order`: a song's place in a list. A song can be in several. |
 | `song` | `name`, `artist`, `startTimecode` (`01:00:00:00`, or midnight if left out; if the frame rate has changed and it has no such frame, the first of that second), `key` (`C`, or `F#m` for F sharp minor), `version` (the one in use) |
 | `version` | `song`, `name`, `order` |
-| `track` | `song`, `name`, `stemType`, `order`, `gain` (1 is as recorded, 0.5 is half), `muted`, `solo`, `output` (the first of the pair it plays on, counted from 1, as text; the first pair if left out) |
+| `track` | `song`, `name`, `stemType`, `order`, `gain` (1 is as recorded, 0.5 is half), `muted`, `solo`, `output` (the first of the pair it plays on, counted from 1, as text; the first pair if left out), `colour` (only used without a `stemType`, whose colour it has otherwise) |
 | `clip` | `track`, `version`, `media`, `time`: what a track plays in one version of the song. `mediaStart` is where in the file it starts and `length` how much it plays, or all of it if they're left out. |
 | `media` | `name` (as imported), `extension`, `size` in bytes, `sample`, `sha256` if copied, `path` if linked, `length`, `sampleRate`, `channels` |
 | `stemType` | `name`, `icon` (an SF Symbol, or `snare`, which Markery draws), `colour`, `order`. The ones Markery starts with have the same `id` in all projects (`kick`, `backing-vocals`), so two people adding Kick add the same one. They're added when first used. |

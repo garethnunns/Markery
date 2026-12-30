@@ -233,8 +233,15 @@ private struct DrumsRow: View {
                     document.toggle(.muted, of: stems, as: "drums", "Mute", "Unmute")
                 }
                 .disabled(!document.canEdit)
-                LetterButton("S", "Solo all the drums", Colours.solo, isOn: stems.allSatisfy(\.isSolo)) {
-                    document.toggle(.solo, of: stems, as: "drums", "Solo", "Unsolo")
+                LetterButton(
+                    "S", "Solo all the drums. Option-click for only them.", Colours.solo,
+                    isOn: stems.allSatisfy(\.isSolo)
+                ) {
+                    if NSEvent.modifierFlags.contains(.option) {
+                        document.soloOnly(stems, as: "drums")
+                    } else {
+                        document.toggle(.solo, of: stems, as: "drums", "Solo", "Unsolo")
+                    }
                 }
                 .disabled(!document.canEdit)
             }
@@ -289,10 +296,16 @@ private struct StemRow: View {
     @State private var moving: Double?
 
     private var colour: Color { Color(hex: stem.colour) }
+    private var isChosen: Bool { document.chosenStems.contains(stem.id) }
 
     var body: some View {
         HStack(spacing: 0) {
-            header.padding(.leading, isInGroup ? 26 : 10).padding(.trailing, 10).frame(width: SongView.headerWidth)
+            header.padding(.leading, isInGroup ? 26 : 10).padding(.trailing, 10)
+                .frame(width: SongView.headerWidth).frame(maxHeight: .infinity)
+                .background(isChosen ? AnyShapeStyle(.selection.opacity(0.35)) : AnyShapeStyle(.clear))
+                .contentShape(Rectangle())
+                .onTapGesture { document.choose(stem, NSEvent.modifierFlags) }
+                .accessibilityAddTraits(isChosen ? .isSelected : [])
             waveform.frame(maxWidth: .infinity)
         }
         .frame(height: stem.isTimecode ? 32 : Self.height)
@@ -346,8 +359,14 @@ private struct StemRow: View {
                 Name(text: stem.name, isEditing: $isRenaming) { document.rename(stem.track, to: $0) }
                 Spacer(minLength: 4)
                 mute
-                LetterButton("S", "Solo \(stem.name)", Colours.solo, isOn: stem.isSolo) {
-                    document.toggle(.solo, of: [stem], as: stem.name, "Solo", "Unsolo")
+                LetterButton(
+                    "S", "Solo \(stem.name). Option-click for only this.", Colours.solo, isOn: stem.isSolo
+                ) {
+                    if NSEvent.modifierFlags.contains(.option) {
+                        document.soloOnly([stem], as: stem.name)
+                    } else {
+                        document.toggle(.solo, of: [stem], as: stem.name, "Solo", "Unsolo")
+                    }
                 }
             }
             HStack(spacing: 6) {
@@ -407,11 +426,15 @@ private struct StemRow: View {
 
     @ViewBuilder private var menu: some View {
         Button("Rename") { isRenaming = true }.disabled(!document.canEdit)
+        Button("Show Details") {
+            if !isChosen { document.choose(stem) }
+            document.panel = .stem
+        }
         Menu("Type") {
-            Button("None") { document.setType(nil, of: stem) }
+            Button("None") { document.setType(nil, of: [stem]) }
             Divider()
             ForEach(StemType.all, id: \.id) { type in
-                Button(type.name, stem: type.icon) { document.setType(type, of: stem) }
+                Button(type.name, stem: type.icon) { document.setType(type, of: [stem]) }
             }
         }
         .disabled(!document.canEdit)

@@ -152,7 +152,7 @@ import Testing
 
         // two drums are shown together, and folded their lanes stay
         let bass = try #require(document.stems.first { $0.type?.id == "bass" })
-        document.setType(StemType.all.first { $0.id == "drums" }, of: bass)
+        document.setType(StemType.all.first { $0.id == "drums" }, of: [bass])
         let folds = document.foldsDrums
         document.foldsDrums = false
         #expect(names(.stem(bass.id)) == ["Snare"] && names(.stem(kick.id)) == ["Kick 2", "Kick"])
@@ -617,7 +617,7 @@ import Testing
         document.performImport()
         try await wait { document.isImporting }
         let transport = document.transport
-        let window = try #require(ProjectWindow(document) { _ in }.window)
+        let window = try #require(ProjectWindow(document) { _ in }.window as? PlayingWindow)
         @MainActor func space(isARepeat: Bool = false) throws {
             window.sendEvent(
                 try #require(
@@ -646,11 +646,16 @@ import Testing
         #expect(!transport.isPlaying)
 
         // while something's being typed it's only a space
-        let field = NSTextView()
+        let field = NSTextField(frame: NSRect(x: 300, y: 300, width: 100, height: 20))
         window.contentView?.addSubview(field)
         window.makeFirstResponder(field)
         try space()
-        #expect(!transport.isPlaying)
+        #expect(!transport.isPlaying && field.currentEditor() != nil)
+        // a click in it goes on typing, and one anywhere else finishes
+        window.finishTyping(clickedAt: field.convert(NSPoint(x: 50, y: 10), to: nil))
+        #expect(field.currentEditor() != nil)
+        window.finishTyping(clickedAt: field.convert(NSPoint(x: 50, y: 60), to: nil))
+        #expect(field.currentEditor() == nil)
     }
 }
 

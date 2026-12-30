@@ -53,7 +53,8 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 
 | What | Status |
 | --- | --- |
-| Level, mute, solo and outputs for each stem | Done |
+| Level, mute, solo and outputs for each stem. Option-click solos only that one, and again goes back. | Done |
+| Choose one or more stems, and an inspector with their name, type, colour, level, output and file | Done |
 | Choose the main left and right, and which stem is the timecode | Part done: by a stem's output and type |
 | A router, perhaps of nodes, with EQ and delay for each output | 0.2 |
 | Find LTC in a file, and show its offset, again after a break or a jump | Done, for stems of the Timecode type |
