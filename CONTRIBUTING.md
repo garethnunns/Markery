@@ -30,6 +30,8 @@ scripts/swift run -c release timeline-spike --seconds 20
 
 `scripts/swift` is `swift`, run in the package, with what the tests need when only the command line tools are installed.
 
+`scripts/app` puts the models that split stems in the app, fetching them (96 MB) the first time. Without the app, `MARKERY_STEMS="$(scripts/stems)"` says where they are. The checks don't need them.
+
 `playback-soak` plays made-up stems with its output muted, while it blocks the main thread on purpose, and says if anything dropped out. `--device` picks an output by name.
 
 ## Ground rules

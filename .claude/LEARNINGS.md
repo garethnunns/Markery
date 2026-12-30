@@ -63,7 +63,9 @@ Measured on 23 of Gareth's own Reaper projects, against the tempos and markers i
 
 Read from their own pages on 29 December 2026. Copies elsewhere are often labelled MIT when the original isn't.
 
-- MVSEP's 53-stem model runs in Core ML (`../markery-stems`): on an M1 Max with 32 GB the GPU does 10 seconds of song in 0.65 s, and about 0.02 s more for each stem, with a peak of 1 GB. A minute into 14 stems, each piece overlapping half the next, took 13 s. The trunk is 51 MB and each stem 24 MB, in half precision, and within -58 dB of the original.
+- A FLAC of fewer than 4,608 samples, written with `AVAudioFile`, can't be opened again.
+- With 8-bit weights it's 192 MB for 14 stems, or 96 MB zipped, and each stem is 33 to 43 dB above the difference from 16-bit. Stems a song hasn't got came out at least 51 dB under the song, and real ones no more than 33 dB under, so the line is at 40. Stems peak at up to 1.17, so they're turned down to fit 24-bit FLAC, and their level is turned up to match.
+- MVSEP's 53-stem model runs in Core ML (`../markery-stems`): on an M1 Max with 32 GB the GPU does 10 seconds of song in 0.65 s, and about 0.02 s more for each stem, with a peak of 1 GB. A minute into 14 stems, each piece overlapping half the next, took 13 s. The trunk is 51 MB and each stem 24 MB, in 16-bit, and within -58 dB of the original.
 - The same model in PyTorch on the Mac's GPU took 38 GB of memory, swapping, and 38 s for 10 seconds of song. Don't run it like that: Core ML, or the CPU for a few seconds of sound.
 - A click on a view that has no use for the keys doesn't take them from a text field, so `PlayingWindow` does.
 - Demucs: the code is MIT, but its author says the licence of the weights "is not clear" and that they can't grant one. The six-stem one (guitar and piano) is probably non-commercial. The MIT tag on their Hugging Face page has been taken off. Not to be shipped.

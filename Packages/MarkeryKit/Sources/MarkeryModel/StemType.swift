@@ -24,7 +24,7 @@ public struct StemType: Hashable, Sendable {
     public static let all = [
         StemType(
             "drums", "Drums", "square.grid.2x2",
-            ["drums", "drum", "drm", "drms", "kit", "perc", "percussion", "beat", "beats"]),
+            ["drums", "drum", "drm", "drms", "kit", "beat", "beats"]),
         StemType("kick", "Kick", "circle.circle", ["kick", "kicks", "kik", "kck", "bd", "bass drum"]),
         StemType("snare", "Snare", "snare", ["snare", "snares", "snr", "sd"]),
         StemType("clap", "Clap", "hands.clap", ["clap", "claps", "clp"]),
@@ -34,6 +34,9 @@ public struct StemType: Hashable, Sendable {
         StemType(
             "crash", "Crash", "sparkle",
             ["crash", "crashes", "cymbal", "cymbals", "overheads", "overhead", "oh", "ride"]),
+        StemType(
+            "percussion", "Percussion", "circle.hexagongrid",
+            ["percussion", "perc", "shaker", "shakers", "tambourine", "tamb", "conga", "congas", "bongo", "bongos"]),
         StemType("bass", "Bass", "waveform.path", ["bass", "sub", "sub bass", "808", "bs", "bass guitar"]),
         StemType(
             "guitar", "Guitar", "guitars", ["guitar", "guitars", "gtr", "gtrs", "gt", "egtr", "agtr", "acoustic"]),
@@ -54,7 +57,7 @@ public struct StemType: Hashable, Sendable {
     ]
 
     /// The parts of a drum kit, in the order they're shown.
-    public static let kit = ["drums", "kick", "snare", "clap", "toms", "hihat", "crash"]
+    public static let kit = ["drums", "kick", "snare", "clap", "toms", "hihat", "crash", "percussion"]
 
     /// The change that adds it to a project.
     public var change: Change {

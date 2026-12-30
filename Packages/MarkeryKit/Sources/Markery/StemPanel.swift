@@ -22,7 +22,15 @@ struct StemPanel: View {
                     outputs(of: stems)
                 }
                 .disabled(!document.canEdit)
-                if stems.count == 1 { file(of: stems[0]) }
+                if stems.count == 1 {
+                    if !stems[0].isTimecode {
+                        Section {
+                            Button("Split into Stems…") { document.splitAsked = stems[0] }
+                                .disabled(!document.canSplit(stems[0]))
+                        }
+                    }
+                    file(of: stems[0])
+                }
             }
             .formStyle(.grouped)
         }

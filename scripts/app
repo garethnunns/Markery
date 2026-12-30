@@ -6,11 +6,14 @@ cd "$(dirname "$0")/.."
 xcode=/Applications/Xcode.app/Contents/Developer
 if [ -z "$DEVELOPER_DIR" ] && [ -d "$xcode" ]; then export DEVELOPER_DIR="$xcode"; fi
 
+stems=$(scripts/stems)
 scripts/swift build -c release --product Markery --scratch-path .build-release
 app=dist/Markery.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Packages/MarkeryKit/.build-release/release/Markery "$app/Contents/MacOS/"
+# a copy that shares the originals' space on the disk
+cp -Rc "$stems" "$app/Contents/Resources/Stems"
 cp App/Info.plist "$app/Contents/"
 xcrun actool App/Markery.icon --compile "$app/Contents/Resources" --app-icon Markery --platform macosx \
     --minimum-deployment-target 15.0 --output-partial-info-plist "$(mktemp)" --errors >/dev/null

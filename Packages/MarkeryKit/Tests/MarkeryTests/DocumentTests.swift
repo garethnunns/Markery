@@ -1,6 +1,7 @@
 import AVFoundation
 import AppKit
 import MarkeryModel
+import MarkeryStems
 import Testing
 
 @testable import Markery
@@ -327,4 +328,68 @@ import Testing
     ].map { Shortcut.of($0, in: menu) }
     #expect(keys == ["Space", "⌘+", "⌥⌘I", "S"])
     #expect(Shortcut.of(#selector(ProjectWindow.importFromReaper(_:)), in: NSMenu()) == nil)
+}
+
+@MainActor @Test func aStemIsSplitAndWhatIsFoundIsAdded() async throws {
+    try await withDocument { document, songs in
+        document.offer([songs.appending(path: "Two.wav")])
+        try await wait { document.isScanning }
+        document.performImport()
+        try await wait { document.isImporting }
+        let whole = try #require(document.stems.first)
+        document.set(.gain, 0.5, of: whole, "Change level of")
+        document.splitter = nil
+        #expect(document.stemToSplit == nil, "there are no models")
+
+        // makes something too loud for whole numbers, and says one isn't there
+        document.splitter = { _, parts, folder, progress in
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            progress(0.5)
+            return try parts.map { part in
+                let file = folder.appending(path: "\(part.rawValue).wav")
+                let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)!
+                let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100)!
+                buffer.frameLength = 44_100
+                for channel in 0..<2 {
+                    for at in 0..<44_100 { buffer.floatChannelData![channel][at] = 1.25 * sin(Float(at) / 20) }
+                }
+                try AVAudioFile(forWriting: file, settings: format.settings).write(from: buffer)
+                return SplitStem(stem: part, file: file, loudest: part == .guitar ? -60 : -3)
+            }
+        }
+        #expect(document.stemToSplit?.id == whole.id)
+        document.split(whole, into: [.hats, .kick, .guitar])
+        #expect(document.stemToSplit == nil, "one at a time")
+        let splitting = try #require(document.splitting)
+        try await wait { splitting.parts == nil && splitting.problem == nil }
+        #expect(splitting.parts?.map(\.file.url.lastPathComponent).first == "Two - Kick.flac")
+        #expect(splitting.chosen == ["kick", "hh"], "not the empty one")
+        let folder = try #require(splitting.parts?.first).file.url.deletingLastPathComponent()
+
+        splitting.playsNew = true
+        document.addSplit()
+        try await wait { document.splitting != nil }
+        #expect(document.stems.map(\.name) == ["Two", "Kick", "Hihat"])
+        #expect(document.stems.map(\.isMuted) == [true, false, false])
+        #expect(document.stems.map { $0.type?.id } == [nil, "kick", "hihat"])
+        #expect(abs(document.stems[1].gain - 0.625) < 0.001)
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+        let made = try AVAudioFile(forReading: try #require(document.stems[1].url))
+        #expect(made.fileFormat.settings[AVFormatIDKey] as? UInt32 == kAudioFormatFLAC)
+        #expect(made.fileFormat.streamDescription.pointee.mFormatFlags == kAppleLosslessFormatFlag_24BitSourceData)
+        #expect(made.length == 44_100)
+
+        // all of it is one thing to undo
+        #expect(document.undoLabel == "Split Two")
+        document.undo()
+        #expect(document.stems.map(\.name) == ["Two"] && document.stems.first?.isMuted == false)
+
+        struct Broken: Error {}
+        document.splitter = { _, _, _, _ in throw Broken() }
+        document.split(whole, into: [.kick])
+        try await wait { document.splitting?.problem == nil }
+        #expect(document.splitting?.problem == "\(whole.url!.lastPathComponent) couldn't be split.")
+        document.cancelSplitting()
+        #expect(document.stemToSplit != nil)
+    }
 }

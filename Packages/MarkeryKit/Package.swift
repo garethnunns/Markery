@@ -7,6 +7,10 @@ let package = Package(
     products: [
         .library(name: "MarkeryKit", targets: ["MarkeryModel", "MarkeryEngine"])
     ],
+    dependencies: [
+        // ours too: splits songs into stems
+        .package(url: "https://github.com/garethnunns/markery-stems", exact: "0.1.0")
+    ],
     targets: [
         .target(name: "MarkeryModel"),
         .target(
@@ -21,11 +25,17 @@ let package = Package(
             // as above: unoptimised, a song takes minutes
             swiftSettings: [.unsafeFlags(["-O"])]),
         .executableTarget(
-            name: "Markery", dependencies: ["MarkeryAnalysis", "MarkeryEngine", "MarkeryFormats", "MarkeryModel"]),
+            name: "Markery",
+            dependencies: [
+                "MarkeryAnalysis", "MarkeryEngine", "MarkeryFormats", "MarkeryModel",
+                .product(name: "MarkeryStems", package: "markery-stems"),
+            ]),
         .executableTarget(name: "playback-soak", dependencies: ["MarkeryEngine"]),
         .executableTarget(name: "timeline-spike"),
         .executableTarget(name: "demo-project", dependencies: ["MarkeryEngine", "MarkeryEngineCore", "MarkeryModel"]),
-        .testTarget(name: "MarkeryTests", dependencies: ["Markery"]),
+        .testTarget(
+            name: "MarkeryTests",
+            dependencies: ["Markery", .product(name: "MarkeryStems", package: "markery-stems")]),
         .testTarget(
             name: "MarkeryAnalysisTests", dependencies: ["MarkeryAnalysis", "MarkeryModel"],
             // they make a lot of music

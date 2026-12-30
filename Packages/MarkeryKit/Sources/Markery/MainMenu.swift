@@ -42,6 +42,7 @@ private final class MenuBar: NSMenu {
                 .separator(),
                 item("Import…", #selector(ProjectWindow.importFiles(_:)), "i"),
                 item("Import from Reaper…", #selector(ProjectWindow.importFromReaper(_:))),
+                item("Split into Stems…", #selector(ProjectWindow.splitStem(_:))),
                 .separator(),
                 export,
                 item("Send to grandMA3…", #selector(ProjectWindow.sendToGrandMA3(_:)), "g", [.command, .shift]),

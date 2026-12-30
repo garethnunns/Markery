@@ -1,0 +1,22 @@
+#!/bin/sh
+# Fetches the models that split stems (96 MB), once, and prints the folder
+# they're in. They're made by https://github.com/garethnunns/markery-stems.
+# To run without the app: MARKERY_STEMS="$(scripts/stems)" scripts/swift run Markery
+set -e
+cd "$(dirname "$0")/.."
+version=0.1.0
+sha256=caeae4a147cda56a26adc0693bcfd12adb42805b2b36b693388174c448987b0d
+folder=$PWD/.build-stems/$version
+if [ ! -d "$folder" ]; then
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' EXIT
+    curl -fsSL -o "$work/models.zip" \
+        "https://github.com/garethnunns/markery-stems/releases/download/v$version/models.zip"
+    echo "$sha256  $work/models.zip" | shasum -a 256 -c - >/dev/null
+    unzip -q "$work/models.zip" -d "$work/models"
+    mkdir -p .build-stems
+    # some zips have a folder round it all
+    from=$(dirname "$(find "$work/models" -name Trunk.mlmodelc -maxdepth 2)")
+    mv "$from" "$folder"
+fi
+echo "$folder"

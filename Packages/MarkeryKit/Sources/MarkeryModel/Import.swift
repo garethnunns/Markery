@@ -31,6 +31,16 @@ public struct ImportPlan: Hashable, Sendable {
         public var gain = 1.0
         public var isMuted = false
         public var isSolo = false
+        /// As a track has it, or nil for the first two.
+        public var output: String?
+
+        public init(
+            file: MediaFile, name: String, stemType: String?, copies: Bool, gain: Double = 1, isMuted: Bool = false,
+            isSolo: Bool = false, output: String? = nil
+        ) {
+            (self.file, self.name, self.stemType, self.copies) = (file, name, stemType, copies)
+            (self.gain, self.isMuted, self.isSolo, self.output) = (gain, isMuted, isSolo, output)
+        }
     }
 
     public struct Song: Hashable, Identifiable, Sendable {
@@ -45,11 +55,22 @@ public struct ImportPlan: Hashable, Sendable {
         public var parts: Set<SongSheet.Part> = []
         /// Takes away the song's own first.
         public var replaces = false
+        /// Its own tracks to mute, as what's added plays instead.
+        public var mutes: [String] = []
+
+        init(name: String, existing: String?, stems: [Stem], sheet: SongSheet? = nil) {
+            (self.name, self.existing, self.stems, self.sheet) = (name, existing, stems, sheet)
+        }
+
+        /// Stems for a song that's there already.
+        public init(existing: String, stems: [Stem]) { self.init(name: "", existing: existing, stems: stems) }
     }
 
     public var songs: [Song]
+    /// What undoing it is called, if not what it would be.
+    public var label: String?
 
-    public init(songs: [Song]) { self.songs = songs }
+    public init(songs: [Song], label: String? = nil) { (self.songs, self.label) = (songs, label) }
 
     /// A song from another program. `files` are those of its stems that can be
     /// read.
@@ -216,12 +237,14 @@ extension ProjectFile {
                     // nobody wants to hear timecode
                     .setting(.muted, stem.isMuted || stem.stemType == StemType.timecode.id ? true : nil)
                     .setting(.solo, stem.isSolo ? true : nil).setting(.gain, stem.gain == 1 ? nil : stem.gain)
+                    .setting(.output, stem.output)
                 changes.append(track)
                 changes.append(
                     Change(new: .clip).setting(.track, track.id).setting(.version, version).setting(.media, media)
                         .setting(.time, Ticks(0)))
                 done += 1
             }
+            changes += song.mutes.map { Change($0).setting(.muted, true).setting(.solo, nil) }
             if let sheet = song.sheet {
                 changes += sheet.changes(
                     for: id, in: project, taking: song.parts, replacing: song.replaces, lanes: &lanes)
@@ -236,7 +259,7 @@ extension ProjectFile {
             case (1, 1): "Import \(new[0].name)"
             default: "Import \(new.count) songs"
             }
-        return try perform(label, changes)
+        return try perform(plan.label ?? label, changes)
     }
 
     /// The change that adds a file, with no fields if the project has it.

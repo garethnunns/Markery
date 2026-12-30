@@ -16,12 +16,13 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Project, then lists, then songs, then markers and cues | Done, with one list |
 | More lists: set lists, or A, B and C lists for DJ shows. A song can be in several. | 0.1 |
 | Import audio, and stems with their type worked out from their name | Done |
-| Stem types with icons: Drums, Kick, Snare, Clap, Toms, Hihat, Crash, Bass, Guitar, Keys, Synth, Vocals, Backing Vocals, Timecode | Done |
+| Stem types with icons: Drums, Kick, Snare, Clap, Toms, Hihat, Crash, Percussion, Bass, Guitar, Keys, Synth, Vocals, Backing Vocals, Timecode | Done |
 | A project's own stem types, added to that list | 0.1. The format has them, the app can't add one yet. |
 | Drums grouped together, and the timecode in a row of its own at the top | Done. The group has mute and solo, with no level of its own. |
 | Video, linked where it is unless it's copied in, and whole show records | 0.4. It can be imported, but not played. |
-| Split stems: individual drums, vocals, bass, guitar, keys, synths and other. It's on the Mac, included in the app, with no account. | Next. MVSEP's 53-stem model and SubRoformer are both MIT. |
-| Lyrics, transcribed on the Mac if possible | 0.3 |
+| Split stems: individual drums, vocals, bass, guitar, keys and synths. It's on the Mac, included in the app, with no account. Those the song hasn't got are left out. | Done, with MVSEP's 53-stem model through [markery-stems](https://github.com/garethnunns/markery-stems) |
+| Lyrics, transcribed on the Mac from the vocals, or pasted in and only timed | 0.3 |
+| Tick boxes when importing a song, to split it into stems and transcribe it | Splitting next, transcribing in 0.3 |
 | Versions of a song's audio, compared when a new one arrives | 0.4. The format has them. |
 
 ## The timeline
@@ -131,4 +132,6 @@ None has a version yet, but nothing built before then should rule them out.
 - **Lanes belong to the project**, markers to the song.
 - **The latest change wins**, field by field. The earlier one stays in the history.
 - **No Mac App Store**, as its terms sit badly with the AGPL: a notarised DMG from GitHub, updated with Sparkle.
+- **It all works offline.** Shows are often worked on without a connection, so what the app needs is in it, or can be fetched ahead of time.
+- **Lyrics** are tried on real songs with both Apple's own transcription and Whisper (through whisper.cpp, which Windows can use too). If Apple's is good enough it's the default. Whisper isn't in the app, for its size: it's offered the first time lyrics are tried, and in the settings to fetch before going offline. Its licences are to be checked at their source first.
 - **Models** for splitting stems need their licences checked before they're used. MVSEP's own 53-stem model and SubRoformer are MIT, by their authors' own word, and no song is ever uploaded. How well they do guitar, keys and synths needs trying before it's promised.

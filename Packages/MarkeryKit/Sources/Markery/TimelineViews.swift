@@ -389,6 +389,18 @@ struct Ruler: View {
     }
 }
 
+/// Somewhere with nothing in it that still moves the playhead.
+struct Seeker: View {
+    let document: Document
+
+    var body: some View {
+        Part(place: []) {
+            SeekingView(document)
+        } update: { _ in
+        }
+    }
+}
+
 struct Waveform: View {
     let document: Document
     let media: String

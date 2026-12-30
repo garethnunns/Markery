@@ -12,6 +12,7 @@ private func file(_ path: String, video: Bool = false) -> MediaFile {
         ("Kick", "kick"), ("01_KICK_IN", "kick"), ("Bass Drum", "kick"), ("Snare Top", "snare"), ("SnrBtm", "snare"),
         ("Claps", "clap"),
         ("HiHat", "hihat"), ("Hi-Hat 2", "hihat"), ("hats", "hihat"), ("Floor Tom", "toms"), ("OH L", "crash"),
+        ("Perc 1", "percussion"),
         ("Drum Bus", "drums"), ("Sub 808", "bass"), ("Bass Guitar", "bass"), ("Synth Bass", "synth"),
         ("EGtr-R", "guitar"),
         ("Piano", "keys"), ("LeadVox-L", "vocals"), ("Backing Vocals", "backing-vocals"), ("BVs", "backing-vocals"),

@@ -1,0 +1,307 @@
+import MarkeryEngine
+import MarkeryModel
+import MarkeryStems
+import SwiftUI
+
+typealias SplitPart = MarkeryStems.Stem
+
+extension SplitPart {
+    static let drumParts: [SplitPart] = [.drums, .kick, .snare, .hats, .toms, .percussion]
+    static let voices: [SplitPart] = [.vocals, .leadVocal, .backingVocal]
+    /// All but the ones that are part of another, or made up of others.
+    static let usual = Set(allCases).subtracting([.drums, .piano, .leadVocal, .backingVocal])
+
+    var name: String {
+        switch self {
+        case .drums: "Drums"
+        case .kick: "Kick"
+        case .snare: "Snare"
+        case .hats: "Hihat"
+        case .toms: "Toms"
+        case .percussion: "Percussion"
+        case .bass: "Bass"
+        case .guitar: "Guitar"
+        case .piano: "Piano"
+        case .keys: "Keys"
+        case .synth: "Synth"
+        case .vocals: "Vocals"
+        case .leadVocal: "Lead Vocal"
+        case .backingVocal: "Backing Vocals"
+        }
+    }
+
+    /// The id of the stem type it goes in as.
+    var type: String {
+        switch self {
+        case .hats: "hihat"
+        case .piano, .keys: "keys"
+        case .vocals, .leadVocal: "vocals"
+        case .backingVocal: "backing-vocals"
+        default: rawValue
+        }
+    }
+}
+
+/// A stem being split into the ones inside it, then what came of it until
+/// that's added or left. It carries on if another song is chosen.
+@MainActor @Observable final class Splitting {
+    struct Part: Identifiable {
+        let part: SplitPart
+        let file: MediaFile
+        /// Makes up for its peaks having been brought down.
+        let gain: Double
+        /// The song hasn't really got one.
+        let isEmpty: Bool
+        var id: String { part.rawValue }
+    }
+
+    let song: String
+    let stem: Document.Stem
+    fileprivate(set) var progress = 0.0
+    fileprivate(set) var parts: [Part]?
+    var chosen: Set<String> = []
+    /// Whether the new ones are heard and the one they came from muted, or the
+    /// other way round.
+    var playsNew = false
+    fileprivate(set) var problem: String?
+    fileprivate let folder: URL
+    @ObservationIgnored fileprivate var work: Task<Void, Never>?
+
+    fileprivate init(_ stem: Document.Stem, of song: String) {
+        (self.stem, self.song) = (stem, song)
+        folder = FileManager.default.temporaryDirectory.appending(path: "Markery stems \(UUID().uuidString)")
+    }
+}
+
+extension Document {
+    /// Writes a file for each part of a song into a folder.
+    typealias Splitter =
+        @Sendable (URL, [SplitPart], URL, @escaping @Sendable (Double) -> Void) async throws
+        -> [SplitStem]
+
+    /// The models that do it: in the app, or where `MARKERY_STEMS` says when
+    /// it's run without one.
+    nonisolated static let splitModels: URL? = {
+        let named = ProcessInfo.processInfo.environment["MARKERY_STEMS"].map { URL(filePath: $0) }
+        guard let folder = named ?? Bundle.main.resourceURL?.appending(path: "Stems") else { return nil }
+        let trunk = folder.appending(path: "Trunk.mlmodelc").path
+        return FileManager.default.fileExists(atPath: trunk) ? folder : nil
+    }()
+
+    nonisolated static let modelSplitter: Splitter? = {
+        guard let models = splitModels else { return nil }
+        return { song, parts, folder, progress in
+            let splitter = try await MarkeryStems.Splitter(models: models, stems: parts)
+            return try await splitter.split(song, into: folder, progress: progress)
+        }
+    }()
+
+    func canSplit(_ stem: Stem) -> Bool {
+        splitter != nil && canEdit && !isImporting && splitting == nil && stem.url != nil && !stem.isTimecode
+    }
+
+    /// The one the menu means: the one that's chosen, or the only one that
+    /// could be a whole song.
+    var stemToSplit: Stem? {
+        let chosen = stems.filter { chosenStems.contains($0.id) }
+        let whole = stems.filter { $0.type == nil }
+        let stem = chosen.isEmpty ? (whole.count == 1 ? whole[0] : stems.count == 1 ? stems[0] : nil) : chosen[0]
+        return chosen.count < 2 ? stem.flatMap { canSplit($0) ? $0 : nil } : nil
+    }
+
+    func split(_ stem: Stem, into parts: Set<SplitPart>) {
+        guard canSplit(stem), let splitter, let source = stem.url, let song, !parts.isEmpty else { return }
+        let splitting = Splitting(stem, of: song.id)
+        self.splitting = splitting
+        let folder = splitting.folder
+        let name = source.lastPathComponent
+        let title = ((stem.media?[.name] ?? stem.name) as NSString).deletingPathExtension
+            .replacing("/", with: "-").replacing(":", with: "-")
+        let wanted = SplitPart.allCases.filter(parts.contains)
+        let progress = { @MainActor @Sendable (done: Double) in splitting.progress = max(splitting.progress, done) }
+        splitting.work = Task {
+            let work = Task.detached(priority: .userInitiated) { () -> Result<[Splitting.Part], Error> in
+                do {
+                    let made = try await splitter(source, wanted, folder) { done in Task { await progress(done) } }
+                    var found: [Splitting.Part] = []
+                    for stem in made {
+                        let place = folder.appending(path: "\(title) - \(stem.stem.name).flac")
+                        let gain = try Flac.write(stem.file, to: place)
+                        try FileManager.default.removeItem(at: stem.file)
+                        guard let file = await MediaScan([place]).files.first else { throw ProjectError.mediaIsMissing }
+                        found.append(Splitting.Part(part: stem.stem, file: file, gain: gain, isEmpty: stem.isEmpty))
+                    }
+                    return .success(found)
+                } catch { return .failure(error) }
+            }
+            let result = await work.cancellable()
+            guard self.splitting === splitting, !Task.isCancelled else {
+                return Self.clear(folder)
+            }
+            switch result {
+            case .success(let found):
+                splitting.parts = found
+                splitting.chosen = Set(found.filter { !$0.isEmpty }.map(\.id))
+            case .failure(let error):
+                Self.clear(folder)
+                splitting.problem =
+                    if case SplitError.noSound = error { "There's no sound in \(name)." } else {
+                        "\(name) couldn't be split."
+                    }
+            }
+        }
+    }
+
+    private nonisolated static func clear(_ folder: URL) { try? FileManager.default.removeItem(at: folder) }
+
+    func cancelSplitting() {
+        guard let splitting else { return }
+        splitting.work?.cancel()
+        // one that's still being written to clears up after itself
+        if splitting.parts != nil { Self.clear(splitting.folder) }
+        self.splitting = nil
+    }
+
+    /// Adds the ones that are chosen to the song they came from.
+    func addSplit() {
+        guard let splitting, let parts = splitting.parts, !isImporting, plan == nil else { return }
+        let source = splitting.stem
+        let chosen = parts.filter { splitting.chosen.contains($0.id) }
+        guard !chosen.isEmpty else { return }
+        // It's as it is now: its level could have been changed since.
+        let track = project[source.id].flatMap { $0.isRemoved ? nil : $0 }
+        let stems = chosen.map { part in
+            ImportPlan.Stem(
+                file: part.file, name: part.part.name, stemType: part.part.type, copies: true,
+                gain: (track?[.gain] ?? 1) * part.gain, isMuted: !splitting.playsNew, output: track?[.output])
+        }
+        var song = ImportPlan.Song(existing: splitting.song, stems: stems)
+        if splitting.playsNew, let track { song.mutes = [track.id] }
+        perform(ImportPlan(songs: [song], label: "Split \(source.name)")) { [self] isDone in
+            // left there to try again if it couldn't be added
+            if isDone { cancelSplitting() }
+        }
+    }
+}
+
+// MARK: On screen
+
+/// Which stems to split one into.
+struct SplitSheet: View {
+    let document: Document
+    let stem: Document.Stem
+    @Environment(\.dismiss) private var dismiss
+    @State private var parts: Set<SplitPart> = {
+        let last = UserDefaults.standard.stringArray(forKey: "splitInto")
+        return last.map { Set($0.compactMap(SplitPart.init)) } ?? SplitPart.usual
+    }()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Split \(stem.name) into Stems").font(.title2.bold())
+            HStack(alignment: .top, spacing: 28) {
+                column("Drums", SplitPart.drumParts) { $0 == .drums ? "All together" : $0.name }
+                column("Instruments", [.bass, .guitar, .keys, .piano, .synth], \.name)
+                column("Vocals", SplitPart.voices) { $0 == .vocals ? "All together" : $0.name }
+            }
+            Text("It's done on this Mac, and you can carry on working while it is.")
+                .font(.callout).foregroundStyle(.secondary)
+            HStack {
+                Button("Reset") { parts = SplitPart.usual }.disabled(parts == SplitPart.usual)
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Split") {
+                    UserDefaults.standard.set(parts.map(\.rawValue).sorted(), forKey: "splitInto")
+                    document.split(stem, into: parts)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction).disabled(parts.isEmpty)
+            }
+        }
+        .padding(20).frame(width: 480)
+    }
+
+    private func column(
+        _ title: String, _ all: [SplitPart], _ name: @escaping (SplitPart) -> String
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.headline)
+            ForEach(all, id: \.self) { part in
+                Toggle(
+                    name(part),
+                    isOn: Binding<Bool>(
+                        get: { parts.contains(part) },
+                        set: { isOn in if isOn { parts.insert(part) } else { parts.remove(part) } }))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// How a split is getting on, then what's been found, to add or leave.
+struct SplittingBar: View {
+    let document: Document
+    @Bindable var splitting: Splitting
+    @State private var showsParts = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if let problem = splitting.problem {
+                Label(problem, systemImage: "exclamationmark.triangle")
+            } else if let parts = splitting.parts {
+                found(parts)
+            } else {
+                Text("Splitting \(splitting.stem.name)").foregroundStyle(.secondary)
+                ProgressView(value: splitting.progress).frame(maxWidth: 260)
+                Text(splitting.progress.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            // no key for it: Escape could lose what took a few minutes
+            Button(splitting.problem == nil ? "Cancel" : "Close", role: .cancel) { document.cancelSplitting() }
+                .disabled(document.isImporting)
+            if splitting.parts != nil {
+                Button("Add \(splitting.chosen.count)") { document.addSplit() }
+                    .buttonStyle(.borderedProminent).monospacedDigit()
+                    .disabled(splitting.chosen.isEmpty || document.isImporting)
+            }
+        }
+        .controlSize(.small).lineLimit(1).fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 12).frame(height: FindingBar.height).background(.bar)
+    }
+
+    @ViewBuilder private func found(_ parts: [Splitting.Part]) -> some View {
+        let empty = parts.filter(\.isEmpty)
+        let inSong = document.song?.id == splitting.song ? "" : " in \(document.project[splitting.song]?[.name] ?? "")"
+        Text("\(splitting.stem.name)\(inSong)").fontWeight(.semibold)
+        Button("\(parts.count - empty.count) stems found") { showsParts = true }
+            .popover(isPresented: $showsParts, arrowEdge: .top) { list(parts) }
+            .help("Choose which to add")
+        Picker("Play", selection: $splitting.playsNew) {
+            Text(splitting.stem.name).tag(false)
+            Text("The New Stems").tag(true)
+        }
+        .fixedSize().help("The others are added muted, or the original is")
+        if !empty.isEmpty {
+            Text("No \(empty.map(\.part.name).formatted(.list(type: .or)))").foregroundStyle(.secondary)
+                .truncationMode(.tail)
+        }
+    }
+
+    private func list(_ parts: [Splitting.Part]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(parts) { part in
+                Toggle(
+                    isOn: Binding<Bool>(
+                        get: { splitting.chosen.contains(part.id) },
+                        set: { isOn in
+                            if isOn { splitting.chosen.insert(part.id) } else { splitting.chosen.remove(part.id) }
+                        })
+                ) {
+                    Text(part.part.name) + Text(part.isEmpty ? "  nothing found" : "").foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(14)
+    }
+}

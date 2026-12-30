@@ -139,6 +139,12 @@ import Observation
     var exchange: Exchange?
     /// What's been heard in the song, before it's used.
     var finding: Finding?
+    /// A stem that's being split, whichever song is chosen.
+    var splitting: Splitting?
+    /// The one the sheet that asks what to split it into is for.
+    var splitAsked: Stem?
+    /// Nil if there are no models to do it with.
+    @ObservationIgnored var splitter = Document.modelSplitter
     @ObservationIgnored private var shown: String?
     @ObservationIgnored private var importing: Task<Void, Never>?
 
@@ -159,6 +165,7 @@ import Observation
     var isImporting: Bool { imported != nil }
 
     func close() {
+        cancelSplitting()
         transport.close()
         // An import that's still going has the file to itself. Without the
         // note close leaves, the next edits are by a new writer: no harm done.
@@ -628,7 +635,13 @@ import Observation
     }
 
     func performImport() {
-        guard let plan, !isImporting else { return }
+        guard let plan else { return }
+        perform(plan) { [self] _ in self.plan = nil }
+    }
+
+    /// Does an import, then says whether it was done.
+    func perform(_ plan: ImportPlan, then: @escaping @MainActor (Bool) -> Void) {
+        guard !isImporting else { return }
         imported = 0
         let list = lists.first?.id
         let before = Set(project.all(.song).map(\.id))
@@ -648,10 +661,14 @@ import Observation
             let result = await work.cancellable()
             imported = nil
             importing = nil
-            self.plan = nil
             update()
+            var isDone = false
+            defer { then(isDone) }
             switch result {
             case .success:
+                isDone = true
+                // one for the song that's on screen leaves it there
+                if song != nil, song?.id == plan.songs.first?.existing { break }
                 let rows: [Row] = lists.flatMap { self.rows(in: $0) } + loose
                 let added =
                     rows.first { !before.contains($0.song.id) }

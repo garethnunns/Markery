@@ -4,8 +4,8 @@ What somebody carrying on needs that isn't in the code. `docs/requirements.md` i
 
 ## Next, for 0.1
 
-1. Splitting stems on the Mac, included in the app with nothing to sign up for: Gareth's decision, rather than MVSEP's API. Two models are clearly MIT (see the learnings): MVSEP's own 53-stem one, for the drums one by one and the rest, and SubRoformer. The 53-stem one is converted to Core ML in `../markery-stems` (not on GitHub yet) and is fast enough. Next: Gareth's view of how it sounds, then a Swift package there to run it, then Split Stems in the app. A tempo that ramps is found as steps, which could become a ramp.
-2. More than one list, a project's own stem types, and layouts.
+1. More than one list, a project's own stem types, and layouts.
+2. A tempo that ramps is found as steps, which could become a ramp.
 3. The release: help, pictures, signing. `demo-project` makes the project to use in them.
 
 ## Only Gareth can do

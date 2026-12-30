@@ -78,6 +78,10 @@ struct SongView: View {
                 FindingBar(document: document, finding: finding)
                 Divider()
             }
+            if let splitting = document.splitting {
+                SplittingBar(document: document, splitting: splitting)
+                Divider()
+            }
             HStack(spacing: 0) {
                 ZoomSlider(view: document.view).padding(.horizontal, 10).frame(width: Self.headerWidth)
                 ScrollBar(view: document.view)
@@ -85,8 +89,9 @@ struct SongView: View {
             .frame(height: 24)
         }
         .overlay {
+            let bars = [document.finding == nil, document.splitting == nil].count { !$0 }
             Playhead(document: document).padding(.leading, Self.headerWidth)
-                .padding(.bottom, 25 + (document.finding == nil ? 0 : FindingBar.height + 1))
+                .padding(.bottom, 25 + Double(bars) * (FindingBar.height + 1))
         }
     }
 
@@ -112,13 +117,13 @@ struct SongView: View {
             .menuStyle(.button).buttonStyle(.borderless).controlSize(.small).fixedSize()
             .padding(.horizontal, 10).frame(width: Self.headerWidth, alignment: .leading)
             .disabled(!document.canEdit)
-            HStack {
-                if document.lanes.isEmpty {
-                    Text("Press M to add a marker at the playhead.").font(.callout).foregroundStyle(.secondary)
+            Seeker(document: document)
+                .overlay(alignment: .leading) {
+                    if document.lanes.isEmpty {
+                        Text("Press M to add a marker at the playhead.").font(.callout).foregroundStyle(.secondary)
+                            .padding(.leading, 10).allowsHitTesting(false)
+                    }
                 }
-                Spacer()
-            }
-            .padding(.leading, 10)
         }
         .frame(height: 26)
     }
@@ -257,6 +262,8 @@ private struct DrumsRow: View {
                         if stem.media != nil { StemWave(document: document, stem: stem).opacity(0.75) }
                     }
                     .padding(.top, RegionView.titleHeight)
+                } else {
+                    Seeker(document: document)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -473,6 +480,7 @@ private struct StemRow: View {
                 document.findTransients(in: [stem], name: stem.name, type: stem.type?.id)
             }
             .disabled(!document.canFind || stem.url == nil)
+            Button("Split into Stems…") { document.splitAsked = stem }.disabled(!document.canSplit(stem))
         }
         if let url = stem.url, stem.media?[.sha256] == nil {
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
