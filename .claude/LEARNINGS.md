@@ -68,6 +68,21 @@ Read from their own pages on 29 December 2026. Copies elsewhere are often labell
 - Open-Unmix: the best weights (`umxl`) are non-commercial.
 - LarsNet, for kick, snare, toms, hats and cymbals, is reported as non-commercial, and DrumSep has no licence written down. Neither has been checked at its source.
 
+MVSEP, read on 30 December 2026:
+
+- Its "BS Roformer Multi" is BS-Roformer-SW, for vocals, bass, drums, guitar, piano and other: 14.11 dB on drums, against 12.04 for Demucs. DrumSep then splits the drums, with a choice of about ten models. Some of the models are its own, and can't be downloaded.
+- The original page for BS-Roformer-SW's weights has gone, and copies of it say MIT, CC BY-NC-SA or nothing. Copies of the MDX23C DrumSep say both MIT and CC BY-NC-SA. Neither is clear enough to ship.
+- It has an API, with a token for each account: https://mvsep.com/en/full_api. Its terms let results be used commercially by somebody with the rights to the music, and models that don't allow that aren't in the API. `is_demo` publishes the result, so it's always sent as false.
+
+## Drawing
+
+- SF Symbols has no drums or cymbals, so `StemIcon` draws them.
+- An `HStack` with a frame of its own round nothing (an empty `Group`) has nothing to stretch, so what's beside it ends up in the middle.
+
+## Names in marked-up projects
+
+- 60 real Reaper projects tend to have a lane called Master for the cue list, and one for each drum with the same name on each hit: a prefix for the song, then the drum, then what kind (`AB_Snare-Build`). `sortByName` turns the first into sections and the rest into lanes with nothing for a name: 31,348 of 32,091 markers.
+
 ## Reaper's project files
 
 Worked out from Reaper 7.73's own files, and by opening ours in it:

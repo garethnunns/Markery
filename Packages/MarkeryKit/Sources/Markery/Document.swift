@@ -19,7 +19,11 @@ import Observation
 
         var id: String { track.id }
         var name: String { track[.name] ?? "Untitled" }
-        var icon: String { type?[.icon] ?? "waveform" }
+        /// Markery's own for the types it starts with, as older projects have
+        /// what they were before.
+        var icon: String {
+            type.flatMap { type in StemType.all.first { $0.id == type.id }?.icon ?? type[.icon] } ?? "waveform"
+        }
         var colour: String { type?[.colour] ?? Colours.plain }
         var url: URL? { if case .found(let url) = state { url } else { nil } }
         /// It has a row of its own, above the music.
@@ -232,6 +236,33 @@ import Observation
         }
     }
 
+    /// Where a lane is shown.
+    enum LanePlace: Hashable {
+        case top
+        /// Under a stem.
+        case stem(String)
+        /// Under all the drums.
+        case drums
+    }
+
+    /// A lane is under the first stem of the type it's linked to. A drum the
+    /// song has no stem for is under the drums. With neither it's at the top.
+    func place(of lane: Lane) -> LanePlace {
+        guard let type = lane.item[.stemType] else { return .top }
+        let isDrum = StemType.kit.contains(type)
+        let isGrouped = stemRows.contains { if case .drums = $0 { true } else { false } }
+        let there = { (type: String) in self.stems.first { !$0.isTimecode && $0.type?.id == type } }
+        if isDrum, isGrouped, foldsDrums { return .drums }
+        if let stem = there(type) ?? (isDrum ? there("drums") : nil) { return .stem(stem.id) }
+        return isDrum && isGrouped ? .drums : .top
+    }
+
+    func lanes(at place: LanePlace) -> [Lane] { lanes.filter { self.place(of: $0) == place } }
+
+    /// The parts of the timeline that have lanes in, as a drag can go from one
+    /// to another.
+    @ObservationIgnored let laneViews = NSHashTable<LanesView>.weakObjects()
+
     /// Mutes or solos some stems together, or undoes that if they all are.
     func toggle(_ field: Field<Bool>, of stems: [Stem], as name: String, _ on: String, _ off: String) {
         let isOn = stems.allSatisfy { $0.track[field] == true }
@@ -309,9 +340,10 @@ import Observation
         }
         let starts = project.all(.section, of: .song, song.id).compactMap { item in item[.time].map { (item, $0) } }
             .sorted { ($0.1, $0.0.id) < ($1.1, $1.0.id) }
+        let numbers = CueNumber.fill(starts.map { $0.0[.number] ?? "" })
         sections = starts.enumerated().map { place, start in
             let next = place + 1 < starts.count ? starts[place + 1].1 : Ticks(seconds: length)
-            return SongSection(item: start.0, time: start.1, end: max(start.1, next))
+            return SongSection(item: start.0, number: numbers[place], time: start.1, end: max(start.1, next))
         }
         notes = project.all(.note, of: .song, song.id).map(Note.init).sorted {
             ($0.time ?? Ticks(-1), $0.id) < ($1.time ?? Ticks(-1), $1.id)

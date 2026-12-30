@@ -10,6 +10,7 @@ private func file(_ path: String, video: Bool = false) -> MediaFile {
 @Test(
     arguments: [
         ("Kick", "kick"), ("01_KICK_IN", "kick"), ("Bass Drum", "kick"), ("Snare Top", "snare"), ("SnrBtm", "snare"),
+        ("Claps", "clap"),
         ("HiHat", "hihat"), ("Hi-Hat 2", "hihat"), ("hats", "hihat"), ("Floor Tom", "toms"), ("OH L", "crash"),
         ("Drum Bus", "drums"), ("Sub 808", "bass"), ("Bass Guitar", "bass"), ("Synth Bass", "synth"),
         ("EGtr-R", "guitar"),
@@ -125,4 +126,14 @@ func stemTypesFromNames(name: String, type: String?) {
     plan.split(plan.songs[0].id)
     #expect(plan.songs.map(\.name) == ["Lanterns Kick", "Lanterns Mix", "Lanterns Strings"])
     #expect(plan.songs.map { $0.stems[0].copies } == [false, true, true])
+}
+
+@Test func cuesAreNumbered() {
+    #expect(CueNumber.fill(["", "", ""]) == ["1", "2", "3"])
+    #expect(CueNumber.fill(["1", "", "2", ""]) == ["1", "1.5", "2", "3"])
+    #expect(CueNumber.fill(["1", "", "", "2"]) == ["1", "1.3", "1.6", "2"])
+    #expect(CueNumber.fill(["1", "", "1.1", "", "9"]) == ["1", "1.05", "1.1", "2", "9"])
+    #expect(CueNumber.fill(["", "10", "", "5", ""]) == ["1", "10", "11", "5", "6"])
+    #expect(CueNumber.fill(["1A", ""]) == ["1A", "1"])
+    #expect(CueNumber.fill(Array(repeating: "", count: 5) + ["0.001"]).last == "0.001")
 }

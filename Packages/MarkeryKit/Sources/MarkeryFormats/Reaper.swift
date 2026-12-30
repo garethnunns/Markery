@@ -143,6 +143,7 @@ extension SongSheet {
         let numbers = found.filter { $0.end == nil }.sorted { $0.time < $1.time }.map(\.number)
         let isInOrder = zip(numbers, numbers.dropFirst()).allSatisfy { $0 < $1 }
 
+        var ids: [(time: Ticks, id: Int)] = []
         for lane in Set(found.map(\.lane)).sorted() {
             let here = found.filter { $0.lane == lane }.sorted { $0.time < $1.time }
             let name = names[lane]?.name ?? ""
@@ -153,6 +154,7 @@ extension SongSheet {
                 let end = item.end.map { Ticks(seconds: $0) }
                 if let end, isSections {
                     sections.append(Section(name: item.name, colour: item.colour, time: time, end: end))
+                    ids.append((time, item.number))
                 } else {
                     markers.append(
                         Marker(
@@ -165,6 +167,109 @@ extension SongSheet {
             }
         }
         sections.sort { $0.time < $1.time }
+        numberSections(ids.sorted { $0.time < $1.time }.map(\.id))
+        sortByName()
+    }
+
+    /// Regions' numbers are cue numbers if they go up, and say more than what
+    /// order they're in. Where one can't be, their names all start with them.
+    mutating func numberSections(_ ids: [Int]) {
+        let named = sections.compactMap { section in
+            section.name.wholeMatch(of: /(\d+(?:\.\d{1,3})?) +(.+)/).flatMap { match in
+                CueNumber.read(String(match.1)).map { ($0, String(match.2)) }
+            }
+        }
+        if !named.isEmpty, named.count == sections.count, zip(named, named.dropFirst()).allSatisfy({ $0.0 < $1.0 }) {
+            for (place, (number, name)) in named.enumerated() {
+                (sections[place].number, sections[place].name) = (CueNumber.text(number), name)
+            }
+        } else if ids != Array(1...max(1, ids.count)), zip(ids, ids.dropFirst()).allSatisfy(<),
+            ids.allSatisfy({ $0 > 0 })
+        {
+            for (place, id) in ids.enumerated() { sections[place].number = String(id) }
+        }
+    }
+
+    // MARK: Making sense of names
+
+    /// Projects marked up by hand tend to have a lane called Master, which is
+    /// the sections, and to put the same name on each hit of a drum:
+    /// `AB_Snare`, and `AB_Snare-Build` for others in the same lane. Those are
+    /// lanes of their own here, with nothing for a name.
+    mutating func sortByName() {
+        let names = lanes.flatMap(\.markers).map(\.name)
+        let first = Dictionary(grouping: names.filter { $0.contains("_") }) { $0.prefix { $0 != "_" } }
+        // What the song's called for short, if most of them start with it.
+        let song = first.max { ($0.value.count, $1.key) < ($1.value.count, $0.key) }
+            .flatMap { Set($0.value).count > 1 && $0.value.count * 2 > names.count ? $0.key + "_" : nil }
+        func short(_ name: String) -> String {
+            song.map { name.hasPrefix($0) ? String(name.dropFirst($0.count)) : name } ?? name
+        }
+
+        if sections.isEmpty,
+            let place = lanes.firstIndex(where: { ["master", "sections"].contains($0.name.lowercased()) })
+        {
+            let markers = lanes.remove(at: place).markers
+            sections = markers.enumerated().map { place, marker in
+                let next = place + 1 < markers.count ? markers[place + 1].time : marker.time + Ticks(seconds: 1)
+                return Section(name: short(marker.name), colour: marker.colour, time: marker.time, end: next)
+            }
+        }
+
+        let old = lanes
+        lanes = []
+        func add(_ markers: [Marker], to name: String, _ colour: String?) {
+            guard !markers.isEmpty else { return }
+            if let there = lanes.firstIndex(where: { $0.name.lowercased() == name.lowercased() }) {
+                lanes[there].markers = (lanes[there].markers + markers).sorted { $0.time < $1.time }
+            } else {
+                lanes.append(Lane(name: name, colour: colour, markers: markers))
+            }
+        }
+        for lane in old {
+            let counts = Dictionary(grouping: lane.markers, by: \.name).mapValues(\.count)
+            let homes = counts.reduce(into: [String: String]()) { homes, name in
+                homes[name.key] = Self.lane(of: name.key, short(name.key), in: lane.name, count: name.value)
+            }
+            add(lane.markers.filter { homes[$0.name] == nil }, to: lane.name, lane.colour)
+            var order: [String] = []
+            for marker in lane.markers {
+                if let home = homes[marker.name], !order.contains(home) { order.append(home) }
+            }
+            // the lane's own first
+            for home in order.filter({ $0 == lane.name }) + order.filter({ $0 != lane.name }) {
+                var hits = lane.markers.filter { homes[$0.name] == home }
+                let colours = Set(hits.map(\.colour))
+                let colour = colours.count == 1 ? colours.first! : nil
+                for place in hits.indices {
+                    (hits[place].name, hits[place].number) = ("", "")
+                    if colour != nil { hits[place].colour = nil }
+                }
+                add(hits, to: home, colour ?? lane.colour)
+            }
+        }
+    }
+
+    /// The lane for markers that only say what they are, or nil if a name is
+    /// worth keeping.
+    private static func lane(of name: String, _ short: String, in lane: String, count: Int) -> String? {
+        func words(_ text: String) -> [String] {
+            text.split { "_- ".contains($0) }.map(String.init)
+        }
+        func plain(_ word: String) -> String {
+            let word = word.lowercased()
+            return word.hasSuffix("s") ? String(word.dropLast()) : word
+        }
+        let own = words(lane)
+        for start in [name, short].map(words) where !own.isEmpty && start.count >= own.count {
+            guard zip(start, own).allSatisfy({ plain($0) == plain($1) }) else { continue }
+            let rest = start.dropFirst(own.count)
+            if rest.isEmpty { return lane }
+            // "Vocal 2" is one in particular
+            return count > 1 && !rest.allSatisfy { Double($0) != nil } ? ([lane] + rest).joined(separator: " ") : nil
+        }
+        guard count > 3, StemType.guess(from: short) != nil else { return nil }
+        return words(short).joined(separator: " ")
     }
 
     private mutating func readReaperTempo(_ project: ReaperChunk, firstBar: Int) {
@@ -360,7 +465,15 @@ extension SongSheet {
             line(regions, time, name, isRegion: true, colour, lane: lane)
             add(#"MARKER \#(regions) \#(seconds(end)) "" 1"#)
         }
-        for section in sections { region(section.time, section.end, section.name, section.colour, lane: 1) }
+        // Theirs are the cue numbers, or go in front of the names if they can't be.
+        let cues = CueNumber.fill(sections.map(\.number))
+        let whole = cues.compactMap { Int($0) }.filter { $0 > 0 }
+        let areWhole = whole.count == cues.count && zip(whole, whole.dropFirst()).allSatisfy(<)
+        for (section, cue) in zip(sections, cues) {
+            if areWhole { regions = Int(cue)! - 1 }
+            region(
+                section.time, section.end, areWhole ? section.name : "\(cue) \(section.name)", section.colour, lane: 1)
+        }
 
         // Its own number where it has one that can be used. The name has it too
         // where it can't.
@@ -442,6 +555,7 @@ public enum ReaperWeb {
         }
         var sheet = SongSheet(name: "Reaper")
         var markers: [(id: Int, marker: SongSheet.Marker)] = []
+        var regions: [(time: Ticks, id: Int)] = []
         for line in text.split(whereSeparator: \.isNewline) {
             let words = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
             func colour(_ place: Int) -> String? {
@@ -453,6 +567,7 @@ public enum ReaperWeb {
             } else if words[0] == "REGION", words.count >= 5, let time = Double(words[3]), let end = Double(words[4]) {
                 sheet.sections.append(
                     .init(name: words[1], colour: colour(5), time: Ticks(seconds: time), end: Ticks(seconds: end)))
+                regions.append((Ticks(seconds: time), Int(words[2]) ?? 0))
             }
         }
         markers.sort { $0.marker.time < $1.marker.time }
@@ -469,6 +584,8 @@ public enum ReaperWeb {
             ]
         }
         sheet.sections.sort { $0.time < $1.time }
+        sheet.numberSections(regions.sorted { $0.time < $1.time }.map(\.id))
+        sheet.sortByName()
         return sheet
     }
 }

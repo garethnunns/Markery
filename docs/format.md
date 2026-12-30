@@ -59,10 +59,10 @@ Lengths and moments are whole numbers of ticks, 705,600,000 a second, from the s
 | `track` | `song`, `name`, `stemType`, `order`, `gain` (1 is as recorded, 0.5 is half), `muted`, `solo`, `output` (the first of the pair it plays on, counted from 1, as text; the first pair if left out) |
 | `clip` | `track`, `version`, `media`, `time`: what a track plays in one version of the song. `mediaStart` is where in the file it starts and `length` how much it plays, or all of it if they're left out. |
 | `media` | `name` (as imported), `extension`, `size` in bytes, `sample`, `sha256` if copied, `path` if linked, `length`, `sampleRate`, `channels` |
-| `stemType` | `name`, `icon` (an SF Symbol), `colour`, `order`. The ones Markery starts with have the same `id` in all projects (`kick`, `backing-vocals`), so two people adding Kick add the same one. They're added when first used. |
-| `lane` | `name`, `colour`, `stemType`, `order`: shared by the whole project, so Kick is the same lane in each song |
+| `stemType` | `name`, `icon` (an SF Symbol, or `snare` or `hihat`, which Markery draws), `colour`, `order`. The ones Markery starts with have the same `id` in all projects (`kick`, `backing-vocals`), so two people adding Kick add the same one. They're added when first used. |
+| `lane` | `name`, `colour`, `stemType`, `order`: shared by the whole project, so Kick is the same lane in each song. One with a `stemType` is shown with the stem of that type, and has its colour if it has none of its own. A type can have several. |
 | `marker` | `song`, `lane`, `time`, `length`, `name`, `number`, `note`, `colour` (the lane's, if left out) |
-| `section` | `song`, `time`, `name`, `colour`: lasts until the next |
+| `section` | `song`, `time`, `number`, `name`, `colour`: lasts until the next. `number` is its cue number. One with none has the next whole number after the one before, or one between if that's taken (3.5). |
 | `tempo` | `song`, `time`, `bpm`, `ramp`, `beats`, `unit`: see [the beat grid](#the-beat-grid) |
 | `note` | `song`, `time` (left out for the whole song), `text`, `done` |
 

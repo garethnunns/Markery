@@ -105,14 +105,14 @@ import Testing
         document.addMarker(at: 0.1)
         #expect(document.markers.count == 1, "one on top of another can't be seen")
 
-        document.addLane(following: StemType.all.first { $0.id == "kick" })
+        document.addLane(following: StemType.all.first { $0.id == "snare" })
         document.addLane()
-        #expect(document.lanes.map(\.name) == ["Cues", "Kick", "Lane 3"])
-        #expect(document.lanes[1].colour == Colours.stem("kick"))
+        #expect(document.lanes.map(\.name) == ["Cues", "Snare", "Lane 3"])
+        #expect(document.lanes[1].colour == Colours.stem("snare"))
         document.move(document.lanes[2], by: -1)
-        #expect(document.lanes.map(\.name) == ["Cues", "Lane 3", "Kick"])
+        #expect(document.lanes.map(\.name) == ["Cues", "Lane 3", "Snare"])
         document.move(document.lanes[0], by: 1)
-        #expect(document.lanes.map(\.name) == ["Lane 3", "Cues", "Kick"])
+        #expect(document.lanes.map(\.name) == ["Lane 3", "Cues", "Snare"])
 
         document.addMarker(at: 0.3, in: document.lanes[2].id)
         document.chooseAllMarkers()
@@ -133,6 +133,97 @@ import Testing
         document.removeMarkers()
         #expect(document.markers.isEmpty && document.chosenMarkers.isEmpty)
         #expect(document.undoLabel == "Delete 2 markers")
+    }
+}
+
+@MainActor @Test func lanesGoWithTheirStems() async throws {
+    try await withSong { document in
+        let types = ["kick", "snare", "kick"].map { id in StemType.all.first { $0.id == id }! }
+        document.addLane()
+        for type in types { document.addLane(following: type) }
+        #expect(document.lanes.map(\.name) == ["Cues", "Kick", "Snare", "Kick 2"])
+        let kick = try #require(document.stems.first { $0.type?.id == "kick" })
+        @MainActor func names(_ place: Document.LanePlace) -> [String] { document.lanes(at: place).map(\.name) }
+        #expect(names(.stem(kick.id)) == ["Kick", "Kick 2"])
+        #expect(names(.top) == ["Cues", "Snare"], "there's no snare in this song")
+        // up and down among those it's with
+        document.move(document.lanes[3], by: -1)
+        #expect(names(.stem(kick.id)) == ["Kick 2", "Kick"])
+
+        // two drums are shown together, and folded their lanes stay
+        let bass = try #require(document.stems.first { $0.type?.id == "bass" })
+        document.setType(StemType.all.first { $0.id == "drums" }, of: bass)
+        let folds = document.foldsDrums
+        document.foldsDrums = false
+        #expect(names(.stem(bass.id)) == ["Snare"] && names(.stem(kick.id)) == ["Kick 2", "Kick"])
+        document.foldsDrums = true
+        #expect(names(.drums) == ["Kick 2", "Kick", "Snare"] || names(.drums) == ["Kick 2", "Snare", "Kick"])
+        #expect(names(.top) == ["Cues"])
+        document.foldsDrums = folds
+
+        let lane = try #require(document.lanes.first { $0.name == "Snare" })
+        document.unlink(lane)
+        #expect(names(.top) == ["Cues", "Snare"])
+        #expect(document.lanes.first { $0.name == "Snare" }?.colour == lane.colour)
+    }
+}
+
+@MainActor @Test func markersCanBeDraggedToAStem() async throws {
+    try await withSong { document in
+        document.addLane()
+        document.addLane(following: StemType.all.first { $0.id == "kick" })
+        document.view.resize(500)
+        let kick = try #require(document.stems.first { $0.type?.id == "kick" })
+        // one at the top, and one under a stem 70 points further down
+        let (top, under) = (LanesView(document), LanesView(document))
+        (top.place, under.place) = (.top, .stem(kick.id))
+        let all = NSView(frame: NSRect(x: 0, y: 0, width: 500, height: 130))
+        let window = NSWindow(contentRect: all.frame, styleMask: [], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = all
+        top.frame = NSRect(x: 0, y: 100, width: 500, height: 30)
+        under.frame = NSRect(x: 0, y: 0, width: 500, height: 30)
+        all.addSubview(top)
+        all.addSubview(under)
+        @MainActor func mouse(_ type: NSEvent.EventType, _ x: Double, _ y: Double) -> NSEvent {
+            NSEvent.mouseEvent(
+                with: type, location: NSPoint(x: x, y: 130 - y), modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+        @MainActor func drag(_ view: LanesView, _ from: (Double, Double), _ to: (Double, Double)) {
+            view.mouseDown(with: mouse(.leftMouseDown, from.0, from.1))
+            view.mouseDragged(with: mouse(.leftMouseDragged, to.0, to.1))
+            view.mouseUp(with: mouse(.leftMouseUp, to.0, to.1))
+        }
+        document.addMarker(at: 0.1, in: document.lanes[0].id)
+        drag(top, (100, 15), (150, 115))
+        #expect(document.markers[0].lane == document.lanes[1].id)
+        #expect((document.markers[0].time.seconds * 1_000).rounded() == 150)
+        document.addMarker(at: 0.2, in: document.lanes[0].id)
+        drag(top, (260, 5), (120, 125))
+        #expect(document.chosenMarkers.count == 2, "it chooses in both")
+        drag(under, (150, 115), (170, 60))
+        #expect(document.markers.map { ($0.time.seconds * 1_000).rounded() } == [170, 220])
+        #expect(document.markers[0].lane == document.lanes[1].id, "between lanes, it stays in its own")
+    }
+}
+
+@MainActor @Test func sectionsAreTheCueList() async throws {
+    try await withSong { document in
+        for time in [0, 0.1, 0.2] { document.addSection(at: time) }
+        #expect(document.sections.map(\.number) == ["1", "2", "3"])
+        // one between doesn't renumber what may be in a console already
+        document.addSection(at: 0.15)
+        #expect(document.sections.map(\.number) == ["1", "2", "2.5", "3"])
+        document.chosenSection = document.sections[1].id
+        document.removeSection()
+        #expect(document.sections.map(\.number) == ["1", "2.5", "3"])
+        let row = document.markerRows(markers: true, sections: true, matching: "")[2]
+        #expect(document.change(row, .number, to: "10") && document.sections[2].number == "10")
+        #expect(document.sheet?.sections.map(\.number) == ["1", "2.5", "10"])
+        document.addMarker(at: 0.3, in: document.addLane(following: StemType.all.first { $0.id == "snare" }))
+        let snare = document.markerRows(markers: true, sections: false, matching: "")[0]
+        #expect(snare.name.isEmpty && snare.shownName == "Snare")
     }
 }
 

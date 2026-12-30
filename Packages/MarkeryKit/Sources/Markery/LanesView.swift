@@ -20,7 +20,10 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
     /// Laying out text is most of the work of drawing it.
     private var lines: [String: (line: CTLine, width: Double)] = [:]
 
-    private var lanes: [Lane] { document.lanes }
+    /// Which of the lanes these are, or nil for all of them.
+    var place: Document.LanePlace?
+    private var lanes: [Lane] { place.map(document.lanes(at:)) ?? document.lanes }
+    private var others: [LanesView] { document.laneViews.allObjects.filter { $0 !== self && $0.window != nil } }
 
     // MARK: Drawing
 
@@ -28,6 +31,7 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
         super.init(document)
         // Filled in on another thread, so a lot of markers don't hold up a drag.
         layer?.drawsAsynchronously = true
+        document.laneViews.add(self)
     }
 
     func refresh() {
@@ -41,7 +45,11 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
         context.interpolationQuality = .none
         var moved = Ticks(0)
         var movedTo: String?
-        if case .moving(_, _, let by, let lane) = drag { (moved, movedTo) = (by, lane) }
+        // It may have started in another of these.
+        let source = drag == nil ? others.first { $0.drag != nil } : self
+        if case .moving(_, _, let by, let lane) = source?.drag { (moved, movedTo) = (by, lane) }
+        let lanes = lanes
+        let shownHere = Set(lanes.map(\.id))
 
         for (row, lane) in lanes.enumerated() {
             let top = Double(row) * Self.rowHeight
@@ -52,17 +60,19 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
         var rows: [String: [(marker: Marker, x: Double, isChosen: Bool)]] = [:]
         for marker in document.markers {
             let isChosen = document.chosenMarkers.contains(marker.id)
+            let lane = isChosen ? movedTo ?? marker.lane : marker.lane
+            guard shownHere.contains(lane) else { continue }
             let x = view.x((isChosen ? marker.time + moved : marker.time).seconds)
             guard x + marker.length / view.perPoint > -400, x < bounds.width + 10 else { continue }
-            rows[isChosen ? movedTo ?? marker.lane : marker.lane, default: []].append((marker, x, isChosen))
+            rows[lane, default: []].append((marker, x, isChosen))
         }
         for (row, lane) in lanes.enumerated() {
             guard var shown = rows[lane.id] else { continue }
             if moved != Ticks(0) || movedTo != nil { shown.sort { $0.x < $1.x } }
             draw(shown, top: Double(row) * Self.rowHeight, colour: lane.colour, in: context)
         }
-        if case .choosing(let from, let to, _) = drag {
-            let area = Self.area(from, to)
+        if case .choosing(let from, let to, _) = source?.drag {
+            let area = convert(Self.area(from, to), from: source)
             context.setFillColor(NSColor.selectedContentBackgroundColor.withAlphaComponent(0.2).cgColor)
             context.fill(area)
             context.setStrokeColor(NSColor.selectedContentBackgroundColor.cgColor)
@@ -163,6 +173,14 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
         return lanes.indices.contains(row) ? lanes[row] : nil
     }
 
+    /// The same, in any of these.
+    private func laneAnywhere(at point: NSPoint) -> Lane? {
+        if let lane = lane(at: point) { return lane }
+        return others.lazy.compactMap { $0.lane(at: $0.convert(point, from: self)) }.first
+    }
+
+    private func drawAll() { for part in [self] + others { part.needsDisplay = true } }
+
     /// The nearest whose tab is under a point, or else whose name is.
     func marker(at point: NSPoint) -> Marker? {
         guard let lane = lane(at: point) else { return nil }
@@ -220,20 +238,25 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
             let isOneLane = chosen.allSatisfy { $0.lane == held.lane }
             drag = .moving(
                 from: from, held: held, by: document.limit(time - held.time),
-                lane: isOneLane ? self.lane(at: point)?.id : nil)
+                lane: isOneLane ? laneAnywhere(at: point)?.id : nil)
         case .choosing(let from, _, let before):
             drag = .choosing(from: from, to: point, before: before)
             let area = Self.area(from, point)
-            let rows = Dictionary(uniqueKeysWithValues: lanes.enumerated().map { ($1.id, Double($0)) })
+            // How far down each lane is, those in the others too.
+            var tops: [String: Double] = [:]
+            for part in [self] + others {
+                let top = convert(NSPoint.zero, from: part).y
+                for (row, lane) in part.lanes.enumerated() { tops[lane.id] = top + Double(row) * Self.rowHeight }
+            }
             let inside = document.markers.filter { marker in
+                guard let top = tops[marker.lane] else { return false }
                 let x = view.x(marker.time.seconds)
-                let top = rows[marker.lane]! * Self.rowHeight
                 return x >= area.minX && x <= area.maxX && top < area.maxY && top + Self.rowHeight > area.minY
             }
             document.chosenMarkers = before.union(inside.map(\.id))
         case nil: break
         }
-        needsDisplay = true
+        drawAll()
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -246,7 +269,7 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
         }
         pressed = nil
         drag = nil
-        needsDisplay = true
+        drawAll()
     }
 
     // MARK: Its menu
@@ -259,7 +282,7 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
         let edit = NSMenuItem(title: "Edit…", action: #selector(editMarker(_:)), keyEquivalent: "")
         let move = NSMenuItem(title: "Move to Lane", action: nil, keyEquivalent: "")
         move.submenu = NSMenu()
-        for lane in lanes {
+        for lane in document.lanes {
             let item = NSMenuItem(title: lane.name, action: #selector(moveToLane(_:)), keyEquivalent: "")
             item.representedObject = lane.id
             item.target = self
@@ -285,7 +308,9 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
     }
 
     @objc func editMarker(_ sender: Any?) {
-        if let marker = document.markers.first(where: { document.chosenMarkers.contains($0.id) }) { edit(marker) }
+        if let marker = document.markers.first(where: { document.chosenMarkers.contains($0.id) }) {
+            ([self] + others).first { $0.lanes.contains { $0.id == marker.lane } }?.edit(marker)
+        }
     }
 
     private func edit(_ marker: Marker) {
@@ -321,15 +346,41 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
 
 struct Lanes: View {
     let document: Document
+    let place: Document.LanePlace
 
     var body: some View {
         let view = document.view
         // so it's drawn again when any of these change
-        let _ = (document.markers.count, document.chosenMarkers, document.chosenLane, document.lanes.count)
+        let _ = (document.markers.count, document.chosenMarkers, document.chosenLane, document.lanes(at: place).count)
         Part(place: [view.start, view.perPoint, view.length]) {
             LanesView(document)
         } update: {
+            $0.place = place
             $0.refresh()
+        }
+    }
+}
+
+/// The lanes in one place, with their names beside them.
+struct LaneRows: View {
+    let document: Document
+    let place: Document.LanePlace
+    var indent = 10.0
+
+    var body: some View {
+        let lanes = document.lanes(at: place)
+        if !lanes.isEmpty {
+            HStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    ForEach(lanes) { lane in
+                        LaneHeader(document: document, lane: lane, group: lanes, indent: indent)
+                            .frame(height: LanesView.rowHeight)
+                    }
+                }
+                .frame(width: SongView.headerWidth)
+                Lanes(document: document, place: place)
+            }
+            .frame(height: Double(lanes.count) * LanesView.rowHeight)
         }
     }
 }
@@ -338,8 +389,12 @@ struct Lanes: View {
 struct LaneHeader: View {
     let document: Document
     let lane: Lane
-    let place: Int
+    /// Those it's shown with.
+    let group: [Lane]
+    let indent: Double
     @State private var isRenaming = false
+
+    private var number: Int { (document.lanes.firstIndex { $0.id == lane.id } ?? 0) + 1 }
 
     var body: some View {
         HStack(spacing: 6) {
@@ -347,15 +402,19 @@ struct LaneHeader: View {
                 .frame(width: 18)
             Name(text: lane.name, isEditing: $isRenaming) { document.rename(lane.item, to: $0) }
             Spacer(minLength: 4)
-            if let type = lane.item[.stemType].flatMap({ type in StemType.all.first { $0.id == type } }) {
-                Image(systemName: type.icon).foregroundStyle(.secondary).help("Uses the colour of \(type.name)")
+            // Beside its stem it doesn't need saying.
+            if document.place(of: lane) == .top,
+                let type = lane.item[.stemType].flatMap({ type in StemType.all.first { $0.id == type } })
+            {
+                StemIcon.image(type.icon).foregroundStyle(.secondary)
+                    .help("Goes with \(type.name), which this song doesn't have")
             }
-            if place < 9 {
-                Text("\(place + 1)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    .help("Press \(place + 1) to add a marker here")
+            if number <= 9 {
+                Text("\(number)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    .help("Press \(number) to add a marker here")
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.leading, indent).padding(.trailing, 10)
         .frame(maxHeight: .infinity)
         .background(lane.id == document.chosenLane ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear))
         .contentShape(Rectangle())
@@ -376,14 +435,16 @@ struct LaneHeader: View {
                     }
                 }
             }
-            Menu("Use a Stem's Colour") {
+            Menu("Link to Stem") {
+                Button("None") { document.unlink(lane) }.disabled(lane.item[.stemType] == nil)
+                Divider()
                 ForEach(StemType.all, id: \.id) { type in
-                    Button(type.name, systemImage: type.icon) { document.follow(type, lane: lane) }
+                    Button(type.name, stem: type.icon) { document.follow(type, lane: lane) }
                 }
             }
             Divider()
-            Button("Move Up") { document.move(lane, by: -1) }.disabled(place == 0)
-            Button("Move Down") { document.move(lane, by: 1) }.disabled(place == document.lanes.count - 1)
+            Button("Move Up") { document.move(lane, by: -1) }.disabled(lane.id == group.first?.id)
+            Button("Move Down") { document.move(lane, by: 1) }.disabled(lane.id == group.last?.id)
             Divider()
             Button("Remove Lane from All Songs", role: .destructive) { document.remove(lane.item) }
         }

@@ -15,7 +15,7 @@ public struct GrandMA3: Sendable {
 
     /// What a lane becomes.
     public enum Style: String, CaseIterable, Sendable {
-        /// A cue for each marker, in a sequence for the song.
+        /// A cue for each marker, in a sequence for the song and lane.
         case cues
         /// One cue fired by each marker, in a sequence all songs share: a kick.
         case hits
@@ -93,7 +93,9 @@ public struct GrandMA3: Sendable {
     /// Looks up what's there. Things are matched by name, so sending a song
     /// again changes what was sent before. A slot is 1 to 8, or 0 for the
     /// selected one.
-    public func plan(_ sheet: SongSheet, styles: [String: Style], slot: Int) async throws -> Plan {
+    ///
+    /// `sections` makes the sections a sequence too, named after the song.
+    public func plan(_ sheet: SongSheet, sections: Bool, styles: [String: Style], slot: Int) async throws -> Plan {
         let name = Self.tidy(sheet.name)
         async let info = about()
         async let timecodes: Timecodes = get("timecodes")
@@ -106,7 +108,7 @@ public struct GrandMA3: Sendable {
             name: name, offsetSeconds: sheet.start?.seconds ?? 0, slot: slot,
             durationSeconds: sheet.length.seconds, frameReadout: Self.readout(sheet.rate))
         plan.sections = sheet.sections
-        for var track in Self.tracks(sheet, styles: styles) {
+        for var track in Self.tracks(sheet, sections: sections, styles: styles) {
             if let sequence = known.first(where: { $0.name == track.sequence }) {
                 track.number = sequence.no
                 let own: Sequence = try await get("sequences/\(sequence.no)")
@@ -124,39 +126,48 @@ public struct GrandMA3: Sendable {
         return plan
     }
 
-    /// The lanes that have a style, with their cues and events.
-    static func tracks(_ sheet: SongSheet, styles: [String: Style]) -> [Track] {
-        sheet.lanes.compactMap { lane in
-            guard let style = styles[lane.name], !lane.markers.isEmpty else { return nil }
-            let markers = lane.markers.sorted { $0.time < $1.time }
-            switch style {
-            case .hits:
-                var track = Track(lane: lane.name, sequence: tidy(lane.name))
-                track.newCues = [.init(number: 1, name: tidy(lane.name))]
-                track.events = markers.map { .init(time: $0.time.seconds, cue: 1) }
-                return track
-            case .cues:
-                var track = Track(lane: lane.name, sequence: tidy("\(sheet.name) \(lane.name)"))
-                for (marker, number) in zip(markers, numbers(for: markers.map(\.number))) {
-                    let name = marker.name.isEmpty ? "Cue \(key(number))" : tidy(marker.name)
-                    // the same number twice is the same cue, fired again
-                    if !track.newCues.contains(where: { $0.number == number }) {
-                        track.newCues.append(.init(number: number, name: name))
-                    }
-                    track.events.append(.init(time: marker.time.seconds, cue: number))
+    /// The sections, and the lanes that have a style, with their cues and events.
+    static func tracks(_ sheet: SongSheet, sections: Bool, styles: [String: Style]) -> [Track] {
+        var master: [Track] = []
+        if sections, !sheet.sections.isEmpty {
+            let own = sheet.sections.map { CueNumber.read($0.number) == nil ? "" : $0.number }
+            let markers = zip(sheet.sections, CueNumber.fill(own)).map { section, number in
+                SongSheet.Marker(number: number, name: section.name, time: section.time)
+            }
+            master = [track(of: .init(name: "Sections", markers: markers), .cues, sequence: tidy(sheet.name))]
+        }
+        return master
+            + sheet.lanes.compactMap { lane in
+                guard let style = styles[lane.name], !lane.markers.isEmpty else { return nil }
+                let name = style == .hits ? lane.name : "\(sheet.name) \(lane.name)"
+                return track(of: lane, style, sequence: tidy(name))
+            }
+    }
+
+    private static func track(of lane: SongSheet.Lane, _ style: Style, sequence: String) -> Track {
+        let markers = lane.markers.sorted { $0.time < $1.time }
+        var track = Track(lane: lane.name, sequence: sequence)
+        switch style {
+        case .hits:
+            track.newCues = [.init(number: 1, name: tidy(lane.name))]
+            track.events = markers.map { .init(time: $0.time.seconds, cue: 1) }
+        case .cues:
+            for (marker, number) in zip(markers, numbers(for: markers.map(\.number))) {
+                let name = marker.name.isEmpty ? "Cue \(key(number))" : tidy(marker.name)
+                // the same number twice is the same cue, fired again
+                if !track.newCues.contains(where: { $0.number == number }) {
+                    track.newCues.append(.init(number: number, name: name))
                 }
-                return track
+                track.events.append(.init(time: marker.time.seconds, cue: number))
             }
         }
+        return track
     }
 
     /// The cue numbers for some markers: their own if they have ones grandMA3
     /// can use, and the next free whole one if not.
     static func numbers(for own: [String]) -> [Double] {
-        let known = own.map { text -> Double? in
-            guard let number = Double(text), (0.001...9999.999).contains(number) else { return nil }
-            return (number * 1000).rounded() / 1000
-        }
+        let known = own.map(CueNumber.read)
         let taken = Set(known.compactMap(\.self))
         var last = 0.0
         return known.map { own in
@@ -181,7 +192,7 @@ public struct GrandMA3: Sendable {
     }
 
     /// 5, or 5.25: a number as it's written.
-    static func key(_ number: Double) -> String { String(format: "%.7g", (number * 1000).rounded() / 1000) }
+    static func key(_ number: Double) -> String { CueNumber.text(number) }
 
     // MARK: Sending
 

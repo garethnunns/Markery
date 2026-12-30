@@ -97,7 +97,7 @@ private struct SongPlan: View {
                     Text("No Type").tag(String?.none)
                     Divider()
                     ForEach(StemType.all, id: \.id) { type in
-                        Label(type.name, systemImage: type.icon).tag(String?.some(type.id))
+                        Label(type.name, stem: type.icon).tag(String?.some(type.id))
                     }
                 }
                 .labelsHidden().frame(width: 160)

@@ -39,7 +39,7 @@ final class SectionsView: TimelinePart, NSMenuItemValidation {
             guard end - left > 12 else { continue }
             let style = NSMutableParagraphStyle()
             style.lineBreakMode = .byTruncatingTail
-            (section.name as NSString).draw(
+            (section.label as NSString).draw(
                 in: NSRect(x: left, y: 5, width: end - left - 4, height: 15),
                 withAttributes: [
                     .font: NSFont.systemFont(ofSize: 11, weight: isChosen ? .semibold : .regular),
@@ -98,8 +98,9 @@ final class SectionsView: TimelinePart, NSMenuItemValidation {
     private func edit(_ section: SongSection) {
         let start = max(0, view.x(section.time.seconds))
         showDetails(at: NSRect(x: start, y: 2, width: 20, height: bounds.height - 4)) { close in
-            Details(name: section.name, time: section.time, close: close) { [document] in
-                document.change(section, name: $0.name, time: $0.time == section.time ? nil : $0.time)
+            Details(name: section.name, time: section.time, number: section.number, close: close) { [document] in
+                document.change(
+                    section, name: $0.name, number: $0.number, time: $0.time == section.time ? nil : $0.time)
             }
         }
     }
@@ -160,7 +161,7 @@ final class SectionsView: TimelinePart, NSMenuItemValidation {
     override func accessibilityChildren() -> [Any]? {
         places.filter { $0.end > 0 && $0.start < bounds.width }.map { section, start, end in
             element(
-                "\(section.name.isEmpty ? "Section" : section.name), \(text(section.time))",
+                "\(section.name.isEmpty ? "Section" : section.name), cue \(section.number), \(text(section.time))",
                 NSRect(x: max(0, start), y: 0, width: min(end, bounds.width) - max(0, start), height: bounds.height))
         }
     }

@@ -43,7 +43,8 @@ struct SongView: View {
                         StemRow(document: document, stem: stem)
                         Divider()
                     }
-                    lanes
+                    LaneRows(document: document, place: .top)
+                    addLane
                     Divider()
                     if document.stems.isEmpty {
                         ContentUnavailableView(
@@ -55,15 +56,14 @@ struct SongView: View {
                     ForEach(document.stemRows) { row in
                         switch row {
                         case .stem(let stem):
-                            StemRow(document: document, stem: stem)
-                            Divider()
+                            stemRow(stem)
                         case .drums(let stems):
                             DrumsRow(document: document, stems: stems)
+                            LaneRows(document: document, place: .drums, indent: 26)
                             Divider()
                             if !document.foldsDrums {
                                 ForEach(stems) { stem in
-                                    StemRow(document: document, stem: stem, isInGroup: true)
-                                    Divider()
+                                    stemRow(stem, isInGroup: true)
                                 }
                             }
                         }
@@ -88,35 +88,38 @@ struct SongView: View {
         }
     }
 
-    private var lanes: some View {
-        HStack(alignment: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                ForEach(Array(document.lanes.enumerated()), id: \.element.id) { place, lane in
-                    LaneHeader(document: document, lane: lane, place: place).frame(height: LanesView.rowHeight)
+    private var addLane: some View {
+        HStack(spacing: 0) {
+            Menu {
+                Button("New Lane") { document.addLane() }
+                Divider()
+                ForEach(StemType.all.filter { $0 != .timecode }, id: \.id) { type in
+                    Button(type.name, stem: type.icon) { document.addLane(following: type) }
                 }
-                Menu {
-                    Button("New Lane") { document.addLane() }
-                    Divider()
-                    ForEach(StemType.all, id: \.id) { type in
-                        Button(type.name, systemImage: type.icon) { document.addLane(following: type) }
-                    }
-                } label: {
-                    Label("Add Lane", systemImage: "plus")
-                } primaryAction: {
-                    document.addLane()
+            } label: {
+                Label("Add Lane", systemImage: "plus")
+            } primaryAction: {
+                document.addLane()
+            }
+            .menuStyle(.button).buttonStyle(.borderless).controlSize(.small).fixedSize()
+            .padding(.horizontal, 10).frame(width: Self.headerWidth, alignment: .leading)
+            .disabled(!document.canEdit)
+            HStack {
+                if document.lanes.isEmpty {
+                    Text("Press M to add a marker at the playhead.").font(.callout).foregroundStyle(.secondary)
                 }
-                .menuStyle(.button).buttonStyle(.borderless).controlSize(.small).fixedSize()
-                .padding(.horizontal, 10).frame(maxWidth: .infinity, alignment: .leading)
-                .frame(height: 26).disabled(!document.canEdit)
+                Spacer()
             }
-            .frame(width: Self.headerWidth)
-            if document.lanes.isEmpty {
-                Text("Press M to add a marker at the playhead.").font(.callout).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity).frame(height: 26)
-            } else {
-                Lanes(document: document).frame(height: Double(document.lanes.count) * LanesView.rowHeight)
-            }
+            .padding(.leading, 10)
         }
+        .frame(height: 26)
+    }
+
+    /// A stem, and the lanes that go with it.
+    @ViewBuilder private func stemRow(_ stem: Document.Stem, isInGroup: Bool = false) -> some View {
+        StemRow(document: document, stem: stem, isInGroup: isInGroup)
+        LaneRows(document: document, place: .stem(stem.id), indent: isInGroup ? 42 : 26)
+        Divider()
     }
 }
 
@@ -297,7 +300,7 @@ private struct StemRow: View {
     /// All on one line, with no solo: it isn't part of the mix.
     private var timecodeHeader: some View {
         HStack(spacing: 6) {
-            Image(systemName: stem.icon).foregroundStyle(colour).frame(width: 18)
+            StemIcon.image(stem.icon).foregroundStyle(colour).frame(width: 18)
             Name(text: stem.name, isEditing: $isRenaming) { document.rename(stem.track, to: $0) }
             Spacer(minLength: 4)
             fader.frame(width: 70).help("\(Fader.text(moving.map(Fader.gain) ?? stem.gain)) dB")
@@ -333,7 +336,7 @@ private struct StemRow: View {
     private var fullHeader: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Image(systemName: stem.icon).foregroundStyle(colour).frame(width: 18)
+                StemIcon.image(stem.icon).foregroundStyle(colour).frame(width: 18)
                 Name(text: stem.name, isEditing: $isRenaming) { document.rename(stem.track, to: $0) }
                 Spacer(minLength: 4)
                 mute
@@ -402,11 +405,17 @@ private struct StemRow: View {
             Button("None") { document.setType(nil, of: stem) }
             Divider()
             ForEach(StemType.all, id: \.id) { type in
-                Button(type.name, systemImage: type.icon) { document.setType(type, of: stem) }
+                Button(type.name, stem: type.icon) { document.setType(type, of: stem) }
             }
         }
         .disabled(!document.canEdit)
         if !stem.isTimecode {
+            Button("Add Marker Lane") {
+                if let type = StemType.all.first(where: { $0.id == stem.type?.id }) {
+                    document.addLane(following: type)
+                }
+            }
+            .disabled(!document.canEdit || stem.type == nil)
             Button("Markers from Transients…") {
                 document.findTransients(in: [stem], name: stem.name, type: stem.type?.id)
             }

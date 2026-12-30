@@ -6,7 +6,7 @@ public struct StemType: Hashable, Sendable {
     /// The same in all projects, so two people adding Kick add the same one.
     public let id: String
     public let name: String
-    /// An SF Symbol.
+    /// An SF Symbol, or `snare` or `hihat`, which Markery draws itself.
     public let icon: String
     /// How it's written in file names, in lower case, the words apart.
     let words: [String]
@@ -26,10 +26,11 @@ public struct StemType: Hashable, Sendable {
             "drums", "Drums", "square.grid.2x2",
             ["drums", "drum", "drm", "drms", "kit", "perc", "percussion", "beat", "beats"]),
         StemType("kick", "Kick", "circle.circle", ["kick", "kicks", "kik", "kck", "bd", "bass drum"]),
-        StemType("snare", "Snare", "circle.grid.cross", ["snare", "snares", "snr", "sd", "clap", "claps"]),
+        StemType("snare", "Snare", "snare", ["snare", "snares", "snr", "sd"]),
+        StemType("clap", "Clap", "hands.clap", ["clap", "claps", "clp"]),
         StemType("toms", "Toms", "circle.grid.2x1", ["toms", "tom", "floor tom", "rack tom"]),
         StemType(
-            "hihat", "Hihat", "circle.bottomhalf.filled", ["hihat", "hihats", "hi hat", "hi hats", "hat", "hats", "hh"]),
+            "hihat", "Hihat", "hihat", ["hihat", "hihats", "hi hat", "hi hats", "hat", "hats", "hh"]),
         StemType(
             "crash", "Crash", "sparkle",
             ["crash", "crashes", "cymbal", "cymbals", "overheads", "overhead", "oh", "ride"]),
@@ -53,7 +54,7 @@ public struct StemType: Hashable, Sendable {
     ]
 
     /// The parts of a drum kit, in the order they're shown.
-    public static let kit = ["drums", "kick", "snare", "toms", "hihat", "crash"]
+    public static let kit = ["drums", "kick", "snare", "clap", "toms", "hihat", "crash"]
 
     /// The change that adds it to a project.
     public var change: Change {

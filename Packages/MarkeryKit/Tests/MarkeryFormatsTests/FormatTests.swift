@@ -180,6 +180,35 @@ func sample() -> SongSheet {
     #expect(throws: FormatError.self) { try ReaperWeb.sheet(from: "<html>") }
 }
 
+@Test func sectionsKeepTheirCueNumbers() throws {
+    for numbers in [["5", "7"], ["1", "2.5"]] {
+        var sheet = sample()
+        for place in 0..<2 { sheet.sections[place].number = numbers[place] }
+        let reaper = try SongSheet(reaper: sheet.reaper(), at: URL(filePath: "/tmp/One.rpp"))
+        #expect(reaper.sections == sheet.sections)
+        // a region in another lane doesn't take one of theirs
+        #expect(reaper.lanes.map(\.name) == ["Lighting", "Video"])
+        let table = try SongSheet(csv: sheet.csv(.seconds), name: "One", rate: .fps25)
+        #expect(table.sections == sheet.sections)
+    }
+}
+
+@Test func hitsGetLanesOfTheirOwn() throws {
+    let names = [
+        (1, 0.5, "AB_Verse 1", 2), (2, 1.0, "AB_Snare", 1), (3, 2.0, "AB_Snare", 1), (4, 3.0, "AB_Snare-Build", 1),
+        (5, 3.5, "AB_Snare-Build", 1), (6, 4.0, "AB_Drop", 2), (7, 5.0, "AB_Clap", 1), (8, 6.0, "AB_Clap", 1),
+        (9, 7.0, "AB_Clap", 1), (10, 8.0, "AB_Clap", 1), (11, 9.0, "Snare fill, watch out", 1), (12, 9.5, "Snare 2", 1),
+    ]
+    let markers = names.map { "  MARKER \($0.0) \($0.1) \"\($0.2)\" 0 0 1 B \"\" 0 \($0.3)" }
+    let text = (["<REAPER_PROJECT 0.1", "  RULERLANE 1 0 Snare", "  RULERLANE 2 0 Master"] + markers + [">"])
+        .joined(separator: "\n")
+    let sheet = try SongSheet(reaper: text, at: URL(filePath: "/tmp/AB.rpp"))
+    #expect(sheet.sections.map(\.name) == ["Verse 1", "Drop"] && sheet.sections[0].end == seconds(4))
+    #expect(sheet.lanes.map(\.name) == ["Snare", "Snare Build", "Clap"])
+    #expect(sheet.lanes.map(\.markers.count) == [4, 2, 4])
+    #expect(sheet.lanes[0].markers.map(\.name) == ["", "", "Snare fill, watch out", "Snare 2"])
+}
+
 @Test func barsAreFoundAgain() {
     let map = TempoMap(sample().tempo)
     for time in stride(from: 0.0, to: 40, by: 0.37) {

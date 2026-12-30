@@ -46,30 +46,46 @@ extension Document {
 
     func newLane(following type: StemType? = nil, name: String? = nil) -> (String, [Change]) {
         let lane = Change(new: .lane)
+        let name = type?.name ?? name ?? (lanes.isEmpty ? "Cues" : "Lane \(lanes.count + 1)")
         let colour = type == nil ? Colours.lanes[lanes.count % Colours.lanes.count].1 : nil
         return (
             lane.id,
             [
-                lane.setting(.name, type?.name ?? name ?? (lanes.isEmpty ? "Cues" : "Lane \(lanes.count + 1)"))
+                lane.setting(.name, unused(name))
                     .setting(.colour, colour).setting(.stemType, type?.id)
                     .setting(.order, Order.between(lanes.last?.item[.order], nil))
             ]
         )
     }
 
+    /// "Snare 2", if there's a Snare.
+    func unused(_ name: String) -> String {
+        let taken = Set(lanes.map { $0.name.lowercased() })
+        guard taken.contains(name.lowercased()) else { return name }
+        return (2...).lazy.map { "\(name) \($0)" }.first { !taken.contains($0.lowercased()) }!
+    }
+
     func setColour(_ colour: String, of lane: Lane) {
         edit("Change colour of \(lane.name)", [Change(lane.id).setting(.colour, colour)])
     }
 
-    /// The lane has the stem type's colour from now on, whatever that becomes.
+    /// The lane goes with stems of a type from now on, in whatever colour they
+    /// have.
     func follow(_ type: StemType, lane: Lane) {
         edit("Link \(lane.name) to \(type.name)", [Change(lane.id).setting(.colour, nil).setting(.stemType, type.id)])
     }
 
+    /// It stays the colour it was.
+    func unlink(_ lane: Lane) {
+        edit("Unlink \(lane.name)", [Change(lane.id).setting(.colour, lane.colour).setting(.stemType, nil)])
+    }
+
+    /// Up or down among those it's shown with.
     func move(_ lane: Lane, by places: Int) {
-        guard let from = lanes.firstIndex(where: { $0.id == lane.id }) else { return }
-        let to = from + places
-        guard lanes.indices.contains(to) else { return }
+        let group = lanes(at: place(of: lane))
+        guard let from = group.firstIndex(where: { $0.id == lane.id }), group.indices.contains(from + places),
+            let to = lanes.firstIndex(where: { $0.id == group[from + places].id })
+        else { return }
         let order = { (place: Int) in
             self.lanes.indices.contains(place) ? self.lanes[place].item[.order] : nil
         }

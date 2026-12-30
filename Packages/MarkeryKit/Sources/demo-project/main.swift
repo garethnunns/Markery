@@ -100,7 +100,7 @@ struct Song {
     let start: String
     var map: TempoMap
     let bars: Int
-    var sections: [(bar: Int, name: String)]
+    var sections: [(bar: Int, beat: Double, name: String)]
     /// The lane, bar, beat, name and how many beats long.
     var cues: [(lane: String, bar: Int, beat: Int, name: String, length: Double)]
     var notes: [(bar: Int?, text: String)]
@@ -130,12 +130,11 @@ let drop = climb + 8 * 4 * 60 * 2 / (124 + 134.0)
 let lanterns = Song(
     name: "Paper Lanterns", start: "01:00:00:00",
     map: TempoMap([tempo(1, 124, 4), tempo(climb, 124, ramps: true), tempo(drop, 134)]), bars: 48,
-    sections: [(1, "Intro"), (9, "Verse"), (17, "Chorus"), (25, "Build"), (33, "Drop"), (45, "Outro")],
+    sections: [
+        (1, 0, "Intro"), (5, 0, "Beat In"), (9, 0, "Verse"), (17, 0, "Chorus"), (21, 0, "Chorus Lift"),
+        (25, 0, "Build"), (32, 3, "Blackout"), (33, 0, "Drop"), (41, 0, "Drop 2"), (45, 0, "Outro"),
+    ],
     cues: [
-        ("Lighting", 1, 0, "Preset", 0), ("Lighting", 5, 0, "Hats in", 0), ("Lighting", 9, 0, "Verse", 0),
-        ("Lighting", 17, 0, "Chorus", 0), ("Lighting", 21, 0, "Chorus lift", 0), ("Lighting", 25, 0, "Build", 32),
-        ("Lighting", 32, 3, "Blackout", 0), ("Lighting", 33, 0, "Drop", 0), ("Lighting", 41, 0, "Drop 2", 0),
-        ("Lighting", 45, 0, "Outro", 0), ("Lighting", 48, 3, "Out", 0),
         ("Vocals", 9, 0, "Vocal in", 0), ("Vocals", 17, 0, "Hook", 0), ("Vocals", 33, 0, "Hook, up an octave", 0),
         ("Video", 1, 0, "Night sky", 0), ("Video", 17, 0, "Lanterns rise", 16), ("Video", 25, 0, "Countdown", 32),
         ("Video", 33, 0, "Fireworks", 16), ("Video", 45, 0, "Fade to stars", 16),
@@ -146,15 +145,16 @@ let lanterns = Song(
     ])
 let harbour = Song(
     name: "Harbour Lights", start: "02:00:00:00", map: TempoMap([tempo(0.5, 84, 6, 8)]), bars: 24,
-    sections: [(1, "Intro"), (5, "Verse"), (13, "Chorus"), (21, "Outro")],
+    sections: [(1, 0, "Intro"), (5, 0, "Verse"), (13, 0, "Chorus"), (21, 0, "Outro")],
     cues: [
-        ("Lighting", 1, 0, "Blue wash", 0), ("Lighting", 5, 0, "Verse", 0), ("Lighting", 13, 0, "Chorus", 0),
-        ("Lighting", 21, 0, "Fade", 24), ("Video", 5, 0, "Harbour", 0),
+        ("Video", 5, 0, "Harbour", 0)
     ],
     notes: [(nil, "In 6/8, so there are six beats to a bar.")])
 
-func makeLanterns() throws {
+/// Gives when each hit of the drums is, by its lane.
+func makeLanterns() throws -> [(lane: String, time: Double)] {
     let song = lanterns
+    var hits: [(lane: String, time: Double)] = []
     let chords = [[57, 60, 64, 67], [53, 57, 60, 64], [48, 55, 60, 64], [55, 59, 62, 67]]
     var (kick, snare, hats, bass, keys, lead): ([Voice], [Voice], [Voice], [Voice], [Voice], [Voice]) =
         ([], [], [], [], [], [])
@@ -165,10 +165,12 @@ func makeLanterns() throws {
         for beat in 0..<4 where !(isLast && beat == 3) {
             let at = song.time(bar, Double(beat))
             if (5...24).contains(bar) || (33...44).contains(bar) {
+                hits.append(("Kick", at))
                 kick.append(
                     Voice(start: at, length: 0.35) { sine(48 * $0 + 7 * (1 - exp(-$0 * 32))) * exp(-$0 * 9) * 1.2 })
             }
             if beat % 2 == 1, (9...24).contains(bar) || (33...44).contains(bar) {
+                hits.append(("Snare", at))
                 snare.append(
                     Voice(start: at, length: 0.3) {
                         noise($0) * exp(-$0 * 17) * 0.6 + sine(190 * $0) * exp(-$0 * 25) * 0.5
@@ -176,11 +178,13 @@ func makeLanterns() throws {
             }
             // a roll that gets closer together through the build
             if (25...32).contains(bar) {
-                let hits = bar < 29 ? 1 : bar < 31 ? 2 : 4
-                for hit in 0..<hits {
+                let each = bar < 29 ? 1 : bar < 31 ? 2 : 4
+                for hit in 0..<each {
+                    let time = song.time(bar, Double(beat) + Double(hit) / Double(each))
+                    hits.append(("Snare Build", time))
                     snare.append(
                         Voice(
-                            start: song.time(bar, Double(beat) + Double(hit) / Double(hits)), length: 0.14,
+                            start: time, length: 0.14,
                             level: 0.25 + Double(bar - 25) * 0.08
                         ) { noise($0) * exp(-$0 * 26) })
                 }
@@ -243,6 +247,7 @@ func makeLanterns() throws {
     try write(
         before + short + gap + timecode("01:10:00:00", seconds: song.length - song.time(33)),
         "01 \(song.name)/\(song.name) - LTC")
+    return hits
 }
 
 func makeHarbour() throws {
@@ -281,7 +286,7 @@ func makeHarbour() throws {
 
 // MARK: The project
 
-try makeLanterns()
+let hits = try makeLanterns()
 try makeHarbour()
 
 let file = try ProjectFile.create(
@@ -297,7 +302,8 @@ let list = file.project.all(.list).first?.id
 _ = try file.perform(plan, into: list) { _ in }
 
 let lanes = [
-    ("Lighting", Colours.lanes[0].1, String?.none), ("Vocals", nil, "vocals"), ("Video", Colours.lanes[3].1, nil),
+    ("Video", Colours.lanes[3].1, String?.none), ("Kick", nil, "kick"), ("Snare", nil, "snare"),
+    ("Snare Build", Colours.lanes[4].1, "snare"), ("Vocals", nil, "vocals"),
 ].map { name, colour, type in
     (name, Change(new: .lane).setting(.name, name).setting(.colour, colour).setting(.stemType, type))
 }
@@ -312,12 +318,13 @@ for song in [lanterns, harbour] {
     for point in song.map.points { changes.append(point.setting(Change(new: .tempo).setting(.song, item.id))) }
     for (i, section) in song.sections.enumerated() {
         changes.append(
-            Change(new: .section).setting(.song, item.id).setting(.time, Ticks(seconds: song.time(section.bar)))
-                .setting(.name, section.name).setting(.colour, Colours.lanes[i % Colours.lanes.count].1))
+            Change(new: .section).setting(.song, item.id).setting(
+                .time, Ticks(seconds: song.time(section.bar, section.beat))
+            )
+            .setting(.name, section.name).setting(.number, "\(i + 1)").setting(
+                .colour, Colours.lanes[i % Colours.lanes.count].1))
     }
-    var numbers: [String: Int] = [:]
     for cue in song.cues {
-        numbers[cue.lane, default: 0] += 1
         let time = song.time(cue.bar, Double(cue.beat))
         let length =
             cue.length * 60 / (song.map.bpm(at: time) ?? 120) * 4
@@ -325,8 +332,12 @@ for song in [lanterns, harbour] {
         changes.append(
             Change(new: .marker).setting(.song, item.id).setting(.lane, lanes.first { $0.0 == cue.lane }!.1.id)
                 .setting(.time, Ticks(seconds: time)).setting(.name, cue.name)
-                .setting(.number, cue.lane == "Lighting" ? "\(numbers[cue.lane]!)" : nil)
                 .setting(.length, length > 0 ? Ticks(seconds: length) : nil))
+    }
+    for hit in song.name == lanterns.name ? hits : [] {
+        changes.append(
+            Change(new: .marker).setting(.song, item.id).setting(.lane, lanes.first { $0.0 == hit.lane }!.1.id)
+                .setting(.time, Ticks(seconds: hit.time)))
     }
     for note in song.notes {
         changes.append(

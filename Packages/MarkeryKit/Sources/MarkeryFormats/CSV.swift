@@ -131,7 +131,9 @@ extension SongSheet {
             let isRegion = cell(.id).first == "R" || cell(.lane).lowercased() == "section"
             if isRegion, cell(.lane).isEmpty || cell(.lane).lowercased().hasPrefix("section") {
                 sections.append(
-                    Section(name: cell(.name), colour: colour, time: time, end: time + (length ?? Ticks(0))))
+                    Section(
+                        number: cell(.number), name: cell(.name), colour: colour, time: time,
+                        end: time + (length ?? Ticks(0))))
                 continue
             }
             let lane = cell(.lane).isEmpty ? "Markers" : cell(.lane)
@@ -222,7 +224,9 @@ extension SongSheet {
                 section.time,
                 [
                     "R\(place + 1)", section.name, text(section.time), text(section.end),
-                    text(section.end - section.time, isLength: true), Self.plain(section.colour), "Section", "", "",
+                    text(section.end - section.time, isLength: true), Self.plain(section.colour), "Section",
+                    section.number,
+                    "",
                 ]
             )
         }

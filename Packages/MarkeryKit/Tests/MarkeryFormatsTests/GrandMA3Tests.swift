@@ -17,11 +17,13 @@ import Testing
         .init(
             name: "Kick", markers: [.init(name: "", time: Ticks(seconds: 1)), .init(name: "", time: Ticks(seconds: 2))])
     )
-    let tracks = GrandMA3.tracks(sheet, styles: ["Lighting": .cues, "Kick": .hits])
-    #expect(tracks.map(\.sequence) == ["Paper Lanterns Lighting", "Kick"])
-    #expect(tracks[0].newCues.map(\.name) == ["House out", "Say 'go'", "It's `all` 'three'"])
-    #expect(tracks[0].events.map(\.time) == [0.5, 3, 11] && tracks[1].events.map(\.cue) == [1, 1])
-    #expect(tracks[1].newCues == [.init(number: 1, name: "Kick")])
+    let tracks = GrandMA3.tracks(sheet, sections: true, styles: ["Lighting": .cues, "Kick": .hits])
+    #expect(tracks.map(\.sequence) == ["Paper Lanterns", "Paper Lanterns Lighting", "Kick"])
+    #expect(tracks[0].newCues == [.init(number: 1, name: "Intro"), .init(number: 2, name: "Verse 1")])
+    #expect(tracks[0].events == [.init(time: 0, cue: 1), .init(time: 11, cue: 2)])
+    #expect(tracks[1].newCues.map(\.name) == ["House out", "Say 'go'", "It's `all` 'three'"])
+    #expect(tracks[1].events.map(\.time) == [0.5, 3, 11] && tracks[2].events.map(\.cue) == [1, 1])
+    #expect(tracks[2].newCues == [.init(number: 1, name: "Kick")])
 }
 
 @Test func addresses() {
@@ -50,7 +52,7 @@ import Testing
         return try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
     }
 
-    let first = try await desk.plan(sheet, styles: styles, slot: 1)
+    let first = try await desk.plan(sheet, sections: true, styles: styles, slot: 1)
     #expect(first.number == nil && first.tracks.allSatisfy { $0.number == nil && $0.key == nil })
     let clock = ContinuousClock()
     print("sent in \(try await clock.measure { try await desk.send(first) })")
@@ -58,24 +60,24 @@ import Testing
     // again, with one renamed, one added and one gone
     sheet.lanes[0].markers[0].name = "Blackout"
     sheet.lanes[0].markers[2].number = "4"
-    let second = try await desk.plan(sheet, styles: styles, slot: 1)
+    let second = try await desk.plan(sheet, sections: true, styles: styles, slot: 1)
     let number = try #require(second.number)
     let sequences = second.tracks.compactMap(\.number)
     print("timecode \(number), sequences \(sequences)")
-    #expect(second.oldEvents == 1_203 && sequences.count == 2 && second.tracks.allSatisfy { $0.key != nil })
-    #expect(second.tracks[0].renamed == [.init(number: 1, name: "Blackout")])
-    #expect(second.tracks[0].newCues.map(\.number) == [4])
+    #expect(second.oldEvents == 1_205 && sequences.count == 3 && second.tracks.allSatisfy { $0.key != nil })
+    #expect(second.tracks[1].renamed == [.init(number: 1, name: "Blackout")])
+    #expect(second.tracks[1].newCues.map(\.number) == [4])
     print("sent again in \(try await clock.measure { try await desk.send(second) })")
 
     let timecode = try await call("GET", "timecodes/\(number)")
     #expect(timecode["offsetSeconds"] as? Double == 3_600 && timecode["name"] as? String == mark)
     let events =
-        try await call("GET", "timecodes/\(number)/tracks/\(second.tracks[0].key!)/events")["events"]
+        try await call("GET", "timecodes/\(number)/tracks/\(second.tracks[1].key!)/events")["events"]
         as? [[String: Any]]
     #expect(events?.compactMap { $0["timeSeconds"] as? Double }.map { ($0 * 100).rounded() } == [50, 300, 1_100])
     #expect(events?.compactMap { ($0["cue"] as? [String: Any])?["name"] as? String }.first == "Blackout")
-    let third = try await desk.plan(sheet, styles: styles, slot: 1)
-    #expect(third.oldEvents == 1_203 && third.tracks.allSatisfy { $0.newCues.isEmpty && $0.renamed.isEmpty })
+    let third = try await desk.plan(sheet, sections: true, styles: styles, slot: 1)
+    #expect(third.oldEvents == 1_205 && third.tracks.allSatisfy { $0.newCues.isEmpty && $0.renamed.isEmpty })
     let markers = try await call("GET", "timecodes/\(number)/tracks/1.1/events")["events"] as? [[String: Any]]
     #expect(markers?.compactMap { $0["name"] as? String } == ["Intro", "Verse 1"])
     #expect(markers?.compactMap { $0["durationSeconds"] as? Double } == [11, 49])
@@ -88,5 +90,5 @@ import Testing
         }
         _ = try await call("DELETE", "show/DataPools/1/\(path)")
     }
-    #expect(try await desk.plan(sheet, styles: styles, slot: 1).number == nil)
+    #expect(try await desk.plan(sheet, sections: true, styles: styles, slot: 1).number == nil)
 }

@@ -17,6 +17,9 @@ struct MarkerRow: Equatable, Identifiable {
     let timecode: String
     let lane: String
 
+    /// One with no name is called what its lane is: a snare.
+    var shownName: String { name.isEmpty ? lane : name }
+
     enum Column: String, CaseIterable {
         case colour, number, name, bar, time, timecode, length, lane
 
@@ -68,7 +71,8 @@ struct MarkerRow: Equatable, Identifiable {
         case .length:
             a.length < b.length ? .orderedAscending : a.length == b.length ? .orderedSame : .orderedDescending
         case .colour: a.colour.compare(b.colour)
-        case .number, .name, .lane: a.text(column).localizedStandardCompare(b.text(column))
+        case .name: a.shownName.localizedStandardCompare(b.shownName)
+        case .number, .lane: a.text(column).localizedStandardCompare(b.text(column))
         }
     }
 }
@@ -87,7 +91,7 @@ extension Document {
         if showsSections {
             rows += sections.map {
                 MarkerRow(
-                    id: $0.id, isSection: true, colour: $0.colour, name: $0.name, time: $0.time,
+                    id: $0.id, isSection: true, colour: $0.colour, number: $0.number, name: $0.name, time: $0.time,
                     length: ($0.end - $0.time).seconds, bar: bar($0.time), timecode: code($0.time), lane: "Section")
             }
         }
@@ -131,7 +135,9 @@ extension Document {
             time = typed
         }
         if let section = sections.first(where: { $0.id == row.id }) {
-            change(section, name: column == .name ? text : nil, time: column == .time ? time : nil)
+            change(
+                section, name: column == .name ? text : nil, number: column == .number ? text : nil,
+                time: column == .time ? time : nil)
         } else if let marker = markers.first(where: { $0.id == row.id }) {
             change(
                 marker, name: column == .name ? text : marker.name,
@@ -343,7 +349,8 @@ final class MarkerTableKeeper: NSObject, NSTableViewDataSource, NSTableViewDeleg
             return image
         }
         let cell = tableView.makeView(withIdentifier: id, owner: nil) as? NSTableCellView ?? Self.cell(id, column)
-        cell.textField?.stringValue = row.text(column)
+        cell.textField?.stringValue = column == .name ? row.shownName : row.text(column)
+        if column == .name { cell.textField?.textColor = row.name.isEmpty ? .tertiaryLabelColor : .labelColor }
         cell.textField?.delegate = self
         return cell
     }
@@ -408,13 +415,16 @@ final class MarkerTableKeeper: NSObject, NSTableViewDataSource, NSTableViewDeleg
     func edit(_ place: Int, _ column: MarkerRow.Column) {
         guard document.canEdit, rows.indices.contains(place) else { return }
         let row = rows[place]
-        let canType = column == .name || column == .time || (column == .number && !row.isSection)
+        let canType = [.name, .time, .number].contains(column)
         let column = canType ? column : .name
         let across = table.column(withIdentifier: .init(column.rawValue))
         table.scrollColumnToVisible(across)
         guard let cell = table.view(atColumn: across, row: place, makeIfNecessary: true) as? NSTableCellView,
             let field = cell.textField
         else { return }
+        // without the name of its lane, which isn't its own
+        field.stringValue = row.text(column)
+        field.textColor = .labelColor
         field.isEditable = true
         editing = (row, column)
         isCancelled = false
@@ -442,7 +452,6 @@ final class MarkerTableKeeper: NSObject, NSTableViewDataSource, NSTableViewDeleg
         editing = nil
         field.isEditable = false
         let typed = field.stringValue
-        field.stringValue = row.text(column)
         if !isCancelled, !document.change(row, column, to: typed) { NSSound.beep() }
         showAgain()
     }

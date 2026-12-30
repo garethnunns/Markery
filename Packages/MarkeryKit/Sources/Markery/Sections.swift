@@ -4,10 +4,14 @@ import MarkeryModel
 /// It lasts until the next one, or the end of the song.
 struct SongSection: Identifiable {
     let item: Item
+    /// Its cue number: its own, or the one it has from where it is.
+    let number: String
     let time: Ticks
     let end: Ticks
     var id: String { item.id }
     var name: String { item[.name] ?? "" }
+    /// Its number, then its name.
+    var label: String { name.isEmpty ? number : "\(number)  \(name)" }
     var colour: String { item[.colour] ?? Colours.plain }
     var range: Range<Double> { time.seconds..<max(time, end).seconds }
 
@@ -43,7 +47,7 @@ extension Document {
         let section = Change(new: .section).setting(.song, song.id).setting(.time, time)
             .setting(.name, "Section \(sections.count + 1)")
             .setting(.colour, Colours.lanes[sections.count % Colours.lanes.count].1)
-        edit("Add section", [section])
+        edit("Add section", SongSheet.keepNumbers(of: sections.map(\.item)) + [section])
         if sections.contains(where: { $0.id == section.id }) { chosenSection = section.id }
     }
 
@@ -56,9 +60,14 @@ extension Document {
         return max(first, min(time, max(first, last)))
     }
 
-    func change(_ section: SongSection, name: String? = nil, colour: String? = nil, time: Ticks? = nil) {
+    func change(
+        _ section: SongSection, name: String? = nil, number: String? = nil, colour: String? = nil, time: Ticks? = nil
+    ) {
         var change = Change(section.id)
         if let name { change = change.setting(.name, name.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        if let number = number?.trimmingCharacters(in: .whitespacesAndNewlines), number != section.number {
+            change = change.setting(.number, number.isEmpty ? nil : number)
+        }
         if let colour { change = change.setting(.colour, colour) }
         if let time { change = change.setting(.time, limit(time, of: section)) }
         let what = section.name.isEmpty ? "section" : section.name
@@ -68,7 +77,8 @@ extension Document {
     /// The one before carries on over where it was.
     func removeSection() {
         guard let section = sections.first(where: { $0.id == chosenSection }) else { return }
-        edit("Delete \(section.name.isEmpty ? "section" : section.name)", [.remove(section.id)])
+        let others = SongSheet.keepNumbers(of: sections.map(\.item)).filter { $0.id != section.id }
+        edit("Delete \(section.name.isEmpty ? "section" : section.name)", others + [.remove(section.id)])
     }
 
     func goToSection(_ direction: Int) {

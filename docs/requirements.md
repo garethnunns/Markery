@@ -16,11 +16,11 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Project, then lists, then songs, then markers and cues | Done, with one list |
 | More lists: set lists, or A, B and C lists for DJ shows. A song can be in several. | 0.1 |
 | Import audio, and stems with their type worked out from their name | Done |
-| Stem types with icons: Drums, Kick, Snare, Toms, Hihat, Crash, Bass, Guitar, Keys, Synth, Vocals, Backing Vocals, Timecode | Done |
+| Stem types with icons: Drums, Kick, Snare, Clap, Toms, Hihat, Crash, Bass, Guitar, Keys, Synth, Vocals, Backing Vocals, Timecode | Done |
 | A project's own stem types, added to that list | 0.1. The format has them, the app can't add one yet. |
 | Drums grouped together, and the timecode in a row of its own at the top | Done. The group has mute and solo, with no level of its own. |
 | Video, linked where it is unless it's copied in, and whole show records | 0.4. It can be imported, but not played. |
-| Split stems on the Mac: individual drums, vocals, bass, guitar, keys, synths and other | 0.3 |
+| Split stems: individual drums, vocals, bass, guitar, keys, synths and other, as well as MVSEP does | 0.3, or sooner. How is still to be decided. |
 | Lyrics, transcribed on the Mac if possible | 0.3 |
 | Versions of a song's audio, compared when a new one arrives | 0.4. The format has them. |
 
@@ -28,8 +28,10 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 
 | What | Status |
 | --- | --- |
-| Markers in lanes with colours, which can follow a stem | Done |
-| Sections (Intro, Verse) | Done |
+| Markers in lanes with colours. A lane linked to a stem sits under its waveform, and a stem can have several: a snare, and the fast one in a build. | Done |
+| A marker with no name is listed under its lane's, in grey | Done |
+| Sections (Intro, Verse), numbered as the song's master cue list, to match the master stack in grandMA3 and the sections in Disguise | Done, and sent to grandMA3 as a sequence. Disguise is with the live links. |
+| Subsections (1.1) | Later. A section can have a number like 1.1 already. |
 | Notes, for a moment or the whole song | Done |
 | A list of all the markers and sections, to search, sort, go to and change, as in Reaper's marker manager | Done |
 | Follow the playhead, or leave the timeline where it is | Done |
@@ -121,4 +123,4 @@ None has a version yet, but nothing built before then should rule them out.
 - **Lanes belong to the project**, markers to the song.
 - **The latest change wins**, field by field. The earlier one stays in the history.
 - **No Mac App Store**, as its terms sit badly with the AGPL: a notarised DMG from GitHub, updated with Sparkle.
-- **Models** for splitting stems need their licences checked before they're used. Demucs does drums, bass, vocals and other. No licence was found for the best-known one for separate drums, and guitar, keys and synths need trying before they're promised.
+- **Models** for splitting stems need their licences checked before they're used. Demucs does drums, bass, vocals and other. No licence was found for the best-known one for separate drums, and guitar, keys and synths need trying before they're promised. MVSEP does all of them well, on its own computers.

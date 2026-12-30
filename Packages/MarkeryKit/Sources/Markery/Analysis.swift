@@ -152,7 +152,7 @@ extension Document {
         // The lows of a whole kit are the kick.
         let id = type == "drums" && finding.part == .low ? "kick" : type
         let known = StemType.all.first { $0.id == id }
-        return (known?.name ?? name, known)
+        return (unused(known?.name ?? name), known)
     }
 
     func cancelFinding() {

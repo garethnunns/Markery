@@ -38,14 +38,20 @@ public struct SongSheet: Hashable, Sendable {
     }
 
     public struct Section: Hashable, Sendable {
+        /// Its cue number.
+        public var number = ""
         public var name: String
         public var colour: String?
         public var time: Ticks
         public var end: Ticks
 
-        public init(name: String, colour: String? = nil, time: Ticks, end: Ticks) {
-            (self.name, self.colour, self.time, self.end) = (name, colour, time, end)
+        public init(number: String = "", name: String, colour: String? = nil, time: Ticks, end: Ticks) {
+            (self.number, self.name, self.colour) = (number, name, colour)
+            (self.time, self.end) = (time, end)
         }
+
+        /// Its number, then its name.
+        public var label: String { [number, name].filter { !$0.isEmpty }.joined(separator: " ") }
     }
 
     public struct Stem: Hashable, Sendable {
@@ -99,10 +105,12 @@ extension SongSheet {
         self.length = length
         tempo = TempoMap(project.all(.tempo, of: .song, song.id).compactMap(Tempo.init)).points
         let starts = project.all(.section, of: .song, song.id).filter { $0[.time] != nil }.sorted(by: .time)
+        let numbers = CueNumber.fill(starts.map { $0[.number] ?? "" })
         sections = starts.enumerated().map { place, section in
             let time = section[.time]!
             let next = place + 1 < starts.count ? starts[place + 1][.time]! : max(length, time)
-            return Section(name: section[.name] ?? "", colour: section[.colour], time: time, end: next)
+            return Section(
+                number: numbers[place], name: section[.name] ?? "", colour: section[.colour], time: time, end: next)
         }
         let markers = Dictionary(grouping: project.all(.marker, of: .song, song.id)) { $0[.lane] ?? "" }
         lanes = project.all(.lane).sorted(by: .order).map { lane in
@@ -131,6 +139,16 @@ extension SongSheet {
             stem.isMuted = track[.muted] == true
             stem.isSolo = track[.solo] == true
             return stem
+        }
+    }
+
+    /// Gives sections the numbers they're shown with, so that adding or
+    /// removing one doesn't change the others'.
+    public static func keepNumbers(of sections: [Item]) -> [Change] {
+        let sections = sections.filter { $0[.time] != nil }.sorted(by: .time)
+        let own = sections.map { $0[.number] ?? "" }
+        return zip(sections, zip(own, CueNumber.fill(own))).compactMap { section, number in
+            number.0.isEmpty ? Change(section.id).setting(.number, number.1) : nil
         }
     }
 
@@ -196,8 +214,10 @@ extension SongSheet {
                     id = new
                 } else {
                     last = Order.between(last, nil)
+                    let type = lane.stemType ?? StemType.guess(from: lane.name)?.id
+                    let colour = type == nil ? Colours.lanes[made.count % Colours.lanes.count].1 : nil
                     let new = Change(new: .lane).setting(.name, lane.name).setting(.order, last)
-                        .setting(.colour, lane.colour ?? Colours.lanes[made.count % Colours.lanes.count].1)
+                        .setting(.stemType, type).setting(.colour, lane.colour ?? colour)
                     changes.append(new)
                     made[lane.name.lowercased()] = new.id
                     id = new.id
@@ -219,13 +239,14 @@ extension SongSheet {
         }
         if parts.contains(.sections) {
             let there = project.all(.section, of: .song, song)
-            if replacing { changes += there.map { .remove($0.id) } }
+            changes += replacing ? there.map { .remove($0.id) } : Self.keepNumbers(of: there)
             for (place, section) in sections.enumerated() {
                 let time = section.time + shift
                 guard time >= Ticks(0), replacing || !there.contains(where: { near($0[.time] ?? Ticks(-1), time) })
                 else { continue }
                 changes.append(
                     Change(new: .section).setting(.song, song).setting(.time, time).setting(.name, section.name)
+                        .setting(.number, section.number.isEmpty ? nil : section.number)
                         .setting(.colour, section.colour ?? Colours.lanes[place % Colours.lanes.count].1))
             }
         }
