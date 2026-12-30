@@ -11,14 +11,17 @@ struct SongView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Ruler(document: document)
-                .frame(height: 24)
-                .onGeometryChange(for: Double.self) {
-                    $0.size.width
-                } action: {
-                    document.view.resize($0)
-                }
-                .padding(.leading, Self.headerWidth)
+            HStack(spacing: 0) {
+                SoloSign(document: document).padding(.horizontal, 10)
+                    .frame(width: Self.headerWidth, alignment: .trailing)
+                Ruler(document: document)
+                    .onGeometryChange(for: Double.self) {
+                        $0.size.width
+                    } action: {
+                        document.view.resize($0)
+                    }
+            }
+            .frame(height: 24)
             HStack(spacing: 0) {
                 TempoHeader(document: document).padding(.horizontal, 10).frame(width: Self.headerWidth)
                 TempoStrip(document: document)
@@ -38,14 +41,7 @@ struct SongView: View {
                 Sections(document: document)
             }
             .frame(height: SectionsView.height)
-            if !document.lyrics.isEmpty {
-                HStack(spacing: 0) {
-                    Text("Lyrics").foregroundStyle(.secondary).padding(.horizontal, 10)
-                        .frame(width: Self.headerWidth, alignment: .leading)
-                    LyricsStrip(document: document)
-                }
-                .frame(height: LyricsView.height)
-            }
+            if !document.lyrics.isEmpty, document.sung == nil { lyrics() }
             Divider()
             ScrollView {
                 VStack(spacing: 0) {
@@ -59,7 +55,7 @@ struct SongView: View {
                     if document.stems.isEmpty {
                         ContentUnavailableView(
                             "No Stems", systemImage: "waveform",
-                            description: Text("Drop audio here to add it to this song.")
+                            description: Text("Drop audio here to add it to this track.")
                         )
                         .frame(minHeight: 260)
                     }
@@ -120,7 +116,7 @@ struct SongView: View {
                 }
                 let hidden = document.lanes.filter { document.hiddenLanes.contains($0.id) }
                 if !hidden.isEmpty {
-                    Section("From Other Songs") {
+                    Section("From Other Tracks") {
                         ForEach(hidden) { lane in Button(lane.name) { document.show(lane) } }
                     }
                 }
@@ -144,11 +140,47 @@ struct SongView: View {
         .arranged(.add, in: document)
     }
 
+    private func lyrics(indent: Double = 10) -> some View {
+        HStack(spacing: 0) {
+            Text("Lyrics").foregroundStyle(.secondary).padding(.leading, indent).padding(.trailing, 10)
+                .frame(width: Self.headerWidth, alignment: .leading)
+            LyricsStrip(document: document)
+        }
+        .frame(height: LyricsView.height)
+    }
+
     /// A stem, and the lanes that go with it.
     @ViewBuilder private func stemRow(_ stem: Document.Stem, isInGroup: Bool = false) -> some View {
         StemRow(document: document, stem: stem, isInGroup: isInGroup)
+        if !document.lyrics.isEmpty, document.sung?.id == stem.id { lyrics(indent: 26) }
         LaneRows(document: document, place: .stem(stem.id), indent: isInGroup ? 42 : 26)
         Divider()
+    }
+}
+
+/// Says what's soloed, wherever the stems are scrolled to.
+private struct SoloSign: View {
+    let document: Document
+
+    var body: some View {
+        let soloed = document.stems.filter(\.isSolo)
+        if !soloed.isEmpty {
+            Button {
+                document.unsolo()
+            } label: {
+                HStack(spacing: 4) {
+                    Text("Solo: \(soloed.count == 1 ? soloed[0].name : "\(soloed.count) stems")")
+                        .lineLimit(1).truncationMode(.tail)
+                    Image(systemName: "xmark").font(.caption2.bold())
+                }
+                .font(.caption.bold()).padding(.horizontal, 7).frame(height: 18)
+                .foregroundStyle(Color(hex: Colours.onLit))
+                .background(Color(hex: Colours.solo), in: .rect(cornerRadius: 4))
+            }
+            .buttonStyle(.plain).disabled(!document.canEdit)
+            .help(soloed.count == 1 ? "Turn the solo off" : soloed.map(\.name).formatted(.list(type: .and)))
+            .accessibilityHint("Turns solo off")
+        }
     }
 }
 
@@ -189,9 +221,9 @@ private struct ZoomSlider: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Button("Show All of the Song", systemImage: "arrow.left.and.right.square") { view.fit() }
+            Button("Show All of the Track", systemImage: "arrow.left.and.right.square") { view.fit() }
                 .labelStyle(.iconOnly).buttonStyle(.borderless).disabled(!view.isZoomed)
-                .help("Show all of the song", as: #selector(ProjectWindow.zoomToFit(_:)))
+                .help("Show all of the track", as: #selector(ProjectWindow.zoomToFit(_:)))
             Button("Zoom Out", systemImage: "minus.magnifyingglass") { view.zoom(0.5) }
                 .labelStyle(.iconOnly).buttonStyle(.borderless).disabled(!view.isZoomed)
                 .help("Zoom out", as: #selector(ProjectWindow.zoomOut(_:)))
@@ -479,7 +511,7 @@ private struct StemRow: View {
             if !isChosen { document.choose(stem) }
             document.layout.show(.stem)
         }
-        Menu("Type") {
+        Menu("Stem") {
             Button("None") { document.setType(nil, of: [stem]) }
             Divider()
             ForEach(document.stemTypes, id: \.id) { type in

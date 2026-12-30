@@ -27,8 +27,8 @@ enum ControlAction: Hashable, CaseIterable {
         case .pause: "pause"
         case .start: "start"
         case .loop: "loop"
-        case .nextSong: "song/next"
-        case .previousSong: "song/previous"
+        case .nextSong: "track/next"
+        case .previousSong: "track/previous"
         case .nextSection: "section/next"
         case .previousSection: "section/previous"
         case .nextMarker: "marker/next"
@@ -46,8 +46,8 @@ enum ControlAction: Hashable, CaseIterable {
         case .pause: "Pause"
         case .start: "Go to Start"
         case .loop: "Loop"
-        case .nextSong: "Next Song"
-        case .previousSong: "Previous Song"
+        case .nextSong: "Next Track"
+        case .previousSong: "Previous Track"
         case .nextSection: "Next Section"
         case .previousSection: "Previous Section"
         case .nextMarker: "Next Marker"
@@ -87,11 +87,11 @@ extension Document {
     /// /markery/time.
     func go(to place: String, _ argument: OSC.Argument) {
         switch (place, argument) {
-        case ("song", .text(let name)):
+        case ("track", .text(let name)):
             // the one in this list, if it's in others too
             let everywhere = lists.flatMap { rows(in: $0) } + loose
             if let row = (rowsAround + everywhere).first(where: { $0.song[.name] == name }) { selection = row.id }
-        case ("song", .int), ("song", .float):
+        case ("track", .int), ("track", .float):
             let rows = rowsAround
             if let place = argument.number.flatMap({ Int(exactly: $0) }), rows.indices.contains(place - 1) {
                 selection = rows[place - 1].id
@@ -231,6 +231,8 @@ extension OSC.Argument {
             last = message.address
             guard message.address.hasPrefix("/markery/") else { return }
             let path = String(message.address.dropFirst("/markery/".count))
+                // what a track used to be called
+                .replacing(/^song(?=\/|$)/, with: "track")
             if let action = ControlAction.allCases.first(where: { $0.path == path }) {
                 if message.arguments.first?.isRelease != true { front()?.perform(action, late: late) }
             } else if let argument = message.arguments.first {

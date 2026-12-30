@@ -7,9 +7,9 @@
 
 <br clear="left">
 
-A Mac app for marking up music for live shows. Import the songs and stems, set up the beat grid, add markers and cues, then send them to grandMA3, Reaper or a CSV file, with timecode to match.
+A Mac app for marking up music for live shows. Import the tracks and stems, set up the beat grid, add markers and cues, then send them to grandMA3, Reaper or a CSV file, with timecode to match.
 
-![A song with its stems, sections and markers](docs/images/song.png)
+![A track with its stems, sections and markers](docs/images/song.png)
 
 > **Status:** nothing to download yet, but nearly all of 0.1 is there if you build it. [The help](docs/help.md) says what it does and how. [The roadmap](docs/roadmap.md) has what's coming, and in what order.
 
@@ -33,4 +33,4 @@ scripts/verify   # runs the checks
 
 [AGPL-3.0](LICENSE), held by Generative Noise. You can use it, change it and host it yourself. If you change it and offer it to others, including over a network, you have to share your changes under the same licence.
 
-Stems are split by [MVSEP's 53-stem model](https://github.com/ZFTurbo/Music-Source-Separation-Training), by Roman Solovyev, which is MIT. Its licence is in the app with it. Lyrics can be found by [Whisper](https://github.com/openai/whisper), run by [whisper.cpp](https://github.com/ggml-org/whisper.cpp): both are MIT, and the licence is in the app too.
+Stems are split by [markery-stems](https://github.com/garethnunns/markery-stems), which can be used without Markery. It runs [MVSEP's 53-stem model](https://github.com/ZFTurbo/Music-Source-Separation-Training), by Roman Solovyev. Both are MIT, and their licences are in the app. Lyrics can be found by [Whisper](https://github.com/openai/whisper), run by [whisper.cpp](https://github.com/ggml-org/whisper.cpp): both are MIT, and the licence is in the app too.

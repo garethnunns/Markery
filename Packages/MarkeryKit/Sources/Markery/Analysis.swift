@@ -133,7 +133,7 @@ extension Document {
                 finding.keys = keys
                 finding.key = keys.first.flatMap { $0.likeness > 0.5 ? $0.key : nil } ?? self.key
                 if tempo == nil { finding.problem = "There's no steady beat to find." }
-            case .failure: finding.problem = "The song couldn't be read."
+            case .failure: finding.problem = "The track couldn't be read."
             }
         }
     }
@@ -307,10 +307,10 @@ struct FindingBar: View {
     @ViewBuilder private var tempo: some View {
         if let found = finding.tempo {
             Text(Self.about(found)).fontWeight(.semibold).monospacedDigit().fixedSize()
-                .help(found.fit < 0.4 ? "Not much of the song lands on this grid, so check it" : "")
+                .help(found.fit < 0.4 ? "Not much of the track lands on this grid, so check it" : "")
             if found.fit < 0.4 {
                 Image(systemName: "questionmark.circle").foregroundStyle(.secondary)
-                    .help("Not much of the song lands on this grid, so check it")
+                    .help("Not much of the track lands on this grid, so check it")
             }
             ControlGroup {
                 Button("Half") { finding.tempo = found.faster(by: 0.5) }.disabled(!allows(found, 0.5))

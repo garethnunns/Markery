@@ -131,7 +131,7 @@ final class SectionsView: TimelinePart, NSMenuItemValidation {
             colour.submenu?.addItem(item)
         }
         if let song = document.song(playedIn: section) {
-            menu.items = [item("Go to \(song[.name] ?? "Song")", #selector(goInto(_:))), .separator()]
+            menu.items = [item("Go to \(song[.name] ?? "Track")", #selector(goInto(_:))), .separator()]
         }
         menu.items += [
             item("Edit…", #selector(editSection(_:))), name, colour, .separator(),

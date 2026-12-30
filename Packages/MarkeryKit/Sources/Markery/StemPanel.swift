@@ -35,7 +35,7 @@ struct StemPanel: View {
                                 .disabled(!document.canSplit(stems[0]))
                         }
                     }
-                    Section("In the Song") { StemPlace(document: document, stem: stems[0]).id(stems[0].id) }
+                    Section("In the Track") { StemPlace(document: document, stem: stems[0]).id(stems[0].id) }
                         .disabled(!document.canEdit)
                     file(of: stems[0])
                 }
@@ -52,7 +52,7 @@ struct StemPanel: View {
     private func type(of stems: [Document.Stem]) -> some View {
         let now: String? = shared(stems.map { $0.type?.id ?? "" })
         return Picker(
-            "Type",
+            "Stem",
             selection: Binding<String?>(
                 get: { now },
                 set: { chosen in document.setType(document.stemTypes.first { $0.id == chosen }, of: stems) })
@@ -82,7 +82,7 @@ struct StemPanel: View {
                 }
             }
             if !types.isEmpty {
-                Text("For \(types.formatted(.list(type: .and))) in all songs").font(.caption)
+                Text("For \(types.formatted(.list(type: .and))) in all tracks").font(.caption)
                     .foregroundStyle(.secondary)
             }
         }
@@ -174,7 +174,7 @@ private struct StemPlace: View {
 
     var body: some View {
         TextField("Starts at", text: $draft).focused($isFocused)
-            .help("Where its file starts. Put a minus for before the song does.")
+            .help("Where its file starts. Put a minus for before the track does.")
             .onSubmit { isFocused = false }
             .onChange(of: isFocused) { if !isFocused { finish() } }
             .onChange(of: place, initial: true) { draft = Self.text(place) }

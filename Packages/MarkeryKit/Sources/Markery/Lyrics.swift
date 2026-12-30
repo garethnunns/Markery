@@ -36,7 +36,7 @@ struct Lyric: Identifiable {
     @ObservationIgnored fileprivate var work: Task<Void, Never>?
 
     fileprivate init(_ song: Item, isAutomatic: Bool) {
-        (self.song, name, self.isAutomatic) = (song.id, song[.name] ?? "this song", isAutomatic)
+        (self.song, name, self.isAutomatic) = (song.id, song[.name] ?? "this track", isAutomatic)
     }
 }
 
@@ -47,7 +47,7 @@ extension Document {
         let voices = stems.filter { ["vocals", "backing-vocals"].contains($0.type?.id) }
         if !voices.isEmpty { return voices }
         // The song itself rather than what was split from it.
-        let whole = stems.filter { $0.type == nil }
+        let whole = stems.filter(\.isWhole)
         return whole.isEmpty ? stems : whole
     }
 
@@ -118,10 +118,10 @@ extension Document {
             case .success: transcribing.problem = "No words were heard in \(transcribing.name)."
             case .failure(Transcriber.Problem.language):
                 let name = Locale.current.localizedString(forIdentifier: language.identifier) ?? language.identifier
-                transcribing.problem = "Lyrics can't be found in \(name)."
+                transcribing.problem = "The lyrics in \(name) can't be transcribed."
             case .failure(Transcriber.Problem.notFetched):
-                transcribing.problem = "This language has to be fetched once, while this Mac is online."
-            case .failure: transcribing.problem = "The lyrics of \(transcribing.name) couldn't be found."
+                transcribing.problem = "This language has to be downloaded once, while this Mac is online."
+            case .failure: transcribing.problem = "The lyrics of \(transcribing.name) couldn't be transcribed."
             }
         }
     }

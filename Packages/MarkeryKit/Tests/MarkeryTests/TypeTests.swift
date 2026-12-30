@@ -50,3 +50,32 @@ import Testing
         #expect(NSImage(systemSymbolName: icon, accessibilityDescription: nil) != nil, "\(icon)")
     }
 }
+
+@MainActor @Test func aSplitSongOnlyShowsLanesItHasStemsFor() async throws {
+    try await withDocument { document, songs in
+        document.offer([songs.appending(path: "One")])
+        try await wait { document.isScanning }
+        document.performImport()
+        try await wait { document.isImporting }
+        let types = ["kick", "snare"].map { id in StemType.all.first { $0.id == id }! }
+        let made = types.compactMap { document.addLane(following: $0) }
+        let own = try #require(document.addLane())
+        #expect(document.hiddenLanes.isEmpty, "made here")
+
+        // another track, with only its mix: all of them, until it's in stems
+        document.offer([songs.appending(path: "Two.wav")])
+        try await wait { document.isScanning }
+        #expect(document.plan?.songs[0].stems.map(\.stemType) == ["main"])
+        document.performImport()
+        try await wait { document.isImporting }
+        #expect(document.stems.map(\.name) == ["Two"] && document.hiddenLanes.isEmpty)
+        document.setType(types[0], of: document.stems)
+        #expect(document.hiddenLanes == [made[1]] && !document.hiddenLanes.contains(own))
+        document.setType(types[1], of: document.stems)
+        #expect(document.hiddenLanes.isEmpty, "one comes back with its stem, and the other isn't taken away")
+
+        document.toggle(.solo, of: document.stems, as: "Two", "Solo", "Unsolo")
+        document.unsolo()
+        #expect(!document.stems.contains(where: \.isSolo) && document.undoLabel == "Unsolo Two")
+    }
+}

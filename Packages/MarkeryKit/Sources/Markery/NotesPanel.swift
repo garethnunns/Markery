@@ -36,7 +36,7 @@ struct NotesPanel: View {
                         Text(document.noteTime.map { "At \(clock($0, places: 1))" } ?? "At the playhead")
                             .monospacedDigit()
                     }
-                    .help("Otherwise it's for the whole song")
+                    .help("Otherwise it's for the whole track")
                     Spacer()
                     Button("Add", action: add).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }

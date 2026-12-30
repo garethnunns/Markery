@@ -48,6 +48,8 @@ There's no separate way to add or remove. Setting fields on a new `id`, with its
 
 Lengths and moments are whole numbers of ticks, 705,600,000 a second, from the start of the song. Colours are `#RRGGBB`. `order` is text that sorts by its bytes, from `0` to `9` then `a` to `z` and never ending in `0`, so something can be put between two others without changing either.
 
+The names here are older than the app's: a `song` is what the app calls a track, and a `track` is one of its stems.
+
 | Kind | Fields |
 | --- | --- |
 | `project` | `name`, `frameRate` (`24`, `25`, `29.97df` or `30`, as text; 25 if left out), `sends`: what the sections send. Its `id` is the one in `project.json`. |

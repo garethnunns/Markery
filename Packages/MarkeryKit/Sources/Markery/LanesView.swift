@@ -576,7 +576,7 @@ struct LaneHeader: View {
                 let type = document.stemTypes.first { $0.id == lane.item[.stemType] }
                 if let name = lane.item[.below].flatMap(Document.stemName) ?? type?.name {
                     StemIcon.image(type?.icon ?? "waveform").foregroundStyle(.secondary)
-                        .help("Goes with \(name), which this song doesn't have")
+                        .help("Goes with \(name), which this track doesn't have")
                 }
             }
             let count = document.markers.count { $0.lane == lane.id }
@@ -645,7 +645,7 @@ struct LaneHeader: View {
             Button("Move Up") { document.move(lane, by: -1) }.disabled(lane.id == group.first?.id)
             Button("Move Down") { document.move(lane, by: 1) }.disabled(lane.id == group.last?.id)
             Divider()
-            Button("Remove Lane from All Songs", role: .destructive) { document.remove(lane.item) }
+            Button("Remove Lane from All Tracks", role: .destructive) { document.remove(lane.item) }
         }
         .popover(isPresented: $isFading, arrowEdge: .trailing) {
             FadesPopover(

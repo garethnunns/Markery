@@ -9,21 +9,23 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 - The Mac app first, then the web, then Windows, which can be a separate app that feels different.
 - The only thing to be paid for is the hosted web version, by usage. Its server's code is in the repository too, so it can be self-hosted.
 
-## Songs and stems
+## Tracks and stems
 
 | What | Status |
 | --- | --- |
-| Project, then lists, then songs, then markers and cues | Done |
-| More lists: set lists, or A, B and C lists for DJ shows. A song can be in several. | Done |
-| Import audio, and stems with their type worked out from their name | Done |
+| Project, then lists, then tracks, then markers and cues. A track is one piece of music and its whole timeline, and the files in it are its stems: the main mix, the instruments or a video. | Done |
+| Adding an empty track, to mark up before there's any audio | Done |
+| More lists: set lists, or A, B and C lists for DJ shows. A track can be in several. | Done |
+| Import audio, and which stem each file is worked out from its name. One file with all of the music is **Main**. | Done |
+| The timecode a track starts at, found in the files as they're imported, or typed | Done: from LTC, a video's timecode or a broadcast WAV |
 | Stem types with icons: Drums, Kick, Snare, Clap, Toms, Hihat, Crash, Percussion, Bass, Guitar, Keys, Synth, Vocals, Backing Vocals, Timecode | Done |
 | A project's own stem types, added to that list | Done |
 | Drums grouped together, and the timecode in a row of its own at the top | Done. The group has mute and solo, with no level of its own. |
-| Video, linked where it is unless it's copied in, and whole show records | Video is done: it plays in step with the song in a panel, which can have its own window. So are whole show records: the recording stays whole, with its songs marked along it, and each song has its part as a version that carries on into the next. The songs are found by timecode or from sections, and a camera is lined up with a desk's recording by timecode or by sound. |
-| Split stems: individual drums, vocals, bass, guitar, keys and synths. It's on the Mac, included in the app, with no account. Those the song hasn't got are left out. | Done, with MVSEP's 53-stem model through [markery-stems](https://github.com/garethnunns/markery-stems) |
+| Video, linked where it is unless it's copied in, and whole show records | Video is done: it plays in step with the track in a panel, which can have its own window. So are whole show records: the recording stays whole, with its tracks marked along it, and each track has its part as a version that carries on into the next. The tracks are found by timecode or from sections, and a camera is lined up with a desk's recording by timecode or by sound. |
+| Split stems: individual drums, vocals, bass, guitar, keys and synths. It's on the Mac, included in the app, with no account. Those the track hasn't got are left out. | Done, with MVSEP's 53-stem model through [markery-stems](https://github.com/garethnunns/markery-stems) |
 | Lyrics, transcribed on the Mac from the vocals or whichever stems are chosen, or pasted in and only timed | Done, with Apple's transcription on macOS 26 or later, or Whisper as a download |
-| Tick boxes when importing a song, to split it into stems and transcribe it | Done, one song after another |
-| Versions of a song's audio, compared when a new one arrives | Done: heard from the same place without stopping, with which stems have changed and where, and the markers moved to match. It goes by loudness, so it doesn't notice a change of sound at the same level. |
+| Tick boxes when importing a track, to split it into stems and transcribe it | Done, one track after another |
+| Versions of a track's audio, compared when a new one arrives | Done: heard from the same place without stopping, with which stems have changed and where, and the markers moved to match. It goes by loudness, so it doesn't notice a change of sound at the same level. |
 
 ## The timeline
 
@@ -31,28 +33,28 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | --- | --- |
 | Markers in lanes with colours. A lane linked to a stem sits under its waveform, and a stem can have several: a snare, and the fast one in a build. | Done |
 | A marker with no name is listed under its lane's, in grey | Done |
-| Sections (Intro, Verse), numbered as the song's master cue list, to match the master stack in grandMA3 and the sections in Disguise | Done, and sent to grandMA3 as a sequence. Disguise is with the live links. |
+| Sections (Intro, Verse), numbered as the track's master cue list, to match the master stack in grandMA3 and the sections in Disguise | Done, and sent to grandMA3 as a sequence. Disguise is with the live links. |
 | Subsections (1.1) | Later. A section can have a number like 1.1 already. |
 | Patterns: mark something once, such as a synth line that comes round every few bars, and repeat it along the grid as far as it goes | Wanted for the first versions. Still to settle: whether changing a pattern changes it everywhere it's used. |
 | Fades in and out for markers, for a lane or one marker, snapping to beats: a snare's flash and how long it takes to go. Each is eased in and out unless it's set to linear. They're drawn on the timeline, where a marker's can be dragged. | Done, in all the exports but Reaper's, which has nowhere for them: keyframes in After Effects and Premiere, columns in a table, and the cue's times in grandMA3, so the executor has them. grandMA3 isn't told the curve. |
 | Those fades worked out from the sound when markers are made from transients: how fast each hit comes up, holds and dies away, the same for the lane or one for each | Done |
 | A fade for each section, for grandMA3's main stack and Disguise | Done for grandMA3. Disguise is with the live links. |
-| Notes, for a moment or the whole song | Done |
+| Notes, for a moment or the whole track | Done |
 | A list of all the markers and sections, to search, sort, go to and change, as in Reaper's marker manager. It follows the playhead. | Done |
 | Follow the playhead, or leave the timeline where it is | Done |
 | See how far in it's zoomed, with a slider to change it | Done |
-| Go to the start of the song or the section | Done |
+| Go to the start of the track or the section | Done |
 | Snapping turned on and off with one switch (⌥S), and to the beats, markers and sections separately | Done |
-| Loop all or part of a song, snapping to markers and sections. Turned off, it stays in grey to turn on again. | Done, and to beats |
+| Loop all or part of a track, snapping to markers and sections. Turned off, it stays in grey to turn on again. | Done, and to beats |
 | Waveforms kept in the project, coloured by stem, or by frequency as on a DJ player | Done |
 | Two fingers to scroll and zoom, with some give at the ends | Done |
-| The beat grid is the cornerstone: BPM, time signatures and tap tempo. The tempo and time signature can change any number of times within a song, at once or as a ramp. Everything can snap to it, and it's exported. When it changes, offer to move the markers on it too. | Done, but for exporting it |
-| Find the BPM and key, on the Mac | Done, with where the bars start, and tempos that change or ramp. One still changing as the song starts or ends is found as steps. It's shown on the timeline to change before it's used. |
+| The beat grid is the cornerstone: BPM, time signatures and tap tempo. The tempo and time signature can change any number of times within a track, at once or as a ramp. Everything can snap to it, and it's exported. When it changes, offer to move the markers on it too. | Done, but for exporting it |
+| Find the BPM and key, on the Mac | Done, with where the bars start, and tempos that change or ramp. One still changing as the track starts or ends is found as steps. It's shown on the timeline to change before it's used. |
 | Find transients, and make markers of them | Done, from one stem or all the drums |
 | Split those by pace, as a choice when they're found: hits that mostly fall every two beats and then move to every beat go in a lane for each | Done. It goes by the beat grid, or the usual gap if there's none. |
 | Quantise the chosen markers: move them to the nearest beat or half beat | Done: to the grid lines that are drawn (Q), beats (⇧Q) or half beats (⌥Q). One undo puts them back, so there's no preview. |
-| Drag stems and lanes up and down to put them in order, with a line where they'll land. A lane that isn't linked to a stem can go anywhere, not only at the top. How they're ordered to begin with stays the default. | Done. A lane can go with any of the song's stems, by type or by name. |
-| Drag songs to put a list in order, with a line where they'll land | Done, but not tried by hand since something that got in its way was taken out |
+| Drag stems and lanes up and down to put them in order, with a line where they'll land. A lane that isn't linked to a stem can go anywhere, not only at the top. How they're ordered to begin with stays the default. | Done. A lane can go with any of the track's stems, by type or by name. |
+| Drag tracks to put a list in order, with a line where they'll land | Done, but not tried by hand since something that got in its way was taken out |
 | See which hit each marker is on when its lane is a long way below the waveform | Done: a faint line up to it, unless they're too close together |
 | A marker's name and row flash a little as the playhead passes | Done, in the timeline, beside its lane and in the marker list |
 | MIDI and OSC cues | Done: notes, control changes, program changes and OSC, for a lane, the sections or one marker. All of them go to the same addresses. MIDI Show Control could be added if it's wanted. |
@@ -67,8 +69,8 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Choose the main left and right, and which stem is the timecode | Part done: by a stem's output and type |
 | A router, perhaps of nodes, with EQ and delay for each output | Done, as a panel rather than nodes: a pair can also play what another does, with its own level, delay and four-band EQ |
 | Find LTC in a file, and show its offset, again after a break or a jump | Done, for stems of the Timecode type |
-| Send LTC on any output, MTC, and Art-Net over the network for other computers to follow, with a start time for each song. 24, 25, 29.97 drop and 30. | Done, but not tried with a console |
-| Follow LTC, MTC and Art-Net | Done, but not tried with a console. It finds the song by its start time and plays along, and at another speed the playhead goes along without sound. |
+| Send LTC on any output, MTC, and Art-Net over the network for other computers to follow, with a start time for each track. 24, 25, 29.97 drop and 30. | Done, but not tried with a console |
+| Follow LTC, MTC and Art-Net | Done, but not tried with a console. It finds the track by its start time and plays along, and at another speed the playhead goes along without sound. |
 
 ## The app
 
@@ -81,7 +83,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Control it by MIDI and OSC | Done: playing, moving around and adding markers. MIDI buttons are learnt, and OSC has set addresses. Off until it's turned on, and OSC from the network is a choice of its own, as it has no password. |
 | Control it by sACN and Art-Net | Done, but not tried with a console: each thing it can do has a channel, in a fixed order from the first one you choose. It doesn't answer Art-Net's own search for devices, so a console sends to all, or to this Mac's address. |
 | An MCP server, so AI assistants can read and mark up a project, with the same commands as REST | Done |
-| All changes kept, with who made them and when, media included | Done. They can be looked through, with the project shown as it was, and gone back to: all of it, one song, or one change. |
+| All changes kept, with who made them and when, media included | Done. They can be looked through, with the project shown as it was, and gone back to: all of it, one track, or one change. |
 | Light, dark, or as the Mac is | Done |
 | Tooltips throughout | Done |
 | Thorough help | Done: [the help](help.md) is in the app too. Video by 1.0. |
@@ -93,9 +95,9 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Program | In | Out | Live | Status |
 | --- | --- | --- | --- | --- |
 | Reaper | ✓ | ✓ | ✓ | `.RPP` both ways (tracks, tempo, markers and regions), and reading the markers of an open project through its web interface, are done. The rest of the link is 0.5. |
-| grandMA3 | ✓ | ✓ | ✓ | Sending songs through [MAson](https://github.com/garethnunns/MAson) and reading its timecodes back as songs are done. The live link is 0.5. |
+| grandMA3 | ✓ | ✓ | ✓ | Sending tracks through [MAson](https://github.com/garethnunns/MAson) and reading its timecodes back as tracks are done. The live link is 0.5. |
 | CSV and TSV | ✓ | ✓ | | Done, laid out as Reaper's |
-| Premiere, After Effects | | ✓ | | Done, and tried in Premiere and After Effects 2027 with made-up songs. A lane is a null in After Effects, with a slider for expressions to follow, and a clear clip on its own track in Premiere. Run again, After Effects' script changes what's there. The tests run After Effects' script against a stand-in, so a change to either is tried in the real one too. |
+| Premiere, After Effects | | ✓ | | Done, and tried in Premiere and After Effects 2027 with made-up tracks. A lane is a null in After Effects, with a slider for expressions to follow, and a clear clip on its own video track in Premiere. Run again, After Effects' script changes what's there. The tests run After Effects' script against a stand-in, so a change to either is tried in the real one too. |
 | Disguise, Pixera | ✓ | ✓ | ✓ | 0.5 |
 | Ableton, Logic, LiveEdit, CuePilot | ✓ | | | 0.5 |
 | CuePoints | ✓ | ✓ | | 0.5 |
@@ -128,10 +130,10 @@ None has a version yet, but nothing built before then should rule them out.
 - Webhooks and the like, to link to Airtable and Google Sheets
 - User scripting
 - Watermarks on videos
-- Managing share links: only some songs or lists, with a password
-- Limiting people to some songs or lists
+- Managing share links: only some tracks or lists, with a password
+- Limiting people to some tracks or lists
 - grandMA3's encoders and faders on a page laid out for it
-- Add macros to grandMA3 that control Markery by OSC (play, stop, the next song), and, if you choose to, the line they need in its In & Out menu's OSC settings
+- Add macros to grandMA3 that control Markery by OSC (play, stop, the next track), and, if you choose to, the line they need in its In & Out menu's OSC settings
 - Turning down Spotify, or whatever else is playing, when playback starts
 
 ## Decided
@@ -140,9 +142,9 @@ None has a version yet, but nothing built before then should rule them out.
 - **One repository** for the Mac, web and Windows. They share the file format and its fixtures.
 - **AGPL-3.0.** Others' work can't be relicensed without their agreement, so if that might be wanted, a contributor agreement comes before accepting any.
 - **Audio is copied** into a project and **video linked**, unless somebody chooses otherwise.
-- **Lanes belong to the project**, markers to the song.
+- **Lanes belong to the project**, markers to the track.
 - **The latest change wins**, field by field. The earlier one stays in the history.
 - **No Mac App Store**, as its terms sit badly with the AGPL: a notarised DMG from GitHub, updated with Sparkle.
-- **It all works offline.** Shows are often worked on without a connection, so what the app needs is in it, or can be fetched ahead of time.
-- **Lyrics** are tried on real songs with both Apple's own transcription and Whisper (through whisper.cpp, which Windows can use too). If Apple's is good enough it's the default. Whisper isn't in the app, for its size: it's offered the first time lyrics are tried, and in the settings to fetch before going offline. Its licences were checked at their source: the code and the weights are both MIT. On a minute each of three songs, Apple's got about as many of the words as Whisper's large and turbo models, took 1 to 2 seconds rather than 3 to 17, and nothing had to be downloaded with the app. Neither made sense of a vocal that had been chopped into samples. So Apple's is the default. Whisper's own program (7.5 MB) is in the app, and only its model is fetched: large turbo, 574 MB, from Hugging Face, at a fixed version and checked against its hash.
-- **Models** for splitting stems need their licences checked before they're used. MVSEP's own 53-stem model and SubRoformer are MIT, by their authors' own word, and no song is ever uploaded. How well they do guitar, keys and synths needs trying before it's promised.
+- **It all works offline.** Shows are often worked on without a connection, so what the app needs is in it, or can be downloaded ahead of time.
+- **Lyrics** are tried on real tracks with both Apple's own transcription and Whisper (through whisper.cpp, which Windows can use too). If Apple's is good enough it's the default. Whisper isn't in the app, for its size: it's offered the first time lyrics are tried, and in the settings to download before going offline. Its licences were checked at their source: the code and the weights are both MIT. On a minute each of three tracks, Apple's got about as many of the words as Whisper's large and turbo models, took 1 to 2 seconds rather than 3 to 17, and nothing had to be downloaded with the app. Neither made sense of a vocal that had been chopped into samples. So Apple's is the default. Whisper's own program (7.5 MB) is in the app, and only its model is downloaded: large turbo, 574 MB, from Hugging Face, at a fixed version and checked against its hash.
+- **Models** for splitting stems need their licences checked before they're used. MVSEP's own 53-stem model and SubRoformer are MIT, by their authors' own word, and no track is ever uploaded. How well they do guitar, keys and synths needs trying before it's promised.

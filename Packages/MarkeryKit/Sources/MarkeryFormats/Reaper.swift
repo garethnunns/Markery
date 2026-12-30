@@ -406,11 +406,11 @@ extension SongSheet {
         leftOut += found.count - stems.count
         if leftOut > 0 {
             notices.append(
-                "\(leftOut) track\(leftOut == 1 ? " is" : "s are") left out, as \(leftOut == 1 ? "it isn't" : "they aren't") one file played once. Render \(leftOut == 1 ? "it" : "them") as stems to bring \(leftOut == 1 ? "it" : "them") in."
+                "\(leftOut) Reaper track\(leftOut == 1 ? " is" : "s are") left out, as \(leftOut == 1 ? "it isn't" : "they aren't") one file played once. Render \(leftOut == 1 ? "it" : "them") as stems to bring \(leftOut == 1 ? "it" : "them") in."
             )
         }
         if missing > 0 {
-            notices.append("\(missing) track\(missing == 1 ? "'s file" : "s' files") can't be found.")
+            notices.append("\(missing) Reaper track\(missing == 1 ? "'s file" : "s' files") can't be found.")
         }
         return origin
     }

@@ -220,7 +220,7 @@ struct VersionsPanel: View {
                 Text("In use").font(.caption).foregroundStyle(.secondary)
             } else {
                 Button("Use") { document.use(version) }.controlSize(.small).disabled(!document.canEdit)
-                    .help("Make this the song's audio, for everyone")
+                    .help("Make this the track's audio, for everyone")
             }
         }
         .contextMenu {

@@ -15,6 +15,29 @@ extension Document {
         return lists.filter { ids.contains($0.id) }
     }
 
+    /// Adds a track with nothing in it, to mark up before there's any audio, and
+    /// answers its row.
+    @discardableResult func addTrack(to list: Item? = nil) -> String? {
+        let taken = Set(project.all(.song).compactMap { $0[.name]?.lowercased() })
+        let free = (1...).lazy.map { "Track \($0)" }.first { !taken.contains($0.lowercased()) }!
+        let song = Change(new: .song)
+        let version = Change(new: .version).setting(.song, song.id).setting(.name, "1")
+            .setting(.order, Order.between(nil, nil))
+        var changes = [song.setting(.name, free).setting(.version, version.id), version]
+        var row = song.id
+        if let list = list ?? currentList {
+            let last = project.all(.item, of: .list, list.id).compactMap { $0[.order] }.max()
+            let place = Change(new: .item).setting(.list, list.id).setting(.song, song.id)
+                .setting(.order, Order.between(last, nil))
+            changes.append(place)
+            row = place.id
+        }
+        edit("Add track", changes)
+        guard project[song.id] != nil else { return nil }
+        selection = row
+        return row
+    }
+
     /// Adds a list, with these songs in it, and answers its id.
     @discardableResult func addList(_ name: String? = nil, with songs: [Item] = []) -> String? {
         let taken = Set(lists.compactMap { $0[.name]?.lowercased() })
@@ -58,7 +81,7 @@ extension Document {
         guard !lists(with: song).contains(where: { $0.id == list.id }) else { return }
         let last = project.all(.item, of: .list, list.id).compactMap { $0[.order] }.max()
         edit(
-            "Add \(song[.name] ?? "song") to \(list[.name] ?? "list")", places(for: [song], in: list.id, after: last))
+            "Add \(song[.name] ?? "track") to \(list[.name] ?? "list")", places(for: [song], in: list.id, after: last))
         // it was chosen under Not in a List, which it's left
         if selection == song.id { choose(row: song) }
     }
@@ -69,7 +92,7 @@ extension Document {
             return
         }
         let isChosen = selection == row.id
-        edit("Remove \(row.song[.name] ?? "song") from \(list[.name] ?? "list")", [.remove(row.id)])
+        edit("Remove \(row.song[.name] ?? "track") from \(list[.name] ?? "list")", [.remove(row.id)])
         if isChosen { choose(row: row.song) }
     }
 
@@ -113,13 +136,13 @@ struct SongList: View {
                     let rows = document.rows(in: list)
                     ForEach(rows) { row($0, in: list) }
                         .onMove { document.move($0, to: $1, in: list) }
-                    if rows.isEmpty { Text("No songs").foregroundStyle(.tertiary).selectionDisabled() }
+                    if rows.isEmpty { Text("No tracks").foregroundStyle(.tertiary).selectionDisabled() }
                 } header: {
                     header(list)
                 }
             }
             if !document.loose.isEmpty {
-                Section(document.lists.isEmpty ? "Songs" : "Not in a List") {
+                Section(document.lists.isEmpty ? "Tracks" : "Not in a List") {
                     ForEach(document.loose) { row($0, in: nil) }
                 }
             }
@@ -135,20 +158,23 @@ struct SongList: View {
         }
         // Double-clicking a song renames it. A row's own menu comes before this.
         .contextMenu(forSelectionType: String.self) { _ in
+            Button("New Track") { addTrack() }.disabled(!document.canEdit)
             Button("New List", action: addList).disabled(!document.canEdit)
         } primaryAction: {
             if document.canEdit { renaming = $0.first }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack {
-                Button("New List", systemImage: "plus", action: addList).buttonStyle(.borderless).controlSize(.small)
-                    .disabled(!document.canEdit)
+                Button("New Track", systemImage: "plus") { addTrack() }
                 Spacer()
+                Button("New List", systemImage: "plus", action: addList)
             }
+            .buttonStyle(.borderless).controlSize(.small).disabled(!document.canEdit)
             .padding(8).background(.bar)
         }
     }
 
+    private func addTrack(to list: Item? = nil) { renaming = document.addTrack(to: list) }
     private func addList() { renaming = document.addList() }
 
     private func editing(_ id: String) -> Binding<Bool> {
@@ -158,12 +184,13 @@ struct SongList: View {
     private func header(_ list: Item) -> some View {
         Name(text: list[.name] ?? "Untitled", isEditing: editing(list.id)) { document.rename(list, to: $0) }
             .contextMenu {
+                Button("New Track") { addTrack(to: list) }
                 Button("Rename") { renaming = list.id }
                 Button("Move Up") { document.moveList(list, by: -1) }.disabled(document.lists.first?.id == list.id)
                 Button("Move Down") { document.moveList(list, by: 1) }.disabled(document.lists.last?.id == list.id)
                 Divider()
                 Button("Remove List", role: .destructive) { document.removeList(list) }
-                    .help("Its songs stay in the project")
+                    .help("Its tracks stay in the project")
             }
             .disabled(!document.canEdit)
     }
@@ -191,7 +218,7 @@ struct SongList: View {
                     Button("New List") { renaming = document.addList(with: [row.song]) }
                 }
                 Toggle(
-                    "A Whole Show",
+                    "Show Record",
                     isOn: Binding(get: { row.song[.show] == true }, set: { document.setShow($0, row.song) }))
                 Divider()
                 if let list {

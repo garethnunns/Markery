@@ -122,7 +122,7 @@ private func record(in folder: URL) throws {
         #expect(abs(songs[0].end.seconds - 16) < 0.1, "until its timecode stops, as there's nothing till the next")
 
         document.splitShow(into: songs, named: "Night One", runsOn: 5, takesMarkers: true)
-        #expect(document.undoLabel == "Split Night One into songs" && document.error == nil)
+        #expect(document.undoLabel == "Split Night One into tracks" && document.error == nil)
         #expect(document.sections.map(\.name) == ["Second", "First"] && document.song?.id == show.id)
 
         // into the second song, at the same moment

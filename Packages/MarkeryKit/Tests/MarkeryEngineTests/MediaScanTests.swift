@@ -29,6 +29,25 @@ import Testing
     #expect(plan.songs[0].stems.map(\.stemType) == ["bass", "kick"])
 }
 
+@Test func aRecordersTimeIsRead() throws {
+    let url = FileManager.default.temporaryDirectory.appending(path: "markery-\(UUID().uuidString).wav")
+    defer { try? FileManager.default.removeItem(at: url) }
+    func number(_ value: Int, _ bytes: Int) -> Data { Data((0..<bytes).map { UInt8(value >> ($0 * 8) & 0xFF) }) }
+    func write(_ samples: Int) throws {
+        let bext = Data(count: 338) + number(samples, 8) + Data(count: 256)
+        let format = number(1, 2) + number(1, 2) + number(48_000, 4) + number(96_000, 4) + number(2, 2) + number(16, 2)
+        let chunks: [(String, Data)] = [("bext", bext), ("fmt ", format), ("data", Data(count: 96))]
+        let body = chunks.reduce(Data("WAVE".utf8)) { $0 + Data($1.0.utf8) + number($1.1.count, 4) + $1.1 }
+        try (Data("RIFF".utf8) + number(body.count, 4) + body).write(to: url)
+    }
+    try write(48_000 * 7_200)
+    #expect(StartFinder.broadcast(url) == Ticks(seconds: 7_200))
+    try write(48_000 * 12)
+    #expect(StartFinder.broadcast(url) == nil)
+    try Data("RIFF".utf8).write(to: url)
+    #expect(StartFinder.broadcast(url) == nil)
+}
+
 @Test func peaksFollowTheFile() async throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: "markery-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)

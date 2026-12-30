@@ -7,6 +7,11 @@ struct ImportSheet: View {
 
     private var songs: [ImportPlan.Song] { document.plan?.songs ?? [] }
     private var hasAnything: Bool { count > 0 || songs.contains { !$0.parts.isEmpty } }
+    /// Nothing's typed that isn't timecode.
+    private var canUseStarts: Bool {
+        guard let plan = document.plan else { return true }
+        return plan.songs.allSatisfy { $0.isToldStart || $0.start.isEmpty || plan.timecode($0.start) != nil }
+    }
     private var count: Int { songs.reduce(0) { $0 + $1.stems.count } }
 
     var body: some View {
@@ -34,7 +39,7 @@ struct ImportSheet: View {
                             }))
                 }
                 if songs.count > 1 {
-                    Button("Make One Song") { document.plan?.join() }.help("Use all of these as one song's stems")
+                    Button("Make One Track") { document.plan?.join() }.help("Use all of these as one track's stems")
                 }
             }
             .padding()
@@ -69,14 +74,14 @@ struct ImportSheet: View {
                     Text("\(done) of \(count)").monospacedDigit().foregroundStyle(.secondary)
                 } else {
                     if count > 0 {
-                        Text("Copied files are kept in the project. Linked ones stay where they are.")
+                        Text("Either copy files into the project folder or link to their location on disk")
                             .font(.callout).foregroundStyle(.secondary)
                     }
                 }
                 Spacer()
                 Button("Cancel", role: .cancel) { document.cancelImport() }.keyboardShortcut(.cancelAction)
                 Button("Import") { document.performImport() }.keyboardShortcut(.defaultAction)
-                    .disabled(document.isImporting || !hasAnything)
+                    .disabled(document.isImporting || !hasAnything || !canUseStarts)
             }
         }
     }
@@ -90,22 +95,22 @@ private struct SongPlan: View {
         HStack {
             Image(systemName: "music.note").foregroundStyle(.secondary)
             if song.existing == nil {
-                TextField("Song name", text: $song.name).font(.headline)
+                TextField("Track name", text: $song.name).font(.headline)
             } else {
                 Text("Add to").font(.headline)
                 Spacer()
             }
-            Picker("Song", selection: $song.existing) {
-                Text("New Song").tag(String?.none)
+            Picker("Track", selection: $song.existing) {
+                Text("New Track").tag(String?.none)
                 Divider()
                 ForEach(document.project.all(.song).sorted(by: .name)) {
                     Text($0[.name] ?? "Untitled").tag(String?.some($0.id))
                 }
             }
             .labelsHidden().fixedSize()
-            .onChange(of: song.existing) { document.match(&song) }
+            .onChange(of: song.existing) { document.rematch(&song) }
             if song.stems.count > 1, song.version == nil {
-                Button("Split") { document.plan?.split(song.id) }.help("Make each of these a song")
+                Button("Split") { document.plan?.split(song.id) }.help("Make each of these a track")
             }
             RemoveButton { document.plan?.songs.removeAll { $0.id == song.id } }
         }
@@ -113,15 +118,16 @@ private struct SongPlan: View {
         if let sheet = song.sheet { SheetParts(document: document, sheet: sheet, song: $song) }
         if song.existing != nil, song.sheet == nil, !song.stems.isEmpty { version }
         if song.existing == nil, song.stems.contains(where: { $0.file.length >= Ticks(seconds: 1_200) }) {
-            Toggle("A whole show", isOn: $song.isShow).padding(.leading, 22).disabled(document.isImporting)
-                .help("You can split it into its songs afterwards")
+            Toggle("Show record", isOn: $song.isShow).padding(.leading, 22).disabled(document.isImporting)
+                .help("You can split it into its tracks afterwards")
         }
+        if !song.isToldStart { start }
         ForEach($song.stems) { $stem in
             HStack {
                 if song.version != nil { replaces($stem) }
                 if song.version == nil || stem.replaces == nil {
-                    Picker("Type", selection: $stem.stemType) {
-                        Text("No Type").tag(String?.none)
+                    Picker("Stem", selection: $stem.stemType) {
+                        Text("None").tag(String?.none)
                         Divider()
                         ForEach(document.stemTypes, id: \.id) { type in
                             Label(type.name, stem: type.icon).tag(String?.some(type.id))
@@ -152,6 +158,35 @@ private struct SongPlan: View {
         if !song.stems.isEmpty, !song.isShow, song.version == nil, document.transcriber != nil {
             Toggle("Transcribe the lyrics", isOn: $song.transcribes).padding(.leading, 22)
                 .disabled(document.isImporting)
+        }
+    }
+
+    private var start: some View {
+        HStack {
+            Text("Starts at")
+            TextField("Starts at", text: $song.start, prompt: Text("00:00:00:00"))
+                .labelsHidden().monospacedDigit().frame(width: 110)
+                .foregroundStyle(
+                    song.start.isEmpty || document.plan?.timecode(song.start) != nil
+                        ? Color.primary : Color(hex: Colours.warning))
+            if let found = song.found, let plan = document.plan {
+                let text = plan.start(of: song)
+                if text != song.start {
+                    Button("Use \(text) from \(name(found.source))") { song.start = text }
+                } else {
+                    Text("From \(name(found.source))").foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+        }
+        .padding(.leading, 22).disabled(document.isImporting)
+    }
+
+    private func name(_ source: MediaFile.Start.Source) -> String {
+        switch source {
+        case .ltc: "its LTC"
+        case .video: "the video"
+        case .file: "the file"
         }
     }
 
@@ -213,7 +248,7 @@ private struct SheetParts: View {
             }
             if let id = song.existing, let there = document.project[id] {
                 if hasOwn(id), !song.parts.isDisjoint(with: [.markers, .sections]) {
-                    Toggle("Replace those that \(there[.name] ?? "the song") has", isOn: $song.replaces)
+                    Toggle("Replace those that \(there[.name] ?? "the track") has", isOn: $song.replaces)
                 }
                 if song.parts.contains(.tempo), !document.project.all(.tempo, of: .song, id).isEmpty {
                     Text("Its beat grid will be replaced.").foregroundStyle(.secondary)

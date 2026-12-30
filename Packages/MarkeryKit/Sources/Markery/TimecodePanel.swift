@@ -14,7 +14,7 @@ struct TimecodePanel: View {
 
     var body: some View {
         Form {
-            Section(document.song?[.name] ?? "Song") {
+            Section(document.song?[.name] ?? "Track") {
                 TextField("Starts at", text: $start).font(.body.monospacedDigit()).focused($isTyping)
                     .foregroundStyle(canUse ? Color.primary : Color(hex: Colours.warning))
                     .onSubmit(finish).onChange(of: isTyping) { if !isTyping { finish() } }
@@ -30,7 +30,7 @@ struct TimecodePanel: View {
                     }
                 }
                 Picker(
-                    "Frame rate, for all songs",
+                    "Frame rate, for all tracks",
                     selection: Binding(get: { document.frameRate }, set: { document.setFrameRate($0) })
                 ) {
                     ForEach(TimecodeRate.allCases, id: \.self) { Text($0.name).tag($0) }
@@ -47,7 +47,7 @@ struct TimecodePanel: View {
                     Label(problem, systemImage: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor)
                 } else if incoming.kind != .off {
                     LabeledContent("Coming in", value: incoming.heard ?? "Nothing yet").monospacedDigit()
-                    Text("It plays the song that has that time.").font(.callout).foregroundStyle(.secondary)
+                    Text("It plays the track that has that time.").font(.callout).foregroundStyle(.secondary)
                 }
             }
 

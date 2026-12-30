@@ -15,7 +15,7 @@ extension Document {
 
     func setShow(_ isShow: Bool, _ song: Item) {
         edit(
-            isShow ? "Make \(song[.name] ?? "song") a show" : "Make \(song[.name] ?? "show") a song",
+            isShow ? "Make \(song[.name] ?? "track") a show record" : "Make \(song[.name] ?? "show") a track",
             [Change(song.id).setting(.show, isShow ? true : nil)])
     }
 
@@ -109,7 +109,7 @@ extension Document {
                     song(playedIn: section)
                     ?? self.song(named: section.name)
                 return ShowSong(
-                    name: section.name.isEmpty ? "Song \(section.number)" : section.name, existing: there?.id,
+                    name: section.name.isEmpty ? "Track \(section.number)" : section.name, existing: there?.id,
                     start: section.time, end: section.end,
                     timecode: run.map { run in
                         Timecode(
@@ -125,7 +125,7 @@ extension Document {
         let changes = project.split(
             song, into: songs, named: name, runsOn: Ticks(seconds: runsOn), takesMarkers: takesMarkers,
             list: currentList?.id)
-        edit("Split \(song[.name] ?? "show") into songs", changes)
+        edit("Split \(song[.name] ?? "show") into tracks", changes)
     }
 
     // MARK: Lining up
@@ -254,7 +254,7 @@ struct ShowSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Split Show into Songs").font(.title2.bold())
+                Text("Split Show Record into Tracks").font(.title2.bold())
                 Spacer()
                 Picker("Find them by", selection: $source) {
                     ForEach(Document.ShowSource.allCases) { Text($0.name).tag(Optional($0)) }
@@ -264,14 +264,14 @@ struct ShowSheet: View {
             .padding()
             Divider()
             if isFinding {
-                ProgressView("Looking for the songs…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                ProgressView("Looking for the tracks…").frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if songs.isEmpty {
                 ContentUnavailableView(
-                    "No Songs Found", systemImage: "music.note.list",
+                    "No Tracks Found", systemImage: "music.note.list",
                     description: Text(
                         source == .sections
-                            ? "Add a section where each song starts, then come back."
-                            : "The show's timecode doesn't match any song's start timecode. Add a section where each song starts, and find them by those."
+                            ? "Add a section where each track starts, then come back."
+                            : "The show's timecode doesn't match any track's start timecode. Add a section where each track starts, and find them by those."
                     ))
             } else {
                 List { ForEach($songs) { ShowSongRow(document: document, song: $0) } }.listStyle(.inset)
@@ -300,14 +300,14 @@ struct ShowSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 LabeledContent("Version") { TextField("Version", text: $name).labelsHidden().frame(width: 220) }
-                    .help("What each song calls its part of this show")
+                    .help("What each track calls its part of this show record")
                 Spacer()
                 Stepper(
-                    runsOn == 0 ? "Stops at the next song" : "Carries on \(Int(runsOn)) s into the next song",
+                    runsOn == 0 ? "Stops at the next track" : "Carries on \(Int(runsOn)) s into the next track",
                     value: $runsOn, in: 0...120, step: 10)
             }
             HStack {
-                Toggle("Copy the show's markers and notes", isOn: $takesMarkers)
+                Toggle("Copy the show record's markers and notes", isOn: $takesMarkers)
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Split") {
@@ -333,13 +333,13 @@ private struct ShowSongRow: View {
                 .frame(width: 72, alignment: .leading)
             Group {
                 if song.existing == nil {
-                    TextField("Song name", text: $song.name)
+                    TextField("Track name", text: $song.name)
                 } else {
                     Text("New version of").foregroundStyle(.secondary)
                     Spacer()
                 }
-                Picker("Song", selection: $song.existing) {
-                    Text("New Song").tag(String?.none)
+                Picker("Track", selection: $song.existing) {
+                    Text("New Track").tag(String?.none)
                     Divider()
                     ForEach(document.plainSongs) { Text($0[.name] ?? "Untitled").tag(String?.some($0.id)) }
                 }

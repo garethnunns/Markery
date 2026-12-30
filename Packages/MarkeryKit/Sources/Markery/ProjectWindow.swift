@@ -168,6 +168,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func expandSoloed(_ sender: Any?) { project.expandsSoloed.toggle() }
     @objc func colourWaveforms(_ sender: Any?) { project.isColoured.toggle() }
 
+    @objc func newTrack(_ sender: Any?) { project.addTrack() }
     @objc func importFiles(_ sender: Any?) { choose("Import") { [project] in project.offer($0) } }
 
     private func choose(_ prompt: String, then: @escaping ([URL]) -> Void) {
@@ -233,7 +234,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             item.title = project.layout.shows(.markers) ? "Hide Marker List" : "Show Marker List"
             return project.song != nil
         case #selector(toggleSongs(_:)):
-            item.title = project.layout.shows(.songs) ? "Hide Songs" : "Show Songs"
+            item.title = project.layout.shows(.songs) ? "Hide Tracks" : "Show Tracks"
             return true
         case #selector(toggleVideo(_:)):
             item.title = project.layout.shows(.video) ? "Hide Video" : "Show Video"
@@ -245,7 +246,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         case #selector(lineUp(_:)): return project.canLineUp
         case #selector(goBetween(_:)):
             let name = project.otherSide
-            item.title = name.map { "Go to \($0)" } ?? "Go Between Show and Song"
+            item.title = name.map { "Go to \($0)" } ?? "Go Between Show Record and Track"
             return name != nil
         case #selector(switchVersion(_:)): return project.versions.count > 1
         case #selector(addVersion(_:)):
@@ -270,7 +271,8 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             return project.song != nil
         case #selector(exportTable(_:)), #selector(sendToGrandMA3(_:)):
             return !project.markers.isEmpty || !project.sections.isEmpty
-        case #selector(importFiles(_:)), #selector(importFromReaper(_:)), #selector(importFromGrandMA3(_:)):
+        case #selector(newTrack(_:)), #selector(importFiles(_:)), #selector(importFromReaper(_:)),
+            #selector(importFromGrandMA3(_:)):
             return project.canEdit && !project.isImporting && project.plan == nil
         default: return true
         }

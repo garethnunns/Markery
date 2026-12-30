@@ -129,14 +129,14 @@ struct EditDetails {
 
     /// What's left out is told by the rest: a stem's file is added with it.
     private static let nouns: [Kind: String] = [
-        .project: "project", .list: "list", .item: "place in a list", .song: "song", .version: "version",
+        .project: "project", .list: "list", .item: "place in a list", .song: "track", .version: "version",
         .track: "stem", .stemType: "stem type", .lane: "lane", .marker: "marker", .section: "section",
         .tempo: "tempo", .note: "note", .lyric: "line",
     ]
     private static let fields: [String: String] = [
         "name": "name", "artist": "artist", "key": "key", "order": "moved", "below": "moved", "colour": "colour",
         "text": "words", "note": "note", "number": "number", "startTimecode": "start", "output": "output",
-        "sends": "cue", "song": "song", "lane": "lane", "stemType": "type", "version": "version", "time": "time",
+        "sends": "cue", "song": "track", "lane": "lane", "stemType": "type", "version": "version", "time": "time",
         "length": "length", "bpm": "tempo", "beats": "beats", "unit": "beat", "ramp": "ramp", "gain": "level",
         "muted": "mute", "solo": "solo", "done": "done", "frameRate": "frame rate",
         "fadeIn": "fade in", "fadeOut": "fade out", "linear": "linear",
@@ -219,7 +219,7 @@ struct HistoryPanel: View {
         VStack(spacing: 0) {
             HStack {
                 TextField("Search", text: $search).textFieldStyle(.roundedBorder)
-                Toggle("This Song", isOn: $isOnlySong).toggleStyle(.button).disabled(document.song == nil)
+                Toggle("This Track", isOn: $isOnlySong).toggleStyle(.button).disabled(document.song == nil)
             }
             .controlSize(.small).padding(8)
             Divider()
@@ -285,7 +285,7 @@ private struct HistoryRow: View {
         .accessibilityAddTraits(isHere ? .isSelected : [])
         .contextMenu {
             Button("Go Back to This") { document.goBack(to: past.edit, onlySong: false) }.disabled(isNow)
-            Button("Go Back for This Song Only") { document.goBack(to: past.edit, onlySong: true) }
+            Button("Go Back for This Track Only") { document.goBack(to: past.edit, onlySong: true) }
                 .disabled(isNow || document.song == nil)
             Button(past.isOff ? "Redo" : "Undo") { document.undo(past) }
         }
@@ -312,7 +312,7 @@ private struct HistoryDetails: View {
             .frame(maxHeight: 130).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button(past.isOff ? "Redo" : "Undo") { document.undo(past) }.help("Leaves what's been done since")
-                Button("Go Back for This Song Only") { document.goBack(to: edit, onlySong: true) }
+                Button("Go Back for This Track Only") { document.goBack(to: edit, onlySong: true) }
                     .disabled(document.song == nil)
             }
             .controlSize(.small)

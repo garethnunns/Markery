@@ -77,17 +77,17 @@ extension Value {
 @MainActor @Test func aSongIsMarkedUpFromOutside() async throws {
     try await withDocument { document, songs in
         let remote = Remote(document)
-        #expect(await remote.status("get_song") == 409, "there's no song yet")
+        #expect(await remote.status("get_track") == 409, "there's no song yet")
         let imported = try await remote(
             "import_files", ["paths": [.string(songs.appending(path: "One").path)]])
-        #expect(imported["songs"].list.first?["stems"].list.count == 2)
-        _ = try await remote("change_song", ["startTimecode": "01:00:00:00", "key": "F#m"])
+        #expect(imported["tracks"].list.first?["stems"].list.count == 2)
+        _ = try await remote("change_track", ["startTimecode": "01:00:00:00", "key": "F#m"])
 
         // a lane is made for each name that isn't there, once
         let added = try await remote(
             "add_markers",
             [
-                "song": "One",
+                "track": "One",
                 "markers": [
                     ["time": 0.1, "lane": "Snare", "name": "Hit"], ["timecode": "01:00:00:05", "lane": "snare"],
                     ["time": 0.3, "lane": "Cues", "number": "2", "length": 0.1, "colour": "#ff0000"],
@@ -116,7 +116,7 @@ extension Value {
         #expect(document.tempo.points.count == 1)
         _ = try await remote("add_notes", ["notes": [["text": "Check the ending"]]])
         #expect(document.notes.first?.time == nil)
-        let song = try await remote("get_song")
+        let song = try await remote("get_track")
         #expect(song["key"] == "F#m" && song["sections"].list.count == 3 && song["markerCount"] == .int(3))
         let kick = try #require(song["stems"].list.first { $0["name"] == "Kick" })
         _ = try await remote("change_stem", ["id": kick["id"], "solo": true, "gain": 0.5])
@@ -126,8 +126,8 @@ extension Value {
         #expect(playback["time"] == .double(0.25) && playback["timecode"] == "01:00:00:06")
         #expect(playback["playing"] == false)
 
-        let lists = try await remote("add_list", ["name": "B List", "songs": ["One"]])["lists"].list
-        #expect(lists.map { $0["name"] } == ["Set List", "B List"] && lists[1]["songs"].list.count == 1)
+        let lists = try await remote("add_list", ["name": "B List", "tracks": ["One"]])["lists"].list
+        #expect(lists.map { $0["name"] } == ["Set List", "B List"] && lists[1]["tracks"].list.count == 1)
 
         // what's wrong is said, and nothing's half done
         let count = document.markers.count
@@ -137,15 +137,15 @@ extension Value {
         #expect(await remote.status("add_markers", ["markers": [["time": 1, "colour": "red"]]]) == 400)
         #expect(await remote.status("add_markers", ["marks": []]) == 400)
         #expect(await remote.status("change_markers", ["markers": [["id": "none"]]]) == 404)
-        #expect(await remote.status("get_song", ["song": "None"]) == 404)
-        #expect(await remote.status("get_song", ["project": "None"]) == 404)
+        #expect(await remote.status("get_track", ["track": "None"]) == 404)
+        #expect(await remote.status("get_track", ["project": "None"]) == 404)
         #expect(await remote.status("set_tempo", ["points": [["time": 0, "bpm": 5]]]) == 400)
         #expect(document.markers.count == count && document.lanes.count == 2 && document.error == nil)
         // and only what's allowed is done
         #expect(await remote.status("undo", as: .control) == 403)
         #expect(await remote.status("set_playback", ["playing": false], as: .read) == 403)
-        #expect(await remote.status("get_song", as: .read) == nil)
-        #expect(await remote.status("get_song", as: .off) == 403)
+        #expect(await remote.status("get_track", as: .read) == nil)
+        #expect(await remote.status("get_track", as: .off) == 403)
     }
 }
 

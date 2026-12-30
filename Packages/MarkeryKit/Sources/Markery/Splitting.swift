@@ -111,7 +111,7 @@ extension Document {
     /// could be a whole song.
     var stemToSplit: Stem? {
         let chosen = stems.filter { chosenStems.contains($0.id) }
-        let whole = stems.filter { $0.type == nil }
+        let whole = stems.filter(\.isWhole)
         let stem = chosen.isEmpty ? (whole.count == 1 ? whole[0] : stems.count == 1 ? stems[0] : nil) : chosen[0]
         return chosen.count < 2 ? stem.flatMap { canSplit($0) ? $0 : nil } : nil
     }
@@ -294,10 +294,16 @@ struct SplittingBar: View {
             } else if let parts = splitting.parts {
                 found(parts)
             } else {
-                Text("Splitting \(splitting.stem.name)\(waiting)").foregroundStyle(.secondary)
-                ProgressView(value: splitting.progress).frame(maxWidth: 260)
-                Text(splitting.progress.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit()
-                    .foregroundStyle(.secondary)
+                // The models take a while to load, and can't say how long.
+                if splitting.progress > 0 {
+                    Text("Splitting \(splitting.stem.name)\(waiting)").foregroundStyle(.secondary)
+                    ProgressView(value: splitting.progress).frame(maxWidth: 260)
+                    Text(splitting.progress.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit()
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Getting ready to split \(splitting.stem.name)\(waiting)").foregroundStyle(.secondary)
+                    ProgressView().progressViewStyle(.linear).frame(maxWidth: 260)
+                }
             }
             Spacer(minLength: 8)
             // no key for it: Escape could lose what took a few minutes

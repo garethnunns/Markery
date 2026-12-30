@@ -61,7 +61,7 @@ extension ShowSong {
             let run = runs.last { $0.start <= max(song.start.seconds, 0) + 1 && $0.end > song.start.seconds }
             let next = place + 1 < found.count ? found[place + 1].song.start.seconds : length
             song.end = Ticks(seconds: min(next, length, max(found[place].ends, runs.count > 1 ? run?.end ?? 0 : 0)))
-            if song.name.isEmpty { song.name = "Song \(place + 1)" }
+            if song.name.isEmpty { song.name = "Track \(place + 1)" }
             return song
         }
     }

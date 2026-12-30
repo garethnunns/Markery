@@ -97,7 +97,7 @@ extension ProjectWindow {
     private func save(_ type: String, _ accessory: NSView? = nil, _ write: @escaping (URL) async throws -> Void) {
         guard let window, let song = project.song else { return }
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "\(song[.name] ?? "Song").\(type)"
+        panel.nameFieldStringValue = "\(song[.name] ?? "Track").\(type)"
         panel.allowedContentTypes = [UTType(filenameExtension: type) ?? .data]
         panel.prompt = "Export"
         panel.accessoryView = accessory

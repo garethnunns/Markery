@@ -48,6 +48,8 @@ import UniformTypeIdentifiers
         var isVideo: Bool { media?.isVideo == true && !isTimecode }
         /// It has a row of its own, above the music.
         var isTimecode: Bool { type?.id == StemType.timecode.id }
+        /// It could be all of the music, rather than a part of it.
+        var isWhole: Bool { StemType.isWhole(type?.id) }
         /// Soloing it unmutes it, for as long as it's soloed.
         var isMuted: Bool { track[.muted] == true && (isTimecode || !isSolo) }
         var isSolo: Bool { track[.solo] == true }
@@ -290,14 +292,14 @@ import UniformTypeIdentifiers
             last = Order.between(last, next)
             changes.append(Change(row.id).setting(.order, last))
         }
-        edit(moved.count == 1 ? "Move \(rows[first].song[.name] ?? "")" : "Move \(moved.count) songs", changes)
+        edit(moved.count == 1 ? "Move \(rows[first].song[.name] ?? "")" : "Move \(moved.count) tracks", changes)
     }
 
     // MARK: Stems
 
     /// How long the song is, in seconds, going by what's been read of it.
     var length: Double {
-        max(transport.length, stems.map(\.end).max() ?? 0)
+        max(transport.length, stems.map(\.end).max() ?? silence(in: song))
     }
 
     func set<T: FieldValue>(_ field: Field<T>, _ value: T?, of stem: Stem, _ label: String) {
@@ -445,7 +447,7 @@ import UniformTypeIdentifiers
 
     func place(of lane: Lane, below: String?) -> LanePlace {
         if below == "untyped" {
-            return stems.first { !$0.isTimecode && $0.type == nil }.map { .stem($0.id) } ?? .top
+            return stems.first { !$0.isTimecode && $0.isWhole }.map { .stem($0.id) } ?? .top
         }
         let named = below.flatMap(Self.stemName)
         if let named, let stem = stem(called: named) {
@@ -477,16 +479,35 @@ import UniformTypeIdentifiers
     }
 
     /// Lanes that other songs use and this one doesn't, as it was when it was
-    /// opened. A song with no markers yet shows them all, ready to use.
+    /// opened. A song with no markers yet shows them all, ready to use, except
+    /// for those of stems it hasn't got once it has been split into some.
     private func hideUnusedLanes() {
         hiddenLanes = []
-        guard !markers.isEmpty, let song else { return }
+        guard let song else { return }
+        guard !markers.isEmpty else {
+            guard isSplit else { return }
+            hiddenLanes = Set(lanes.filter { !hasStem(for: $0) }.map(\.id))
+            return chooseShownLane()
+        }
         let here = Set(markers.map(\.lane))
         let elsewhere = Set(project.all(.marker).filter { $0[.song] != song.id }.compactMap { $0[.lane] })
         hiddenLanes = elsewhere.subtracting(here)
+        chooseShownLane()
+    }
+
+    private func chooseShownLane() {
         if let chosen = chosenLane, hiddenLanes.contains(chosen) {
             chosenLane = lanes.first { !hiddenLanes.contains($0.id) }?.id
         }
+    }
+
+    /// Whether there are stems of it, rather than only the whole mix.
+    private var isSplit: Bool { stems.contains { !$0.isTimecode && !$0.isWhole } }
+
+    /// One that isn't linked to a stem is for any song.
+    private func hasStem(for lane: Lane) -> Bool {
+        if let type = lane.item[.stemType] { return stems.contains { $0.type?.id == type } }
+        return lane.item[.below].flatMap(Self.stemName).map { stem(called: $0) != nil } ?? true
     }
 
     func show(_ lane: Lane) {
@@ -504,6 +525,15 @@ import UniformTypeIdentifiers
     /// What flashes as the playhead passes a marker: these are `Flashing`.
     @ObservationIgnored let flashing = NSHashTable<AnyObject>.weakObjects()
 
+    /// The stem the lyrics go under, if there's one of only the vocals.
+    var sung: Stem? { stems.first { $0.type?.id == "vocals" && !$0.isVideo } }
+
+    func unsolo() {
+        let soloed = stems.filter(\.isSolo)
+        guard !soloed.isEmpty else { return }
+        edit("Unsolo \(Self.name(soloed))", soloed.map { Change($0.id).setting(.solo, nil) })
+    }
+
     /// Mutes or solos some stems together, or undoes that if they all are.
     func toggle(_ field: Field<Bool>, of stems: [Stem], as name: String, _ on: String, _ off: String) {
         let isMute = field == .muted
@@ -520,7 +550,7 @@ import UniformTypeIdentifiers
     func setType(_ type: StemType?, of stems: [Stem]) {
         var changes = stems.map { Change($0.id).setting(.stemType, type?.id) }
         if let type, project[type.id] == nil { changes.append(type.change) }
-        edit("Change type of \(Self.name(stems))", changes)
+        edit("Change stem of \(Self.name(stems))", changes)
     }
 
     /// Whether waveforms are coloured by what's low, middle and high, rather
@@ -611,15 +641,31 @@ import UniformTypeIdentifiers
             view.fit()
         }
         let soloed = Set(stems.filter(\.isSolo).map(\.id))
+        let wasSplit = isSplit
         stems = song.map(stems(of:)) ?? []
         if !isAnother { expandSoloed(from: soloed, to: Set(stems.filter(\.isSolo).map(\.id))) }
         let gone = chosenStems.subtracting(stems.map(\.id))
         if !gone.isEmpty { chosenStems.subtract(gone) }
         // first, or the timeline is as long as the last song
         transport.start = startTimecode
-        transport.load(stems, song: song?.id)
+        transport.load(stems, song: song?.id, silence: silence(in: song))
         readMarkers(of: song)
-        if isAnother { hideUnusedLanes() }
+        if isAnother || (markers.isEmpty && isSplit && !wasSplit) {
+            hideUnusedLanes()
+        } else if markers.isEmpty, !hiddenLanes.isEmpty {
+            // its stem has arrived
+            hiddenLanes.subtract(lanes.filter(hasStem).map(\.id))
+        }
+    }
+
+    /// How long a track with no audio is: room for all that's in it, in whole
+    /// minutes so that it seldom changes.
+    private func silence(in song: Item?) -> Double {
+        guard let song else { return 0 }
+        let last =
+            [Kind.marker, .section, .note, .tempo, .lyric].flatMap { project.all($0, of: .song, song.id) }
+            .map { ($0[.time]?.seconds ?? 0) + ($0[.length]?.seconds ?? 0) }.max() ?? 0
+        return max(300, ((last + 30) / 60).rounded(.up) * 60)
     }
 
     private func readSections(of song: Item?) {
@@ -738,7 +784,7 @@ import UniformTypeIdentifiers
         case .readOnly: "This project was made with a newer Markery, so it can't be changed here."
         case .cannotBeWritten: "The change couldn't be saved."
         case .mediaIsMissing: "The file couldn't be found."
-        case .noSuchSong: "The song has been removed."
+        case .noSuchSong: "The track has been removed."
         case nil: error.localizedDescription
         }
     }
@@ -770,6 +816,7 @@ import UniformTypeIdentifiers
                 match(&plan.songs[0], asVersion: asVersion)
             }
             unreadable = scan.unreadable
+            plan.fillStarts(in: project)
             self.plan = plan
         }
     }
@@ -782,6 +829,12 @@ import UniformTypeIdentifiers
         planned.version = planned.existing.flatMap { song in
             isVersion && planned.sheet == nil ? .init(name: project.nextVersion(of: song)) : nil
         }
+    }
+
+    /// The same, when another song is chosen for it in the sheet.
+    func rematch(_ planned: inout ImportPlan.Song) {
+        match(&planned)
+        planned.start = plan?.start(of: planned, own: planned.existing.flatMap { project[$0] }) ?? ""
     }
 
     /// Looks for the audio of what's been read from another program, then shows
@@ -806,6 +859,7 @@ import UniformTypeIdentifiers
                     ).songs
             }
             isScanning = false
+            plan.fillStarts(in: project)
             self.plan = plan
         }
     }

@@ -168,8 +168,8 @@ extension GrandMA3 {
         if others > 0 {
             sheet.notices.append(
                 others == 1
-                    ? "A track that doesn't fire a sequence was left out."
-                    : "\(others) tracks that don't fire a sequence were left out.")
+                    ? "A timecode track that doesn't fire a sequence was left out."
+                    : "\(others) timecode tracks that don't fire a sequence were left out.")
         }
         return sheet
     }

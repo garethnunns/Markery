@@ -203,7 +203,7 @@ struct VideoPanel: View {
             }
         } else {
             ContentUnavailableView(
-                "No Video", systemImage: "film", description: Text("Drop one on the song to see it here."))
+                "No Video", systemImage: "film", description: Text("Drop one on the track to see it here."))
         }
     }
 }

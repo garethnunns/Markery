@@ -59,15 +59,15 @@ import MarkeryRemote
 
     /// The one that's named, by its id or its name, or the one on screen.
     func song(in document: Document) throws -> Item {
-        guard let wanted: String = try get("song") else {
-            guard let song = document.song else { throw WebProblem(409, "No song is chosen.") }
+        guard let wanted: String = try get("track") else {
+            guard let song = document.song else { throw WebProblem(409, "No track is chosen.") }
             return song
         }
         if let song = document.song(of: wanted), song.kind == .song { return song }
         let named = document.project.all(.song).filter { $0[.name] == wanted }
-        guard let song = named.first else { throw WebProblem(404, "There's no song called \(wanted).") }
+        guard let song = named.first else { throw WebProblem(404, "There's no track called \(wanted).") }
         guard named.count == 1 else {
-            throw WebProblem(409, "There are \(named.count) songs called \(wanted): use an id.")
+            throw WebProblem(409, "There are \(named.count) tracks called \(wanted): use an id.")
         }
         return song
     }
@@ -222,11 +222,11 @@ struct RemoteCommand: Sendable {
 // MARK: What there is
 
 extension RemoteCommand {
-    private static let song = Parameter("song", .text, "A song's id or name. The one on screen if left out.")
+    private static let song = Parameter("track", .text, "A track's id or name. The one on screen if left out.")
     private static let id = Parameter("id", .text, "Its id.", isNeeded: true)
     private static let ids = Parameter("ids", .texts, "The ids of those to remove.", isNeeded: true)
     private static let place = [
-        Parameter("time", .number, "Seconds from the start of the song."),
+        Parameter("time", .number, "Seconds from the start of the track."),
         Parameter("timecode", .text, "The timecode it's at, such as 01:00:10:12, instead of time."),
     ]
     private static let sends = Parameter(
@@ -272,19 +272,19 @@ extension RemoteCommand {
             ])
         },
         RemoteCommand(
-            "get_project", "GET", "/project", .read, "A project's lists, songs and marker lanes.",
+            "get_project", "GET", "/project", .read, "A project's lists, tracks and marker lanes.",
             [Parameter("project", .text, "An open project's id or name. The one in front if left out.")],
             hasProject: false
         ) { .value(try $0.document.remoteValue) },
         RemoteCommand(
-            "get_song", "GET", "/song", .read,
-            "A song's stems, sections, tempo, key, notes and lyrics. Its markers are asked for separately.", [song]
+            "get_track", "GET", "/track", .read,
+            "A track's stems, sections, tempo, key, notes and lyrics. Its markers are asked for separately.", [song]
         ) { call in
             let document = try call.document
             return .value(document.remoteValue(of: try call.song(in: document)))
         },
         RemoteCommand(
-            "get_markers", "GET", "/markers", .read, "A song's markers, in order of time.",
+            "get_markers", "GET", "/markers", .read, "A track's markers, in order of time.",
             [
                 song, Parameter("lane", .text, "Only those in this lane, by its id or name."),
                 Parameter("from", .number, "Only those from here on, in seconds."),
@@ -325,9 +325,9 @@ extension RemoteCommand {
         },
         RemoteCommand(
             "set_playback", "POST", "/playback", .control,
-            "Plays, pauses, goes somewhere, or loops part of the song. They can be done together.",
+            "Plays, pauses, goes somewhere, or loops part of the track. They can be done together.",
             [
-                Parameter("song", .text, "A song to change to first, by its id or name."),
+                Parameter("track", .text, "A track to change to first, by its id or name."),
                 Parameter("playing", .bool, "True to play, false to pause."),
                 Parameter("time", .number, "Goes here, in seconds."),
                 Parameter("timecode", .text, "Goes to this timecode, instead of time."),
@@ -337,8 +337,8 @@ extension RemoteCommand {
             ]
         ) { call in
             let document = try call.document
-            if call.arguments["song"] != nil { document.choose(song: try call.song(in: document)) }
-            guard let song = document.song else { throw WebProblem(409, "No song is chosen.") }
+            if call.arguments["track"] != nil { document.choose(song: try call.song(in: document)) }
+            guard let song = document.song else { throw WebProblem(409, "No track is chosen.") }
             for _ in 0..<500 where document.transport.isLoading { try await Task.sleep(for: .milliseconds(20)) }
             if try call.get("loop") == false { document.transport.loop = nil }
             if let start: Double = try call.get("loopStart") {
@@ -420,7 +420,7 @@ extension RemoteCommand {
             return .value(document.remoteSummary)
         },
         RemoteCommand(
-            "add_markers", "POST", "/markers", .change, "Adds markers to a song, as one step to undo.",
+            "add_markers", "POST", "/markers", .change, "Adds markers to a track, as one step to undo.",
             [song, Parameter("markers", .objects(markerFields), "The markers to add.", isNeeded: true)]
         ) { try $0.add(.marker, "markers") },
         RemoteCommand(
@@ -431,7 +431,7 @@ extension RemoteCommand {
             try $0.remove(.marker)
         },
         RemoteCommand(
-            "add_sections", "POST", "/sections", .change, "Adds sections to a song. Each lasts until the next.",
+            "add_sections", "POST", "/sections", .change, "Adds sections to a track. Each lasts until the next.",
             [song, Parameter("sections", .objects(sectionFields), "The sections to add.", isNeeded: true)]
         ) { try $0.add(.section, "sections") },
         RemoteCommand(
@@ -443,7 +443,7 @@ extension RemoteCommand {
         },
         RemoteCommand(
             "add_notes", "POST", "/notes", .change,
-            "Adds notes to a song. One with no time or timecode is about all of it.",
+            "Adds notes to a track. One with no time or timecode is about all of it.",
             [song, Parameter("notes", .objects(added(noteFields, needs: "text")), "The notes to add.", isNeeded: true)]
         ) { try $0.add(.note, "notes") },
         RemoteCommand(
@@ -453,13 +453,13 @@ extension RemoteCommand {
         RemoteCommand("remove_notes", "DELETE", "/notes", .change, "Removes notes.", [ids]) { try $0.remove(.note) },
         RemoteCommand(
             "set_tempo", "PUT", "/tempo", .change,
-            "Replaces a song's beat grid. The first point is the start of bar 1.",
+            "Replaces a track's beat grid. The first point is the start of bar 1.",
             [
                 song,
                 Parameter(
                     "points",
                     .objects([
-                        Parameter("time", .number, "Seconds from the start of the song.", isNeeded: true),
+                        Parameter("time", .number, "Seconds from the start of the track.", isNeeded: true),
                         Parameter("bpm", .number, "Quarter notes a minute, from 10 to 999.", isNeeded: true),
                         Parameter("beats", .number, "Beats in a bar, if the time signature changes here."),
                         Parameter("unit", .number, "What a beat is: 4 for quarter notes, 8 for eighths."),
@@ -468,7 +468,7 @@ extension RemoteCommand {
             ]
         ) { try $0.setTempo() },
         RemoteCommand(
-            "change_song", "PATCH", "/song", .change, "Changes a song's name, key or the timecode it starts at.",
+            "change_track", "PATCH", "/track", .change, "Changes a track's name, key or the timecode it starts at.",
             [
                 song, Parameter("name", .text, "Its name."), Parameter("key", .text, "Its key, such as C or F#m."),
                 Parameter("startTimecode", .text, "The timecode it starts at, such as 01:00:00:00."),
@@ -497,7 +497,7 @@ extension RemoteCommand {
         },
         RemoteCommand(
             "split_stem", "POST", "/stems/{id}/split", .change,
-            "Starts splitting a stem into the ones inside it. They're added, muted, when it's done: ask for the song to see how it's getting on.",
+            "Starts splitting a stem into the ones inside it. They're added, muted, when it's done: ask for the track to see how it's getting on.",
             [id]
         ) { call in
             let document = try call.document
@@ -511,27 +511,27 @@ extension RemoteCommand {
             return .value(["splitting": .string(stem.name)])
         },
         RemoteCommand(
-            "find_lyrics", "POST", "/lyrics", .change,
-            "Starts writing down what's sung, in place of any lyrics the song has. With text, those words are only timed. Ask for the song to see how it's getting on.",
+            "transcribe_lyrics", "POST", "/lyrics", .change,
+            "Starts writing down what's sung, in place of any lyrics the track has. With text, those words are only timed. Ask for the track to see how it's getting on.",
             [
-                Parameter("song", .text, "A song's id or name. The one on screen if left out."),
+                Parameter("track", .text, "A track's id or name. The one on screen if left out."),
                 Parameter("text", .text, "The lyrics, a line at a time, if they're known."),
                 Parameter("language", .text, "What they're in, such as en-GB. The last one used if left out."),
                 Parameter(
                     "stems", .texts,
-                    "The stems to listen to, by their ids. The vocals if left out, or the whole song if it has none."),
+                    "The stems to listen to, by their ids. The vocals if left out, or the whole track if it has none."),
             ]
         ) { call in
             let document = try call.document
             let song = try call.song(in: document)
             guard document.transcriber != nil else {
-                throw WebProblem(409, "Whisper has to be fetched first, in Markery's settings.")
+                throw WebProblem(409, "Whisper has to be downloaded first, in Markery's settings.")
             }
             guard !document.voices(in: song).isEmpty else {
-                throw WebProblem(409, "The song has nothing to listen to.")
+                throw WebProblem(409, "The track has nothing to listen to.")
             }
             guard document.transcribing == nil else {
-                throw WebProblem(409, "It's busy with the lyrics of another song.")
+                throw WebProblem(409, "It's busy with the lyrics of another track.")
             }
             if let language: String = try call.get("language") {
                 Document.lyricLanguage = Locale(identifier: language)
@@ -541,26 +541,26 @@ extension RemoteCommand {
                 let all = document.audible(in: song)
                 stems = try call.strings("stems").map { id in
                     guard let stem = all.first(where: { $0.id == id }) else {
-                        throw WebProblem(404, "The song has no stem \(id) to listen to.")
+                        throw WebProblem(404, "The track has no stem \(id) to listen to.")
                     }
                     return stem
                 }
                 if stems?.isEmpty == true { throw WebProblem(400, "stems has none in it.") }
             }
             document.transcribe(song, try call.get("text"), from: stems, isAutomatic: false)
-            return .value(["finding": .string(song[.name] ?? "")])
+            return .value(["transcribing": .string(song[.name] ?? "")])
         },
         RemoteCommand(
-            "add_list", "POST", "/lists", .change, "Adds a list to a project, with songs in it if they're given.",
+            "add_list", "POST", "/lists", .change, "Adds a list to a project, with tracks in it if they're given.",
             [
                 Parameter("name", .text, "Its name.", isNeeded: true),
-                Parameter("songs", .texts, "The songs to put in it, in order, by their ids or names."),
+                Parameter("tracks", .texts, "The tracks to put in it, in order, by their ids or names."),
             ]
         ) { call in
             let document = try call.document
-            let songs = call.arguments["songs"] == nil ? [] : try call.strings("songs")
+            let songs = call.arguments["tracks"] == nil ? [] : try call.strings("tracks")
             let items = try songs.map { wanted in
-                try RemoteCall(host: call.host, arguments: ["song": .string(wanted)]).song(in: document)
+                try RemoteCall(host: call.host, arguments: ["track": .string(wanted)]).song(in: document)
             }
             document.addList(try call.need("name"), with: items)
             try document.throwError()
@@ -568,11 +568,11 @@ extension RemoteCommand {
         },
         RemoteCommand(
             "import_files", "POST", "/import", .change,
-            "Imports audio, or folders of it. Files named after instruments in one folder are one song's stems.",
+            "Imports audio, or folders of it. Files named after instruments in one folder are one track's stems.",
             [
                 Parameter("paths", .texts, "The full paths of files and folders.", isNeeded: true),
-                Parameter("song", .text, "A song to add them to as stems, by its id or name."),
-                Parameter("split", .bool, "Whether to split whole songs into stems once they're in."),
+                Parameter("track", .text, "A track to add them to as stems, by its id or name."),
+                Parameter("split", .bool, "Whether to split whole tracks into stems once they're in."),
                 Parameter("lyrics", .bool, "Whether to write down their lyrics too."),
             ]
         ) { try await $0.importFiles() },
@@ -637,7 +637,7 @@ extension RemoteCall {
             guard case .string(let id)? = fields["id"] else { throw WebProblem(400, "Each needs its id.") }
             let item = try document.item(id, kind)
             guard let song = item[.song].flatMap({ document.project[$0] }) else {
-                throw WebProblem(404, "Its song has gone.")
+                throw WebProblem(404, "Its track has gone.")
             }
             changes.append((try document.fill(Change(id), kind, fields, song, &lanes), song))
         }
@@ -706,7 +706,7 @@ extension RemoteCall {
             }
             change = change.setting(.startTimecode, start.description)
         }
-        try document.remoteEdit("Change \(song[.name] ?? "song")", [change])
+        try document.remoteEdit("Change \(song[.name] ?? "track")", [change])
         return .value(document.remoteValue(of: document.project[song.id] ?? song))
     }
 
@@ -719,7 +719,7 @@ extension RemoteCall {
         guard document.plan == nil, !document.isScanning else {
             throw WebProblem(409, "An import is already being looked over in Markery.")
         }
-        let into = arguments["song"] == nil ? nil : try song(in: document)
+        let into = arguments["track"] == nil ? nil : try song(in: document)
         let splits = try get("split") ?? false
         let transcribes = try get("lyrics") ?? false
         let edit = try await document.importNow(
@@ -728,7 +728,7 @@ extension RemoteCall {
             edit.set.filter { $0.fields["kind"] == .string(Kind.song.rawValue) }.map(\.id)
             + (into.map { [$0.id] } ?? [])
         return .value([
-            "songs": .array(songs.compactMap { document.project[$0] }.map(document.remoteValue(of:)))
+            "tracks": .array(songs.compactMap { document.project[$0] }.map(document.remoteValue(of:)))
         ])
     }
 }
@@ -776,7 +776,7 @@ extension Document {
                 throw WebProblem(400, "\(text) isn't a timecode at this project's frame rate.")
             }
             let time = timecode.time - startTimecode(of: song).time
-            guard time >= Ticks(0) else { throw WebProblem(400, "\(text) is before the song starts.") }
+            guard time >= Ticks(0) else { throw WebProblem(400, "\(text) is before the track starts.") }
             return time
         }
         guard let value = fields["time"], value != .null else { return nil }
@@ -867,9 +867,9 @@ extension Document {
                 lists.map { list in
                     [
                         "id": .string(list.id), "name": .string(list[.name] ?? ""),
-                        "songs": .array(rows(in: list).map { about($0.song) }),
+                        "tracks": .array(rows(in: list).map { about($0.song) }),
                     ]
-                }), "songsInNoList": .array(loose.map { about($0.song) }),
+                }), "tracksInNoList": .array(loose.map { about($0.song) }),
             "lanes": .array(
                 lanes.map {
                     .having([
@@ -878,7 +878,7 @@ extension Document {
                         "fadeIn": $0.item[.fadeIn].map { .seconds($0.seconds) },
                         "fadeOut": $0.item[.fadeOut].map { .seconds($0.seconds) }, "linear": $0.item[.linear]?.field,
                     ])
-                }), "song": song.map(about) ?? .null,
+                }), "track": song.map(about) ?? .null,
         ]
     }
 
@@ -926,7 +926,7 @@ extension Document {
             "id": .string(song.id), "name": .string(song[.name] ?? ""), "length": .seconds(length),
             "startTimecode": .string(startTimecode(of: song).description), "key": song[.key]?.field,
             "stems": .array(stemValues), "sections": .array(sectionValues), "tempo": .array(tempoValues),
-            "notes": values(.note), "lyrics": values(.lyric), "findingLyrics": finding,
+            "notes": values(.note), "lyrics": values(.lyric), "transcribingLyrics": finding,
             "markerCount": project.all(.marker, of: .song, song.id).count.field, "splitting": split,
         ])
     }
@@ -955,7 +955,7 @@ extension Document {
     fileprivate var remotePlayback: Value {
         let at = Ticks(seconds: transport.position)
         return .having([
-            "song": song.map { ["id": .string($0.id), "name": .string($0[.name] ?? "")] },
+            "track": song.map { ["id": .string($0.id), "name": .string($0[.name] ?? "")] },
             "playing": .bool(transport.isPlaying), "time": .seconds(transport.position), "length": .seconds(length),
             "timecode": .string(Timecode(at: startTimecode.time + at, rate: frameRate).description),
             "loop": transport.loop.map { ["start": .seconds($0.lowerBound), "end": .seconds($0.upperBound)] },

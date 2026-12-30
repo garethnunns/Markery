@@ -38,10 +38,10 @@ import Testing
         #expect(document.song?[.name] == "Three")
         controls.hear(.dmx(99))
 
-        send("/markery/song", .int(3))
+        send("/markery/track", .int(3))
         #expect(document.song?[.name] == "Two")
         for wrong in [OSC.Argument.int(0), .int(4), .float(.nan), .float(1e30), .text("Nothing"), .bool(true)] {
-            send("/markery/song", wrong)
+            send("/markery/track", wrong)
             send("/markery/time", wrong)
         }
         #expect(document.song?[.name] == "Two")

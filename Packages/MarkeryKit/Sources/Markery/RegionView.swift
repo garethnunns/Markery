@@ -13,7 +13,7 @@ final class RegionView: SeekingView {
     private var text = ""
     private var colour = Colours.plain
     private var range = 0.0..<0.0
-    /// Nearly black, or white in a light window, for a waveform with colours of its own.
+    /// Darker, or paler in a light window, for a waveform with colours of its own.
     private var isDark = false
 
     override init(_ document: Document) {
@@ -57,7 +57,7 @@ final class RegionView: SeekingView {
         body.frame = CGRect(x: start, y: 1, width: max(2, end - start), height: bounds.height - 2)
         let isLight = isLight
         body.backgroundColor = .hex(
-            isLight ? Colours.pale(colour, isDark ? 0.06 : 0.18) : Colours.shade(colour, isDark ? 0.1 : 0.32))
+            isLight ? Colours.pale(colour, isDark ? 0.09 : 0.18) : Colours.shade(colour, isDark ? 0.22 : 0.32))
         body.borderColor = CGColor.hex(colour).copy(alpha: isLight ? 0.55 : 0.8)
         let hasTitle = !text.isEmpty
         title.isHidden = !hasTitle

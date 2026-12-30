@@ -76,7 +76,7 @@ struct FromGrandMA3Sheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Import from grandMA3").font(.title2.bold())
             Text(
-                "Each timecode is a song, with a lane for each sequence it fires. Needs the [MAson](https://github.com/garethnunns/MAson) plugin running in grandMA3, and changes nothing there."
+                "Each timecode is a track, with a lane for each sequence it fires. Needs the [MAson](https://github.com/garethnunns/MAson) plugin running in grandMA3, and changes nothing there."
             )
             .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
@@ -200,7 +200,7 @@ struct GrandMA3Sheet: View {
                 }
                 if !document.sections.isEmpty {
                     Section("Sections") {
-                        Toggle("Make them the song's cue list", isOn: $sendsSections)
+                        Toggle("Make them the track's cue list", isOn: $sendsSections)
                     }
                 }
                 Section("Lanes") {
@@ -214,7 +214,7 @@ struct GrandMA3Sheet: View {
                                 })
                         ) {
                             Text("A cue for each marker").tag("cues")
-                            Text("One cue, for all songs").tag("hits")
+                            Text("One cue, for all tracks").tag("hits")
                             Text("Leave out").tag("none")
                         } label: {
                             Label {
@@ -224,7 +224,7 @@ struct GrandMA3Sheet: View {
                             }
                         }
                     }
-                    if lanes.isEmpty { Text("This song has no markers.").foregroundStyle(.secondary) }
+                    if lanes.isEmpty { Text("This track has no markers.").foregroundStyle(.secondary) }
                 }
                 Section("What it will do") {
                     if let problem {
@@ -299,7 +299,7 @@ struct GrandMA3Sheet: View {
             plan.number.map { "Change timecode \($0), \(plan.timecode)" } ?? "Add a timecode, \(plan.timecode)"
         ]
         if plan.oldEvents > 0 {
-            lines.append("Replace the \(count(plan.oldEvents, "event")) in its tracks for these lanes")
+            lines.append("Replace the \(count(plan.oldEvents, "event")) that these lanes fire in it")
         }
         for track in plan.tracks {
             let events = count(track.events.count, "event")
@@ -313,7 +313,7 @@ struct GrandMA3Sheet: View {
                     "Add a sequence, \(track.sequence): \(count(track.newCues.count, "cue")) and \(events)")
             }
         }
-        if !plan.sections.isEmpty { lines.append("Put \(count(plan.sections.count, "section")) in its marker track") }
+        if !plan.sections.isEmpty { lines.append("Put \(count(plan.sections.count, "section")) in its Marker track") }
         return lines.map { $0 + "." }
     }
 }

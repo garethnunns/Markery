@@ -1,15 +1,15 @@
 # Markery Help
 
-Markery is for marking up songs before a show. You import a song, set its beat grid, mark where things happen, and send that to grandMA3, Reaper or a table, with timecode to match.
+Markery is for marking up tracks before a show. You import a track, set its beat grid, mark where things happen, and send that to grandMA3, Reaper or a table, with timecode to match.
 
-![A song with its stems, sections and markers](images/song.png)
+![A track with its stems, sections and markers](images/song.png)
 
-## Your first song
+## Your first track
 
 1. Choose **File > New Project…** and say where to keep it.
-2. Drop a song on the window, or a folder of its stems, and click **Import**.
-3. Choose **Markers > Find Tempo and Key**. Lines appear over the song: play it to check they're on the beat, then click **Use**.
-4. Press **S** where each part of the song starts, and type its name.
+2. Drop a track on the window, or a folder of its stems, and click **Import**.
+3. Choose **Markers > Find Tempo and Key**. Lines appear over the track: play it to check they're on the beat, then click **Use**.
+4. Press **S** where each part of the track starts, and type its name.
 5. Press **Space** to play, and **M** when something happens that you want a cue for.
 6. Export it from the **File** menu.
 
@@ -23,13 +23,17 @@ You can keep a project in Dropbox, Google Drive or on a shared drive, and more t
 
 Audio is copied into the project when you import it, and video is linked to where it is. You can choose for each file. If a linked file goes missing, the stem says so, and nothing is removed.
 
-## Songs and lists
+## Tracks and lists
 
-The songs are on the left, in lists. Double-click a song or list to rename it, or right-click it for the rest.
+A track is one piece of music and its timeline. What plays in it are its stems: the main mix, the instruments, or a video.
 
-**New List** makes another, such as a set list for one night. Drag songs to put them in order. Right-click a song and choose **Add to List** to have it in more than one: it's the same song in each, so a marker you add in one is in the others.
+The tracks are on the left, in lists. Double-click a track or list to rename it, or right-click it for the rest.
 
-Removing a list leaves its songs in the project.
+**New Track** adds one with nothing in it, to mark up before you have the audio. It's five minutes long, or more if it needs to be, and plays in silence with its timecode. Drop the audio on it when it comes.
+
+**New List** makes another list, such as a set list for one night. Drag tracks to put them in order. Right-click a track and choose **Add to List** to have it in more than one: it's the same track in each, so a marker you add in one is in the others.
+
+Removing a list leaves its tracks in the project.
 
 ## Importing
 
@@ -37,9 +41,10 @@ Drop files on the window, or choose **File > Import…**. It takes WAV, AIFF, FL
 
 Before anything is added, you see what it will do:
 
-- Files named after instruments become one song's stems, with their types filled in. Others are a song each. **Make One Song** and **Split** change it, if it's wrong.
+- Files named after instruments become one track's stems, named and coloured to match. Others are a track each, with the file as its **Main**. **Make One Track** and **Split** change it, if it's wrong.
 - **Copy** keeps the file in the project. **Link** uses it from where it is.
-- **Split into stems** starts splitting the song once it's imported.
+- **Starts at** is the track's timecode. It's filled in if the file says: from LTC on one of its channels, a video's timecode, or the time a recorder or DAW writes in a WAV. Leave it empty if you don't know yet.
+- **Split into stems** starts splitting the track once it's imported.
 - A file with timecode on one of its channels, as recorders and OBS make, becomes two stems: the timecode, and the sound.
 - Recordings of 20 minutes or more are taken for [a whole show](#recordings-of-a-whole-show), and linked.
 
@@ -48,22 +53,23 @@ Before anything is added, you see what it will do:
 Each stem has a level, mute (**M**) and solo (**S**) beside its waveform.
 
 - Option-click a solo to solo only that stem. Do it again to go back.
+- While anything's soloed, it says so beside the ruler. Click that to turn it off.
 - Double-click a level to set it to 0 dB.
 - Click the arrow to collapse a stem to one line. Option-click it for all of them. A collapsed stem opens out while it's soloed, unless **View > Expand Stems When Soloed** is off.
-- Click a stem's name to choose it, and Command-click or Shift-click for more. **View > Show Stem Details** has their type, colour, level, outputs and file.
+- Click a stem's name to choose it, and Command-click or Shift-click for more. **View > Show Stem Details** has which stem they are, their colour, level, outputs and file.
 - Drag a stem by its name to move it up or down. A line shows where it will land.
 
-### Types
+### Which stem it is
 
-A stem's type sets its icon and colour, in all the project's songs. Drums are grouped together, and a Timecode stem has a row at the top that shows the time it's sending.
+Right-click a stem and choose **Stem** to say what it is: Kick, Vocals and so on, or **Main** for all of the music in one file. That sets its icon and colour, in all the project's tracks. Drums are grouped together, and a Timecode stem has a row at the top that shows the time it's sending.
 
-If yours isn't there, right-click the stem and choose **Type > New Type…**. It's for the whole project, and files with its name in theirs are given it when you import them.
+If yours isn't there, choose **Stem > New Stem Type…**. It's for the whole project, and files with its name in theirs are given it when you import them.
 
-### Splitting a song into stems
+### Splitting a track into stems
 
 Right-click a stem and choose **Split into Stems…**, or use the **File** menu. Choose what you'd like: single drums, bass, guitar, keys, synths and vocals.
 
-It's done on your Mac, without a connection, and takes a few minutes. You can carry on working. When it's finished, choose which to add. Those the song doesn't have are left out.
+It's done on your Mac, without a connection, and takes a few minutes. You can carry on working. When it's finished, choose which to add. Those the track doesn't have are left out.
 
 Drums, bass and vocals come out best. Listen to the others before you rely on them.
 
@@ -75,7 +81,7 @@ Drums, bass and vocals come out best. Listen to the others before you rely on th
 | Go somewhere | Click the timeline |
 | Scroll | Swipe sideways with two fingers |
 | Zoom | Pinch, or hold **⌘** and scroll |
-| See all of the song | Press **⌘0** |
+| See all of the track | Press **⌘0** |
 | Go to the next or previous marker | Press **K** or **J** |
 | Go to the next or previous section | Press **⇧K** or **⇧J** |
 | Stop the timeline following the playhead | Press **F** |
@@ -88,7 +94,7 @@ To loop any part, hold Shift and drag along the ruler. Drag the ends of a loop t
 
 ### Panels and layouts
 
-The songs, marker list, notes, lyrics, stem details, versions and history are panels. Open and close them from the toolbar. Drag one by its heading to the left, right or bottom, or use the **⋯** menu in its heading.
+The tracks, marker list, notes, lyrics, stem details, versions and history are panels. Open and close them from the toolbar. Drag one by its heading to the left, right or bottom, or use the **⋯** menu in its heading.
 
 For another screen, drag a panel right out of the window, or choose **Move to Its Own Window** in its menu. The menus and shortcuts work there too. Closing that window closes the panel, and it comes back in the same place. If the screen it was on isn't plugged in, it opens on one that is.
 
@@ -98,7 +104,7 @@ For another screen, drag a panel right out of the window, or choose **Move to It
 
 The grid is what markers and sections snap to, so it's worth getting right first.
 
-**Find Tempo and Key** in the **Markers** menu listens to the song. A bar at the bottom shows what it found:
+**Find Tempo and Key** in the **Markers** menu listens to the track. A bar at the bottom shows what it found:
 
 - **Half** and **Double**, if it's counting at the wrong speed.
 - The arrows beside **Bar 1** move where the bars start. Option-click them for half a beat.
@@ -120,17 +126,19 @@ What you drag snaps to beats, markers and sections. Hold Command to place it fre
 
 ## Markers
 
-Markers go in lanes, such as one for each thing you're going to cue. Lanes are the project's, so all its songs have the same ones.
+Markers go in lanes, such as one for each thing you're going to cue. Lanes are the project's, so all its tracks have the same ones.
 
-- Press **M** to add a marker to the chosen lane, or **1** to **9** for the first nine lanes. It works while the song plays.
+- Press **M** to add a marker to the chosen lane, or **1** to **9** for the first nine lanes. It works while the track plays.
 - Double-click a lane to add one there, and double-click a marker to edit it.
 - Drag a marker to move it, or into another lane. The arrow keys move it by a frame, or ten with Shift.
 - Drag across empty space to choose several. Shift-click adds one more.
 - Press **Q** to put the chosen markers on the nearest lines of the grid you can see. **⇧Q** goes to the nearest beats and **⌥Q** to half beats, however far in you are.
 - A faint line goes up from each marker to its stem's waveform, to show which hit it's on. Where markers are close together, zoom in to see the lines.
-- As the song plays, a marker lights up for a moment when the playhead passes it. So do its lane and its row in the marker list. They don't if **Reduce motion** is on in your Mac's settings.
+- As the track plays, a marker lights up for a moment when the playhead passes it. So do its lane and its row in the marker list. They don't if **Reduce motion** is on in your Mac's settings.
 
-Right-click a lane for its colour, and to link it to one of the song's stems. It then sits under that stem. In the project's other songs it goes with the same type of stem, such as their snares, or the stem with the same name if it has no type.
+Right-click a lane for its colour, and to link it to one of the track's stems. It then sits under that stem. In the project's other tracks it goes with the same type of stem, such as their snares, or the stem with the same name if it isn't one of those.
+
+A track only shows the lanes it uses. One with no markers yet shows them all, apart from those for stems it hasn't got. The rest are in the **Add Lane** menu.
 
 Drag a lane by its name to move it, among the others or under any stem. That links it in the same way.
 
@@ -155,56 +163,56 @@ If the hits change pace, such as from every two beats to every beat, tick **Spli
 
 ### The marker list
 
-**View > Show Marker List** has all of the song's markers and sections. Search it, sort it, or click one to go there. It follows along as the song plays, with a line where the playhead is.
+**View > Show Marker List** has all of the track's markers and sections. Search it, sort it, or click one to go there. It follows along as the track plays, with a line where the playhead is.
 
-![The marker list, open beside the song](images/markers.png)
+![The marker list, open beside the track](images/markers.png)
 
 ## Sections
 
-Sections are the parts of a song: intro, verse, chorus. Press **S** to start one at the playhead. Each lasts until the next, and they're numbered in order.
+Sections are the parts of a track: intro, verse, chorus. Press **S** to start one at the playhead. Each lasts until the next, and they're numbered in order.
 
-Drag where one starts to move it. Double-click it to change its name, cue number or time, or to add a note. When you send the song to grandMA3, the sections can be its cue list.
+Drag where one starts to move it. Double-click it to change its name, cue number or time, or to add a note. When you send the track to grandMA3, the sections can be its cue list.
 
 ## Lyrics
 
-Markery can write down what's sung, with when. Choose **Markers > Find Lyrics…**, or tick **Transcribe the lyrics** when you import a song. It's all done on your Mac.
+Markery can write down what's sung, with when. Choose **Markers > Transcribe Lyrics…**, or tick **Transcribe the lyrics** when you import a track. It's all done on your Mac.
 
-- It listens to the song's vocal stems if it has them, and otherwise to all of it. Under **Listen to** you can choose others. Splitting the song first can help.
+- It listens to the track's vocal stems if it has them, and otherwise to all of it. Under **Listen to** you can choose others. Splitting the track first can help.
 - If you have the words, choose **I have the words, and only want them timed** and paste them in, a line at a time. Lines in square brackets, such as `[Chorus]`, are left out.
 - They won't all be right: check them, above all where a voice is chopped up or has a lot of effects on it.
 
-Two things can find them, and you choose which under **Found by**, there or in **Markery > Settings…**:
+Two things can transcribe them, and you choose which under **Transcribed by**, there or in **Markery > Settings…**:
 
-- **macOS** is the quicker one. It needs macOS 26 or later, and fetches a language the first time you use it.
+- **macOS** is the quicker one. It needs macOS 26 or later, and downloads a language the first time you use it.
 - **Whisper** knows more languages, and works on macOS 15 too. It's a 574 MB download, once. You can delete it again in the settings.
 
-Fetch what you need in the settings before you're somewhere without internet.
+Download what you need in the settings before you're somewhere without internet.
 
-The lines are along the timeline, under the sections. Zoom in and each word is where it's sung. Click one to go there, or drag it to move it.
+The lines are along the timeline, under the track's vocals if it has a stem of them, or else under the sections. Zoom in and each word is where it's sung. Click one to go there, or drag it to move it.
 
-**View > Show Lyrics** lists them, and follows along as the song plays. Double-click a line to change it. If it still has as many words, each stays where it is.
+**View > Show Lyrics** lists them, and follows along as the track plays. Double-click a line to change it. If it still has as many words, each stays where it is.
 
 ## Notes
 
-Press **N** to write a note at the playhead, or for the whole song. Notes show on the ruler. You can tick them off in **View > Show Notes** once they're done.
+Press **N** to write a note at the playhead, or for the whole track. Notes show on the ruler. You can tick them off in **View > Show Notes** once they're done.
 
 ## Timecode
 
-Click the clock in the toolbar to set the time each song starts at, and the frame rate for all of them: 24, 25, 29.97 drop or 30.
+Click the clock in the toolbar to set the time each track starts at, and the frame rate for all of them: 24, 25, 29.97 drop or 30.
 
-Timecode is sent whenever the song plays, in any of these ways:
+Timecode is sent whenever the track plays, in any of these ways:
 
 - **LTC** plays on an output of your audio interface. Nothing else plays on that output, so it can't end up in the PA with the music.
 - **MTC** goes to MIDI devices, and to other apps on your Mac as Markery Timecode.
 - **Art-Net** goes over the network. Leave the address empty to send it to all of them.
 
-If a song has a stem of LTC, its type is Timecode. Markery reads it, and offers its start as the song's.
+If a track has a stem of LTC, it's shown as Timecode. Markery reads it, and offers its start as the track's.
 
 ### Following timecode
 
 Markery can follow timecode from a console, another computer or a timecode player. Click the clock and choose **LTC**, **MTC** or **Art-Net** under **Follow**. For LTC, choose the input it comes in on too.
 
-The project in front goes to the song that has that time, by the time it starts at, and plays along until the timecode stops. If the timecode is being wound, or runs at another speed, the playhead goes with it without playing.
+The project in front goes to the track that has that time, by the time it starts at, and plays along until the timecode stops. If the timecode is being wound, or runs at another speed, the playhead goes with it without playing.
 
 What you're following isn't sent as well: while you follow MTC, Markery sends no MTC.
 
@@ -221,7 +229,7 @@ These are kept on this Mac for each device, not in the project, as they go with 
 
 ## MIDI and OSC cues
 
-Markers and sections can set off cues in other programs as the song plays, by MIDI or OSC.
+Markers and sections can set off cues in other programs as the track plays, by MIDI or OSC.
 
 1. Choose **Markers > MIDI and OSC Cues…**. Turn on **MIDI** or **OSC**, and choose where it goes. OSC needs an address and a port, such as `192.168.1.20:53000`. Put commas between them for more than one.
 2. Choose what the sections and each lane send: a MIDI note, control change or program change, or an OSC message.
@@ -235,36 +243,36 @@ Other apps on this Mac can listen to **Markery Cues** instead of a MIDI device. 
 
 ## grandMA3
 
-Markery sends songs to grandMA3 through [MAson](https://github.com/garethnunns/MAson), a free plugin. Install it in grandMA3, start it, and turn on Create, Update and Delete in its window.
+Markery sends tracks to grandMA3 through [MAson](https://github.com/garethnunns/MAson), a free plugin. Install it in grandMA3, start it, and turn on Create, Update and Delete in its window.
 
 1. Choose **File > Send to grandMA3…** and type the console's address. It's `127.0.0.1` for onPC on the same Mac.
 2. Choose the timecode slot it follows.
-3. Choose what each lane becomes. **A cue for each marker** gives the lane a sequence for this song. **One cue, for all songs** suits something that happens over and over, like a kick: each marker fires the same cue.
+3. Choose what each lane becomes. **A cue for each marker** gives the lane a sequence for this track. **One cue, for all tracks** suits something that happens over and over, like a kick: each marker fires the same cue.
 4. Read what it will do, then click **Send**.
 
 Cues have the [fades](#fades) of their markers, and sections their fade in.
 
-You can send a song again after changing it. The song's events are replaced, and your cues keep what you've programmed in them.
+You can send a track again after changing it. The track's events are replaced, and your cues keep what you've programmed in them.
 
-To bring songs in, choose **File > Import from grandMA3…** and tick the timecodes you want. Nothing in grandMA3 changes. Each timecode is a song, with the timecode it starts at:
+To bring tracks in, choose **File > Import from grandMA3…** and tick the timecodes you want. Nothing in grandMA3 changes. Each timecode is a track, with the timecode it starts at:
 
-- The sequence with the timecode's own name becomes the sections. If there isn't one, its marker track does.
+- The sequence with the timecode's own name becomes the sections. If there isn't one, its Marker track does.
 - The other sequences it fires become lanes, with their cues' names, numbers and fades.
 - A sequence with one cue is taken as something that's hit, so its markers have no names.
 
-A timecode goes into the song with the same name if there is one, or is a new song. You can change that before it's added.
+A timecode goes into the track with the same name if there is one, or is a new track. You can change that before it's added.
 
 ## Reaper
 
-**File > Export > Reaper Project…** makes a project with the song's stems, tempo, markers and sections.
+**File > Export > Reaper Project…** makes a project with the track's stems, tempo, markers and sections.
 
-To bring one in, import its `.RPP` file as you would a song. To read the markers of a project that's open in Reaper, choose **File > Import from Reaper…**. Reaper's web browser interface has to be on, in its settings under **Control/OSC/Web**.
+To bring one in, import its `.RPP` file as you would a track. To read the markers of a project that's open in Reaper, choose **File > Import from Reaper…**. Reaper's web browser interface has to be on, in its settings under **Control/OSC/Web**.
 
 ## Premiere and After Effects
 
-**File > Export > For Premiere…** and **File > Export > For After Effects…** take the song's audio, video, sections and the lanes you choose.
+**File > Export > For Premiere…** and **File > Export > For After Effects…** take the track's audio, video, sections and the lanes you choose.
 
-- **Premiere**: import the file it makes. The song is a sequence, with the sections on it. Each lane has a track with a clear clip on, in the lane's colour, that has its markers and fades as they do. Replace the clip with a graphic of yours and it does the same.
+- **Premiere**: import the file it makes. The track is a sequence, with the sections on it. Each lane has a video track with a clear clip on, in the lane's colour, that has its markers and fades as they do. Replace the clip with a graphic of yours and it does the same.
 - **After Effects**: in its own menus, choose File, Scripts and then Run Script File, then the script it makes. It adds a comp with the sections as its markers. Each lane is a null, with its markers and a slider called Level that follows its fades from 0 to 100.
 
 To have something in After Effects follow a lane, use its slider in an expression, such as this for an opacity:
@@ -273,7 +281,7 @@ To have something in After Effects follow a lane, use its slider in an expressio
 thisComp.layer("Kick").effect("Level")("Slider")
 ```
 
-After changing the song, export it again and run the new script in the same project. The nulls' own markers and keyframes are replaced, and what follows them still does. Markers you've added are left, and a null you've moved along stays moved.
+After changing the track, export it again and run the new script in the same project. The nulls' own markers and keyframes are replaced, and what follows them still does. Markers you've added are left, and a null you've moved along stays moved.
 
 Files that are copied into the project are copied again into a folder beside the export, so keep the two together.
 
@@ -281,41 +289,41 @@ Files that are copied into the project are copied again into a folder beside the
 
 **File > Export > Markers as a Table…** writes a CSV file, laid out like Reaper's, with times as you choose. End the name in `.tsv` for tabs instead of commas.
 
-You can import one too. Add it to a song that's there already, or make a new one.
+You can import one too. Add it to a track that's there already, or make a new one.
 
 ## Video
 
-Drop a video on a song, or import one with its stems. It's linked where it is, unless you choose to copy it. **View > Show Video** shows it, in step with the playhead as you play, jump about or drag. The panel can have [a window of its own](#panels-and-layouts) on another screen. It starts where the song does, unless you change **Starts at** in **View > Show Stem Details**.
+Drop a video on a track, or import one with its stems. It's linked where it is, unless you choose to copy it. **View > Show Video** shows it, in step with the playhead as you play, jump about or drag. The panel can have [a window of its own](#panels-and-layouts) on another screen. It starts where the track does, unless you change **Starts at** in **View > Show Stem Details**.
 
 Its sound is a stem like any other, so it has its own level and mute.
 
-## New versions of a song
+## New versions of a track
 
-When a new mix or new stems arrive, drop them on the song. If the song has all of them already, by name or type, they're offered as a new version. **As a new version** in the import turns that on or off. For each file, choose the stem it's a new one of, or **New Stem**. Stems that haven't got a new file are kept as they were, unless you turn that off.
+When a new mix or new stems arrive, drop them on the track. If the track has all of them already, by name or which stem they are, they're offered as a new version. **As a new version** in the import turns that on or off. For each file, choose the stem it's a new one of, or **New Stem**. Stems that haven't got a new file are kept as they were, unless you turn that off.
 
 **View > Show Versions** lists them, the newest at the top.
 
 - Click a version's speaker to hear it. It carries on playing from the same place, and nobody else's project changes. **Playback > Switch Version** goes back and forth between two.
-- **Use** makes one the song's own, for everybody.
-- Under **Compared with** is what's different: which stems have changed, then where in the song. Click a line to go there. It goes by how loud the music is from moment to moment, to the nearest few seconds, so a change that's no louder or quieter isn't found.
+- **Use** makes one the track's own, for everybody.
+- Under **Compared with** is what's different: which stems have changed, then where in the track. Click a line to go there. It goes by how loud the music is from moment to moment, to the nearest few seconds, so a change that's no louder or quieter isn't found.
 - If the start has moved, or a chorus has been added or cut, **Move Markers to Match** takes the markers, sections, tempos, notes and lyrics to where the same music is now.
 
-Markers belong to the song, so they're the same in all its versions.
+Markers belong to the track, so they're the same in all its versions.
 
 ## Recordings of a whole show
 
-A recording of a show stays in one piece, with the songs marked along it. Each song then has its part of the recording as a version, to compare with the original.
+A recording of a show stays in one piece, with the tracks marked along it. Each track then has its part of the recording as a version, to compare with the original.
 
-1. Import the recording: the camera's video, the desk's audio and the timecode together. If they come up as a song each, click **Make One Song** and turn on **A whole show**.
+1. Import the recording: the camera's video, the desk's audio and the timecode together. If they come up as a track each, click **Make One Track** and turn on **Show record**.
 2. Files that weren't started together are lined up, by their timecode or by how they sound. **File > Line Up Recordings** does it again. To move one by hand, click its name and change **Starts at** in **View > Show Stem Details**.
-3. Choose **File > Split Show into Songs…**. It finds the songs by the timecode that ran for each, going by the start timecodes of the songs in the project. If there's no timecode, add a section where each song starts and choose **Sections**.
-4. Check the list and click **Split**. Songs that are in the project get a new version, and the rest are added as new songs.
+3. Choose **File > Split Show Record into Tracks…**. It finds the tracks by the timecode that ran for each, going by the start timecodes of the tracks in the project. If there's no timecode, add a section where each track starts and choose **Sections**.
+4. Check the list and click **Split**. Tracks that are in the project get a new version, and the rest are added as new tracks.
 
-Nothing is cut from the recording. Each song's part carries on into the next song, for as long as you choose, so you can see how one goes into the other.
+Nothing is cut from the recording. Each track's part carries on into the next track, for as long as you choose, so you can see how one goes into the other.
 
-- **Go between them**: press **G** in the show to go to the song that's playing, at the same moment, and **G** again to go back. A section's menu has it too.
-- **Compare**: press **V** in a song to switch between the show and the original.
-- **Split it again** after moving the sections, and the songs' parts are put right.
+- **Go between them**: press **G** in the show to go to the track that's playing, at the same moment, and **G** again to go back. A section's menu has it too.
+- **Compare**: press **V** in a track to switch between the show and the original.
+- **Split it again** after moving the sections, and the tracks' parts are put right.
 
 If the desk recorded left and right to a file each, they're played on their own sides. **Side** and **Channels** in **View > Show Stem Details** change that.
 
@@ -323,12 +331,12 @@ In After Effects, a file with timecode beside the sound comes in with all its ch
 
 ## The history
 
-All that's done to a project is kept, with who did it and when. **View > Show History** lists it. Search it, or choose **This Song** to see only what was done to the one on screen.
+All that's done to a project is kept, with who did it and when. **View > Show History** lists it. Search it, or choose **This Track** to see only what was done to the one on screen.
 
 Click an entry to see the project as it was then. You can look round and play it, but not change it. **Return to Now** goes back.
 
 - **Go Back to This** makes the project as it was. What's been done since stays in the history, so that can be undone too.
-- **Go Back for This Song Only** leaves the other songs alone.
+- **Go Back for This Track Only** leaves the other tracks alone.
 - **Undo** undoes that one thing, whoever did it, and keeps what's been done since. It's crossed out then, and **Redo** does it again.
 
 ## Control by MIDI, OSC, Art-Net and sACN
@@ -345,12 +353,12 @@ Buttons on a MIDI controller, a lighting console or a tablet can work Markery. C
 | `/markery/play`, `/markery/pause` | Plays, or pauses |
 | `/markery/start` | Goes to the start |
 | `/markery/loop` | Turns the loop on or off |
-| `/markery/song/next`, `/markery/song/previous` | Goes to another song in the list |
+| `/markery/track/next`, `/markery/track/previous` | Goes to another track in the list |
 | `/markery/section/next`, `/markery/section/previous` | Goes to another section |
 | `/markery/marker/next`, `/markery/marker/previous` | Goes to another marker |
 | `/markery/marker/add`, `/markery/section/add` | Adds one at the playhead |
 | `/markery/lane/1` to `/markery/lane/9` | Adds a marker to that lane |
-| `/markery/song`, with a name or number | Goes to that song. The number is its place in the list. |
+| `/markery/track`, with a name or number | Goes to that track. The number is its place in the list. |
 | `/markery/section`, with a cue number or name | Goes to that section |
 | `/markery/time`, with a number of seconds | Goes there |
 
@@ -381,6 +389,7 @@ An assistant sees what it asks for, so think about whose music and show it is fi
 | Menu | Item | Keys |
 | --- | --- | --- |
 | File | New Project | **⌘N** |
+| File | New Track | **⇧⌘N** |
 | File | Open | **⌘O** |
 | File | Import | **⌘I** |
 | File | Reaper Project | **⇧⌘E** |
@@ -402,10 +411,10 @@ An assistant sees what it asks for, so think about whose music and show it is fi
 | Markers | New Lane | **⇧⌘L** |
 | View | Zoom In | **⌘+** |
 | View | Zoom Out | **⌘-** |
-| View | Show All of the Song | **⌘0** |
+| View | Show All of the Track | **⌘0** |
 | View | Snapping | **⌥S** |
 | View | Follow Playhead | **F** |
-| View | Show Songs | **⌃⌘S** |
+| View | Show Tracks | **⌃⌘S** |
 | View | Show Marker List | **⌥⌘M** |
 | View | Show Notes | **⌥⌘N** |
 | View | Show Lyrics | **⌥⌘L** |
@@ -417,7 +426,7 @@ An assistant sees what it asks for, so think about whose music and show it is fi
 | Playback | Go to Start | **Return** |
 | Playback | Loop | **L** |
 | Playback | Switch Version | **V** |
-| Playback | Go Between Show and Song | **G** |
+| Playback | Go Between Show Record and Track | **G** |
 | Help | Markery Help | **⌘?** |
 <!-- end -->
 

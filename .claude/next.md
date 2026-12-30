@@ -9,7 +9,6 @@ What somebody carrying on needs that isn't in the code. `docs/requirements.md` i
 ## Only Gareth can do
 
 - Join the Apple Developer Program, before 0.1 is public: the DMG can't be notarised without it.
-- Say when the repository goes public.
 - Sample files from LiveEdit, CuePilot and CuePoints.
 
 `markery.app` is registered with Cloudflare, and the trademark check is done.
@@ -18,9 +17,9 @@ To test against grandMA3, run `GrandMA3Tests` with `MASON=127.0.0.1:8089`: it ad
 
 ## Not tried yet
 
-- Lyrics on a whole song (only a minute each of three), in another language, on macOS 15, or fetching a language or Whisper's model for the first time in the app
+- Lyrics on a whole track (only a minute each of three), in another language, on macOS 15, or fetching a language or Whisper's model for the first time in the app
 - MIDI and OSC cues into another program or a real MIDI device: only the tests have heard them.
-- The key it finds, against songs whose key is known
+- The key it finds, against tracks whose key is known
 - Remote control from an actual other computer: only this Mac, by its own network address
 - Control from a real MIDI controller, or OSC from another computer or tablet: only the tests have pressed anything
 - A long video, or one from a camera or phone

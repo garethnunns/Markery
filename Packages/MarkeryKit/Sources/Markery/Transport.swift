@@ -8,6 +8,7 @@ import Observation
     private struct Source: Equatable {
         var song: String?
         var parts: [MediaPart]
+        var silence = 0.0
         var device: AudioDevice?
     }
 
@@ -42,6 +43,7 @@ import Observation
     @ObservationIgnored private var player: Player?
     @ObservationIgnored private var source = Source(song: nil, parts: [], device: nil)
     @ObservationIgnored private var stems: [Document.Stem] = []
+    @ObservationIgnored private var silence = 0.0
     /// The stems being played, in the player's order.
     @ObservationIgnored private var tracks: [String] = []
     @ObservationIgnored private var hasOutput = false
@@ -76,8 +78,10 @@ import Observation
 
     // MARK: Loading
 
-    func load(_ stems: [Document.Stem], song: String?) {
+    /// `silence` is how long a track with nothing in it is, in seconds.
+    func load(_ stems: [Document.Stem], song: String?, silence: Double = 0) {
         self.stems = stems
+        self.silence = stems.isEmpty && song != nil ? silence : 0
         reload(song: song)
     }
 
@@ -94,16 +98,21 @@ import Observation
 
     private func reload(song: String? = nil) {
         let song = song ?? source.song
-        let new = Source(song: stems.isEmpty ? nil : song, parts: stems.compactMap(\.part), device: device)
+        let new = Source(
+            song: stems.isEmpty && silence == 0 ? nil : song, parts: stems.compactMap(\.part), silence: silence,
+            device: device)
         guard new != source else { return setMix() }
         // The Mac's output changing doesn't interrupt what's playing.
-        if isPlaying, new.song == source.song, new.parts == source.parts, chosen == nil { return setMix() }
+        if isPlaying, new.song == source.song, new.parts == source.parts, new.silence == source.silence, chosen == nil {
+            return setMix()
+        }
         // another song starts from its beginning, wherever the last one was
         let at = new.song != source.song ? 0 : isPlaying ? position : resting
         // Another version of what's playing: this one carries on until it's
         // ready, so they can be compared.
         let isSwap =
-            isPlaying && player != nil && new.song == source.song && new.device == source.device && !new.parts.isEmpty
+            isPlaying && player != nil && new.song == source.song && new.device == source.device
+            && !(new.parts.isEmpty && silence == 0)
         source = new
         if !isSwap {
             letGo()
@@ -114,14 +123,14 @@ import Observation
         loads += 1
         let load = loads
         isLoading = false
-        guard !new.parts.isEmpty else { return }
+        guard !new.parts.isEmpty || silence > 0 else { return }
         guard let device = new.device else {
             problem = "\(chosen ?? "An output") isn't connected."
             return
         }
         let wanted = stems.compactMap { stem in stem.part.map { (id: stem.id, part: $0) } }
         // a video can go on after the music, or have no sound at all
-        let least = stems.filter { $0.isVideo && $0.url != nil }.map(\.end).max() ?? 0
+        let least = stems.filter { $0.isVideo && $0.url != nil }.map(\.end).max() ?? silence
         isLoading = true
         Task {
             let result = await Task.detached { () -> Result<(Player?, [String]), Error> in
@@ -146,12 +155,12 @@ import Observation
                 resting = now
             }
             switch result {
-            case .failure(let error): problem = "This song can't be played: \(error)"
+            case .failure(let error): problem = "This track can't be played: \(error)"
             case .success((let player, let tracks)):
                 self.player = player
                 self.tracks = tracks
                 length = player.map { Double($0.length) / Double($0.sampleRate) } ?? 0
-                if player == nil { problem = "None of this song's files can be played." }
+                if player == nil { problem = "None of this track's files can be played." }
                 setUpOutputs()
                 setMix()
                 sendTimecode()
@@ -272,7 +281,7 @@ import Observation
 
     func play() {
         guard let player, let device = source.device else {
-            playsWhenLoaded = !source.parts.isEmpty && problem == nil
+            playsWhenLoaded = (!source.parts.isEmpty || silence > 0) && problem == nil
             return
         }
         if resting >= length { seek(to: loop?.lowerBound ?? 0) }

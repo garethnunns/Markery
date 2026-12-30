@@ -139,9 +139,9 @@ struct LyricsPanel: View {
                     Label("No Lyrics", systemImage: Panel.lyrics.icon)
                 } description: {
                     Text(
-                        "They can be written down from the song, or timed if you have them.")
+                        "They can be written down from the track, or timed if you have them.")
                 } actions: {
-                    Button("Find Lyrics…") { document.asksForLyrics = true }.disabled(!document.canAskForLyrics)
+                    Button("Transcribe Lyrics…") { document.asksForLyrics = true }.disabled(!document.canAskForLyrics)
                 }
             } else {
                 ScrollViewReader { list in
@@ -162,7 +162,7 @@ struct LyricsPanel: View {
                 }
                 Divider()
                 HStack {
-                    Button("Find Again…") { document.asksForLyrics = true }.disabled(!document.canAskForLyrics)
+                    Button("Transcribe Again…") { document.asksForLyrics = true }.disabled(!document.canAskForLyrics)
                     Spacer()
                     Button("Copy") {
                         NSPasteboard.general.clearContents()
@@ -250,7 +250,7 @@ struct LyricsSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Find Lyrics").font(.title2.bold())
+            Text("Transcribe Lyrics").font(.title2.bold())
             LyricFinderRows()
             LyricLanguageRows(language: $language, transcriber: document.transcriber)
             Picker("Lyrics", selection: $hasWords) {
@@ -284,7 +284,7 @@ struct LyricsSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Find") {
+                Button("Transcribe") {
                     Document.lyricLanguage = Locale(identifier: language)
                     document.transcribe(hasWords ? words : nil, from: listened)
                     dismiss()
@@ -317,7 +317,8 @@ struct LyricsSheet: View {
 
     private var note: String {
         let isVocal = choices.contains { ["vocals", "backing-vocals"].contains($0.type?.id) }
-        return (isVocal ? "" : "Splitting out the vocals first can help. ") + "It's done on this Mac."
+        return (isVocal ? "" : "Splitting out the vocals first can help. ")
+            + "All lyrics are transcribed locally on this device."
             + (document.lyrics.isEmpty ? "" : " The lyrics that are there are replaced.")
     }
 }
@@ -332,10 +333,10 @@ struct TranscribingBar: View {
             if let problem = transcribing.problem {
                 Label(problem, systemImage: "exclamationmark.triangle")
             } else if let progress = transcribing.progress {
-                Text("Finding the lyrics of \(transcribing.name)\(waiting)").foregroundStyle(.secondary)
+                Text("Transcribing the lyrics of \(transcribing.name)\(waiting)").foregroundStyle(.secondary)
                 ProgressView(value: progress).frame(maxWidth: 260)
             } else {
-                Text("Fetching the language, just this once").foregroundStyle(.secondary)
+                Text("Downloading the language, just this once").foregroundStyle(.secondary)
                 ProgressView().controlSize(.small)
             }
             Spacer(minLength: 8)

@@ -12,7 +12,7 @@ enum Editor: String {
     var type: String { self == .premiere ? "xml" : "jsx" }
     var how: String {
         self == .premiere
-            ? "Makes a file to import in Premiere, with the song as a sequence and the sections on it. Each lane has a track, with its markers on a clear clip that fades as they do."
+            ? "Makes a file to import in Premiere, with the track as a sequence and the sections on it. Each lane has a video track, with its markers on a clear clip that fades as they do."
             : "Makes a script to run in After Effects, with File > Scripts > Run Script File. It adds a comp, with a null for each lane that has its markers and a slider that follows its fades. Run a newer one and it changes what's there."
     }
 }

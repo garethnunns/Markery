@@ -86,7 +86,7 @@ import Synchronization
                     switch error {
                     case is Damaged: "What arrived isn't right, so it wasn't kept. Try again."
                     case let error as URLError where error.code == .notConnectedToInternet: "This Mac isn't online."
-                    default: "It couldn't be fetched: \(error.localizedDescription)"
+                    default: "It couldn't be downloaded: \(error.localizedDescription)"
                     }
             }
         }
@@ -258,23 +258,23 @@ struct LyricFinderRows: View {
 
     var body: some View {
         if finders.choices.count > 1 {
-            Picker("Found by", selection: $finders.finder) {
+            Picker("Transcribed by", selection: $finders.finder) {
                 ForEach(finders.choices, id: \.self) { Text($0.name).tag($0) }
             }
         }
         if finders.finder == .whisper, finders.choices.contains(.whisper) {
             HStack {
                 if let fetched = finders.fetched {
-                    ProgressView(value: fetched) { Text("Fetching Whisper") }
+                    ProgressView(value: fetched) { Text("Downloading Whisper") }
                     Button("Cancel") { finders.cancelFetching() }
                 } else if finders.hasModel {
                     Text("Whisper is on this Mac, and works offline.").foregroundStyle(.secondary)
                     Spacer()
-                    Button("Delete") { finders.removeModel() }.help("Frees 574 MB. You can fetch it again.")
+                    Button("Delete") { finders.removeModel() }.help("Frees 574 MB. You can download it again.")
                 } else {
-                    Text("Whisper has to be fetched once.").foregroundStyle(.secondary)
+                    Text("Whisper has to be downloaded once.").foregroundStyle(.secondary)
                     Spacer()
-                    Button("Fetch 574 MB") { finders.fetch() }
+                    Button("Download 574 MB") { finders.fetch() }
                 }
             }
             .controlSize(.small)
@@ -312,11 +312,11 @@ struct LyricLanguageRows: View {
         }
         if !isReady {
             HStack {
-                Text(hasFailed ? "It couldn't be fetched. Is this Mac online?" : "It has to be fetched once.")
+                Text(hasFailed ? "It couldn't be downloaded. Is this Mac online?" : "It has to be downloaded once.")
                     .foregroundStyle(.secondary)
                 Spacer()
                 if isFetching { ProgressView().controlSize(.small) }
-                Button("Fetch") {
+                Button("Download") {
                     isFetching = true
                     let chosen = Locale(identifier: language)
                     Task {

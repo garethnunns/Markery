@@ -79,7 +79,7 @@ struct TypeButtons: View {
     let stems: [Document.Stem]
 
     var body: some View {
-        Button("New Type…") { document.askForType(for: stems) }
+        Button("New Stem Type…") { document.askForType(for: stems) }
         if let type = stems.first?.type, document.isOwn(type.id), stems.allSatisfy({ $0.type?.id == type.id }) {
             Button("Edit \(type[.name] ?? "Type")…") { document.askToChange(type) }
         }
@@ -128,7 +128,7 @@ struct TypeSheet: View {
                 }
             }
             Text(
-                "It's for all of this project's songs. Files with its name in theirs are given it when they're imported."
+                "It's for all of this project's tracks. Files with its name in theirs are given it when they're imported."
             )
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
@@ -137,7 +137,7 @@ struct TypeSheet: View {
                         document.removeType(type)
                         dismiss()
                     }
-                    .help("Its stems stay, with no type")
+                    .help("Its files stay, as no stem")
                 }
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)

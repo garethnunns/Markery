@@ -62,7 +62,7 @@ import Testing
         #expect(names() == ["Three", "Two", "One"])
         document.move([1, 2], to: 0, in: list)
         #expect(names() == ["Two", "One", "Three"])
-        #expect(document.undoLabel == "Move 2 songs")
+        #expect(document.undoLabel == "Move 2 tracks")
         document.undo()
         document.undo()
         #expect(names() == ["One", "Three", "Two"])
@@ -276,7 +276,7 @@ import Testing
         #expect(try stem("Kick").colour == "#3E8BFF" && stem("Bass").colour != "#3E8BFF")
         #expect(document.lanes.first { $0.id == lane }?.colour == "#3E8BFF")
         document.setType(nil, of: document.stems)
-        #expect(document.undoLabel == "Change type of 2 stems")
+        #expect(document.undoLabel == "Change stem of 2 stems")
         document.setColour("#E93D82", of: [try stem("Kick")])
         #expect(try stem("Kick").colour == "#E93D82" && stem("Bass").colour == Colours.plain)
 
@@ -378,7 +378,7 @@ private let pretendSplit: Markery.Document.Splitter = { _, parts, folder, progre
         try await wait { document.splitting != nil }
         #expect(document.stems.map(\.name) == ["Two", "Kick", "Hihat"])
         #expect(document.stems.map(\.isMuted) == [true, false, false])
-        #expect(document.stems.map { $0.type?.id } == [nil, "kick", "hihat"])
+        #expect(document.stems.map { $0.type?.id } == ["main", "kick", "hihat"])
         #expect(abs(document.stems[1].gain - 0.625) < 0.001)
         #expect(!FileManager.default.fileExists(atPath: folder.path))
         let made = try AVAudioFile(forReading: try #require(document.stems[1].url))
@@ -424,5 +424,34 @@ private let pretendSplit: Markery.Document.Splitter = { _, parts, folder, progre
                 #expect(stems.map(\.isMuted) == [false] + stems.dropFirst().map { _ in true })
             }
         }
+    }
+}
+
+@MainActor @Test func anEmptyTrackCanBeMarkedUp() async throws {
+    try await withDocument { document, songs in
+        document.addTrack()
+        document.addTrack()
+        #expect(document.song?[.name] == "Track 2" && document.rows(in: document.lists[0]).count == 2)
+        #expect(document.undoLabel == "Add track" && document.length == 300 && document.stems.isEmpty)
+        try await wait { document.transport.isLoading }
+        // a computer with no output has nothing to play it on
+        if document.transport.device != nil {
+            #expect(document.transport.length == 300 && document.transport.problem == nil)
+            document.transport.seek(to: 100)
+            document.transport.play()
+            #expect(document.transport.isPlaying && document.transport.position >= 100)
+            document.transport.pause()
+        }
+        document.addLane()
+        document.addMarker(at: 299)
+        #expect(document.length == 360, "room for what's in it")
+
+        // and then the audio comes
+        document.offer([songs.appending(path: "Two.wav")], to: document.song)
+        try await wait { document.isScanning }
+        document.performImport()
+        try await wait { document.isImporting || document.transport.isLoading }
+        #expect(document.stems.count == 1 && document.length < 300 && document.markers.count == 1)
+        #expect(document.project.all(.song).count == 2 && document.versions.count == 1)
     }
 }

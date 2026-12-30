@@ -157,6 +157,8 @@ private func run(_ start: Double, _ end: Double, _ first: String) -> TimecodeRun
     #expect(TimecodeRun.channels(in: deck) == [3] && TimecodeRun.channels(in: obs) == [1])
     #expect(try await TimecodeRun.read(deck, channels: [3]).map(\.offsetText) == ["03:00:00:00"])
     let scan = await MediaScan([obs])
+    let start = try #require(scan.files.first?.start)
+    #expect(start.source == .ltc && Timecode(at: start.time, rate: .fps25).description == "03:00:00:00")
     let stems = ImportPlan(files: scan.files).songs.flatMap(\.stems)
-    #expect(stems.map(\.channels) == [[2], [1]] && stems.map(\.stemType) == [nil, StemType.timecode.id])
+    #expect(stems.map(\.channels) == [[2], [1]] && stems.map(\.stemType) == ["main", StemType.timecode.id])
 }

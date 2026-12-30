@@ -154,7 +154,7 @@ extension SongSheet {
         if markerCount + sections.count == 0 {
             throw FormatError.unreadable(
                 isBars
-                    ? "The times are in bars and beats, which needs a song with a beat grid. In Reaper, set the ruler to minutes and seconds before exporting."
+                    ? "The times are in bars and beats, which needs a track with a beat grid. In Reaper, set the ruler to minutes and seconds before exporting."
                     : "There are no times in the file that can be read.")
         }
         if !skipped.isEmpty {
