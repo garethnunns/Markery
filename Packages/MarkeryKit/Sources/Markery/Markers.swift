@@ -38,6 +38,7 @@ extension Document {
 
     @discardableResult func addLane(following type: StemType? = nil, with stem: Stem? = nil) -> String? {
         let (id, changes) = newLane(following: type, with: stem)
+        keep(id)
         edit("Add lane", changes)
         guard project[id] != nil else { return nil }
         chosenLane = id

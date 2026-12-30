@@ -130,6 +130,7 @@ private final class MenuBar: NSMenu {
                 item("Snapping", #selector(ProjectWindow.toggleSnapping(_:)), "s", .option),
                 snapTo,
                 item("Follow Playhead", #selector(ProjectWindow.followPlayhead(_:)), "f", []),
+                item("Show Empty Lanes", #selector(ProjectWindow.toggleEmptyLanes(_:))),
                 .separator(),
                 layouts,
                 item("Show Tracks", #selector(ProjectWindow.toggleSongs(_:)), "s", [.command, .control]),

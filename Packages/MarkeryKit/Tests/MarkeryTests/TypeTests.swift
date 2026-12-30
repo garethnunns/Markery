@@ -51,7 +51,7 @@ import Testing
     }
 }
 
-@MainActor @Test func aSplitSongOnlyShowsLanesItHasStemsFor() async throws {
+@MainActor @Test func aNewSongShowsNoEmptyLanes() async throws {
     try await withDocument { document, songs in
         document.offer([songs.appending(path: "One")])
         try await wait { document.isScanning }
@@ -62,17 +62,15 @@ import Testing
         let own = try #require(document.addLane())
         #expect(document.hiddenLanes.isEmpty, "made here")
 
-        // another track, with only its mix: all of them, until it's in stems
+        // another track has none of them until they're used or asked for
         document.offer([songs.appending(path: "Two.wav")])
         try await wait { document.isScanning }
         #expect(document.plan?.songs[0].stems.map(\.stemType) == ["main"])
         document.performImport()
         try await wait { document.isImporting }
-        #expect(document.stems.map(\.name) == ["Two"] && document.hiddenLanes.isEmpty)
-        document.setType(types[0], of: document.stems)
-        #expect(document.hiddenLanes == [made[1]] && !document.hiddenLanes.contains(own))
-        document.setType(types[1], of: document.stems)
-        #expect(document.hiddenLanes.isEmpty, "one comes back with its stem, and the other isn't taken away")
+        #expect(document.stems.map(\.name) == ["Two"] && document.hiddenLanes == Set(made + [own]))
+        document.show(try #require(document.lanes.first { $0.id == own }))
+        #expect(document.hiddenLanes == Set(made) && document.chosenLane == own)
 
         document.toggle(.solo, of: document.stems, as: "Two", "Solo", "Unsolo")
         document.unsolo()

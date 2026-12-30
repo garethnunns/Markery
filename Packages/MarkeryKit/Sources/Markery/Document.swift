@@ -177,7 +177,17 @@ import UniformTypeIdentifiers
     var lastLoop: Range<Double>?
     /// The lane new markers go in.
     var chosenLane: String?
-    private(set) var hiddenLanes: Set<String> = []
+    /// Lanes that have had something in since this song was opened, or that were
+    /// made or shown, so that one doesn't go as its last marker does.
+    private var keptLanes: Set<String> = []
+    /// Whether lanes with nothing in for this song are shown.
+    var showsEmptyLanes = UserDefaults.standard.bool(forKey: "showsEmptyLanes") {
+        didSet {
+            UserDefaults.standard.set(showsEmptyLanes, forKey: "showsEmptyLanes")
+            if !showsEmptyLanes { keptLanes = Set(markers.map(\.lane)) }
+            chooseShownLane()
+        }
+    }
     /// A lane that has just been made, for its name to be typed.
     var laneToName: String?
 
@@ -536,40 +546,25 @@ import UniformTypeIdentifiers
         lanes.filter { !hiddenLanes.contains($0.id) && self.place(of: $0) == place }
     }
 
-    /// Lanes that other songs use and this one doesn't, as it was when it was
-    /// opened. A song with no markers yet shows them all, ready to use, except
-    /// for those of stems it hasn't got once it has been split into some.
-    private func hideUnusedLanes() {
-        hiddenLanes = []
-        guard let song else { return }
-        guard !markers.isEmpty else {
-            guard isSplit else { return }
-            hiddenLanes = Set(lanes.filter { !hasStem(for: $0) }.map(\.id))
-            return chooseShownLane()
-        }
-        let here = Set(markers.map(\.lane))
-        let elsewhere = Set(project.all(.marker).filter { $0[.song] != song.id }.compactMap { $0[.lane] })
-        hiddenLanes = elsewhere.subtracting(here)
-        chooseShownLane()
-    }
+    /// Those with nothing in for this song, unless they've been asked for.
+    var hiddenLanes: Set<String> { showsEmptyLanes ? [] : Set(lanes.map(\.id)).subtracting(keptLanes) }
 
+    /// With none to be seen it stays as it was, for a new song's first marker.
     private func chooseShownLane() {
-        if let chosen = chosenLane, hiddenLanes.contains(chosen) {
-            chosenLane = lanes.first { !hiddenLanes.contains($0.id) }?.id
+        let hidden = hiddenLanes
+        if let chosen = chosenLane, !hidden.contains(chosen), lanes.contains(where: { $0.id == chosen }) { return }
+        if let shown = lanes.first(where: { !hidden.contains($0.id) }) {
+            chosenLane = shown.id
+        } else if !lanes.contains(where: { $0.id == chosenLane }) {
+            chosenLane = lanes.first?.id
         }
     }
 
-    /// Whether there are stems of it, rather than only the whole mix.
-    private var isSplit: Bool { stems.contains { !$0.isTimecode && !$0.isWhole } }
-
-    /// One that isn't linked to a stem is for any song.
-    private func hasStem(for lane: Lane) -> Bool {
-        if let type = lane.item[.stemType] { return stems.contains { $0.type?.id == type } }
-        return lane.item[.below].flatMap(Self.stemName).map { stem(called: $0) != nil } ?? true
-    }
+    /// Its lane is shown from now on, until another song is.
+    func keep(_ lane: String) { keptLanes.insert(lane) }
 
     func show(_ lane: Lane) {
-        hiddenLanes.remove(lane.id)
+        keep(lane.id)
         chosenLane = lane.id
     }
 
@@ -680,6 +675,7 @@ import UniformTypeIdentifiers
         if isAnother {
             shown = song?.id
             chosenMarkers = []
+            keptLanes = []
             chosenStems = []
             soloedBefore = []
             (versionHeard, versionBefore) = (nil, nil)
@@ -699,7 +695,6 @@ import UniformTypeIdentifiers
             view.fit()
         }
         let soloed = Set(stems.filter(\.isSolo).map(\.id))
-        let wasSplit = isSplit
         stems = song.map(stems(of:)) ?? []
         if !isAnother { expandSoloed(from: soloed, to: Set(stems.filter(\.isSolo).map(\.id))) }
         let gone = chosenStems.subtracting(stems.map(\.id))
@@ -708,12 +703,6 @@ import UniformTypeIdentifiers
         transport.start = startTimecode
         transport.load(stems, song: song?.id, silence: silence(in: song))
         readMarkers(of: song)
-        if isAnother || (markers.isEmpty && isSplit && !wasSplit) {
-            hideUnusedLanes()
-        } else if markers.isEmpty, !hiddenLanes.isEmpty {
-            // its stem has arrived
-            hiddenLanes.subtract(lanes.filter(hasStem).map(\.id))
-        }
     }
 
     /// How long a track with no audio is: room for all that's in it, in whole
@@ -759,8 +748,9 @@ import UniformTypeIdentifiers
                 }.sorted { ($0.time, $0.id) < ($1.time, $1.id) }
             } ?? []
         chosenMarkers.formIntersection(markers.map(\.id))
-        if !hiddenLanes.isEmpty { hiddenLanes.subtract(markers.map(\.lane)) }
-        if chosenLane.map(known.contains) != true { chosenLane = lanes.first?.id }
+        let used = Set(markers.map(\.lane))
+        if !used.isSubset(of: keptLanes) { keptLanes.formUnion(used) }
+        chooseShownLane()
         let map = TempoMap(song.map { project.all(.tempo, of: .song, $0.id).compactMap(Tempo.init) } ?? [])
         if map != tempo { tempo = map }
         if let chosen = chosenTempo, !tempo.points.contains(where: { $0.id == chosen }) { chosenTempo = nil }

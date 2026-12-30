@@ -117,8 +117,10 @@ struct SongView: View {
                 }
                 let hidden = document.lanes.filter { document.hiddenLanes.contains($0.id) }
                 if !hidden.isEmpty {
-                    Section("From Other Tracks") {
+                    Section("Empty Lanes") {
                         ForEach(hidden) { lane in Button(lane.name) { document.show(lane) } }
+                        Divider()
+                        Button("Show All") { document.showsEmptyLanes = true }
                     }
                 }
             } label: {
@@ -131,8 +133,11 @@ struct SongView: View {
             .disabled(!document.canEdit)
             Seeker(document: document)
                 .overlay(alignment: .leading) {
-                    if document.lanes.isEmpty {
-                        Text("Press M to add a marker at the playhead.").font(.callout).foregroundStyle(.secondary)
+                    if document.lanes.count == document.hiddenLanes.count {
+                        let lane = document.lanes.first { $0.id == document.chosenLane }
+                        Text("Press M to add a marker\(lane.map { " to \($0.name)" } ?? "") at the playhead.").font(
+                            .callout
+                        ).foregroundStyle(.secondary)
                             .padding(.leading, 10).allowsHitTesting(false)
                     }
                 }

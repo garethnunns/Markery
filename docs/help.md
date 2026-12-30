@@ -140,7 +140,7 @@ Markers go in lanes, such as one for each thing you're going to cue. Lanes are t
 
 Right-click a lane for its colour, and to link it to one of the track's stems. It then sits under that stem. In the project's other tracks it goes with the same type of stem, such as their snares, or the stem with the same name if it isn't one of those.
 
-A track only shows the lanes it uses. One with no markers yet shows them all, apart from those for stems it hasn't got. The rest are in the **Add Lane** menu.
+A track only shows the lanes it has markers in. The others are in the **Add Lane** menu, to show one at a time, or choose **View > Show Empty Lanes** for all of them.
 
 Drag a lane by its name to move it, among the others or under any stem. That links it in the same way.
 

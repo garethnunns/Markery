@@ -147,6 +147,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     }
     @objc func saveLayout(_ sender: Any?) { project.savesLayout = true }
     @objc func followPlayhead(_ sender: Any?) { project.followsPlayhead.toggle() }
+    @objc func toggleEmptyLanes(_ sender: Any?) { project.showsEmptyLanes.toggle() }
     @objc func toggleLoop(_ sender: Any?) { project.toggleLoop() }
     @objc func tapTempo(_ sender: Any?) { project.tap() }
     @objc func splitStem(_ sender: Any?) { project.splitAsked = project.stemToSplit }
@@ -258,6 +259,9 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             let named = Layouts.shared.all.first { $0.name == item.title }
             item.state = named?.layout == project.layout ? .on : .off
             return named != nil
+        case #selector(toggleEmptyLanes(_:)):
+            item.title = project.showsEmptyLanes ? "Hide Empty Lanes" : "Show Empty Lanes"
+            return project.song != nil
         case #selector(followPlayhead(_:)):
             item.state = project.followsPlayhead ? .on : .off
             return true
