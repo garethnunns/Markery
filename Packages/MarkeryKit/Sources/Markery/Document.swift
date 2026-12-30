@@ -89,6 +89,8 @@ import Observation
     var lastLoop: Range<Double>?
     /// The lane new markers go in.
     var chosenLane: String?
+    /// A lane that has just been made, for its name to be typed.
+    var laneToName: String?
 
     var selection: String? { didSet { if selection != oldValue { songChanged() } } }
     var error: String?
@@ -352,11 +354,8 @@ import Observation
     }
 
     private func readMarkers(of song: Item?) {
-        lanes = project.all(.lane).sorted(by: .order).map { lane in
-            let type = lane[.stemType]
-            let stem = type.flatMap { project[$0]?[.colour] ?? Colours.stem($0) }
-            return Lane(item: lane, colour: lane[.colour] ?? stem ?? Colours.plain)
-        }
+        let colours = project.laneColours
+        lanes = project.all(.lane).sorted(by: .order).map { Lane(item: $0, colour: colours[$0.id] ?? Colours.plain) }
         let known = Set(lanes.map(\.id))
         markers =
             song.map { song in

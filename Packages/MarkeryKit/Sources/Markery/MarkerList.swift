@@ -494,6 +494,8 @@ final class MarkerTableKeeper: NSObject, NSTableViewDataSource, NSTableViewDeleg
                 lanes.submenu?.addItem(
                     ActionItem(lane.name) { [document] in document.moveMarkers(by: Ticks(0), to: lane.id) })
             }
+            lanes.submenu?.addItem(.separator())
+            lanes.submenu?.addItem(ActionItem("New Lane") { [document] in document.moveMarkersToNewLane() })
             menu.addItem(lanes)
         }
         menu.addItem(.separator())

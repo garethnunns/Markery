@@ -52,6 +52,7 @@ private func near(_ a: [Double], _ b: [Double]) -> Bool {
 
 @Test func linesNeverCrowd() {
     let map = TempoMap([tempo("a", 0, 120), tempo("b", 10, 60)])
+    #expect(map.step(atLeast: 0.001) == .beats(32) && map.step(atLeast: 0.05) == .beats(8))
     #expect(map.step(atLeast: 0.1) == .beats(4) && map.step(atLeast: 0.4) == .beats(1))
     #expect(map.step(atLeast: 0.6) == .bars(1) && map.step(atLeast: 7) == .bars(4))
 }

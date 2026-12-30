@@ -71,12 +71,16 @@ Read from their own pages on 29 December 2026. Copies elsewhere are often labell
 MVSEP, read on 30 December 2026:
 
 - Its "BS Roformer Multi" is BS-Roformer-SW, for vocals, bass, drums, guitar, piano and other: 14.11 dB on drums, against 12.04 for Demucs. DrumSep then splits the drums, with a choice of about ten models. Some of the models are its own, and can't be downloaded.
-- The original page for BS-Roformer-SW's weights has gone, and copies of it say MIT, CC BY-NC-SA or nothing. Copies of the MDX23C DrumSep say both MIT and CC BY-NC-SA. Neither is clear enough to ship.
+- BS-Roformer-SW's weights are said, by somebody who knows who shared them, to be Apple's own from Logic Pro (Music-Source-Separation-Training issue 248). Never to be shipped, whatever a copy's label says. The MDX23C DrumSep's copies say both MIT and CC BY-NC-SA.
+- **Its 53-stem model is MIT**: `mvsep_mega_model_bs_roformer_53_stems_v1.ckpt`, in release v1.0.21 of ZFTurbo/Music-Source-Separation-Training. Its author says so in issue 245, for commercial use, converting and passing on, "as is", and that they don't hold the copyright of all the audio it was trained on. It has kick, snare, toms, hh, bass, guitar, keys, piano, synth, lead and backing vocals. 1.37 GB, but most of that is a part for each stem: with five it's about 180 MB. The author says a stem can be weaker than from a model made for it.
+- The same author's 4-stem BS Roformer (v1.0.12), SCNet XL IHF (v1.0.15) and SC-Former Small (v1.0.24, 40 MB) are MIT too.
+- **SubRoformer**, from its own authors on Hugging Face, is MIT for the weights in so many words: 4 stems at 48 kHz, 11.9 dB on drums, about 200 MB, with a Core ML version. It was trained on MUSDB18-HQ, which is for non-commercial use, among others.
+- A fork on GitHub doesn't copy release files, which is where weights are. Copies of the two worth using are on Gareth's Mac in `~/Library/Application Support/Markery models`, with checksums and what was said about the licence.
 - It has an API, with a token for each account: https://mvsep.com/en/full_api. Its terms let results be used commercially by somebody with the rights to the music, and models that don't allow that aren't in the API. `is_demo` publishes the result, so it's always sent as false.
 
 ## Drawing
 
-- SF Symbols has no drums or cymbals, so `StemIcon` draws them.
+- SF Symbols has no drums, so `StemIcon` draws the snare.
 - An `HStack` with a frame of its own round nothing (an empty `Group`) has nothing to stretch, so what's beside it ends up in the middle.
 
 ## Names in marked-up projects

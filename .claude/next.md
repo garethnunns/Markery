@@ -4,7 +4,7 @@ What somebody carrying on needs that isn't in the code. `docs/requirements.md` i
 
 ## Next, for 0.1
 
-1. Splitting stems, which Gareth wants included and as good as MVSEP. No model as good has weights that can clearly be shipped (see the learnings), so the choice is between MVSEP's API with the person's own token, and something on the Mac that's worse. Ask Gareth before starting. Finding a snare in a mixed kit needs this. A tempo that ramps is found as steps, which could become a ramp.
+1. Splitting stems on the Mac, included in the app with nothing to sign up for: Gareth's decision, rather than MVSEP's API. Two models are clearly MIT (see the learnings): MVSEP's own 53-stem one, for the drums one by one and the rest, and SubRoformer. First: convert the 53-stem one with only our stems, and find how fast it is and how it sounds on this Mac. A tempo that ramps is found as steps, which could become a ramp.
 2. More than one list, a project's own stem types, and layouts.
 3. The release: help, pictures, signing. `demo-project` makes the project to use in them.
 

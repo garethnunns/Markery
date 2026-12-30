@@ -6,7 +6,7 @@ public struct StemType: Hashable, Sendable {
     /// The same in all projects, so two people adding Kick add the same one.
     public let id: String
     public let name: String
-    /// An SF Symbol, or `snare` or `hihat`, which Markery draws itself.
+    /// An SF Symbol, or `snare`, which Markery draws itself.
     public let icon: String
     /// How it's written in file names, in lower case, the words apart.
     let words: [String]
@@ -30,7 +30,7 @@ public struct StemType: Hashable, Sendable {
         StemType("clap", "Clap", "hands.clap", ["clap", "claps", "clp"]),
         StemType("toms", "Toms", "circle.grid.2x1", ["toms", "tom", "floor tom", "rack tom"]),
         StemType(
-            "hihat", "Hihat", "hihat", ["hihat", "hihats", "hi hat", "hi hats", "hat", "hats", "hh"]),
+            "hihat", "Hihat", "circle.bottomhalf.filled", ["hihat", "hihats", "hi hat", "hi hats", "hat", "hats", "hh"]),
         StemType(
             "crash", "Crash", "sparkle",
             ["crash", "crashes", "cymbal", "cymbals", "overheads", "overhead", "oh", "ride"]),

@@ -303,7 +303,7 @@ _ = try file.perform(plan, into: list) { _ in }
 
 let lanes = [
     ("Video", Colours.lanes[3].1, String?.none), ("Kick", nil, "kick"), ("Snare", nil, "snare"),
-    ("Snare Build", Colours.lanes[4].1, "snare"), ("Vocals", nil, "vocals"),
+    ("Snare Build", nil, "snare"), ("Vocals", nil, "vocals"),
 ].map { name, colour, type in
     (name, Change(new: .lane).setting(.name, name).setting(.colour, colour).setting(.stemType, type))
 }

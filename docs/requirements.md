@@ -20,7 +20,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | A project's own stem types, added to that list | 0.1. The format has them, the app can't add one yet. |
 | Drums grouped together, and the timecode in a row of its own at the top | Done. The group has mute and solo, with no level of its own. |
 | Video, linked where it is unless it's copied in, and whole show records | 0.4. It can be imported, but not played. |
-| Split stems: individual drums, vocals, bass, guitar, keys, synths and other, as well as MVSEP does | 0.3, or sooner. How is still to be decided. |
+| Split stems: individual drums, vocals, bass, guitar, keys, synths and other. It's on the Mac, included in the app, with no account. | Next. MVSEP's 53-stem model and SubRoformer are both MIT. |
 | Lyrics, transcribed on the Mac if possible | 0.3 |
 | Versions of a song's audio, compared when a new one arrives | 0.4. The format has them. |
 
@@ -32,6 +32,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | A marker with no name is listed under its lane's, in grey | Done |
 | Sections (Intro, Verse), numbered as the song's master cue list, to match the master stack in grandMA3 and the sections in Disguise | Done, and sent to grandMA3 as a sequence. Disguise is with the live links. |
 | Subsections (1.1) | Later. A section can have a number like 1.1 already. |
+| Patterns: mark something once, such as a synth line that comes round every few bars, and repeat it along the grid as far as it goes | Wanted for the first versions. Still to settle: whether changing a pattern changes it everywhere it's used. |
 | Notes, for a moment or the whole song | Done |
 | A list of all the markers and sections, to search, sort, go to and change, as in Reaper's marker manager | Done |
 | Follow the playhead, or leave the timeline where it is | Done |
@@ -123,4 +124,4 @@ None has a version yet, but nothing built before then should rule them out.
 - **Lanes belong to the project**, markers to the song.
 - **The latest change wins**, field by field. The earlier one stays in the history.
 - **No Mac App Store**, as its terms sit badly with the AGPL: a notarised DMG from GitHub, updated with Sparkle.
-- **Models** for splitting stems need their licences checked before they're used. Demucs does drums, bass, vocals and other. No licence was found for the best-known one for separate drums, and guitar, keys and synths need trying before they're promised. MVSEP does all of them well, on its own computers.
+- **Models** for splitting stems need their licences checked before they're used. MVSEP's own 53-stem model and SubRoformer are MIT, by their authors' own word, and no song is ever uploaded. How well they do guitar, keys and synths needs trying before it's promised.

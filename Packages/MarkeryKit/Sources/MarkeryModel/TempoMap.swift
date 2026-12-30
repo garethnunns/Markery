@@ -177,7 +177,7 @@ public struct TempoMap: Equatable, Sendable {
     public func step(atLeast seconds: Double) -> Step {
         guard let shortest = segments.map({ 60 * $0.signature.quarters / max($0.bpm, $0.end) }).min(), seconds > 0
         else { return .bars(1) }
-        for parts in [4, 2, 1] where shortest / Double(parts) >= seconds { return .beats(parts) }
+        for parts in [32, 16, 8, 4, 2, 1] where shortest / Double(parts) >= seconds { return .beats(parts) }
         let bar = segments.map { 60 * $0.signature.quarters * Double($0.signature.beats) / max($0.bpm, $0.end) }.min()!
         var bars = 1
         while bar * Double(bars) < seconds, bars < 1 << 20 { bars *= 2 }

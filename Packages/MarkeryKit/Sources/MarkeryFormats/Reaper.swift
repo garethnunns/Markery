@@ -216,6 +216,12 @@ extension SongSheet {
             }
         }
 
+        // Reaper numbers everything. Where nothing in a lane has a name, they're
+        // hits, and that's only how many came before.
+        for lane in lanes.indices where lanes[lane].markers.allSatisfy(\.name.isEmpty) {
+            for place in lanes[lane].markers.indices { lanes[lane].markers[place].number = "" }
+        }
+
         let old = lanes
         lanes = []
         func add(_ markers: [Marker], to name: String, _ colour: String?) {

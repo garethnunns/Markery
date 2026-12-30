@@ -94,6 +94,24 @@ public struct SongSheet: Hashable, Sendable {
     }
 }
 
+extension Project {
+    /// The colour of each lane, by its id. Those linked to a stem type have its
+    /// colour, or a shade of it after the first.
+    public var laneColours: [String: String] {
+        var places: [String: Int] = [:]
+        var colours: [String: String] = [:]
+        for lane in all(.lane).sorted(by: .order) {
+            if let type = lane[.stemType], let stem = self[type]?[.colour] ?? Colours.stem(type) {
+                colours[lane.id] = Colours.lane(stem, places[type, default: 0])
+                places[type, default: 0] += 1
+            } else {
+                colours[lane.id] = lane[.colour]
+            }
+        }
+        return colours
+    }
+}
+
 extension SongSheet {
     /// What's in a project's song. `find` says where a stem's file is, if it's
     /// there.
@@ -113,11 +131,11 @@ extension SongSheet {
                 number: numbers[place], name: section[.name] ?? "", colour: section[.colour], time: time, end: next)
         }
         let markers = Dictionary(grouping: project.all(.marker, of: .song, song.id)) { $0[.lane] ?? "" }
+        let colours = project.laneColours
         lanes = project.all(.lane).sorted(by: .order).map { lane in
-            let type = lane[.stemType]
             return Lane(
                 name: lane[.name] ?? "Untitled",
-                colour: lane[.colour] ?? type.flatMap { project[$0]?[.colour] ?? Colours.stem($0) }, stemType: type,
+                colour: colours[lane.id], stemType: lane[.stemType],
                 markers: (markers[lane.id] ?? []).filter { $0[.time] != nil }.sorted(by: .time).map {
                     Marker(
                         number: $0[.number] ?? "", name: $0[.name] ?? "", note: $0[.note] ?? "", colour: $0[.colour],
@@ -215,9 +233,11 @@ extension SongSheet {
                 } else {
                     last = Order.between(last, nil)
                     let type = lane.stemType ?? StemType.guess(from: lane.name)?.id
-                    let colour = type == nil ? Colours.lanes[made.count % Colours.lanes.count].1 : nil
+                    let colour =
+                        type == nil
+                        ? Colours.lanes[(project.all(.lane).count + made.count) % Colours.lanes.count].1 : nil
                     let new = Change(new: .lane).setting(.name, lane.name).setting(.order, last)
-                        .setting(.stemType, type).setting(.colour, lane.colour ?? colour)
+                        .setting(.stemType, type).setting(.colour, type == nil ? lane.colour ?? colour : nil)
                     changes.append(new)
                     made[lane.name.lowercased()] = new.id
                     id = new.id

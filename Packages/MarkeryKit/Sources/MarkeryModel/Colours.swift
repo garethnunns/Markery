@@ -43,6 +43,17 @@ public enum Colours {
     /// A colour made paler, for a waveform on its own dark shade.
     public static func tint(_ hex: String) -> String { mix(hex, 0.35, with: 255) }
 
+    /// A stem's colour for one of the lanes that go with it, from 0: the same,
+    /// then a little lighter, a little darker, and lighter still.
+    public static func lane(_ stem: String, _ place: Int) -> String {
+        switch place % 4 {
+        case 0: stem
+        case 1: mix(stem, 0.7, with: 255)
+        case 2: mix(stem, 0.72, with: 0)
+        default: mix(stem, 0.48, with: 255)
+        }
+    }
+
     private static func mix(_ hex: String, _ amount: Double, with other: Double) -> String {
         let value = Int(hex.dropFirst(), radix: 16) ?? 0x808080
         return [16, 8, 0].reduce("#") { text, shift in

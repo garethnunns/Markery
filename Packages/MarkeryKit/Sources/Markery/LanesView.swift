@@ -288,6 +288,8 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
             item.target = self
             move.submenu?.addItem(item)
         }
+        move.submenu?.addItem(.separator())
+        move.submenu?.addItem(ActionItem("New Lane") { [document] in document.moveMarkersToNewLane() })
         menu.items = [
             edit, move, .separator(), NSMenuItem(title: "Delete", action: #selector(delete(_:)), keyEquivalent: ""),
         ]
@@ -409,28 +411,32 @@ struct LaneHeader: View {
                 StemIcon.image(type.icon).foregroundStyle(.secondary)
                     .help("Goes with \(type.name), which this song doesn't have")
             }
-            if number <= 9 {
-                Text("\(number)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    .help("Press \(number) to add a marker here")
+            let count = document.markers.count { $0.lane == lane.id }
+            if count > 0 {
+                Text("\(count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    .accessibilityLabel(count == 1 ? "1 marker" : "\(count) markers")
             }
         }
         .padding(.leading, indent).padding(.trailing, 10)
         .frame(maxHeight: .infinity)
         .background(lane.id == document.chosenLane ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear))
         .contentShape(Rectangle())
+        .help(number <= 9 ? "Press \(number) to add a marker here" : "")
         .simultaneousGesture(TapGesture().onEnded { document.chosenLane = lane.id })
         .contextMenu {
             Button("Rename") { isRenaming = true }
-            Menu("Colour") {
-                ForEach(Colours.lanes, id: \.1) { name, colour in
-                    Button {
-                        document.setColour(colour, of: lane)
-                    } label: {
-                        Label {
-                            Text(name)
-                        } icon: {
-                            Image(systemName: "circle.fill").symbolRenderingMode(.palette)
-                                .foregroundStyle(Color(hex: colour))
+            if lane.item[.stemType] == nil {
+                Menu("Colour") {
+                    ForEach(Colours.lanes, id: \.1) { name, colour in
+                        Button {
+                            document.setColour(colour, of: lane)
+                        } label: {
+                            Label {
+                                Text(name)
+                            } icon: {
+                                Image(systemName: "circle.fill").symbolRenderingMode(.palette)
+                                    .foregroundStyle(Color(hex: colour))
+                            }
                         }
                     }
                 }
@@ -449,5 +455,10 @@ struct LaneHeader: View {
             Button("Remove Lane from All Songs", role: .destructive) { document.remove(lane.item) }
         }
         .disabled(!document.canEdit)
+        .onChange(of: document.laneToName, initial: true) {
+            guard document.laneToName == lane.id else { return }
+            document.laneToName = nil
+            isRenaming = true
+        }
     }
 }

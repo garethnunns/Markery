@@ -161,6 +161,19 @@ import Testing
         #expect(names(.top) == ["Cues"])
         document.foldsDrums = folds
 
+        // the second kick is a shade of the first
+        let kicks = document.lanes.filter { $0.item[.stemType] == "kick" }.map(\.colour)
+        #expect(kicks == [0, 1].map { Colours.lane(Colours.stem("kick")!, $0) } && kicks[0] != kicks[1])
+
+        // some markers can go to a new lane, with the same stem
+        for time in [0.1, 0.2] { document.addMarker(at: time, in: document.lanes.first { $0.name == "Snare" }!.id) }
+        document.moveMarkersToNewLane()
+        let made = try #require(document.lanes.first { $0.name == "Snare 2" })
+        #expect(made.item[.stemType] == "snare" && document.markers.map(\.lane).filter { $0 == made.id }.count == 1)
+        #expect(document.laneToName == made.id && document.undoLabel == "Move marker to a new lane")
+        document.undo()
+        #expect(document.lanes.count == 4 && document.markers.count == 2)
+
         let lane = try #require(document.lanes.first { $0.name == "Snare" })
         document.unlink(lane)
         #expect(names(.top) == ["Cues", "Snare"])
@@ -639,7 +652,9 @@ import Testing
         #expect(document.markers[0].time == Ticks(seconds: 0.25) && document.tempo.points[0].bpm == 120)
 
         // things snap to the lines that can be seen
-        document.view.resize(100)
+        document.view.resize(400)
+        #expect(document.step == .beats(32), "finer the closer it is")
+        document.view.resize(50)
         #expect(document.step == .beats(4))
         #expect(document.snap(Ticks(seconds: 0.13), within: 0.02) == Ticks(seconds: 0.125))
         #expect(document.snap(Ticks(seconds: 0.13), within: 0.02, toGrid: false) == Ticks(seconds: 0.13))

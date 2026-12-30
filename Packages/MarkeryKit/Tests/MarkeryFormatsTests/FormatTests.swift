@@ -193,6 +193,13 @@ func sample() -> SongSheet {
     }
 }
 
+@Test func hitsComeBackWithoutNumbers() throws {
+    var sheet = sample()
+    sheet.lanes.append(.init(name: "Kick", markers: (1...3).map { .init(name: "", time: seconds(Double($0))) }))
+    let back = try SongSheet(reaper: sheet.reaper(), at: URL(filePath: "/tmp/One.rpp"))
+    #expect(back.lanes.last?.name == "Kick" && back.lanes.last?.markers.map(\.number) == ["", "", ""])
+}
+
 @Test func hitsGetLanesOfTheirOwn() throws {
     let names = [
         (1, 0.5, "AB_Verse 1", 2), (2, 1.0, "AB_Snare", 1), (3, 2.0, "AB_Snare", 1), (4, 3.0, "AB_Snare-Build", 1),
