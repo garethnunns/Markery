@@ -145,7 +145,7 @@ extension Document {
         guard !chosen.isEmpty else { return }
         let from = lanes.filter { lane in chosen.contains { $0.lane == lane.id } }
         let types = Set(from.map { $0.item[.stemType] })
-        let type = types.count == 1 ? types.first!.flatMap { id in StemType.all.first { $0.id == id } } : nil
+        let type = types.count == 1 ? types.first!.flatMap { id in stemTypes.first { $0.id == id } } : nil
         let (id, changes) = newLane(following: type, name: from.count == 1 ? from[0].name : nil)
         edit("Move \(count(chosen)) to a new lane", changes + chosen.map { Change($0.id).setting(.lane, id) })
         guard project[id] != nil else { return }

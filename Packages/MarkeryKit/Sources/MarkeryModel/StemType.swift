@@ -18,6 +18,12 @@ public struct StemType: Hashable, Sendable {
         self.words = words
     }
 
+    /// One a project added. Files with its name in theirs are taken to be it.
+    public init?(_ item: Item) {
+        guard item.kind == .stemType, !item.isRemoved, let name = item[.name] else { return nil }
+        self.init(item.id, name, item[.icon] ?? "waveform", [Self.words(in: name).joined(separator: " ")])
+    }
+
     public static let timecode = StemType(
         "timecode", "TC", "clock", ["tc", "ltc", "smpte", "timecode", "time code"])
 
@@ -68,10 +74,11 @@ public struct StemType: Hashable, Sendable {
 
     /// What a file is, from its name. The longest match wins, then the last,
     /// as names mostly end with the instrument: "Bass Song - Kick 01.wav".
-    public static func guess(from name: String) -> StemType? {
+    /// A project's `own` come before Markery's.
+    public static func guess(from name: String, own: [StemType] = []) -> StemType? {
         let words = Self.words(in: name)
         var best: (type: StemType, length: Int, end: Int)?
-        for type in all {
+        for type in own + all {
             for wanted in type.words.map({ $0.split(separator: " ").map(String.init) })
             where wanted.count <= words.count {
                 for start in 0...(words.count - wanted.count)

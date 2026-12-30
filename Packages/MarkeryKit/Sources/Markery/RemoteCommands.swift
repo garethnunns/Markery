@@ -705,7 +705,7 @@ extension Document {
                 } else if let lane = made[wanted.lowercased()] {
                     change = change.setting(.lane, lane.id)
                 } else {
-                    let type = StemType.all.first { $0.name.lowercased() == wanted.lowercased() }
+                    let type = stemTypes.first { $0.name.lowercased() == wanted.lowercased() }
                     let last = made.values.compactMap { $0.fields["order"] }.compactMap { String(field: $0) }.max()
                     let lane = newLane(following: type, name: wanted).1[0]
                         .setting(.order, Order.between(last ?? lanes.last?.item[.order], nil))

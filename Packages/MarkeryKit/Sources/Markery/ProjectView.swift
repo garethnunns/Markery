@@ -27,6 +27,7 @@ struct ProjectView: View {
         .sheet(isPresented: Binding(get: { document.plan != nil }, set: { if !$0 { document.cancelImport() } })) {
             ImportSheet(document: document)
         }
+        .sheet(item: $document.typeAsked) { TypeSheet(document: document, draft: $0) }
         .sheet(item: $document.splitAsked) { SplitSheet(document: document, stem: $0) }
         .sheet(isPresented: $document.savesLayout) { SaveLayoutSheet(document: document) }
         .sheet(item: $document.exchange) {

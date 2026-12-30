@@ -106,7 +106,7 @@ private struct SongPlan: View {
                 Picker("Type", selection: $stem.stemType) {
                     Text("No Type").tag(String?.none)
                     Divider()
-                    ForEach(StemType.all, id: \.id) { type in
+                    ForEach(document.stemTypes, id: \.id) { type in
                         Label(type.name, stem: type.icon).tag(String?.some(type.id))
                     }
                 }

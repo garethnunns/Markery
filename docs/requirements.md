@@ -17,7 +17,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | More lists: set lists, or A, B and C lists for DJ shows. A song can be in several. | Done |
 | Import audio, and stems with their type worked out from their name | Done |
 | Stem types with icons: Drums, Kick, Snare, Clap, Toms, Hihat, Crash, Percussion, Bass, Guitar, Keys, Synth, Vocals, Backing Vocals, Timecode | Done |
-| A project's own stem types, added to that list | 0.1. The format has them, the app can't add one yet. |
+| A project's own stem types, added to that list | Done |
 | Drums grouped together, and the timecode in a row of its own at the top | Done. The group has mute and solo, with no level of its own. |
 | Video, linked where it is unless it's copied in, and whole show records | 0.4. It can be imported, but not played. |
 | Split stems: individual drums, vocals, bass, guitar, keys and synths. It's on the Mac, included in the app, with no account. Those the song hasn't got are left out. | Done, with MVSEP's 53-stem model through [markery-stems](https://github.com/garethnunns/markery-stems) |

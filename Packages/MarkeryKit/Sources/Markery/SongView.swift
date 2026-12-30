@@ -100,7 +100,7 @@ struct SongView: View {
             Menu {
                 Button("New Lane") { document.addLane() }
                 Divider()
-                ForEach(StemType.all.filter { $0 != .timecode }, id: \.id) { type in
+                ForEach(document.stemTypes.filter { $0 != .timecode }, id: \.id) { type in
                     Button(type.name, stem: type.icon) { document.addLane(following: type) }
                 }
                 let hidden = document.lanes.filter { document.hiddenLanes.contains($0.id) }
@@ -459,14 +459,16 @@ private struct StemRow: View {
         Menu("Type") {
             Button("None") { document.setType(nil, of: [stem]) }
             Divider()
-            ForEach(StemType.all, id: \.id) { type in
+            ForEach(document.stemTypes, id: \.id) { type in
                 Button(type.name, stem: type.icon) { document.setType(type, of: [stem]) }
             }
+            Divider()
+            TypeButtons(document: document, stems: [stem])
         }
         .disabled(!document.canEdit)
         if !stem.isTimecode {
             Button("Add Marker Lane") {
-                if let type = StemType.all.first(where: { $0.id == stem.type?.id }) {
+                if let type = document.stemTypes.first(where: { $0.id == stem.type?.id }) {
                     document.addLane(following: type)
                 }
             }

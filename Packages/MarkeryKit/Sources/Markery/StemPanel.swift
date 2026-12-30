@@ -17,6 +17,11 @@ struct StemPanel: View {
                 Section(stems.count == 1 ? "Stem" : "\(stems.count) Stems") {
                     if stems.count == 1 { NameField(document: document, stem: stems[0]).id(stems[0].id) }
                     type(of: stems)
+                    HStack {
+                        Spacer()
+                        TypeButtons(document: document, stems: stems)
+                    }
+                    .controlSize(.small)
                     colour(of: stems)
                     Level(document: document, stems: stems)
                     outputs(of: stems)
@@ -47,11 +52,11 @@ struct StemPanel: View {
             "Type",
             selection: Binding<String?>(
                 get: { now },
-                set: { chosen in document.setType(StemType.all.first { $0.id == chosen }, of: stems) })
+                set: { chosen in document.setType(document.stemTypes.first { $0.id == chosen }, of: stems) })
         ) {
             if now == nil { Text("Mixed").tag(String?.none) }
             Text("None").tag(String?.some(""))
-            ForEach(StemType.all, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
+            ForEach(document.stemTypes, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
         }
     }
 

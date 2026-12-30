@@ -151,7 +151,7 @@ extension Document {
         guard case .transients(_, let name, let type) = finding.kind else { return ("", nil) }
         // The lows of a whole kit are the kick.
         let id = type == "drums" && finding.part == .low ? "kick" : type
-        let known = StemType.all.first { $0.id == id }
+        let known = stemTypes.first { $0.id == id }
         return (unused(known?.name ?? name), known)
     }
 

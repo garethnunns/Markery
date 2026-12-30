@@ -425,7 +425,7 @@ struct LaneHeader: View {
             Spacer(minLength: 4)
             // Beside its stem it doesn't need saying.
             if document.place(of: lane) == .top,
-                let type = lane.item[.stemType].flatMap({ type in StemType.all.first { $0.id == type } })
+                let type = lane.item[.stemType].flatMap({ type in document.stemTypes.first { $0.id == type } })
             {
                 StemIcon.image(type.icon).foregroundStyle(.secondary)
                     .help("Goes with \(type.name), which this song doesn't have")
@@ -465,7 +465,7 @@ struct LaneHeader: View {
             Menu("Link to Stem") {
                 Button("None") { document.unlink(lane) }.disabled(lane.item[.stemType] == nil)
                 Divider()
-                ForEach(StemType.all, id: \.id) { type in
+                ForEach(document.stemTypes, id: \.id) { type in
                     Button(type.name, stem: type.icon) { document.follow(type, lane: lane) }
                 }
             }

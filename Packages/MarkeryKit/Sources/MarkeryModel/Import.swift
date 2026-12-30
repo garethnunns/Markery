@@ -86,6 +86,8 @@ public struct ImportPlan: Hashable, Sendable {
     }
 
     public var songs: [Song]
+    /// The project's own stem types, to look for in names.
+    private var own: [StemType] = []
     /// What undoing it is called, if not what it would be.
     public var label: String?
 
@@ -93,12 +95,13 @@ public struct ImportPlan: Hashable, Sendable {
 
     /// A song from another program. `files` are those of its stems that can be
     /// read.
-    public init(sheet: SongSheet, files: [MediaFile], into existing: Item?) {
+    public init(sheet: SongSheet, files: [MediaFile], into existing: Item?, own: [StemType] = []) {
         let known = Dictionary(files.map { ($0.url.standardizedFileURL, $0) }) { first, _ in first }
         let stems = sheet.stems.compactMap { stem -> Stem? in
             guard let file = known[stem.url.standardizedFileURL] else { return nil }
             return Stem(
-                file: file, name: stem.name, stemType: StemType.guess(from: stem.name)?.id, copies: !file.isVideo,
+                file: file, name: stem.name, stemType: StemType.guess(from: stem.name, own: own)?.id,
+                copies: !file.isVideo,
                 gain: stem.gain, isMuted: stem.isMuted, isSolo: stem.isSolo)
         }
         var song = Song(name: sheet.name, existing: existing?.id, stems: stems, sheet: sheet)
@@ -116,7 +119,8 @@ public struct ImportPlan: Hashable, Sendable {
 
     /// Files in one folder are one song's stems if most of them are named
     /// after an instrument. Otherwise each is a song.
-    public init(files: [MediaFile]) {
+    public init(files: [MediaFile], own: [StemType] = []) {
+        self.own = own
         var folders: [(url: URL, files: [MediaFile])] = []
         for file in files {
             var folder = file.url.standardizedFileURL.deletingLastPathComponent()
@@ -131,7 +135,7 @@ public struct ImportPlan: Hashable, Sendable {
             let files = folder.files.sorted {
                 $0.url.lastPathComponent.localizedStandardCompare($1.url.lastPathComponent) == .orderedAscending
             }
-            let song = Self.song(files, named: Self.tidy(folder.url.lastPathComponent))
+            let song = Self.song(files, named: Self.tidy(folder.url.lastPathComponent), own)
             let known = song.stems.count { $0.stemType != nil }
             return files.count > 1 && known * 2 >= files.count ? [song] : files.map(Self.song)
         }
@@ -142,7 +146,7 @@ public struct ImportPlan: Hashable, Sendable {
     public mutating func join() {
         guard let first = songs.first else { return }
         let copies = Dictionary(songs.flatMap(\.stems).map { ($0.file, $0.copies) }) { first, _ in first }
-        var song = Self.song(songs.flatMap { $0.stems.map(\.file) }, named: first.name)
+        var song = Self.song(songs.flatMap { $0.stems.map(\.file) }, named: first.name, own)
         song.existing = first.existing
         for index in song.stems.indices { song.stems[index].copies = copies[song.stems[index].file] ?? true }
         songs = [song]
@@ -159,10 +163,12 @@ public struct ImportPlan: Hashable, Sendable {
         songs.replaceSubrange(place...place, with: parts)
     }
 
-    private static func song(_ files: [MediaFile], named name: String) -> Song {
+    private static func song(_ files: [MediaFile], named name: String, _ types: [StemType]) -> Song {
         let own = withoutShared(files.map { $0.url.deletingPathExtension().lastPathComponent })
         let stems = zip(files, own).map { file, name in
-            Stem(file: file, name: tidy(name), stemType: StemType.guess(from: name)?.id, copies: !file.isVideo)
+            Stem(
+                file: file, name: tidy(name), stemType: StemType.guess(from: name, own: types)?.id,
+                copies: !file.isVideo)
         }
         return Song(name: name, existing: nil, stems: stems)
     }

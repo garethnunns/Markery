@@ -41,6 +41,11 @@ import Observation
     private(set) var project: Project
     private(set) var problems: Set<ProjectProblem>
     private(set) var stems: [Stem] = []
+    /// The stem types this project has added to Markery's.
+    private(set) var ownTypes: [StemType] = []
+    var stemTypes: [StemType] { StemType.all + ownTypes }
+    /// Asking about a stem type, new or not.
+    var typeAsked: TypeDraft?
     /// By the id of the media they're of.
     private(set) var peaks: [String: Peaks] = [:]
     /// What timecode there is in the timecode stems, the same way.
@@ -464,6 +469,8 @@ import Observation
 
     private func songChanged() {
         let song = song
+        let given = Set(StemType.all.map(\.id))
+        ownTypes = project.all(.stemType).filter { !given.contains($0.id) }.sorted(by: .order).compactMap(StemType.init)
         let isAnother = song?.id != shown
         if isAnother {
             shown = song?.id
@@ -605,7 +612,7 @@ import Observation
                 error = "There's no audio or video in \(urls.count == 1 ? urls[0].lastPathComponent : "those files")."
                 return
             }
-            var plan = ImportPlan(files: scan.files)
+            var plan = ImportPlan(files: scan.files, own: ownTypes)
             if let song {
                 plan.join()
                 plan.songs[0].existing = song.id
@@ -629,7 +636,8 @@ import Observation
                 // With audio of its own it's a song of its own.
                 plan.songs +=
                     ImportPlan(
-                        sheet: sheet, files: scan.files, into: sheet.stems.isEmpty && sheets.count == 1 ? song : nil
+                        sheet: sheet, files: scan.files, into: sheet.stems.isEmpty && sheets.count == 1 ? song : nil,
+                        own: ownTypes
                     ).songs
             }
             isScanning = false

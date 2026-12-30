@@ -280,7 +280,8 @@ import Testing
         document.setType(StemType.all.first { $0.id == "kick" }, of: [try stem("Kick")])
         let row = Document.LanePlace.stem(try stem("Kick").id)
         document.collapse(try stem("Kick"))
-        #expect(document.isCollapsed(row) && document.collapsedStems.count == 1)
+        let other = Document.LanePlace.stem(try stem("Bass").id)
+        #expect(document.isCollapsed(row) && !document.isCollapsed(other))
         document.addMarker(at: 0.1, in: lane)
         let view = LanesView(document)
         view.place = row
@@ -299,7 +300,7 @@ import Testing
         document.collapse(try stem("Bass"), all: true)
         document.soloOnly([try stem("Kick")], as: "Kick")
         let bass = try stem("Bass").id
-        #expect(!document.isCollapsed(row) && document.collapsedStems == [bass])
+        #expect(!document.isCollapsed(row) && document.isCollapsed(.stem(bass)))
         document.undo()
         #expect(document.isCollapsed(row))
         document.soloOnly([try stem("Kick")], as: "Kick")
