@@ -215,10 +215,15 @@ extension Document {
         guard !chosen.isEmpty else { return }
         // It's as it is now: its level could have been changed since.
         let track = project[source.id].flatMap { $0.isRemoved ? nil : $0 }
+        let trim = project[splitting.song].flatMap { song in
+            self.stems(of: song).first { $0.id == source.id }?.clip?[.trim]
+        }
         let stems = chosen.map { part in
-            ImportPlan.Stem(
+            var stem = ImportPlan.Stem(
                 file: part.file, name: part.part.name, stemType: part.part.type, copies: true,
                 gain: (track?[.gain] ?? 1) * part.gain, isMuted: !splitting.playsNew, output: track?[.output])
+            stem.trim = trim
+            return stem
         }
         var song = ImportPlan.Song(existing: splitting.song, stems: stems)
         song.into = project[splitting.song].map(version(of:))

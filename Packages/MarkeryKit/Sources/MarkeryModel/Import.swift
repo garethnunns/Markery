@@ -53,6 +53,8 @@ public struct ImportPlan: Hashable, Sendable {
         /// Into the project, or linked where it is.
         public var copies: Bool
         public var gain = 1.0
+        /// See `Field.trim`.
+        public var trim: Double?
         public var isMuted = false
         public var isSolo = false
         /// As a track has it, or nil for the first two.
@@ -359,7 +361,7 @@ extension ImportPlan.Stem {
     fileprivate func clip(of media: String, on track: String, in version: String) -> Change {
         Change(new: .clip).setting(.track, track).setting(.version, version).setting(.media, media)
             .setting(.time, time).setting(.mediaStart, mediaStart == Ticks(0) ? nil : mediaStart)
-            .setting(.length, length).setting(.fileChannels, channels)
+            .setting(.length, length).setting(.fileChannels, channels).setting(.trim, trim)
     }
 }
 
@@ -403,7 +405,7 @@ extension ProjectFile {
                             Change(new: .clip).setting(.track, track).setting(.version, version)
                                 .setting(.media, clip[.media]).setting(.time, clip[.time])
                                 .setting(.mediaStart, clip[.mediaStart]).setting(.length, clip[.length])
-                                .setting(.fileChannels, clip[.fileChannels]))
+                                .setting(.fileChannels, clip[.fileChannels]).setting(.trim, clip[.trim]))
                     }
                 } else {
                     version = song.into ?? current

@@ -54,6 +54,8 @@ import UniformTypeIdentifiers
         var isMuted: Bool { track[.muted] == true && (isTimecode || !isSolo) }
         var isSolo: Bool { track[.solo] == true }
         var gain: Double { track[.gain] ?? 1 }
+        /// How much louder its file is made first, to match others.
+        var trim: Double { clip?[.trim] ?? 1 }
         /// The first of its pair of outputs, from 0.
         var output: Int { max(0, (track[.output].flatMap(Int.init) ?? 1) - 1) }
     }
@@ -179,6 +181,7 @@ import UniformTypeIdentifiers
     private(set) var isScanning = false
     var plan: ImportPlan?
     private(set) var unreadable: [URL] = []
+    private(set) var isNormalising = false
     /// How many files are done, while an import is happening.
     private(set) var imported: Int?
 
@@ -308,6 +311,45 @@ import UniformTypeIdentifiers
 
     func set<T: FieldValue>(_ field: Field<T>, _ value: T?, of stems: [Stem], _ label: String) {
         edit("\(label) \(Self.name(stems))", stems.map { Change($0.id).setting(field, value) })
+    }
+
+    static let trims = -60.0...40.0
+
+    /// `trims` are by stem, in the order they're in.
+    func setTrim(_ trims: [Double], of stems: [Stem], _ label: String = "Change trim of") {
+        let changes = zip(stems, trims).compactMap { stem, trim in
+            stem.clip.map { Change($0.id).setting(.trim, abs(trim - 1) < 0.0005 ? nil : trim) }
+        }
+        guard !changes.isEmpty, zip(stems, trims).contains(where: { abs($0.trim - $1) >= 0.0005 }) else { return }
+        edit("\(label) \(Self.name(stems))", changes)
+    }
+
+    func canNormalise(_ stems: [Stem]) -> Bool {
+        canEdit && !isNormalising && stems.contains { $0.url != nil && !$0.isTimecode }
+    }
+
+    /// Trims each so that its loudest moment is as loud as a file can hold.
+    func normalise(_ stems: [Stem]) {
+        guard canNormalise(stems) else { return }
+        isNormalising = true
+        let parts = stems.compactMap { stem in stem.isTimecode ? nil : stem.part.map { (stem.id, $0) } }
+        Task {
+            let peaks = await Task.detached(priority: .userInitiated) {
+                parts.map { (id: $0.0, peak: try? $0.1.peak()) }
+            }.value
+            isNormalising = false
+            // as they are now: one may have been removed, or be another version
+            let now = peaks.compactMap { found in
+                self.stems.first { $0.id == found.id }.flatMap { stem in
+                    found.peak.flatMap { $0 > 0.0001 ? (stem, 1 / Double($0)) : nil }
+                }
+            }
+            guard !now.isEmpty else {
+                error = "There's nothing to hear in \(Self.name(stems)), so it can't be normalised."
+                return
+            }
+            setTrim(now.map(\.1), of: now.map(\.0), "Normalise")
+        }
     }
 
     private static func name(_ stems: [Stem]) -> String {

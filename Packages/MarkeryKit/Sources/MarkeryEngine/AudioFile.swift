@@ -1,3 +1,4 @@
+import Accelerate
 import AudioToolbox
 import Foundation
 import MarkeryModel
@@ -181,5 +182,28 @@ final class AudioFile {
             }
         }
         if picked.count == 1 || picked[0] == picked[1] { right.update(from: left, count: frames) }
+    }
+}
+
+extension MediaPart {
+    /// How loud its loudest moment is: 1 is as loud as a file of whole numbers
+    /// can hold.
+    public func peak() throws -> Float {
+        let file = try AudioFile(self, sampleRate: Int(try AudioFile.about(url).rate))
+        let size = 65_536
+        var (left, right) = ([Float](repeating: 0, count: size), [Float](repeating: 0, count: size))
+        var (peak, position) = (Float(0), Int64(0))
+        while position < file.length {
+            try Task.checkCancellation()
+            let frames = Int(min(Int64(size), file.length - position))
+            try left.withUnsafeMutableBufferPointer { left in
+                try right.withUnsafeMutableBufferPointer { right in
+                    try file.read(at: position, frames: frames, left: left.baseAddress!, right: right.baseAddress!)
+                }
+            }
+            peak = max(peak, vDSP.maximumMagnitude(left[..<frames]), vDSP.maximumMagnitude(right[..<frames]))
+            position += Int64(frames)
+        }
+        return peak
     }
 }

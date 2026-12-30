@@ -67,6 +67,8 @@ extension Field where T == Int {
 
 extension Field where T == Double {
     public static var gain: Self { .init("gain") }
+    /// How much louder a clip is than its file, before its stem's level.
+    public static var trim: Self { .init("trim") }
     public static var bpm: Self { .init("bpm") }
 }
 

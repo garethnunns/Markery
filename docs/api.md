@@ -70,7 +70,7 @@ Only what's allowed in the settings is offered. An assistant sees what it asks f
 | `DELETE /notes` | `remove_notes` | Removes notes. | `ids` |
 | `PUT /tempo` | `set_tempo` | Replaces a track's beat grid. The first point is the start of bar 1. | `track`, `points` |
 | `PATCH /track` | `change_track` | Changes a track's name, key or the timecode it starts at. | `track`, `name`, `key`, `startTimecode` |
-| `PATCH /stems/{id}` | `change_stem` | Changes a stem's name, level, mute or solo. | `id`, `name`, `gain`, `muted`, `solo` |
+| `PATCH /stems/{id}` | `change_stem` | Changes a stem's name, level, trim, mute or solo. | `id`, `name`, `gain`, `trim`, `muted`, `solo` |
 | `POST /stems/{id}/split` | `split_stem` | Starts splitting a stem into the ones inside it. They're added, muted, when it's done: ask for the track to see how it's getting on. | `id` |
 | `POST /lyrics` | `transcribe_lyrics` | Starts writing down what's sung, in place of any lyrics the track has. With text, those words are only timed. Ask for the track to see how it's getting on. | `track`, `text`, `language`, `stems` |
 | `POST /lists` | `add_list` | Adds a list to a project, with tracks in it if they're given. | `name`, `tracks` |

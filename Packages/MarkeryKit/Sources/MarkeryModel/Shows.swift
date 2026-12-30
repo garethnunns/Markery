@@ -151,7 +151,8 @@ extension Project {
                     Change(new: .clip).setting(.track, id).setting(.version, version).setting(.media, clip[.media])
                         .setting(.time, from - part.start)
                         .setting(.mediaStart, (clip[.mediaStart] ?? Ticks(0)) + from - begins)
-                        .setting(.length, to - from).setting(.fileChannels, clip[.fileChannels]))
+                        .setting(.length, to - from).setting(.fileChannels, clip[.fileChannels])
+                        .setting(.trim, clip[.trim]))
             }
 
             if takesMarkers, section?[.version] == nil {

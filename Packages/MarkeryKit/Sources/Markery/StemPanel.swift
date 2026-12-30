@@ -24,6 +24,9 @@ struct StemPanel: View {
                     .controlSize(.small)
                     colour(of: stems)
                     Level(document: document, stems: stems)
+                    if stems.contains(where: { !$0.isTimecode && $0.clip != nil }) {
+                        Trim(document: document, stems: stems.filter { !$0.isTimecode && $0.clip != nil })
+                    }
                     outputs(of: stems)
                     side(of: stems)
                 }
@@ -228,6 +231,42 @@ private struct NameField: View {
         if draft != stem.name { document.rename(stem.track, to: draft) }
         // one that's empty isn't used
         if draft.trimmingCharacters(in: .whitespaces).isEmpty { draft = stem.name }
+    }
+}
+
+/// How much louder the files are made, before their levels.
+private struct Trim: View {
+    let document: Document
+    let stems: [Document.Stem]
+    @State private var draft = ""
+    @FocusState private var isFocused: Bool
+
+    private var now: String {
+        let trims = Set(stems.map { Fader.text($0.trim) })
+        return trims.count == 1 ? trims.first! : ""
+    }
+
+    var body: some View {
+        LabeledContent("Trim") {
+            TextField("Trim", text: $draft, prompt: Text("Mixed")).labelsHidden().focused($isFocused)
+                .multilineTextAlignment(.trailing).monospacedDigit().frame(width: 60)
+                .onSubmit { isFocused = false }
+                .onChange(of: isFocused) { if !isFocused { finish() } }
+                .onChange(of: now, initial: true) { draft = now }
+            Text("dB")
+            Button("Normalise") { document.normalise(stems) }.disabled(!document.canNormalise(stems))
+                .help("Set the loudest moment to 0 dB")
+        }
+    }
+
+    private func finish() {
+        let text = draft.replacing("dB", with: "").trimmingCharacters(in: .whitespaces)
+        if draft != now, let trim = try? Double(text, format: .number.locale(Locale(identifier: "en"))) {
+            let range = Document.trims
+            let gain = pow(10, min(max(trim, range.lowerBound), range.upperBound) / 20)
+            document.setTrim(stems.map { _ in gain }, of: stems)
+        }
+        draft = now
     }
 }
 

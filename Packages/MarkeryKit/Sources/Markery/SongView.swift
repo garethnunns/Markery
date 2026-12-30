@@ -535,6 +535,7 @@ private struct StemRow: View {
             }
             .disabled(!document.canFind || stem.url == nil)
             Button("Split into Stems…") { document.splitAsked = stem }.disabled(!document.canSplit(stem))
+            Button("Normalise") { document.normalise([stem]) }.disabled(!document.canNormalise([stem]))
         }
         if let url = stem.url, stem.media?[.sha256] == nil {
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }

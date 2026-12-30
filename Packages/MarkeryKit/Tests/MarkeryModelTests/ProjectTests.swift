@@ -354,7 +354,7 @@ private func marker(_ id: String, _ time: Int64) -> Change {
     #expect(
         file.project.shift(from: version.id, to: show) == Ticks(seconds: 110) && section[.time] == Ticks(seconds: 110))
     let clip = try #require(file.project.all(.clip, of: .version, version.id).first)
-    #expect(clip[.fileChannels] == [3] && file.project.end(of: clip) == Ticks(seconds: 200))
+    #expect(clip[.fileChannels] == [3] && clip[.trim] == 0.5 && file.project.end(of: clip) == Ticks(seconds: 200))
     try file.perform("Move", [Change(markers[1].id).setting(.time, Ticks(1))])
     #expect(contents(try bench.open("ben").project) == contents(file.project))
 }

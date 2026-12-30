@@ -138,6 +138,7 @@ struct EditDetails {
         "text": "words", "note": "note", "number": "number", "startTimecode": "start", "output": "output",
         "sends": "cue", "song": "track", "lane": "lane", "stemType": "type", "version": "version", "time": "time",
         "length": "length", "bpm": "tempo", "beats": "beats", "unit": "beat", "ramp": "ramp", "gain": "level",
+        "trim": "trim",
         "muted": "mute", "solo": "solo", "done": "done", "frameRate": "frame rate",
         "fadeIn": "fade in", "fadeOut": "fade out", "linear": "linear",
     ]
@@ -154,6 +155,7 @@ struct EditDetails {
         case "length": item[.length].map { clock($0.seconds, places: 1) }
         case "bpm": item[.bpm].map { $0.formatted(.number.precision(.fractionLength(0...2))) }
         case "gain": Fader.text(item[.gain] ?? 1) + " dB"
+        case "trim": Fader.text(item[.trim] ?? 1) + " dB"
         case "beats": item[.beats].map(String.init)
         case "unit": item[.unit].map(String.init)
         case "muted": item[.muted] == true ? "on" : "off"

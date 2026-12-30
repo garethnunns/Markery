@@ -194,13 +194,14 @@ import Observation
 
     private func setMix() { for stem in stems { setGain(stem.gain, of: stem) } }
 
-    /// Straight to the engine, for while a fader is moving.
+    /// Straight to the engine, for while a fader is moving. `gain` is before
+    /// the stem's trim.
     func setGain(_ gain: Double, of stem: Document.Stem) {
         guard let track = tracks.firstIndex(of: stem.id), let player else { return }
         // Timecode carries on whatever is soloed.
         let isAlone = stems.contains { $0.isSolo && !$0.isTimecode }
         let isHeard = !stem.isMuted && (stem.isTimecode || stem.isSolo || !isAlone)
-        player.setGain(isHeard ? Float(gain) : 0, track: track)
+        player.setGain(isHeard ? Float(gain * stem.trim) : 0, track: track)
         // Not played at all if the device hasn't got the output, rather than
         // turning up somewhere it wasn't sent.
         player.setOutput(stem.output < source.device?.outputs ?? 0 ? stem.output : nil, track: track)

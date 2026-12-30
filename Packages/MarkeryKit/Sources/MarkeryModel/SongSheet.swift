@@ -203,7 +203,7 @@ extension SongSheet {
             (stem.mediaStart, stem.time) = (part.start, part.time)
             stem.length = part.end(of: media[.length] ?? Ticks(0)) - part.time
             (stem.fileChannels, stem.side) = (part.channels, track[.side])
-            stem.gain = track[.gain] ?? 1
+            stem.gain = (track[.gain] ?? 1) * (clip[.trim] ?? 1)
             stem.isMuted = track[.muted] == true
             stem.isSolo = track[.solo] == true
             return stem

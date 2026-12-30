@@ -475,10 +475,11 @@ extension RemoteCommand {
             ]
         ) { try $0.changeSong() },
         RemoteCommand(
-            "change_stem", "PATCH", "/stems/{id}", .change, "Changes a stem's name, level, mute or solo.",
+            "change_stem", "PATCH", "/stems/{id}", .change, "Changes a stem's name, level, trim, mute or solo.",
             [
                 id, Parameter("name", .text, "Its name."),
                 Parameter("gain", .number, "Its level: 1 is as recorded, 0.5 is half."),
+                Parameter("trim", .number, "How much louder its file is made first, in dB."),
                 Parameter("muted", .bool, "Whether it's muted."), Parameter("solo", .bool, "Whether it's soloed."),
             ]
         ) { call in
@@ -492,7 +493,15 @@ extension RemoteCommand {
             }
             if let muted: Bool = try call.get("muted") { change = change.setting(.muted, muted ? true : nil) }
             if let solo: Bool = try call.get("solo") { change = change.setting(.solo, solo ? true : nil) }
-            try document.remoteEdit("Change \(stem.name)", [change])
+            var changes = [change]
+            if let trim: Double = try call.get("trim") {
+                guard Document.trims.contains(trim) else { throw WebProblem(400, "trim is from -60 to 40 dB.") }
+                guard let clip = document.stems(of: song).first(where: { $0.id == stem.id })?.clip else {
+                    throw WebProblem(409, "\(stem.name) has no file in this version.")
+                }
+                changes.append(Change(clip.id).setting(.trim, trim == 0 ? nil : pow(10, trim / 20)))
+            }
+            try document.remoteEdit("Change \(stem.name)", changes.filter { !$0.fields.isEmpty })
             return .value(document.remoteValue(of: song))
         },
         RemoteCommand(
@@ -891,7 +900,8 @@ extension Document {
         let stemValues: [Value] = stems.map { stem in
             .having([
                 "id": .string(stem.id), "name": .string(stem.name), "type": stem.type.map { .string($0.id) },
-                "gain": .double(stem.gain), "muted": .bool(stem.isMuted), "solo": .bool(stem.isSolo),
+                "gain": .double(stem.gain), "trim": .double(20 * log10(stem.trim)), "muted": .bool(stem.isMuted),
+                "solo": .bool(stem.isSolo),
                 "file": stem.media?[.name]?.field, "isMissing": .bool(stem.url == nil),
             ])
         }

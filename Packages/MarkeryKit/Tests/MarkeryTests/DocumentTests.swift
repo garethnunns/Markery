@@ -455,3 +455,34 @@ private let pretendSplit: Markery.Document.Splitter = { _, parts, folder, progre
         #expect(document.project.all(.song).count == 2 && document.versions.count == 1)
     }
 }
+
+@MainActor @Test func aFileIsTrimmedToItsPeak() async throws {
+    try await withDocument { document, songs in
+        let url = songs.appending(path: "Quiet.wav")
+        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 24_000)!
+        buffer.frameLength = 24_000
+        // one side is louder, below the line
+        buffer.floatChannelData![1][23_000] = -0.25
+        try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
+        document.offer([url])
+        try await wait { document.isScanning }
+        document.performImport()
+        try await wait { document.isImporting }
+        document.normalise(document.stems)
+        #expect(!document.canNormalise(document.stems), "one at a time")
+        try await wait { document.isNormalising }
+        let stem = try #require(document.stems.first)
+        #expect(abs(stem.trim - 4) < 0.001 && stem.gain == 1 && document.undoLabel == "Normalise Quiet")
+        document.setTrim([1], of: [stem])
+        #expect(document.stems.first?.clip?[.trim] == nil && document.undoLabel == "Change trim of Quiet")
+
+        document.offer([songs.appending(path: "Two.wav")])
+        try await wait { document.isScanning }
+        document.performImport()
+        try await wait { document.isImporting }
+        document.normalise(document.stems)
+        try await wait { document.isNormalising }
+        #expect(document.error?.hasPrefix("There's nothing to hear in Two") == true)
+    }
+}
