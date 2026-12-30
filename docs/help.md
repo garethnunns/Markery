@@ -177,7 +177,7 @@ Drag where one starts to move it. Double-click it to change its name, cue number
 
 ## Lyrics
 
-Markery can write down what's sung, with when. Choose **Markers > Transcribe Lyrics…**, or tick **Transcribe the lyrics** when you import a track. It's all done on your Mac.
+Markery can write down what's sung, with when. Choose **Markers > Transcribe Lyrics…**, right-click a stem to listen only to that, or tick **Transcribe the lyrics** when you import a track. It's all done on your Mac.
 
 - It listens to the track's vocal stems if it has them, and otherwise to all of it. Under **Listen to** you can choose others. Splitting the track first can help.
 - If you have the words, choose **I have the words, and only want them timed** and paste them in, a line at a time. Lines in square brackets, such as `[Chorus]`, are left out.

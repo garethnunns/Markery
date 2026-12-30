@@ -79,18 +79,26 @@ private func segment(_ text: String, _ from: Int, _ times: [Int]) -> String {
         let script = """
             #!/bin/sh
             while [ $# -gt 0 ]; do
-                case $1 in -of) out=$2 ;; -f) in=$2 ;; -l) language=$2 ;; esac
+                case $1 in
+                    -l) language=$2 ;;
+                    -f) in=$2 ;;
+                    -of)
+                        out=$2
+                        [ "$(head -c 4 "$in")" = RIFF ] && [ "$language" = en ] || exit 3
+                        \(last)
+                        echo "output_json: saving output to" >&2
+                        ;;
+                esac
                 shift
             done
-            echo "whisper_print_progress_callback: progress =  48%" >&2
-            [ "$(head -c 4 "$in")" = RIFF ] && [ "$language" = en ] || exit 3
-            \(last)
             """
         try Data(script.utf8).write(to: tool)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
         return tool
     }
-    let sound = [Float](repeating: 0.1, count: 16_000)
+    // two phrases, too far apart to be one piece
+    let phrase = [Float](repeating: 0.1, count: 32_000)
+    let sound = phrase + [Float](repeating: 0, count: 80_000) + phrase
     let english = Locale(identifier: "en_GB")
     let model = URL(filePath: "/dev/null")
 
@@ -99,11 +107,12 @@ private func segment(_ text: String, _ from: Int, _ times: [Int]) -> String {
     let (progress, tell) = AsyncStream.makeStream(of: Double?.self)
     let words = try await Transcriber.whisper(working, model: model).work(sound, english) { tell.yield($0) }
     tell.finish()
-    #expect(words.map(\.text) == ["Hello"])
-    #expect(words.allSatisfy { abs($0.start - 1) < 0.001 && abs($0.end - 2.5) < 0.001 })
+    #expect(words.map(\.text) == ["Hello", "Hello"])
+    #expect(words.map { ($0.start * 10).rounded() } == [10, 78], "where its piece is in the song")
+    #expect(words.map { ($0.end * 10).rounded() } == [22, 90], "no later than its piece")
     var said: [Double?] = []
     for await one in progress { said.append(one) }
-    #expect(said == [0.48])
+    #expect(said.last == 1)
 
     let broken = try Transcriber.whisper(tool("exit 1"), model: model)
     await #expect(throws: (any Error).self) { try await broken.work(sound, english) { _ in } }

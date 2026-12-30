@@ -323,20 +323,30 @@ struct LyricsSheet: View {
             }
             HStack(alignment: .top, spacing: 12) {
                 Text("Listen to")
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(choices) { stem in
-                            Toggle(isOn: hears(stem)) {
-                                HStack(spacing: 5) {
-                                    StemIcon.image(stem.icon).foregroundStyle(Color(hex: stem.colour)).frame(width: 18)
-                                    Text(stem.name)
+                ScrollViewReader { list in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(choices) { stem in
+                                Toggle(isOn: hears(stem)) {
+                                    HStack(spacing: 5) {
+                                        StemIcon.image(stem.icon).foregroundStyle(Color(hex: stem.colour))
+                                            .frame(width: 18)
+                                        Text(stem.name)
+                                    }
                                 }
+                                .frame(height: Self.row - 4)
                             }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(8)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .scrollBounceBehavior(.basedOnSize).scrollIndicatorsFlash(onAppear: true)
+                    // half a row at the bottom says there are more
+                    .frame(height: min(Double(choices.count), 7.5) * Self.row + (choices.count > 7 ? 8 : 12))
+                    .background(.quinary, in: .rect(cornerRadius: 6))
+                    .clipShape(.rect(cornerRadius: 6))
+                    .overlay { RoundedRectangle(cornerRadius: 6).stroke(.quaternary) }
+                    .onAppear { if let first = listened.first { list.scrollTo(first.id, anchor: .center) } }
                 }
-                .frame(height: min(Double(choices.count) * 23, 138)).scrollBounceBehavior(.basedOnSize)
             }
             Text(note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
@@ -356,8 +366,13 @@ struct LyricsSheet: View {
         .padding(20).frame(width: 440)
     }
 
+    private static let row = 23.0
+
     private var choices: [Document.Stem] { document.song.map(document.audible(in:)) ?? [] }
-    private var usual: Set<String> { Set((document.song.map(document.voices(in:)) ?? []).map(\.id)) }
+    private var usual: Set<String> {
+        if let stem = document.stemToTranscribe { return [stem] }
+        return Set((document.song.map(document.voices(in:)) ?? []).map(\.id))
+    }
     private var listened: [Document.Stem] {
         let wanted = heard ?? usual
         return choices.filter { wanted.contains($0.id) }

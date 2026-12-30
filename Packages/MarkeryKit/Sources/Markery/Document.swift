@@ -140,7 +140,13 @@ import UniformTypeIdentifiers
     /// One whose words are to be typed, in the panel.
     var lyricToEdit: String?
     /// Asking how to find them.
-    var asksForLyrics = false
+    var asksForLyrics = false { didSet { if !asksForLyrics { stemToTranscribe = nil } } }
+    /// The one stem to listen to, if it was asked for from that.
+    private(set) var stemToTranscribe: String?
+    func askForLyrics(from stem: Stem) {
+        stemToTranscribe = stem.id
+        asksForLyrics = true
+    }
     /// Nil if this Mac has no way to find them.
     var transcriber: Transcriber? {
         get { ownTranscriber ?? LyricFinders.shared.transcriber }

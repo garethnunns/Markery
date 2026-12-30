@@ -23,6 +23,10 @@ private let heard = [HeardWord("Hold", 0.02, 0.1), HeardWord("the", 0.1, 0.2), H
         #expect(!document.canTranscribe)
         document.transcriber = pretend(heard)
         #expect(document.canTranscribe && document.lyrics.isEmpty)
+        document.askForLyrics(from: document.stems[0])
+        #expect(document.asksForLyrics && document.stemToTranscribe == document.stems[0].id)
+        document.asksForLyrics = false
+        #expect(document.stemToTranscribe == nil, "the menu's asks about all of them")
         document.transcribe()
         #expect(!document.canTranscribe, "one at a time")
         try await wait { document.transcribing != nil }

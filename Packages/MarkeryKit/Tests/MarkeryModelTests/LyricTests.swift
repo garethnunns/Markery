@@ -83,3 +83,27 @@ private func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-6 }
     #expect(lines?.first?.words.count == 1500 && time < .seconds(20))
     print("1,500 words timed in \(time)")
 }
+
+@Test func singingIsCutBetweenPhrases() {
+    let rate = 1_000
+    /// Seconds of sound and silence in turn, starting with sound.
+    func sound(_ lengths: Double...) -> [Float] {
+        lengths.enumerated().flatMap { place, length in
+            [Float](repeating: place % 2 == 0 ? 0.5 : 0, count: Int(length * Double(rate)))
+        }
+    }
+    func pieces(_ sound: [Float]) -> [[Double]] {
+        Lyrics.pieces(of: sound, rate: rate, most: 8).map {
+            [Double($0.lowerBound), Double($0.upperBound)].map { $0 / 1_000 }
+        }
+    }
+    #expect(pieces([]).isEmpty && pieces([Float](repeating: 0, count: 5_000)).isEmpty)
+    let phrases = pieces(sound(3, 0.4, 3, 0.4, 3))
+    #expect(phrases.count == 2 && phrases[0][0] == 0 && phrases[1][1] == 9.8, "together while there's room")
+    #expect((6.4...6.8).contains(phrases[0][1]) && phrases[1][0] == phrases[0][1], "\(phrases)")
+    #expect(pieces(sound(2, 5, 2)) == [[0, 2.2], [6.8, 9]], "not the silence")
+    // nowhere to breathe: cut, with nothing lost or heard twice
+    let long = pieces(sound(30))
+    #expect(long.count > 3 && long.first?[0] == 0 && long.last?[1] == 30)
+    #expect(zip(long, long.dropFirst()).allSatisfy { $0[1] == $1[0] } && long.allSatisfy { $0[1] - $0[0] <= 8 })
+}

@@ -140,16 +140,28 @@ extension Transcriber {
                 let folder = FileManager.default.temporaryDirectory.appending(path: "Markery \(UUID().uuidString)")
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 defer { try? FileManager.default.removeItem(at: folder) }
-                let (input, output) = (folder.appending(path: "in.wav"), folder.appending(path: "out"))
-                try write(sound, to: input)
+                // Given it all at once, it takes a phrase that's repeated for one
+                // it has written already, and skips to where that ends.
+                let pieces = Lyrics.pieces(of: sound, rate: rate)
+                guard !pieces.isEmpty else { return [] }
+                let files = pieces.indices.map { folder.appending(path: "\($0)") }
+                for (piece, file) in zip(pieces, files) {
+                    try write(Array(sound[piece]), to: file.appendingPathExtension("wav"))
+                }
                 // a line for each word, timed by which sounds the model was looking at
                 try await run(
                     tool,
                     [
-                        "-m", model.path, "-f", input.path, "-l", known, "-ml", "1", "-sow", "-dtw", "large.v3.turbo",
-                        "-nfa", "-pp", "-ojf", "-of", output.path,
-                    ], progress)
-                return try words(in: Data(contentsOf: output.appendingPathExtension("json")))
+                        "-m", model.path, "-l", known, "-ml", "1", "-sow", "-dtw", "large.v3.turbo", "-nfa", "-ojf",
+                    ] + files.flatMap { ["-f", $0.appendingPathExtension("wav").path, "-of", $0.path] },
+                    pieces: pieces.count, progress)
+                return try zip(pieces, files).flatMap { piece, file in
+                    let from = Double(piece.lowerBound) / Double(rate)
+                    let to = Double(piece.upperBound) / Double(rate)
+                    return try words(in: Data(contentsOf: file.appendingPathExtension("json"))).map {
+                        HeardWord($0.text, min(to, max(from, from + $0.start)), min(to, max(from, from + $0.end)))
+                    }
+                }
             })
     }
 
@@ -209,9 +221,9 @@ extension Transcriber {
         ).write(from: buffer)
     }
 
-    private static func run(_ tool: URL, _ arguments: [String], _ progress: @escaping @Sendable (Double?) -> Void)
-        async throws
-    {
+    private static func run(
+        _ tool: URL, _ arguments: [String], pieces: Int, _ progress: @escaping @Sendable (Double?) -> Void
+    ) async throws {
         let process = Process()
         process.executableURL = tool
         process.arguments = arguments
@@ -219,14 +231,16 @@ extension Transcriber {
         process.standardInput = FileHandle.nullDevice
         let said = Pipe()
         process.standardError = said
+        let heard = Mutex("")
         said.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
             if data.isEmpty { handle.readabilityHandler = nil }
-            if let last = String(decoding: data, as: UTF8.self).matches(of: /progress = *(\d+)%/).last,
-                let percent = Double(last.1)
-            {
-                progress(percent / 100)
+            let done = heard.withLock { heard in
+                heard += String(decoding: data, as: UTF8.self)
+                let count = heard.matches(of: /saving output to/).count
+                return count
             }
+            if done > 0 { progress(min(1, Double(done) / Double(pieces))) }
         }
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in

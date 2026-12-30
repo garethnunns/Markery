@@ -127,6 +127,7 @@ MAson's own `.claude/LEARNINGS.md` has grandMA3's quirks. What Markery has neede
 ## Whisper (whisper.cpp 1.9.6)
 
 - Its usual settings do best. `-mc 0 -sns`, often suggested to stop it repeating itself, lost the last 40 seconds of a song.
+- Given a whole song, it takes a phrase that's repeated for one it has written, then skips ahead or writes a pile of words at one moment. On a clear vocal with a looped hook that lost a third of the singing, and on another more than 80%. In pieces of about 8 seconds, cut at the silences, 85 to 87% of the same two was covered, for 1.4 to 4 times the time. On three more, 37% became 80%, 71% became 93%, and 94% stayed at 93%. A whole mix went from 47 to 73%. Pieces of 20 seconds were no better than the whole, and 4 took twice as long as 8.
 - With `-dtw`, its word times come about 0.17 s after the voice on split vocals, so that's taken off.
 - A letter that isn't in English can be split across two tokens, so what it writes isn't always proper UTF-8 and has to be mended before it's read as JSON.
 - Turbo took 4 to 9 seconds for a minute of song, where Apple's took 1.4.
