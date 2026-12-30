@@ -28,7 +28,8 @@ import Observation
         var url: URL? { if case .found(let url) = state { url } else { nil } }
         /// It has a row of its own, above the music.
         var isTimecode: Bool { type?.id == StemType.timecode.id }
-        var isMuted: Bool { track[.muted] == true }
+        /// Soloing it unmutes it, for as long as it's soloed.
+        var isMuted: Bool { track[.muted] == true && (isTimecode || !isSolo) }
         var isSolo: Bool { track[.solo] == true }
         var gain: Double { track[.gain] ?? 1 }
         /// The first of its pair of outputs, from 0.
@@ -288,8 +289,15 @@ import Observation
 
     /// Mutes or solos some stems together, or undoes that if they all are.
     func toggle(_ field: Field<Bool>, of stems: [Stem], as name: String, _ on: String, _ off: String) {
-        let isOn = stems.allSatisfy { $0.track[field] == true }
-        edit("\(isOn ? off : on) \(name)", stems.map { Change($0.id).setting(field, isOn ? nil : true) })
+        let isMute = field == .muted
+        let isOn = stems.allSatisfy { isMute ? $0.isMuted : $0.track[field] == true }
+        edit(
+            "\(isOn ? off : on) \(name)",
+            stems.map { stem in
+                let change = Change(stem.id).setting(field, isOn ? nil : true)
+                // muting one that's soloed has to be heard
+                return isMute && !isOn && stem.isSolo ? change.setting(.solo, nil) : change
+            })
     }
 
     func setType(_ type: StemType?, of stem: Stem) {

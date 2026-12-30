@@ -318,7 +318,7 @@ private struct StemRow: View {
 
     private var mute: some View {
         LetterButton("M", "Mute \(stem.name)", Colours.mute, isOn: stem.isMuted) {
-            document.set(.muted, stem.isMuted ? nil : true, of: stem, stem.isMuted ? "Unmute" : "Mute")
+            document.toggle(.muted, of: [stem], as: stem.name, "Mute", "Unmute")
         }
     }
 
@@ -347,7 +347,7 @@ private struct StemRow: View {
                 Spacer(minLength: 4)
                 mute
                 LetterButton("S", "Solo \(stem.name)", Colours.solo, isOn: stem.isSolo) {
-                    document.set(.solo, stem.isSolo ? nil : true, of: stem, stem.isSolo ? "Unsolo" : "Solo")
+                    document.toggle(.solo, of: [stem], as: stem.name, "Solo", "Unsolo")
                 }
             }
             HStack(spacing: 6) {

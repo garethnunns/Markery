@@ -627,6 +627,8 @@ import Testing
                         charactersIgnoringModifiers: " ", isARepeat: isARepeat, keyCode: 49)))
         }
         @MainActor func play(past place: Double) async throws {
+            // or a slow computer gets to the end before it looks
+            transport.loop = 0..<0.4
             try space()
             let end = ContinuousClock.now + .seconds(15)
             try await wait { !(transport.isPlaying && transport.position > place) && .now < end }

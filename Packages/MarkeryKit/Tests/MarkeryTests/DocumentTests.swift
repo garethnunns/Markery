@@ -213,6 +213,22 @@ import Testing
         document.toggle(.muted, of: muted, as: "drums", "Mute", "Unmute")
         #expect(document.stems.allSatisfy { !$0.isMuted })
 
+        // soloing one unmutes it, until it isn't soloed
+        @MainActor func press(_ field: Field<Bool>) {
+            document.toggle(field, of: [document.stems[0]], as: "it", "On", "Off")
+        }
+        press(.muted)
+        press(.solo)
+        #expect(document.stems[0].isSolo && !document.stems[0].isMuted)
+        press(.solo)
+        #expect(!document.stems[0].isSolo && document.stems[0].isMuted)
+        // muting one that's soloed mutes it
+        press(.solo)
+        press(.muted)
+        #expect(!document.stems[0].isSolo && document.stems[0].isMuted)
+        press(.muted)
+        #expect(document.stems.allSatisfy { !$0.isMuted && !$0.isSolo })
+
         // timecode isn't one of the instruments
         document.setType(.timecode, of: document.stems[2])
         #expect(document.stemRows.map(\.id) == ["drums"] && document.timecode.map(\.name) == ["Three"])

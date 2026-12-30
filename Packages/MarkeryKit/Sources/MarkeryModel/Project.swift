@@ -4,7 +4,7 @@ public enum Kind: String, Sendable {
 }
 
 /// The name of a field, and what it holds.
-public struct Field<T: FieldValue>: Sendable {
+public struct Field<T: FieldValue>: Sendable, Equatable {
     let name: String
     init(_ name: String) { self.name = name }
 }
