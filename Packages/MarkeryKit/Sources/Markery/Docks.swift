@@ -46,9 +46,18 @@ struct Docks<Timeline: View>: View {
                     dragged = nil
                     if let place = document.layout.place(at: at, in: window) {
                         document.layout.move(panel, to: place.edge, at: place.place)
+                    } else if !CGRect(origin: .zero, size: window).insetBy(dx: -20, dy: -60).contains(at) {
+                        // well outside: its own window, with its heading there
+                        document.layout.move(panel, toWindow: Self.frame(under: NSEvent.mouseLocation))
                     }
                 })
         }
+    }
+
+    private static func frame(under mouse: CGPoint) -> CGRect {
+        let size = Layout.windowSize
+        return CGRect(
+            x: mouse.x - size.width / 2, y: mouse.y + 14 - size.height, width: size.width, height: size.height)
     }
 
     private func dock(_ edge: Layout.Edge) -> some View { DockView(document: document, edge: edge) }
@@ -79,7 +88,7 @@ private struct DockView: View {
                         }
                         .zIndex(1)
                     }
-                    PanelView(document: document, panel: part.0, edge: edge)
+                    PanelView(document: document, panel: part.0)
                         .frame(width: isAcross ? length : nil, height: isAcross ? nil : length)
                 }
             }
@@ -129,7 +138,6 @@ private struct Grip: View {
 private struct PanelView: View {
     let document: Document
     let panel: Panel
-    let edge: Layout.Edge
     @Environment(\.dragPanel) private var drag
     @State private var isOver = false
 
@@ -139,12 +147,7 @@ private struct PanelView: View {
                 Text(panel.name).font(.callout.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 4)
                 Group {
-                    Menu("Move \(panel.name)", systemImage: "ellipsis") {
-                        move("Left", .left)
-                        move("Right", .right)
-                        move("Bottom", .bottom)
-                    }
-                    .menuStyle(.button).menuIndicator(.hidden)
+                    PanelMenu(document: document, panel: panel)
                     Button("Close \(panel.name)", systemImage: "xmark") { document.layout.hide(panel) }
                 }
                 .labelStyle(.iconOnly).buttonStyle(.borderless).controlSize(.small).fixedSize()
@@ -155,15 +158,51 @@ private struct PanelView: View {
                     .onChanged { drag.moved(panel, $0.location, false) }
                     .onEnded { drag.moved(panel, $0.location, true) })
             Divider()
-            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            PanelContent(document: document, panel: panel)
         }
         .background(.background.secondary)
         .accessibilityElement(children: .contain).accessibilityLabel(panel.name)
     }
 
-    private func move(_ name: String, _ to: Layout.Edge) -> some View {
-        Button("Move to the \(name)") { document.layout.move(panel, to: to) }.disabled(edge == to)
+}
+
+/// Where else a panel can go.
+struct PanelMenu: View {
+    let document: Document
+    let panel: Panel
+
+    var body: some View {
+        Menu("Move \(panel.name)", systemImage: "ellipsis") {
+            move("Left", .left)
+            move("Right", .right)
+            move("Bottom", .bottom)
+            Button("Move to Its Own Window") {
+                let screen = (NSApp.keyWindow?.screen ?? NSScreen.main)?.visibleFrame ?? .zero
+                let size = Layout.windowSize
+                document.layout.move(
+                    panel,
+                    toWindow: CGRect(
+                        x: screen.midX - size.width / 2, y: screen.midY - size.height / 2, width: size.width,
+                        height: size.height))
+            }
+            .disabled(document.layout.windows.contains { $0.panel == panel })
+        }
+        .menuStyle(.button).menuIndicator(.hidden).labelStyle(.iconOnly).buttonStyle(.borderless)
+        .controlSize(.small).fixedSize()
     }
+
+    private func move(_ name: String, _ to: Layout.Edge) -> some View {
+        Button("Move to the \(name)") { document.layout.move(panel, to: to) }
+            .disabled(document.layout.edge(of: panel) == to)
+    }
+}
+
+/// What's in a panel, wherever it is.
+struct PanelContent: View {
+    let document: Document
+    let panel: Panel
+
+    var body: some View { content.frame(maxWidth: .infinity, maxHeight: .infinity) }
 
     @ViewBuilder private var content: some View {
         switch panel {
@@ -201,7 +240,7 @@ struct SaveLayoutSheet: View {
             Text(
                 layouts.has(name)
                     ? "This replaces the one you have of that name."
-                    : "Which panels are open, where they are and their sizes."
+                    : "Which panels are open, where they are and their sizes, on all your screens."
             )
             .font(.callout).foregroundStyle(.secondary)
             HStack {

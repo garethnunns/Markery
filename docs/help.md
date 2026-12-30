@@ -90,7 +90,9 @@ To loop any part, hold Shift and drag along the ruler. Drag the ends of a loop t
 
 The songs, marker list, notes and stem details are panels. Open and close them from the toolbar. Drag one by its heading to the left, right or bottom, or use the **⋯** menu in its heading.
 
-**View > Layouts** has some to choose from. **Save Layout…** in the same menu keeps the one you have now.
+For another screen, drag a panel right out of the window, or choose **Move to Its Own Window** in its menu. The menus and shortcuts work there too. Closing that window closes the panel, and it comes back in the same place. If the screen it was on isn't plugged in, it opens on one that is.
+
+**View > Layouts** has some to choose from. **Save Layout…** in the same menu keeps the one you have now, with any windows of their own.
 
 ## The beat grid
 
@@ -241,9 +243,9 @@ To bring one in, import its `.RPP` file as you would a song. To read the markers
 
 You can import one too. Add it to a song that's there already, or make a new one.
 
-## Control by MIDI and OSC
+## Control by MIDI, OSC, Art-Net and sACN
 
-Buttons on a MIDI controller, a console or a tablet can work Markery. Choose **Markery > Settings…** and then **MIDI and OSC Control**. Both are off until you turn them on there, and they work the project in front.
+Buttons on a MIDI controller, a lighting console or a tablet can work Markery. Choose **Markery > Settings…** and then **Control**. All of these are off until you turn them on there, and they work the project in front.
 
 **MIDI**: click **Learn** beside what you want a button to do, then press the button. It can be a note, a control change or a program change. Other apps on your Mac can send to **Markery Control**.
 
@@ -264,7 +266,11 @@ Buttons on a MIDI controller, a console or a tablet can work Markery. Choose **M
 | `/markery/section`, with a cue number or name | Goes to that section |
 | `/markery/time`, with a number of seconds | Goes there |
 
-A button that sends 1 when it's pressed and 0 when it's let go works once for each press. Nothing here can remove anything.
+A button that sends 1 when it's pressed and 0 when it's let go works once for each press.
+
+**Lighting console**: choose Art-Net or sACN, the universe and the first channel. Each thing Markery can do then has its own channel, shown beside it in the list. Patch 22 dimmers there on the console. Taking one past half does what it says, once, and it has to come down before it works again. Art-Net counts universes from 0 and sACN from 1. With Art-Net, set the console to broadcast, or to send to your Mac's address.
+
+Art-Net and sACN have no password either. Nothing here can remove anything.
 
 ## Light and dark
 

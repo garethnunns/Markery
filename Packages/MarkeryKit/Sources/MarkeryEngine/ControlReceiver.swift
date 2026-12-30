@@ -3,13 +3,21 @@ import Foundation
 import MarkeryModel
 import Synchronization
 
-/// Listens for buttons being pressed somewhere else, by MIDI and OSC.
+/// Listens for buttons being pressed somewhere else, by MIDI, OSC,
+/// Art-Net and sACN.
 public final class ControlReceiver: Sendable {
     public struct Settings: Equatable, Sendable {
         public enum Reach: String, CaseIterable, Sendable { case off, thisMac, network }
         public var hearsMIDI = false
         public var osc = Reach.off
         public var port: UInt16 = 8643
+        public enum DMX: String, CaseIterable, Sendable { case off, artNet, sACN }
+        public var dmx = DMX.off
+        /// Art-Net counts them from 0, and sACN from 1.
+        public var universe = 1
+        /// The first channel, from 1, and how many there are after it.
+        public var address = 1
+        public var channels = 0
         public init() {}
     }
 
@@ -18,14 +26,18 @@ public final class ControlReceiver: Sendable {
         /// channel from 1. It's said once, as it's pressed.
         case midi(String)
         case osc(OSC.Message)
+        /// A channel that has come up past half, from 0 for the first.
+        case dmx(Int)
     }
 
     private struct State {
         var settings = Settings()
         var midi: MIDIControlInput?
         var osc: UDPInput?
+        var dmx: DMXInput?
         var midiProblem: String?
         var oscProblem: String?
+        var dmxProblem: String?
     }
 
     private let state = Mutex(State())
@@ -35,7 +47,7 @@ public final class ControlReceiver: Sendable {
     public init(_ heard: @escaping @Sendable (Message, Double) -> Void) { self.heard = heard }
 
     /// Why it can't listen.
-    public var problem: String? { state.withLock { $0.midiProblem ?? $0.oscProblem } }
+    public var problem: String? { state.withLock { $0.midiProblem ?? $0.oscProblem ?? $0.dmxProblem } }
 
     public func use(_ settings: Settings) {
         state.withLock { [heard] s in
@@ -51,11 +63,25 @@ public final class ControlReceiver: Sendable {
                 (s.osc, s.oscProblem) = (nil, nil)
                 if settings.osc != .off {
                     do {
-                        s.osc = try UDPInput("OSC", port: settings.port, isLocal: settings.osc == .thisMac) { packet in
+                        s.osc = try UDPInput("OSC", port: settings.port, isLocal: settings.osc == .thisMac) {
+                            packet, _ in
                             let now = HostClock.now
                             for message in OSC.messages(in: packet) { heard(.osc(message), now) }
                         }
                     } catch { s.oscProblem = "\(error)" }
+                }
+            }
+            let (new, old) = (settings, s.settings)
+            if new.dmx != old.dmx || new.universe != old.universe || new.address != old.address
+                || new.channels != old.channels
+            {
+                (s.dmx, s.dmxProblem) = (nil, nil)
+                if new.dmx != .off {
+                    do {
+                        s.dmx = try DMXInput(
+                            new.dmx, universe: new.universe, address: new.address, count: new.channels
+                        ) { heard(.dmx($0), $1) }
+                    } catch { s.dmxProblem = "\(error)" }
                 }
             }
             s.settings = settings

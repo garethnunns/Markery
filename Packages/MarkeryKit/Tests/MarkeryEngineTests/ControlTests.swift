@@ -161,3 +161,117 @@ extension ThisMacsMIDI {
         #expect(!all.contains(.midi("note 1 1")), "Markery's own cues aren't buttons")
     }
 }
+
+private func artDmx(_ levels: [UInt8], universe: Int = 1, sequence: UInt8 = 0) -> [UInt8] {
+    Array("Art-Net\0".utf8) + [0, 0x50, 0, 14, sequence, 0, UInt8(universe & 0xFF), UInt8(universe >> 8)]
+        + [UInt8(levels.count >> 8), UInt8(levels.count & 0xFF)] + levels
+}
+
+private func sACN(
+    _ levels: [UInt8], universe: Int = 1, priority: UInt8 = 100, sequence: UInt8 = 0, options: UInt8 = 0,
+    source: UInt8 = 7
+) -> [UInt8] {
+    func word(_ value: Int) -> [UInt8] { [UInt8(value >> 8 & 0xFF), UInt8(value & 0xFF)] }
+    func long(_ count: Int) -> [UInt8] { word(0x7000 | count) }
+    let count = levels.count
+    let root: [UInt8] = [0, 0x10, 0, 0] + Array("ASC-E1.17\0\0\0".utf8) + long(110 + count) + [0, 0, 0, 4]
+    let framing: [UInt8] = long(88 + count) + [0, 0, 0, 2] + [UInt8](repeating: 0, count: 64)
+    let rest: [UInt8] = [priority, 0, 0, sequence, options] + word(universe)
+    let data: [UInt8] = long(11 + count) + [2, 0xA1, 0, 0, 0, 1] + word(count + 1) + [0]
+    return root + [UInt8](repeating: source, count: 16) + framing + rest + data + levels
+}
+
+@Test func levelsAreRead() throws {
+    let art = try #require(DMXPacket(artNet: artDmx([1, 2, 3, 4], universe: 0x1203, sequence: 9), from: "a"))
+    #expect(art.levels == [1, 2, 3, 4] && art.universe == 0x1203 && art.sequence == 9 && art.source == "a")
+    let packet = sACN([5, 6], universe: 300, priority: 150, sequence: 4)
+    let read = try #require(DMXPacket(sACN: packet))
+    #expect(read.levels == [5, 6] && read.universe == 300 && read.priority == 150 && read.sequence == 4)
+    #expect(!read.isOver && DMXPacket(sACN: sACN([], options: 0x40))?.isOver == true)
+    #expect(DMXPacket(sACN: sACN([5], options: 0x80)) == nil, "only for a visualiser")
+    for count in 0..<126 { #expect(DMXPacket(sACN: Array(packet.prefix(count))) == nil) }
+    for count in 0..<18 { #expect(DMXPacket(artNet: Array(artDmx([1]).prefix(count)), from: "") == nil) }
+    // one that says it's longer than it is
+    #expect(DMXPacket(artNet: artDmx([1, 2, 3, 4]).dropLast(2), from: "")?.levels == [1, 2])
+    #expect(DMXPacket(sACN: packet.dropLast())?.levels == [5])
+}
+
+@Test func eachChannelIsPressedOnce() throws {
+    var presses = DMXPresses(address: 3, count: 2)
+    var now = 0.0
+    func hear(_ levels: [UInt8], _ sequence: UInt8, priority: UInt8 = 100, source: UInt8 = 1, options: UInt8 = 0)
+        throws -> [Int]
+    {
+        now += 0.1
+        let bytes = sACN(levels, priority: priority, sequence: sequence, options: options, source: source)
+        return presses.press(try #require(DMXPacket(sACN: bytes)), at: now)
+    }
+    #expect(try hear([255, 255, 255, 0], 1) == [], "it was up when it was first heard")
+    #expect(try hear([0, 0, 0, 0], 2) == [])
+    #expect(try hear([255, 255, 127, 128], 3) == [1])
+    #expect(try hear([0, 0, 255, 255], 4) == [0], "held ones aren't said again")
+    #expect(try hear([0, 0, 0, 0], 3) == [], "overtaken")
+    #expect(try hear([0, 0, 255, 255], 5) == [])
+    #expect(try hear([0, 0, 0, 0], 6) == [])
+    // a second console, with the same levels and then in charge
+    #expect(try hear([0, 0, 255, 0], 1, source: 2) == [0])
+    #expect(try hear([0, 0, 255, 0], 7) == [])
+    #expect(try hear([0, 0, 0, 0], 1, priority: 200, source: 3) == [])
+    #expect(try hear([0, 0, 0, 255], 8) == [], "the other's in charge")
+    #expect(try hear([], 2, priority: 200, source: 3, options: 0x40) == [])
+    #expect(try hear([0], 9) == [], "source 2 still has one up, and has just taken over")
+    // back after a while, with one up
+    now += 60
+    #expect(try hear([0, 0, 0, 255], 1) == [])
+    #expect(try hear([0, 0, 255, 255], 2) == [0])
+}
+
+private func send(_ packet: [UInt8], to port: UInt16, at address: UInt32) {
+    let socket = socket(AF_INET, SOCK_DGRAM, 0)
+    defer { close(socket) }
+    var own = in_addr(s_addr: INADDR_LOOPBACK.bigEndian)
+    setsockopt(socket, IPPROTO_IP, IP_MULTICAST_IF, &own, socklen_t(MemoryLayout<in_addr>.size))
+    var to = sockaddr_in()
+    to.sin_family = sa_family_t(AF_INET)
+    to.sin_port = port.bigEndian
+    to.sin_addr.s_addr = address.bigEndian
+    withUnsafePointer(to: &to) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+            _ = sendto(socket, packet, packet.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+        }
+    }
+}
+
+/// Timecode and control both hear what's sent to this Mac alone.
+@Test func artNetIsShared() async throws {
+    let port = UInt16.random(in: 20_000...40_000)
+    let pressed = Mutex<[Int]>([])
+    let other = Mutex(0)
+    let input = try DMXInput(.artNet, universe: 1, address: 1, count: 4, artNetPort: port) { channel, _ in
+        pressed.withLock { $0.append(channel) }
+    }
+    let second = try ArtNetPort(port) { _, _ in other.withLock { $0 += 1 } }
+    send(artDmx([0, 0, 0, 0]), to: port, at: INADDR_LOOPBACK)
+    send(artDmx([0, 0, 255, 0]), to: port, at: INADDR_LOOPBACK)
+    send(artDmx([255, 0, 255, 0], universe: 2), to: port, at: INADDR_LOOPBACK)
+    for _ in 0..<250 where other.withLock({ $0 }) < 3 { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(pressed.withLock { $0 } == [2] && other.withLock { $0 } == 3)
+    second.close()
+    withExtendedLifetime(input) {}
+}
+
+@Test func sACNIsHeard() async throws {
+    let pressed = Mutex<[Int]>([])
+    let universe = Int.random(in: 20_000...30_000)
+    let input = try DMXInput(.sACN, universe: universe, address: 1, count: 2) { channel, _ in
+        pressed.withLock { $0.append(channel) }
+    }
+    let group = UInt32(239) << 24 | UInt32(255) << 16 | UInt32(universe)
+    for sequence in 1...100 where pressed.withLock({ $0.isEmpty }) {
+        send(
+            sACN([0, sequence % 2 == 0 ? 255 : 0], universe: universe, sequence: UInt8(sequence)), to: 5568, at: group)
+        try await Task.sleep(for: .milliseconds(30))
+    }
+    #expect(pressed.withLock { $0.first } == 1)
+    withExtendedLifetime(input) {}
+}

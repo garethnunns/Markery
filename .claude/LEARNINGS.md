@@ -127,6 +127,14 @@ MAson's own `.claude/LEARNINGS.md` has grandMA3's quirks. What Markery has neede
 - A letter that isn't in English can be split across two tokens, so what it writes isn't always proper UTF-8 and has to be mended before it's read as JSON.
 - Turbo took 4 to 9 seconds for a minute of song, where Apple's took 1.4.
 
+## Mouse events in tests
+
+- Events made up and given to `NSWindow.sendEvent` never reach SwiftUI's gestures in a window that isn't on the screen, nor start a drag in a list or table. A test that does that passes or fails whatever the code does: call what the gesture calls instead. An AppKit view's own mouse methods can be called.
+
+## The network
+
+- Two sockets sharing a port (`SO_REUSEPORT`) both get what's broadcast or multicast, but only one of them gets what's sent to this Mac alone. So all of Markery's Art-Net comes through one, `ArtNetPort`.
+
 ## Core MIDI
 
 - What's plugged in later is only noticed, or even listed by `MIDIGetNumberOfSources`, if the app's first MIDI client was made on a thread that's running its run loop. Made on any other thread, nothing ever changes. `MIDISetup.start` makes the first one on the main thread, before anything else.

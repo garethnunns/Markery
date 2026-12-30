@@ -55,6 +55,18 @@ struct Layout: Codable, Equatable {
     /// Where the ones that are closed were.
     private var homes: [String: Edge] = [:]
 
+    /// A panel in a window of its own, on any screen.
+    struct Own: Codable, Equatable {
+        var panel: Panel
+        var frame: CGRect
+    }
+
+    // Nil when there are none, as in layouts saved before there were any.
+    private var own: [Own]?
+    private var closedOwn: [Own]?
+    var windows: [Own] { own ?? [] }
+    static let windowSize = CGSize(width: 420, height: 520)
+
     subscript(edge: Edge) -> Dock {
         get {
             switch edge {
@@ -73,19 +85,60 @@ struct Layout: Codable, Equatable {
     }
 
     func edge(of panel: Panel) -> Edge? { Edge.allCases.first { self[$0].panels.contains(panel) } }
-    func shows(_ panel: Panel) -> Bool { edge(of: panel) != nil }
+    func shows(_ panel: Panel) -> Bool { edge(of: panel) != nil || windows.contains { $0.panel == panel } }
 
     mutating func show(_ panel: Panel) {
         guard !shows(panel) else { return }
+        if let was = closedOwn?.first(where: { $0.panel == panel }) { return move(panel, toWindow: was.frame) }
         let edge = homes[panel.rawValue] ?? (panel == .songs ? .left : .right)
         insert(panel, at: edge, panel == .songs ? 0 : self[edge].panels.count)
     }
 
     mutating func hide(_ panel: Panel) {
+        if let was = windows.first(where: { $0.panel == panel }) {
+            own = Self.without(panel, own)
+            closedOwn = (Self.without(panel, closedOwn) ?? []) + [was]
+            return
+        }
         guard let edge = edge(of: panel), let place = self[edge].panels.firstIndex(of: panel) else { return }
         self[edge].panels.remove(at: place)
         self[edge].shares.remove(at: place)
         homes[panel.rawValue] = edge
+        closedOwn = Self.without(panel, closedOwn)
+    }
+
+    private static func without(_ panel: Panel, _ all: [Own]?) -> [Own]? {
+        let left = (all ?? []).filter { $0.panel != panel }
+        return left.isEmpty ? nil : left
+    }
+
+    /// Out to a window of its own.
+    mutating func move(_ panel: Panel, toWindow frame: CGRect) {
+        hide(panel)
+        closedOwn = Self.without(panel, closedOwn)
+        own = windows + [Own(panel: panel, frame: frame)]
+    }
+
+    /// Its window has been moved.
+    mutating func place(_ panel: Panel, at frame: CGRect) {
+        guard let place = windows.firstIndex(where: { $0.panel == panel }), windows[place].frame != frame else {
+            return
+        }
+        own?[place].frame = frame
+    }
+
+    /// Where a window goes with the screens there are: the one it was on may
+    /// not be plugged in. Its heading has to be somewhere it can be got hold of.
+    static func onScreen(_ frame: CGRect, _ screens: [CGRect]) -> CGRect {
+        let heading = CGRect(x: frame.minX, y: frame.maxY - 28, width: frame.width, height: 28)
+        let isSeen = screens.contains { screen in
+            let seen = screen.intersection(heading)
+            return seen.width >= min(100, frame.width) && seen.height >= 20
+        }
+        guard !isSeen, let screen = screens.first else { return frame }
+        let size = CGSize(width: min(frame.width, screen.width), height: min(frame.height, screen.height))
+        return CGRect(
+            x: screen.midX - size.width / 2, y: screen.midY - size.height / 2, width: size.width, height: size.height)
     }
 
     mutating func toggle(_ panel: Panel) { if shows(panel) { hide(panel) } else { show(panel) } }
@@ -98,6 +151,7 @@ struct Layout: Codable, Equatable {
             if place > from { place -= 1 }
         }
         hide(panel)
+        closedOwn = Self.without(panel, closedOwn)
         insert(panel, at: edge, place)
     }
 

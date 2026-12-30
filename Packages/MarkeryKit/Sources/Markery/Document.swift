@@ -206,6 +206,8 @@ import UniformTypeIdentifiers
         if isImporting { importing?.cancel() } else { file.close() }
     }
 
+    func playOrPauseSong() { if song != nil { transport.toggle() } }
+
     // MARK: Songs
 
     var lists: [Item] { project.all(.list).sorted(by: .order) }

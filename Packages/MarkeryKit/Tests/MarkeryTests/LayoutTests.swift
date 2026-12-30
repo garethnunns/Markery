@@ -76,3 +76,56 @@ import Testing
     #expect(again.saved.isEmpty)
     #expect(Set(Layouts.given.map(\.name)).count == Layouts.given.count)
 }
+
+@Test func aPanelCanHaveItsOwnWindow() throws {
+    var layout = Layout()
+    let before = try JSONEncoder().encode(layout)
+    let place = CGRect(x: 2000, y: 100, width: 400, height: 500)
+    layout.move(.markers, toWindow: place)
+    #expect(layout.shows(.markers) && layout.edge(of: .markers) == nil)
+    let moved = place.offsetBy(dx: 10, dy: 0)
+    layout.place(.markers, at: moved)
+    layout.toggle(.markers)
+    #expect(!layout.shows(.markers) && layout.windows.isEmpty)
+    layout.toggle(.markers)
+    #expect(layout.windows == [.init(panel: .markers, frame: moved)], "back where it was")
+    #expect(try JSONDecoder().decode(Layout.self, from: JSONEncoder().encode(layout)) == layout)
+    layout.move(.markers, to: .right)
+    #expect(layout.windows.isEmpty && layout.right.panels == [.markers])
+    layout.toggle(.markers)
+    layout.toggle(.markers)
+    #expect(layout.right.panels == [.markers])
+    // as one saved before panels had windows
+    #expect(!String(decoding: before, as: UTF8.self).contains("own"))
+
+    let screens = [CGRect(x: 0, y: 0, width: 1500, height: 900), CGRect(x: 1500, y: 0, width: 1500, height: 900)]
+    #expect(Layout.onScreen(place, screens) == place)
+    #expect(Layout.onScreen(place, [screens[0]]) == CGRect(x: 550, y: 200, width: 400, height: 500))
+    let huge = CGRect(x: 5000, y: 0, width: 9000, height: 9000)
+    #expect(Layout.onScreen(huge, screens) == screens[0])
+}
+
+@MainActor @Test func panelWindowsFollowTheLayout() async throws {
+    try await withDocument { document, _ in
+        let before = Layouts.shared.last
+        defer { Layouts.shared.last = before }
+        document.layout = Layout()
+        let window = ProjectWindow(document, showsPanels: false) { _ in }
+        let panels = try #require(window.panels)
+        let place = CGRect(x: 60, y: 60, width: 400, height: 400)
+        document.layout.move(.notes, toWindow: place)
+        for _ in 0..<100 where panels.windows.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        let notes = try #require(panels.windows[.notes])
+        #expect(notes.frame.size == place.size && !notes.canBecomeMain && notes.title.hasPrefix("Notes - "))
+        // a menu's item works the project it belongs to
+        #expect(
+            notes.supplementalTarget(forAction: #selector(ProjectWindow.addMarker(_:)), sender: nil) as? ProjectWindow
+                === window)
+        #expect(!panels.windowShouldClose(notes) && !document.layout.shows(.notes))
+        for _ in 0..<100 where !panels.windows.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(panels.windows.isEmpty)
+        document.layout.show(.notes)
+        #expect(document.layout.windows.first?.panel == .notes)
+        window.windowWillClose(Notification(name: NSWindow.willCloseNotification))
+    }
+}

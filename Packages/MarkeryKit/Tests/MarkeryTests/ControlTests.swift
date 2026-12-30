@@ -32,6 +32,12 @@ import Testing
         controls.hear(.midi("note 1 60"))
         #expect(document.song?[.name] == "One", "and stays at the first")
 
+        // a channel from a console, in the order they're patched
+        #expect(ControlAction.allCases[5] == .nextSong && ControlAction.allCases.count == 22)
+        controls.hear(.dmx(5))
+        #expect(document.song?[.name] == "Three")
+        controls.hear(.dmx(99))
+
         send("/markery/song", .int(3))
         #expect(document.song?[.name] == "Two")
         for wrong in [OSC.Argument.int(0), .int(4), .float(.nan), .float(1e30), .text("Nothing"), .bool(true)] {

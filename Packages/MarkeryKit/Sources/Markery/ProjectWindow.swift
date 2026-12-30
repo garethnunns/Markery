@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 /// Space plays and pauses whatever was clicked last: a list or a button would
 /// otherwise keep the key for itself.
-final class PlayingWindow: NSWindow {
+class PlayingWindow: NSWindow {
     var playOrPause: () -> Void = {}
 
     /// A click away from what's being typed finishes it. Most of what can be
@@ -33,8 +33,10 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     let project: Document
     private let closed: (ProjectWindow) -> Void
     private var timer: Timer?
+    private(set) var panels: PanelWindows?
 
-    init(_ project: Document, closed: @escaping (ProjectWindow) -> Void) {
+    /// `showsPanels` is for tests, which put nothing on the screen.
+    init(_ project: Document, showsPanels: Bool = true, closed: @escaping (ProjectWindow) -> Void) {
         self.project = project
         self.closed = closed
         let window = PlayingWindow(
@@ -50,10 +52,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         host.sizingOptions = []
         window.contentViewController = host
         window.contentMinSize = NSSize(width: 820, height: 420)
-        window.playOrPause = { [weak project] in
-            guard let project, project.song != nil else { return }
-            project.transport.toggle()
-        }
+        window.playOrPause = { [weak project] in project?.playOrPauseSong() }
         window.toolbarStyle = .unified
         window.setContentSize(NSSize(width: 1200, height: 720))
         window.center()
@@ -61,6 +60,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         window.representedURL = project.url
         window.isReleasedWhenClosed = false
         window.delegate = self
+        panels = PanelWindows(self, shows: showsPanels)
         // What other people have changed arrives as files, whenever they sync.
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.project.refresh() }
@@ -73,6 +73,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
 
     func windowWillClose(_ notification: Notification) {
         timer?.invalidate()
+        panels?.close()
         project.close()
         closed(self)
     }

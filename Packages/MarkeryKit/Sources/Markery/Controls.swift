@@ -2,8 +2,9 @@ import MarkeryEngine
 import MarkeryModel
 import SwiftUI
 
-/// What a MIDI button or an OSC message can do. OSC has no password, so none of
-/// these removes anything, and all they add can be undone.
+/// What a MIDI button, an OSC message or a channel from a lighting console can
+/// do. The last two have no password, so none of these removes anything, and all
+/// they add can be undone.
 enum ControlAction: Hashable, CaseIterable {
     case toggle, play, pause, start, loop
     case nextSong, previousSong, nextSection, previousSection, nextMarker, previousMarker
@@ -11,6 +12,7 @@ enum ControlAction: Hashable, CaseIterable {
     case lane(Int)
 
     static let lanes = 9
+    /// Consoles have these patched in this order, so new ones go at the end.
     static let allCases: [ControlAction] =
         [
             .toggle, .play, .pause, .start, .loop, .nextSong, .previousSong, .nextSection, .previousSection,
@@ -141,6 +143,9 @@ extension OSC.Argument {
             defaults.set(settings.hearsMIDI, forKey: "hearsMIDI")
             defaults.set(settings.osc.rawValue, forKey: "hearsOSC")
             defaults.set(Int(settings.port), forKey: "oscPort")
+            defaults.set(settings.dmx.rawValue, forKey: "hearsDMX")
+            defaults.set(settings.universe, forKey: "dmxUniverse")
+            defaults.set(settings.address, forKey: "dmxAddress")
             if !settings.hearsMIDI { learning = nil }
             listen()
         }
@@ -176,12 +181,22 @@ extension OSC.Argument {
         settings.hearsMIDI = defaults.bool(forKey: "hearsMIDI")
         settings.osc = defaults.string(forKey: "hearsOSC").flatMap(ControlReceiver.Settings.Reach.init) ?? .off
         settings.port = UInt16(exactly: defaults.integer(forKey: "oscPort")).flatMap { $0 > 0 ? $0 : nil } ?? 8643
+        settings.dmx = defaults.string(forKey: "hearsDMX").flatMap(ControlReceiver.Settings.DMX.init) ?? .off
+        settings.universe = (defaults.object(forKey: "dmxUniverse") as? Int).flatMap(Self.universe) ?? 1
+        settings.address = (defaults.object(forKey: "dmxAddress") as? Int).flatMap(Self.address) ?? 1
+        settings.channels = ControlAction.allCases.count
         self.settings = settings
         let saved = defaults.dictionary(forKey: "midiButtons") as? [String: String] ?? [:]
         buttons = Dictionary(
             uniqueKeysWithValues: ControlAction.allCases.compactMap { action in
                 saved[action.path].map { (action, $0) }
             })
+    }
+
+    static func universe(_ number: Int) -> Int? { (0...32_767).contains(number) ? number : nil }
+    /// One that leaves room for them all.
+    static func address(_ number: Int) -> Int? {
+        (1...(513 - ControlAction.allCases.count)).contains(number) ? number : nil
     }
 
     private func listen() {
@@ -221,6 +236,10 @@ extension OSC.Argument {
             } else if let argument = message.arguments.first {
                 front()?.go(to: path, argument)
             }
+        case .dmx(let channel):
+            last = "Channel \(settings.address + channel)"
+            guard ControlAction.allCases.indices.contains(channel) else { return }
+            front()?.perform(ControlAction.allCases[channel], late: late)
         }
     }
 
@@ -238,7 +257,7 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             GeneralSettings().tabItem { Text("General") }
-            ControlSettings().tabItem { Text("MIDI and OSC Control") }
+            ControlSettings().tabItem { Text("Control") }
         }
         .padding(.top, 8)
     }
@@ -247,6 +266,8 @@ struct SettingsView: View {
 struct ControlSettings: View {
     @Bindable var controls = Controls.shared
     @State private var port = ""
+    @State private var universe = ""
+    @State private var address = ""
 
     var body: some View {
         Form {
@@ -259,16 +280,28 @@ struct ControlSettings: View {
                 }
                 if controls.settings.osc != .off {
                     TextField("Port", text: $port).onSubmit(usePort)
-                        .foregroundStyle(UInt16(port) ?? 0 > 0 ? Color.primary : Color(hex: Colours.warning))
+                        .foregroundStyle(colour(UInt16(port) ?? 0 > 0))
+                }
+                Picker("Lighting console", selection: $controls.settings.dmx) {
+                    Text("Off").tag(ControlReceiver.Settings.DMX.off)
+                    Text("Art-Net").tag(ControlReceiver.Settings.DMX.artNet)
+                    Text("sACN").tag(ControlReceiver.Settings.DMX.sACN)
+                }
+                if controls.settings.dmx != .off {
+                    TextField("Universe", text: $universe).onSubmit(useAddress)
+                        .foregroundStyle(colour(Int(universe).flatMap(Controls.universe) != nil))
+                    TextField("First channel", text: $address).onSubmit(useAddress)
+                        .foregroundStyle(colour(Int(address).flatMap(Controls.address) != nil))
                 }
                 if let problem = controls.problem {
                     Label(problem, systemImage: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor)
-                } else if controls.settings.hearsMIDI || controls.settings.osc != .off {
+                } else if controls.settings.hearsMIDI || controls.settings.osc != .off || controls.settings.dmx != .off
+                {
                     LabeledContent("Last heard", value: controls.last ?? "Nothing yet")
                 }
             } footer: {
                 Text(
-                    "Buttons elsewhere can play, move around and add markers in the project in front. OSC has no password, so only let the network in if you trust who's on it."
+                    "Buttons elsewhere can play, move around and add markers in the project in front. OSC, Art-Net and sACN have no password, so only use them on a network where you trust who's on it."
                 )
                 .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -283,9 +316,14 @@ struct ControlSettings: View {
             }
         }
         .formStyle(.grouped).frame(width: 480, height: 520)
-        .onAppear { port = String(controls.settings.port) }
+        .onAppear {
+            port = String(controls.settings.port)
+            universe = String(controls.settings.universe)
+            address = String(controls.settings.address)
+        }
         .onDisappear {
             usePort()
+            useAddress()
             controls.learning = nil
         }
     }
@@ -305,10 +343,22 @@ struct ControlSettings: View {
             }
         } label: {
             Text(action.name)
+            if controls.settings.dmx != .off, let place = ControlAction.allCases.firstIndex(of: action) {
+                Text(verbatim: "Channel \(controls.settings.address + place)").font(.caption)
+            }
             if controls.settings.osc != .off {
                 Text(verbatim: "/markery/\(action.path)").font(.caption.monospaced()).textSelection(.enabled)
             }
         }
+    }
+
+    private func colour(_ isRight: Bool) -> Color { isRight ? .primary : Color(hex: Colours.warning) }
+
+    private func useAddress() {
+        if let new = Int(universe).flatMap(Controls.universe) { controls.settings.universe = new }
+        if let new = Int(address).flatMap(Controls.address) { controls.settings.address = new }
+        universe = String(controls.settings.universe)
+        address = String(controls.settings.address)
     }
 
     private func usePort() {

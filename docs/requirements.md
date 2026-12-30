@@ -74,12 +74,12 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 
 | What | Status |
 | --- | --- |
-| Panels to arrange as wanted, with layouts to save and recall | Done: the songs, markers, notes and stem details go to the left, right or bottom |
-| More than one screen | 0.2 |
+| Panels to arrange as wanted, with layouts to save and recall | Done: the panels go to the left, right or bottom, or to windows of their own |
+| More than one screen | Done: a panel can have a window of its own on any screen, and layouts keep where it is. Not tried by hand on a second screen. |
 | NDI output, for other computers and screens on the network to show, with what's on it arranged and saved as the window's layouts are | Wanted, with no version yet. NDI's own library isn't open source, so whether it can be used beside the AGPL has to be checked first. |
 | Control it by REST, from the same Mac or other computers | Done: [remote control](api.md). Other computers are let in separately, and a password is optional: with one, playback can stay open while changes need it. |
 | Control it by MIDI and OSC | Done: playing, moving around and adding markers. MIDI buttons are learnt, and OSC has set addresses. Off until it's turned on, and OSC from the network is a choice of its own, as it has no password. |
-| Control it by sACN and Art-Net | 0.2 |
+| Control it by sACN and Art-Net | Done, but not tried with a console: each thing it can do has a channel, in a fixed order from the first one you choose. It doesn't answer Art-Net's own search for devices, so a console sends to all, or to this Mac's address. |
 | An MCP server, so AI assistants can read and mark up a project, with the same commands as REST | Done |
 | All changes kept, with who made them and when, media included | Done. Browsing and going back through them is 0.4. |
 | Light, dark, or as the Mac is | Done |

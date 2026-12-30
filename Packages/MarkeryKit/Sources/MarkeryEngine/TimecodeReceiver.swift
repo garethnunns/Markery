@@ -261,11 +261,10 @@ private final class MTCInput: TimecodeInput, @unchecked Sendable {
 }
 
 private final class ArtNetInput: TimecodeInput {
-    private let input: UDPInput
+    private let input: ArtNetPort
 
     init(port: UInt16, _ heard: @escaping @Sendable (IncomingClock.Frame) -> Void) throws {
-        // onPC and others on this Mac listen on the same port
-        input = try UDPInput("Art-Net", port: port, isShared: true) { packet in
+        input = try ArtNetPort(port) { packet, _ in
             if let code = Timecode(artNet: packet) { heard(.init(code: code, host: HostClock.now)) }
         }
     }
@@ -276,11 +275,14 @@ private final class ArtNetInput: TimecodeInput {
 /// Packets that arrive on a port.
 final class UDPInput: Sendable {
     private let source: any DispatchSourceRead
+    private let joining: (any DispatchSourceTimer)?
 
     /// `isLocal` hears only this Mac. `isShared` lets others have the port too.
+    /// `group` is a multicast address to hear as well. What's heard comes with
+    /// the address it's from.
     init(
         _ name: String, port: UInt16, isLocal: Bool = false, isShared: Bool = false,
-        _ heard: @escaping @Sendable ([UInt8]) -> Void
+        group: UInt32? = nil, _ heard: @escaping @Sendable ([UInt8], String) -> Void
     ) throws {
         let socket = socket(AF_INET, SOCK_DGRAM, 0)
         guard socket >= 0 else { throw TimecodeProblem(description: "The network can't be used.") }
@@ -308,21 +310,58 @@ final class UDPInput: Sendable {
                     : "Another app is using port \(port) for \(name). Choose another.")
         }
         _ = fcntl(socket, F_SETFL, O_NONBLOCK)
-        source = DispatchSource.makeReadSource(
-            fileDescriptor: socket, queue: DispatchQueue(label: "\(name) in", qos: .userInteractive))
+        let queue = DispatchQueue(label: "\(name) in", qos: .userInteractive)
+        source = DispatchSource.makeReadSource(fileDescriptor: socket, queue: queue)
+        if let group {
+            // on each network, as lights are often on one of their own, and
+            // again for one that's plugged in later
+            Self.join(group, socket)
+            let timer = DispatchSource.makeTimerSource(queue: queue)
+            timer.schedule(deadline: .now() + 5, repeating: 5, leeway: .seconds(1))
+            timer.setEventHandler { Self.join(group, socket) }
+            timer.activate()
+            joining = timer
+        } else {
+            joining = nil
+        }
         source.setEventHandler {
             var packet = [UInt8](repeating: 0, count: 65_535)
             while true {
-                let count = recv(socket, &packet, packet.count, 0)
+                var from = sockaddr_in()
+                var size = socklen_t(MemoryLayout<sockaddr_in>.size)
+                let count = withUnsafeMutablePointer(to: &from) {
+                    $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                        recvfrom(socket, &packet, packet.count, 0, $0, &size)
+                    }
+                }
                 guard count >= 0 else { return }
-                heard(Array(packet.prefix(count)))
+                heard(Array(packet.prefix(count)), String(cString: inet_ntoa(from.sin_addr)))
             }
         }
         source.setCancelHandler { Darwin.close(socket) }
         source.activate()
     }
 
-    func close() { source.cancel() }
+    func close() {
+        // on the queue they share, so the socket isn't joined once it's closed
+        joining?.cancel()
+        source.cancel()
+    }
+
+    /// Joining where it has already does nothing.
+    private static func join(_ group: UInt32, _ socket: Int32) {
+        var first: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&first) == 0 else { return }
+        defer { freeifaddrs(first) }
+        for network in sequence(first: first, next: { $0?.pointee.ifa_next }) {
+            guard let network = network?.pointee, let address = network.ifa_addr,
+                address.pointee.sa_family == UInt8(AF_INET), network.ifa_flags & UInt32(IFF_UP) != 0
+            else { continue }
+            let own = address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr }
+            var wanted = ip_mreq(imr_multiaddr: in_addr(s_addr: group.bigEndian), imr_interface: own)
+            setsockopt(socket, IPPROTO_IP, IP_ADD_MEMBERSHIP, &wanted, socklen_t(MemoryLayout<ip_mreq>.size))
+        }
+    }
 }
 
 /// Core Audio hands the sound to a queue here, not its own thread, so it can

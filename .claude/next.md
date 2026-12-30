@@ -23,6 +23,8 @@ To test against grandMA3, run `GrandMA3Tests` with `MASON=127.0.0.1:8089`: it ad
 - The key it finds, against songs whose key is known
 - Remote control from an actual other computer: only this Mac, by its own network address
 - Control from a real MIDI controller, or OSC from another computer or tablet: only the tests have pressed anything
+- Panels in their own windows on a second screen, and dragging one out by hand
+- Control from a real console by sACN or Art-Net
 - EQ and delay on real speakers: only the tests have measured them
 - An interface with more than two outputs, and unplugging one while it plays
 - Our LTC into a console or Reaper, and reading LTC recorded off a real machine

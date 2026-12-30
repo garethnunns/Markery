@@ -37,7 +37,9 @@ extension UTType {
         RemoteControl.shared.host = RemoteHost(
             documents: { [unowned self] in windows.map(\.project) },
             front: { [unowned self] in
-                let front = NSApp.orderedWindows.lazy.compactMap { $0.windowController as? ProjectWindow }.first
+                let front = NSApp.orderedWindows.lazy.compactMap {
+                    $0.windowController as? ProjectWindow ?? ($0 as? PanelWindow)?.project
+                }.first
                 return (front ?? windows.last)?.project
             }, window: { [unowned self] document in windows.first { $0.project === document }?.window },
             open: { [unowned self] url in
