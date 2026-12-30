@@ -104,7 +104,9 @@ private final class MenuBar: NSMenu {
                 item("Snap Markers to Beats", #selector(ProjectWindow.snapMarkersToBeats(_:)), "q", .shift),
                 item("Snap Markers to Half Beats", #selector(ProjectWindow.snapMarkersToHalves(_:)), "q", .option),
                 .separator(),
+                item("Repeat as a Pattern", #selector(ProjectWindow.repeatMarkers(_:)), "r", []),
                 item("New Lane", #selector(ProjectWindow.newLane(_:)), "l", [.command, .shift]),
+                item("New Cue Stack", #selector(ProjectWindow.newStack(_:))),
                 item("MIDI and OSC Cues…", #selector(ProjectWindow.showCues(_:))),
             ])
         let snapTo = item("Snap To", nil)

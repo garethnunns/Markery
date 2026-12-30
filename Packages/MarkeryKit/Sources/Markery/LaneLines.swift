@@ -14,8 +14,10 @@ import SwiftUI
         let here = Set(lanes.map(\.id))
         let view = document.view
         let moving = document.laneViews.allObjects.lazy.filter { $0.window != nil }.compactMap(\.moving).first
-        for marker in document.markers {
-            let isChosen = document.chosenMarkers.contains(marker.id)
+        for var marker in document.markers + document.repeats {
+            // repeats are already where they're being dragged to
+            let isChosen = !marker.isRepeat && document.chosenMarkers.contains(marker.id)
+            if isChosen, let length = document.dragged?.length { marker.length = length.seconds }
             let lane = isChosen ? moving?.lane ?? marker.lane : marker.lane
             guard here.contains(lane) else { continue }
             let time = isChosen ? marker.time + (moving?.by ?? Ticks(0)) : marker.time
@@ -23,7 +25,7 @@ import SwiftUI
             guard x + marker.length / view.perPoint > -400, x < width + 10 else { continue }
             shown[lane, default: []].append((marker, x, isChosen))
         }
-        if moving != nil { for lane in shown.keys { shown[lane]?.sort { $0.x < $1.x } } }
+        if moving != nil || !document.repeats.isEmpty { for lane in shown.keys { shown[lane]?.sort { $0.x < $1.x } } }
     }
 
     /// How strong a line is with this much room to the next. Close together
@@ -78,7 +80,7 @@ struct LaneLines: View {
     var body: some View {
         let view = document.view
         // so it's drawn again when any of these change
-        let _ = (document.markers.count, document.chosenMarkers)
+        let _ = (document.markers.count, document.chosenMarkers, document.repeats.count)
         if !document.lanes(at: place).isEmpty {
             Part(place: [view.start, view.perPoint, view.length]) {
                 LaneLinesView(document)

@@ -18,17 +18,19 @@ struct Marker: Identifiable {
     /// Its own, or nil for the lane's.
     let colour: String?
     /// In seconds.
-    let length: Double
+    var length: Double
+    /// Another time round of one in a pattern, whose id it has.
+    var isRepeat = false
     var id: String { item.id }
 
-    init(_ item: Item, lane: String, time: Ticks) {
+    init(_ item: Item, lane: String, time: Ticks, length: Ticks? = nil) {
         self.item = item
         self.lane = lane
         self.time = time
         name = item[.name] ?? ""
         label = [item[.number], item[.name]].compactMap { $0 }.joined(separator: " ")
         colour = item[.colour]
-        length = item[.length]?.seconds ?? 0
+        self.length = (length ?? item[.length])?.seconds ?? 0
     }
 }
 
@@ -123,7 +125,7 @@ extension Document {
     /// chosen, or a new one if there are none.
     func addMarker(at seconds: Double, in lane: String? = nil) {
         guard let song, !isImporting else { return }
-        let time = Ticks(seconds: max(0, seconds))
+        var time = Ticks(seconds: max(0, seconds))
         var changes: [Change] = []
         let place: String
         if let known = lane ?? chosenLane {
@@ -131,6 +133,7 @@ extension Document {
         } else {
             (place, changes) = newLane()
         }
+        time = placeInPattern(time, in: place)
         if let there = markers.first(where: { $0.lane == place && $0.time == time }) {
             chosenMarkers = [there.id]
             return
@@ -184,7 +187,7 @@ extension Document {
 
     func removeMarkers() {
         let chosen = chosen
-        edit("Delete \(count(chosen))", chosen.map { .remove($0.id) })
+        edit("Delete \(count(chosen))", chosen.map { .remove($0.id) } + emptied(without: chosenMarkers))
     }
 
     func change(
@@ -211,7 +214,7 @@ extension Document {
         let near = transport.isPlaying ? 0.5 : 0.0005
         let there =
             direction > 0
-            ? markers.first { $0.time.seconds > now + 0.0005 } : markers.last { $0.time.seconds < now - near }
+            ? played.first { $0.time.seconds > now + 0.0005 } : played.last { $0.time.seconds < now - near }
         guard let there else { return }
         transport.seek(to: there.time.seconds)
         chosenMarkers = [there.id]

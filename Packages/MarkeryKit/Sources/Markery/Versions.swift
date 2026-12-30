@@ -123,6 +123,10 @@ extension Document {
                 if abs((new - time).seconds) >= 0.002 { changes.append(Change(item.id).setting(.time, new)) }
             }
         }
+        for pattern in project.all(.pattern, of: .song, song.id).compactMap(Pattern.init) {
+            let new = pattern.moved { Ticks(seconds: found.moved($0.seconds)) }
+            if new != pattern { changes.append(new.setting(Change(pattern.id))) }
+        }
         guard !changes.isEmpty else { return }
         edit("Move markers to match", changes)
         comparing?.isDone = true

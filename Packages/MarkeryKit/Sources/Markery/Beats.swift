@@ -49,6 +49,17 @@ extension Document {
                 let moved = max(Ticks(0), tempo.carry(time, to: changed))
                 if moved != time { changes.append(Change(id).setting(.time, moved)) }
             }
+            for pattern in patterns.all {
+                let moved = pattern.moved { tempo.carry($0, to: changed) }
+                if moved != pattern { changes.append(moved.setting(Change(pattern.id))) }
+            }
+            // a hit in a stack lasts as many beats as it did
+            let stacks = Set(lanes.filter(\.isStack).map(\.id))
+            for marker in markers where stacks.contains(marker.lane) {
+                guard let length = marker.item[.length] else { continue }
+                let new = tempo.carry(marker.time + length, to: changed) - tempo.carry(marker.time, to: changed)
+                if new != length, new > Ticks(0) { changes.append(Change(marker.id).setting(.length, new)) }
+            }
         }
         let what = old.bpm == new.bpm && old.time != new.time ? "Move" : "Change"
         edit("\(what) tempo", changes)

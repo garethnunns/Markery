@@ -52,6 +52,8 @@ extension GrandMA3 {
             var number: Double?
             var inFade: Double?
             var outFade: Double?
+            var name: String?
+            var release: Bool?
         }
         var cues: [Cue]?
     }
@@ -125,13 +127,16 @@ extension GrandMA3 {
             }
             let cues = sequences[no]?.cues ?? []
             let isLyrics = target.name == sung
-            let isHit = !isLyrics && cues.count(where: { ($0.number ?? 0) > 0 }) == 1
+            // those that only turn off what's before them, as `stack` makes
+            let offs = Set(cues.dropFirst().filter { $0.release == true && $0.name == "Off" }.compactMap(\.number))
+            let isHit = !isLyrics && cues.count(where: { ($0.number ?? 0) > 0 }) - offs.count == 1
             var lane = SongSheet.Lane(name: target.name ?? track.name ?? "Sequence \(no)")
+            lane.isStack = !offs.isEmpty
             var markers: [SongSheet.Marker] = []
             for event in sorted {
                 let time = Ticks(seconds: event.timeSeconds!)
                 // the end of what's on, rather than something of its own
-                if event.token == "Off" {
+                if event.token == "Off" || event.cue?.number.map(offs.contains) == true {
                     if let last = markers.indices.last, markers[last].length == nil {
                         markers[last].length = time - markers[last].time
                     }
@@ -150,6 +155,11 @@ extension GrandMA3 {
                 markers.append(marker)
             }
             guard !markers.isEmpty else { continue }
+            if lane.isStack {
+                // its name, if nobody gave it one
+                let own = " " + tidy(lane.name)
+                for place in markers.indices where own.hasSuffix(" " + markers[place].name) { markers[place].name = "" }
+            }
             if isHit, let cue = cues.first(where: { ($0.number ?? 0) > 0 }) {
                 lane.fades = Fades(fadeIn: fade(cue.inFade), fadeOut: fade(cue.outFade))
             }

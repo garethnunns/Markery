@@ -26,6 +26,51 @@ import Testing
     #expect(tracks[2].newCues == [.init(number: 1, name: "Kick")])
 }
 
+/// Two hits, going round, with a gap after the first.
+private func stacked() -> SongSheet {
+    var sheet = SongSheet(name: "Song")
+    sheet.length = Ticks(seconds: 20)
+    func hit(_ name: String, _ time: Double, _ length: Double, fade: Double = 0.2) -> SongSheet.Marker {
+        var hit = SongSheet.Marker(name: name, time: Ticks(seconds: time), length: Ticks(seconds: length))
+        hit.fades.fadeOut = Ticks(seconds: fade)
+        return hit
+    }
+    var lane = SongSheet.Lane(
+        name: "Bass",
+        markers: [
+            hit("", 1, 0.5), hit("High", 2, 1), hit("", 3, 0.5, fade: 0.21), hit("High", 4, 0.5),
+        ])
+    lane.isStack = true
+    sheet.lanes = [lane]
+    return sheet
+}
+
+@Test func stacksAreHitsAndOffs() throws {
+    let track = try #require(GrandMA3.tracks(stacked(), sections: false, styles: ["Bass": .stack]).first)
+    #expect(track.sequence == "Song Bass")
+    #expect(track.newCues.map(\.number) == [1, 1.5, 2, 2.5])
+    #expect(track.newCues.map(\.name) == ["Bass", "Off", "High", "Off"])
+    #expect(track.newCues.allSatisfy { $0.releases == true })
+    // released over the off cue's own out fade
+    #expect(track.newCues[1].outFade == 0.2 && track.newCues[1].inFade == nil)
+    // the second lasts until the third, which takes over
+    #expect(track.events.map(\.cue) == [1, 1.5, 2, 1, 1.5, 2, 2.5])
+    #expect(track.events.map(\.time) == [1, 1.5, 2, 3, 3.5, 4, 4.5])
+
+    var one = stacked()
+    one.lanes[0].markers.removeAll { !$0.name.isEmpty }
+    let kick = try #require(GrandMA3.tracks(one, sections: false, styles: ["Bass": .stack]).first)
+    #expect(kick.newCues.map(\.releases) == [nil, true])
+
+    // numbers of their own, close together
+    var numbered = stacked()
+    numbered.lanes[0].markers[0].number = "7"
+    numbered.lanes[0].markers[1].number = "7.2"
+    let own = try #require(GrandMA3.tracks(numbered, sections: false, styles: ["Bass": .stack]).first)
+    #expect(own.newCues.map(\.number).prefix(4) == [7, 7.1, 7.2, 7.7])
+    #expect(Set(own.newCues.map(\.number)).count == own.newCues.count)
+}
+
 @Test func lyricsHaveASequence() {
     var sheet = sample()
     sheet.lyrics = sung
@@ -243,6 +288,31 @@ private func existing(_ macro: GrandMA3.Macro) -> GrandMA3.Existing {
     // moved along one, two do something else now
     let moved = GrandMA3.plan(some, from: 22, there: there)
     #expect(moved.old == [22: some[0]] && moved.new == [23: some[1], 24: some[2]] && moved.taken.isEmpty)
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["MASON"] != nil)) func aStackGoesToGrandMA3() async throws {
+    let desk = try GrandMA3(address: ProcessInfo.processInfo.environment["MASON"]!)
+    var sheet = stacked()
+    sheet.name = "Markery test stack \(Int(Date().timeIntervalSince1970))"
+    let styles: [String: GrandMA3.Style] = ["Bass": .stack]
+    var failure: (any Error)?
+    do {
+        try await desk.send(desk.plan(sheet, sections: false, styles: styles, slot: 1))
+        let again = try await desk.plan(sheet, sections: false, styles: styles, slot: 1)
+        #expect(again.tracks[0].newCues.isEmpty && again.tracks[0].changed.isEmpty, "nothing has changed")
+        let back = try await desk.read(try #require(again.number))
+        #expect(back.lanes.map(\.name) == ["Bass"] && back.lanes[0].isStack)
+        #expect(back.lanes[0].markers.map(\.name) == ["", "High", "", "High"])
+        // the second was cut off by the third
+        #expect(back.lanes[0].markers.map(\.length?.seconds) == [0.5, nil, 0.5, 0.5])
+    } catch { failure = error }
+    let left = try? await desk.plan(sheet, sections: false, styles: styles, slot: 1)
+    for path in [left?.number.map { "Timecodes/\($0)" }, left?.tracks.first?.number.map { "Sequences/\($0)" }] {
+        guard let path else { continue }
+        let _: GrandMA3.Ignored = try await desk.send(
+            "DELETE", "show/DataPools/1/\(path)", GrandMA3.Nothing?.none)
+    }
+    if let failure { throw failure }
 }
 
 @Test func ownAddressIsOnTheWay() {

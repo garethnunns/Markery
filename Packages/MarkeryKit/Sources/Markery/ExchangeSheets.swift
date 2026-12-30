@@ -178,7 +178,9 @@ struct GrandMA3Sheet: View {
     }
 
     private func style(_ lane: Lane) -> String {
-        styles[lane.id] ?? (StemType.kit.contains(lane.item[.stemType] ?? "") ? "hits" : "cues")
+        // apart, as it may have been a marker lane when it was chosen
+        if lane.isStack { return styles[lane.id + " stack"] ?? "stack" }
+        return styles[lane.id] ?? (StemType.kit.contains(lane.item[.stemType] ?? "") ? "hits" : "cues")
     }
 
     private var chosen: [String: GrandMA3.Style] {
@@ -213,10 +215,11 @@ struct GrandMA3Sheet: View {
                             selection: Binding(
                                 get: { style(lane) },
                                 set: {
-                                    styles[lane.id] = $0
+                                    styles[lane.isStack ? lane.id + " stack" : lane.id] = $0
                                     UserDefaults.standard.set(styles, forKey: "grandMA3Lanes")
                                 })
                         ) {
+                            if lane.isStack { Text("Hits and offs").tag("stack") }
                             Text("A cue for each marker").tag("cues")
                             Text("One cue, for all tracks").tag("hits")
                             Text("Leave out").tag("none")

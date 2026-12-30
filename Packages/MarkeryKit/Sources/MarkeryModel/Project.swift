@@ -3,7 +3,7 @@ import Foundation
 /// The kinds of thing a project holds. docs/format.md has what each is.
 public enum Kind: String, Sendable {
     case project, person, list, item, song, version, track, clip, media, stemType, lane, marker, section, tempo, note,
-        lyric
+        lyric, pattern
 }
 
 /// The name of a field, and what it holds.
@@ -39,6 +39,8 @@ extension Field where T == String {
     public static var media: Self { .init("media") }
     public static var stemType: Self { .init("stemType") }
     public static var lane: Self { .init("lane") }
+    /// The one that a pattern plays again.
+    public static var pattern: Self { .init("pattern") }
     /// Where a lane has been put, rather than with its stem.
     public static var below: Self { .init("below") }
 }
@@ -47,6 +49,8 @@ extension Field where T == Ticks {
     public static var time: Self { .init("time") }
     public static var length: Self { .init("length") }
     public static var mediaStart: Self { .init("mediaStart") }
+    /// Where a pattern stops.
+    public static var end: Self { .init("end") }
 }
 
 extension Field where T == FadeLength {
@@ -80,6 +84,8 @@ extension Field where T == Bool {
     public static var ramp: Self { .init("ramp") }
     public static var linear: Self { .init("linear") }
     public static var done: Self { .init("done") }
+    /// A lane of hits that go on and off, rather than markers.
+    public static var isStack: Self { .init("stack") }
     public static var ordersDrums: Self { .init("ordersDrums") }
     public static var removed: Self { .init("removed") }
 }

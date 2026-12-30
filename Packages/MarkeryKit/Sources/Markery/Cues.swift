@@ -26,7 +26,7 @@ extension Document {
                 message(section.item[.sends], shared)?.ready(number: section.number, name: section.name)
                     .map { TimedCue(seconds: section.time.seconds, message: $0) }
             }
-            + markers.compactMap { marker in
+            + played.compactMap { marker in
                 message(marker.item[.sends], lanes[marker.lane]?.item[.sends])?
                     .ready(number: marker.item[.number], name: marker.name)
                     .map { TimedCue(seconds: marker.time.seconds, length: marker.length, message: $0) }

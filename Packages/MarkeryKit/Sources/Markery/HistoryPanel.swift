@@ -131,7 +131,7 @@ struct EditDetails {
     private static let nouns: [Kind: String] = [
         .project: "project", .list: "list", .item: "place in a list", .song: "track", .version: "version",
         .track: "stem", .stemType: "stem type", .lane: "lane", .marker: "marker", .section: "section",
-        .tempo: "tempo", .note: "note", .lyric: "line",
+        .tempo: "tempo", .note: "note", .lyric: "line", .pattern: "pattern",
     ]
     private static let fields: [String: String] = [
         "name": "name", "artist": "artist", "key": "key", "order": "moved", "below": "moved", "colour": "colour",
@@ -140,7 +140,7 @@ struct EditDetails {
         "length": "length", "bpm": "tempo", "beats": "beats", "unit": "beat", "ramp": "ramp", "gain": "level",
         "trim": "trim",
         "muted": "mute", "solo": "solo", "done": "done", "frameRate": "frame rate",
-        "fadeIn": "fade in", "fadeOut": "fade out", "linear": "linear",
+        "fadeIn": "fade in", "fadeOut": "fade out", "linear": "linear", "stack": "cue stack", "end": "end",
     ]
 
     private static func name(of item: Item, in project: Project) -> String {

@@ -161,7 +161,7 @@ private struct Taker {
     private func copy(_ item: Item) -> Change {
         var change = Change(ids[item.id] ?? UUID().uuidString.lowercased(), item.fields.mapValues(\.value))
         change.fields["removed"] = nil
-        for name in ["song", "version", "track", "media", "stemType", "lane", "plays"] {
+        for name in ["song", "version", "track", "media", "stemType", "lane", "plays", "pattern"] {
             guard let id = change.fields[name].flatMap({ String(field: $0) }) else { continue }
             change.fields[name] = ids[id].map { .string($0) }
         }
@@ -267,24 +267,37 @@ private struct Taker {
 
     private mutating func takeParts(of song: String, into id: String, isNew: Bool) {
         let parts: [(Taking.Part, Kind)] = [
-            (.markers, .marker), (.sections, .section), (.tempo, .tempo), (.lyrics, .lyric), (.notes, .note),
+            (.markers, .marker), (.markers, .pattern), (.sections, .section), (.tempo, .tempo), (.lyrics, .lyric),
+            (.notes, .note),
         ]
         for (part, kind) in parts where wanted.parts.contains(part) {
             var new = theirs.all(kind, of: .song, song)
             var own = isNew ? [] : ours.all(kind, of: .song, id)
-            if kind == .marker {
+            if kind == .marker || kind == .pattern {
                 new = new.filter { ids[$0[.lane] ?? ""] != nil }
                 let lanes = Set(wanted.lanes.compactMap { ids[$0] })
                 own = own.filter { lanes.contains($0[.lane] ?? "") }
             }
             if new.isEmpty { continue }
+            if kind == .pattern {
+                // where there's nowhere else to see them
+                for lane in Set(new.compactMap { $0[.lane].flatMap { ids[$0] } }).sorted() {
+                    guard let own = ours[lane], !own.isRemoved, own[.isStack] != true,
+                        !changes.contains(where: { $0.id == lane })
+                    else { continue }
+                    changes.append(Change(lane).setting(.isStack, true))
+                }
+            }
             if wanted.replaces || kind == .tempo {
                 changes += own.map { .remove($0.id) }
                 own = []
             } else if kind == .section {
                 changes += SongSheet.keepNumbers(of: own)
             }
-            for item in new.sorted(by: .time) {
+            // first, for those that play them to know which they are here
+            if kind == .pattern { new = new.filter { $0[.pattern] == nil } + new.filter { $0[.pattern] != nil } }
+            for item in kind == .pattern ? new : new.sorted(by: .time) {
+                if kind == .pattern, item[.pattern] == nil { ids[item.id] = UUID().uuidString.lowercased() }
                 var made = copy(item)
                 made.fields["song"] = .string(id)
                 // which song it is, only with that song
@@ -292,7 +305,10 @@ private struct Taker {
                     made.fields["plays"] = nil
                     made.fields["version"] = nil
                 }
-                if own.contains(where: { isSame($0, made, kind) }) { continue }
+                if let same = own.first(where: { isSame($0, made, kind) }) {
+                    if kind == .pattern { ids[item.id] = same.id }
+                    continue
+                }
                 changes.append(made)
             }
         }

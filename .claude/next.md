@@ -8,6 +8,8 @@ What somebody carrying on needs that isn't in the code. `docs/requirements.md` i
 
 ## Only Gareth can do
 
+- Say when MAson's `3a0385f` can go out: cue stacks need a cue's `release`, and the app says 0.9.0 for it.
+- Say whether hits and offs are how cue stacks should go to grandMA3: they're the usual way, but he wanted to look at it properly.
 - Join the Apple Developer Program, before 0.1 is public: the DMG can't be notarised without it.
 - Sample files from LiveEdit, CuePilot and CuePoints.
 

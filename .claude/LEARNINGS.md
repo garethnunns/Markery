@@ -114,6 +114,7 @@ Worked out from Reaper 7.73's own files, and by opening ours in it:
 
 ## grandMA3, through MAson
 
+- An off cue that's empty leaves the hit before it up, unless its `Release` is on. Then it goes over the off cue's own out fade: neither its in fade nor the hit's fades count.
 - A name loses its `$ & * , . ; ? \ ^ { | } ~`, and ends at a `"`, without saying: cues, sequences and timecodes alike. What's looked for by name has to be written the same way (`GrandMA3.tidy`), or a track with a comma in its name is added again each time it's sent.
 - A macro sends OSC with `SendOSC "Markery" "/markery/play,i,1"`: the line's name works as well as its number, and without a type and value it answers OK and sends nothing. The line needs `SendCommand` on. While grandMA3's own network interface has no link it answers `Failed`, even to 127.0.0.1. MAson's LEARNINGS.md has the rest.
 MAson's own `.claude/LEARNINGS.md` has grandMA3's quirks. What Markery has needed of it:

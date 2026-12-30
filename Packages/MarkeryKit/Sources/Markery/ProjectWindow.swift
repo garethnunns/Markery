@@ -163,6 +163,8 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     }
     @objc func showCues(_ sender: Any?) { project.exchange = .cues }
     @objc func newLane(_ sender: Any?) { project.addLane() }
+    @objc func newStack(_ sender: Any?) { project.addStack() }
+    @objc func repeatMarkers(_ sender: Any?) { project.repeatChosen() }
     @objc func zoomIn(_ sender: Any?) { project.view.zoom(2) }
     @objc func zoomOut(_ sender: Any?) { project.view.zoom(0.5) }
     @objc func zoomToFit(_ sender: Any?) { project.view.fit() }
@@ -213,7 +215,8 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             return project.snaps
         case #selector(splitStem(_:)): return project.stemToSplit != nil
         case #selector(findTempo(_:)): return project.canFind
-        case #selector(newLane(_:)): return project.canEdit
+        case #selector(newLane(_:)), #selector(newStack(_:)): return project.canEdit
+        case #selector(repeatMarkers(_:)): return project.canRepeat
         case #selector(addToLane(_:)):
             let lane = project.lanes.indices.contains(item.tag) ? project.lanes[item.tag] : nil
             item.title = lane?.name ?? "Lane \(item.tag + 1)"

@@ -148,7 +148,7 @@ Markers go in lanes, such as one for each thing you're going to cue. Lanes are t
 - Double-click a lane to add one there, and double-click a marker to edit it.
 - Drag a marker to move it, or into another lane. The arrow keys move it by a frame, or ten with Shift.
 - Drag across empty space to choose several. Shift-click adds one more.
-- Press **Q** to put the chosen markers on the nearest lines of the grid you can see. **⇧Q** goes to the nearest beats and **⌥Q** to half beats, however far in you are.
+- Press **Q** to put the chosen markers on the nearest lines of the grid you can see. **⇧Q** goes to the nearest beats and **⌥Q** to half beats, however far in you are. They're in **Snap to** too when you right-click a marker.
 - A faint line goes up from each marker to its stem's waveform, to show which hit it's on. Where markers are close together, zoom in to see the lines.
 - As the track plays, a marker lights up for a moment when the playhead passes it. So do its lane and its row in the marker list. They don't if **Reduce motion** is on in your Mac's settings.
 
@@ -169,6 +169,25 @@ A marker can fade in and out: a snare's flash, and how long it takes to go.
 - The shape is drawn on the timeline. Click a marker and drag the dots at the ends of its fades to change them. They snap as markers do.
 
 It comes up from the marker, stays up for the marker's length, then goes. If the next marker comes first, that one takes over. A section can fade in too: double-click it.
+
+### Cue stacks and patterns
+
+A lane holds either markers or a cue stack. A cue stack is for things that go on and off, and usually repeat, such as a kick, a bass line or keys. To make one, choose **New Cue Stack** in the **Add Lane** menu, or right-click a lane and choose **Cue Stack**.
+
+- Each hit is drawn for as long as it's on. Drag its right-hand end to change that. A new one lasts half a beat.
+- To repeat some hits, choose them and press **R**, or right-click them and choose **Repeat as a Pattern**. The pattern is as many whole bars as they take up.
+- Drag the right-hand end of the pattern to repeat it for longer, or shorter.
+- The first time round is the one you edit, and the paler repeats follow it. Dragging a hit in a repeat moves the same hit in all of them, and one you add to a repeat goes in them all.
+- Drag a pattern by the bar along its top to move it.
+
+Right-click a pattern for the rest:
+
+- **Leave a Break Here** takes out the time round you clicked. What comes after still follows the first.
+- **Repeat Again at Playhead** plays it once more from there, to be dragged out.
+- **Pattern Length** is from a beat to 16 bars.
+- **Turn Repeats into Separate Hits** lets you change them one at a time.
+
+Repeats are counted in beats, so they stay on the grid if the tempo changes. They're exported as markers like any others.
 
 ### Markers from a stem
 
@@ -281,7 +300,7 @@ Markery sends tracks to grandMA3 through [MAson](https://github.com/garethnunns/
 
 1. Choose **File > Send to grandMA3…** and type the console's address. It's `127.0.0.1` for onPC on the same Mac.
 2. Choose the timecode slot it follows.
-3. Choose what each lane becomes. **A cue for each marker** gives the lane a sequence for this track. **One cue, for all tracks** suits something that happens over and over, like a kick: each marker fires the same cue.
+3. Choose what each lane becomes. **A cue for each marker** gives the lane a sequence for this track. **Hits and offs**, for a [cue stack](#cue-stacks-and-patterns), gives it a sequence with a cue for each different hit, and an Off cue after it that releases what's in the hit over its fade out. This needs MAson 0.9.0 or later, which isn't out yet. **One cue, for all tracks** suits something that happens over and over, like a kick: each marker fires the same cue.
 4. Read what it will do, then click **Send**.
 
 Cues have the [fades](#fades) of their markers, and sections their fade in. If the track has lyrics, they can have a sequence of their own, with a cue for each line.
@@ -465,6 +484,7 @@ An assistant sees what it asks for, so think about whose music and show it is fi
 | Markers | Snap Markers to Grid | **Q** |
 | Markers | Snap Markers to Beats | **⇧Q** |
 | Markers | Snap Markers to Half Beats | **⌥Q** |
+| Markers | Repeat as a Pattern | **R** |
 | Markers | New Lane | **⇧⌘L** |
 | View | Zoom In | **⌘+** |
 | View | Zoom Out | **⌘-** |

@@ -36,6 +36,8 @@ public struct SongSheet: Hashable, Sendable {
         /// The stem type it follows.
         public var stemType: String?
         public var fades = Fades()
+        /// Its markers are hits that go on and off.
+        public var isStack = false
         public var markers: [Marker]
 
         public init(name: String, colour: String? = nil, stemType: String? = nil, markers: [Marker] = []) {
@@ -181,7 +183,8 @@ extension SongSheet {
             made.fadeIn = section[.fadeIn]?.time(at: grid.bpm(at: time.seconds))
             return made
         }
-        let markers = Dictionary(grouping: project.all(.marker, of: .song, song.id)) { $0[.lane] ?? "" }
+        // the repeats of patterns are as good as any others
+        let markers = Dictionary(grouping: project.played(in: song.id)) { $0.marker[.lane] ?? "" }
         let colours = project.laneColours
         lanes = project.all(.lane).sorted(by: .order).map { lane in
             let own = OwnFades(lane)
@@ -189,19 +192,20 @@ extension SongSheet {
             var made = Lane(
                 name: lane[.name] ?? "Untitled",
                 colour: colours[lane.id], stemType: lane[.stemType],
-                markers: (markers[lane.id] ?? []).filter { $0[.time] != nil }.sorted(by: .time).map {
+                markers: (markers[lane.id] ?? []).sorted { ($0.time, $0.marker.id) < ($1.time, $1.marker.id) }.map {
+                    item, time, length in
                     var marker = Marker(
-                        number: $0[.number] ?? "", name: $0[.name] ?? "", note: $0[.note] ?? "", colour: $0[.colour],
-                        time: $0[.time]!, length: $0[.length])
+                        number: item[.number] ?? "", name: item[.name] ?? "", note: item[.note] ?? "",
+                        colour: item[.colour], time: time, length: length)
                     // where the tempo has changed, the lane's beats take another time
                     let bpm = grid.bpm(at: marker.time.seconds)
-                    let whole = OwnFades($0).over(own).at(bpm)
-                    marker.fades = OwnFades($0).at(bpm)
+                    let whole = OwnFades(item).over(own).at(bpm)
+                    marker.fades = OwnFades(item).at(bpm)
                     if whole.fadeIn != usual.fadeIn { marker.fades.fadeIn = whole.fadeIn }
                     if whole.fadeOut != usual.fadeOut { marker.fades.fadeOut = whole.fadeOut }
                     return marker
                 })
-            (made.id, made.fades) = (lane.id, usual)
+            (made.id, made.fades, made.isStack) = (lane.id, usual, lane[.isStack] == true)
             return made
         }
         lyrics = project.all(.lyric, of: .song, song.id).filter { $0[.time] != nil }.sorted(by: .time).compactMap {
@@ -312,6 +316,7 @@ extension SongSheet {
                         ? Colours.lanes[(project.all(.lane).count + made.count) % Colours.lanes.count].1 : nil
                     let new = lane.fades.setting(Change(new: .lane)).setting(.name, lane.name).setting(.order, last)
                         .setting(.stemType, type).setting(.colour, type == nil ? lane.colour ?? colour : nil)
+                        .setting(.isStack, lane.isStack ? true : nil)
                     changes.append(new)
                     made[lane.name.lowercased()] = new.id
                     id = new.id

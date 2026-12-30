@@ -247,6 +247,13 @@ extension RemoteCommand {
                 "linear", .bool, "Whether it fades at one speed, rather than eased. As its lane does if left out."),
             sends,
         ]
+    private static let patternFields =
+        place + [
+            Parameter("lane", .text, "A lane's id or name. It's made a cue stack if it isn't one."),
+            Parameter("length", .number, "How long one time round is, in seconds. The markers in it are what repeats."),
+            Parameter("end", .number, "Where it stops, in seconds from the start of the track."),
+            Parameter("plays", .text, "The id of a pattern to play again from here, instead of a length."),
+        ]
     private static let sectionFields =
         place + [
             Parameter("name", .text, "Its name, such as Verse."),
@@ -479,6 +486,33 @@ extension RemoteCommand {
             try $0.remove(.marker)
         },
         RemoteCommand(
+            "get_patterns", "GET", "/patterns", .read,
+            "A track's patterns: the stretches of its cue stacks that repeat, in order of time.", [song]
+        ) { call in
+            let document = try call.document
+            let song = try call.song(in: document)
+            let found = document.project.all(.pattern, of: .song, song.id).sorted(by: .time)
+            return .value(["patterns": .array(found.map { document.remoteValue(of: $0, in: song) })])
+        },
+        RemoteCommand(
+            "add_patterns", "POST", "/patterns", .change,
+            "Repeats the markers in a stretch of a lane, as far as end. Changing them changes the repeats.",
+            [
+                song,
+                Parameter(
+                    "patterns", .objects(added(patternFields, needs: "lane", "end")), "The patterns to add.",
+                    isNeeded: true),
+            ]
+        ) { try $0.add(.pattern, "patterns") },
+        RemoteCommand(
+            "change_patterns", "PATCH", "/patterns", .change, "Changes patterns. What's left out stays as it is.",
+            [Parameter("patterns", .objects([id] + patternFields), "What to change, each with its id.", isNeeded: true)]
+        ) { try $0.change(.pattern, "patterns") },
+        RemoteCommand(
+            "remove_patterns", "DELETE", "/patterns", .change,
+            "Removes patterns, and any that play them again. Their markers stay.", [ids]
+        ) { try $0.remove(.pattern) },
+        RemoteCommand(
             "add_sections", "POST", "/sections", .change, "Adds sections to a track. Each lasts until the next.",
             [song, Parameter("sections", .objects(sectionFields), "The sections to add.", isNeeded: true)]
         ) { try $0.add(.section, "sections") },
@@ -677,6 +711,7 @@ extension RemoteCall {
                     change = change.setting(.colour, Colours.lanes[number % Colours.lanes.count].1)
                 }
             }
+            if kind == .pattern { change = try document.checked(change, &lanes) }
             changes.append(change)
         }
         let numbers = kind == .section ? SongSheet.keepNumbers(of: there) : []
@@ -715,6 +750,11 @@ extension RemoteCall {
                 numbers += SongSheet.keepNumbers(of: document.project.all(.section, of: .song, song).sorted(by: .time))
             }
             numbers.removeAll { ids.contains($0.id) }
+        }
+        if kind == .pattern {
+            numbers = document.project.all(.pattern).filter {
+                $0[.pattern].map(ids.contains) == true && !ids.contains($0.id)
+            }.map { .remove($0.id) }
         }
         let what = ids.count == 1 ? kind.rawValue : "\(ids.count) \(kind.rawValue)s"
         try document.remoteEdit("Delete \(what)", numbers + ids.map { .remove($0) })
@@ -847,6 +887,23 @@ extension Document {
 
     /// Puts what was sent into a change. Lanes that aren't there are made, one
     /// for each name.
+    /// A pattern that can be one, in a lane that's a cue stack by the end.
+    fileprivate func checked(_ change: Change, _ made: inout [String: Change]) throws -> Change {
+        let text = { (name: String) in change.fields[name].flatMap { String(field: $0) } }
+        let time = { (name: String) in change.fields[name].flatMap { Ticks(field: $0) } ?? Ticks(0) }
+        guard let lane = text("lane") else { throw WebProblem(400, "Each needs a lane.") }
+        if text("pattern") == nil, time("length") < Pattern.shortest {
+            throw WebProblem(400, "Each needs a length, or another to play.")
+        }
+        guard time("end") > time("time") else { throw WebProblem(400, "end is after the time it starts.") }
+        if let new = made.first(where: { $0.value.id == lane }) {
+            made[new.key] = new.value.setting(.isStack, true)
+        } else if lanes.first(where: { $0.id == lane })?.isStack == false {
+            made[lane] = Change(lane).setting(.isStack, true)
+        }
+        return change
+    }
+
     fileprivate func fill(
         _ change: Change, _ kind: Kind, _ fields: [String: Value], _ song: Item, _ made: inout [String: Change]
     ) throws -> Change {
@@ -882,6 +939,16 @@ extension Document {
                     throw WebProblem(400, "\(name) is a number of beats, from 0 to 3600.")
                 }
                 change = change.setting(name == "fadeInBeats" ? .fadeIn : .fadeOut, .beats(count))
+            case ("end", _):
+                guard let seconds = Double(field: value), (0..<86_400).contains(seconds) else {
+                    throw WebProblem(400, "end is seconds from the start of the track.")
+                }
+                change = change.setting(.end, Ticks(seconds: seconds))
+            case ("plays", .string(let id)):
+                guard try item(id, .pattern)[.pattern] == nil else {
+                    throw WebProblem(400, "\(id) plays another itself. Give the id of that one.")
+                }
+                change = change.setting(.pattern, id)
             case ("linear", .bool(let isLinear)): change = change.setting(.linear, isLinear)
             case ("colour", .string(let colour)):
                 guard colour.wholeMatch(of: /#[0-9A-Fa-f]{6}/) != nil else {
@@ -942,7 +1009,8 @@ extension Document {
                 lanes.map {
                     .having([
                         "id": .string($0.id), "name": .string($0.name), "colour": .string($0.colour),
-                        "stemType": $0.item[.stemType]?.field, "sends": $0.item[.sends]?.field,
+                        "stemType": $0.item[.stemType]?.field, "isCueStack": .bool($0.isStack),
+                        "sends": $0.item[.sends]?.field,
                         "fadeIn": $0.item.fade(.fadeIn, inBeats: false),
                         "fadeInBeats": $0.item.fade(.fadeIn, inBeats: true),
                         "fadeOut": $0.item.fade(.fadeOut, inBeats: false),
@@ -1006,7 +1074,7 @@ extension Document {
         project[id].map { remoteValue(of: $0, in: song) }
     }
 
-    /// A marker, a section or a note.
+    /// A marker, a pattern, a section or a note.
     fileprivate func remoteValue(of item: Item, in song: Item) -> Value {
         // half a frame on, or one just short of a frame is said to be the one before
         let half = Ticks(frameRate.ticksPerFrame / 2)
@@ -1015,7 +1083,8 @@ extension Document {
             "id": .string(item.id), "time": item[.time].map { .seconds($0.seconds) },
             "timecode": timecode.map { .string($0.description) }, "lane": item[.lane]?.field,
             "name": item[.name]?.field, "number": item[.number]?.field, "note": item[.note]?.field,
-            "length": item[.length].map { .seconds($0.seconds) }, "colour": item[.colour]?.field,
+            "length": item[.length].map { .seconds($0.seconds) }, "end": item[.end].map { .seconds($0.seconds) },
+            "plays": item[.pattern]?.field, "colour": item[.colour]?.field,
             "sends": item[.sends]?.field, "text": item[.text]?.field,
             "fadeIn": item.fade(.fadeIn, inBeats: false), "fadeInBeats": item.fade(.fadeIn, inBeats: true),
             "fadeOut": item.fade(.fadeOut, inBeats: false), "fadeOutBeats": item.fade(.fadeOut, inBeats: true),

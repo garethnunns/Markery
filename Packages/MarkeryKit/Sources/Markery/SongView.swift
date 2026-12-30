@@ -150,6 +150,7 @@ struct SongView: View {
         HStack(spacing: 0) {
             Menu {
                 Button("New Lane") { document.addLane() }
+                Button("New Cue Stack") { document.addStack() }
                 Divider()
                 ForEach(document.stemTypes.filter { $0 != .timecode }, id: \.id) { type in
                     Button(type.name, stem: type.icon) { document.addLane(following: type) }

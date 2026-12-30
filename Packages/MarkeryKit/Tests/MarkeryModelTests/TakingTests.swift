@@ -210,3 +210,32 @@ private let allLanes: Set = ["lane-kick", "lane-lx"]
     try alone.perform(Taking(songs: [.init("show")]), from: other)
     #expect(alone.project.all(.section).map { $0[.plays] } == [nil] && alone.project.all(.section)[0][.version] == nil)
 }
+
+@Test func patternsComeWithTheirMarkers() throws {
+    let bench = try Bench()
+    let (theirs, ours) = (try bench.create("Theirs"), try bench.create("Ours"))
+    try fill(theirs, bench)
+    let second = Ticks(seconds: 1)
+    let first = Pattern(id: "p1", lane: "lane-kick", time: Ticks(0), length: second, end: Ticks(seconds: 3))
+    // before the one it plays, so it's not only by luck that it's known
+    let again = Pattern(
+        id: "p2", lane: "lane-kick", time: Ticks(seconds: 5), length: second, end: Ticks(seconds: 6), plays: "p1")
+    try theirs.perform(
+        "Repeat",
+        [again, first].map { $0.setting(Change(new: .pattern, id: $0.id).setting(.song, "song")) }
+            + [Change("lane-kick").setting(.isStack, true)])
+    // a marker lane here, until patterns are put in it
+    try ours.perform("Lane", [Change(new: .lane, id: "mine").setting(.name, "kick").setting(.order, "1")])
+    let wanted = Taking(songs: [.init("song")], lanes: allLanes)
+    for time in 1...2 {
+        try ours.perform(wanted, from: theirs)
+        let songs = ours.project.all(.song)
+        #expect(songs.count == time)
+        for song in songs {
+            let patterns = Patterns(of: song.id, in: ours.project, TempoMap())
+            #expect(patterns.all.count == 2 && patterns.all[1].plays == patterns.all[0].id)
+            #expect(ours.project.played(in: song.id).count == 5, "two and three repeats")
+        }
+    }
+    #expect(ours.project["mine"]?[.isStack] == true)
+}

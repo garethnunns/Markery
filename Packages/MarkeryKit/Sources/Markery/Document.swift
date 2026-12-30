@@ -87,6 +87,10 @@ import UniformTypeIdentifiers
     /// time.
     private(set) var lanes: [Lane] = []
     private(set) var markers: [Marker] = []
+    private(set) var patterns = Patterns([], TempoMap())
+    /// The other times round of the markers in patterns.
+    private(set) var repeats: [Marker] = []
+    @ObservationIgnored var dragged: Dragged? { didSet { workOutRepeats() } }
     var chosenMarkers: Set<String> = [] {
         didSet { if !chosenMarkers.isEmpty { (chosenSection, chosenTempo) = (nil, nil) } }
     }
@@ -731,8 +735,8 @@ import UniformTypeIdentifiers
     private func silence(in song: Item?) -> Double {
         guard let song else { return 0 }
         let last =
-            [Kind.marker, .section, .note, .tempo, .lyric].flatMap { project.all($0, of: .song, song.id) }
-            .map { ($0[.time]?.seconds ?? 0) + ($0[.length]?.seconds ?? 0) }.max() ?? 0
+            [Kind.marker, .section, .note, .tempo, .lyric, .pattern].flatMap { project.all($0, of: .song, song.id) }
+            .map { max(($0[.time]?.seconds ?? 0) + ($0[.length]?.seconds ?? 0), $0[.end]?.seconds ?? 0) }.max() ?? 0
         return max(300, ((last + 30) / 60).rounded(.up) * 60)
     }
 
@@ -755,7 +759,35 @@ import UniformTypeIdentifiers
         if let chosen = chosenSection, !sections.contains(where: { $0.id == chosen }) { chosenSection = nil }
     }
 
+    private func workOutRepeats() {
+        let found = song.map { project.all(.pattern, of: .song, $0.id).compactMap(Pattern.init) } ?? []
+        if found.isEmpty, patterns.all.isEmpty { return }
+        let known = Set(lanes.map(\.id))
+        patterns = Patterns(
+            found.filter { known.contains($0.lane) }.map { dragged?.pattern?.id == $0.id ? dragged!.pattern! : $0 },
+            tempo)
+        let originals = Dictionary(markers.map { ($0.id, $0) }) { first, _ in first }
+        repeats = patterns.repeats(
+            of: markers.map { marker in
+                let isDragged = dragged?.markers.contains(marker.id) == true
+                let length = isDragged ? dragged?.length : nil
+                return (
+                    marker.id, marker.lane, isDragged ? marker.time + dragged!.by : marker.time,
+                    length ?? Ticks(seconds: marker.length)
+                )
+            }
+        ).compactMap { hit in
+            originals[hit.marker].map {
+                var marker = Marker($0.item, lane: $0.lane, time: hit.time, length: hit.length)
+                marker.isRepeat = true
+                return marker
+            }
+        }
+    }
+
     private func readMarkers(of song: Item?) {
+        let map = TempoMap(song.map { project.all(.tempo, of: .song, $0.id).compactMap(Tempo.init) } ?? [])
+        if map != tempo { tempo = map }
         let colours = project.laneColours
         lanes = project.all(.lane).sorted(by: .order).map { Lane(item: $0, colour: colours[$0.id] ?? Colours.plain) }
         let known = Set(lanes.map(\.id))
@@ -765,20 +797,19 @@ import UniformTypeIdentifiers
                     // One whose lane hasn't synced yet waits for it, and one
                     // whose lane was removed went with it.
                     guard let time = item[.time], let lane = item[.lane], known.contains(lane) else { return nil }
-                    return Marker(item, lane: lane, time: time)
+                    return Marker(item, lane: lane, time: time, length: project.length(of: item, at: time, map))
                 }.sorted { ($0.time, $0.id) < ($1.time, $1.id) }
             } ?? []
         chosenMarkers.formIntersection(markers.map(\.id))
         let used = Set(markers.map(\.lane))
         if !used.isSubset(of: keptLanes) { keptLanes.formUnion(used) }
         chooseShownLane()
-        let map = TempoMap(song.map { project.all(.tempo, of: .song, $0.id).compactMap(Tempo.init) } ?? [])
-        if map != tempo { tempo = map }
+        workOutRepeats()
         if let chosen = chosenTempo, !tempo.points.contains(where: { $0.id == chosen }) { chosenTempo = nil }
         readSections(of: song)
         transport.cues = timedCues
         // Room to see one that's past the end of the audio.
-        let last = max(markers.last?.time.seconds ?? 0, sections.last?.time.seconds ?? 0)
+        let last = max(played.last?.time.seconds ?? 0, sections.last?.time.seconds ?? 0)
         view.length = last > length ? last + 1 : length
     }
 
