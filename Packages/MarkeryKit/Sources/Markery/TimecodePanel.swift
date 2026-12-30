@@ -6,6 +6,7 @@ import SwiftUI
 struct TimecodePanel: View {
     let document: Document
     @Bindable var out: TimecodeOut
+    @Bindable var incoming = TimecodeIn.shared
     @State private var start = ""
     @State private var address = ""
     @State private var ports: [String] = []
@@ -37,6 +38,19 @@ struct TimecodePanel: View {
             }
             .disabled(!document.canEdit || document.song == nil)
 
+            Section("Follow") {
+                Picker("Timecode from", selection: $incoming.kind) {
+                    ForEach(TimecodeIn.Kind.allCases, id: \.self) { Text($0.name).tag($0) }
+                }
+                if incoming.kind == .ltc { inputs }
+                if let problem = incoming.problem {
+                    Label(problem, systemImage: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor)
+                } else if incoming.kind != .off {
+                    LabeledContent("Coming in", value: incoming.heard ?? "Nothing yet").monospacedDigit()
+                    Text("It plays the song that has that time.").font(.callout).foregroundStyle(.secondary)
+                }
+            }
+
             Section("Send from this Mac") {
                 Picker("LTC", selection: $out.ltcOutput) {
                     Text("Off").tag(Int?.none)
@@ -59,7 +73,7 @@ struct TimecodePanel: View {
                     )
                     .font(.callout).foregroundStyle(.secondary)
                 }
-                Toggle("MTC", isOn: $out.settings.sendsMTC)
+                Toggle("MTC", isOn: $out.settings.sendsMTC).disabled(incoming.kind == .mtc)
                 if out.settings.sendsMTC {
                     Text("Other apps on this Mac can listen to Markery Timecode.").font(.callout)
                         .foregroundStyle(.secondary)
@@ -73,7 +87,7 @@ struct TimecodePanel: View {
                                 }))
                     }
                 }
-                Toggle("Art-Net", isOn: $out.settings.sendsArtNet)
+                Toggle("Art-Net", isOn: $out.settings.sendsArtNet).disabled(incoming.kind == .artNet)
                 if out.settings.sendsArtNet {
                     TextField("Send to", text: $address, prompt: Text("All networks"))
                         .onSubmit { out.settings.address = address.trimmingCharacters(in: .whitespaces) }
@@ -98,6 +112,21 @@ struct TimecodePanel: View {
             while !Task.isCancelled {
                 ports = MIDIPorts.names
                 try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+
+    @ViewBuilder private var inputs: some View {
+        Picker("Device", selection: $incoming.device) {
+            Text("None").tag(String?.none)
+            ForEach(incoming.devices) { Text($0.name).tag(String?.some($0.name)) }
+            if let device = incoming.device, !incoming.devices.contains(where: { $0.name == device }) {
+                Text("\(device) (not connected)").tag(String?.some(device))
+            }
+        }
+        if let device = incoming.devices.first(where: { $0.name == incoming.device }), device.inputs > 1 {
+            Picker("Input", selection: $incoming.input) {
+                ForEach(0..<device.inputs, id: \.self) { Text("\($0 + 1)").tag($0) }
             }
         }
     }

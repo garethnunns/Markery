@@ -62,7 +62,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | A router, perhaps of nodes, with EQ and delay for each output | 0.2 |
 | Find LTC in a file, and show its offset, again after a break or a jump | Done, for stems of the Timecode type |
 | Send LTC on any output, MTC, and Art-Net over the network for other computers to follow, with a start time for each song. 24, 25, 29.97 drop and 30. | Done, but not tried with a console |
-| Follow LTC, MTC and Art-Net | 0.2 |
+| Follow LTC, MTC and Art-Net | Done, but not tried with a console. It finds the song by its start time and plays along, and at another speed the playhead goes along without sound. |
 
 ## The app
 

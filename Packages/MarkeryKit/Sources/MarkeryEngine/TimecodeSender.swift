@@ -128,7 +128,7 @@ public enum HostClock {
         mach_timebase_info(&base)
         return Double(base.numer) / Double(base.denom) / 1e9
     }()
-    static var now: Double { Double(mach_absolute_time()) * secondsPerTick }
+    public static var now: Double { Double(mach_absolute_time()) * secondsPerTick }
     /// Has this thread woken when it asked to be, as an audio thread is. A
     /// thread that's only important can be milliseconds late.
     public static func makeThisThreadPunctual() {

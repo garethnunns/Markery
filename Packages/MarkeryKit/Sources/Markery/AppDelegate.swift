@@ -38,6 +38,9 @@ extension UTType {
                 open(url)
                 return windows.first { $0.project.url.standardizedFileURL == url.standardizedFileURL }?.project
             }, menu: { NSApp.mainMenu })
+        TimecodeIn.shared.front = RemoteControl.shared.host?.front ?? { nil }
+        TimecodeIn.shared.changed = { TimecodeOut.shared.start() }
+        TimecodeIn.shared.start()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {

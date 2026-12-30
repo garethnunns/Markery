@@ -55,7 +55,14 @@ import Observation
         start()
     }
 
-    private func start() {
+    func start() {
+        // Sending back what's being followed would have it follow itself.
+        var settings = settings
+        switch TimecodeIn.shared.kind {
+        case .mtc: settings.sendsMTC = false
+        case .artNet: settings.sendsArtNet = false
+        case .off, .ltc: break
+        }
         sender.use(settings)
         check()
         timer?.invalidate()

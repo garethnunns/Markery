@@ -12,6 +12,7 @@ What macOS, Core Audio, Swift and other programs have surprised us with. Add to 
 - LTC has no checksum, so a click can turn a frame into a different, valid one. `TimecodeRun` only believes a frame that follows on from one beside it.
 - The label in LTC can't tell 23.976 from 24, or 29.97 without drop from 30. Only how long the frames take can.
 
+- Core Audio starts playing some tens of milliseconds after it's told to, the same each time once the output is open. `TimecodeFollower` learns how long, and is within 7 ms of the timecode after one or two starts.
 - A thread that sleeps until the next timecode message was 5 to 9 ms late under load. With the real-time policy (`thread_policy_set`) 99% were within 0.3 ms, and the worst 1.7 ms.
 - The engine says where it will be a little before that's heard, so what follows it has to wait for the moment it names, or the first message of each start is lost.
 

@@ -120,8 +120,12 @@ struct ProjectView: View {
         }
         ToolbarItem(placement: .primaryAction) {
             Button("Timecode", systemImage: "clock.badge") { showsTimecode.toggle() }
-                .symbolVariant(TimecodeOut.shared.sendsAnything ? .fill : .none)
-                .help(TimecodeOut.shared.sendsAnything ? "Sending timecode" : "Send LTC, MTC or Art-Net")
+                .symbolVariant(TimecodeOut.shared.sendsAnything || TimecodeIn.shared.kind != .off ? .fill : .none)
+                .help(
+                    TimecodeIn.shared.kind != .off
+                        ? "Following \(TimecodeIn.shared.kind.name)"
+                        : TimecodeOut.shared.sendsAnything ? "Sending timecode" : "Send or follow LTC, MTC or Art-Net"
+                )
                 .popover(isPresented: $showsTimecode, arrowEdge: .bottom) {
                     TimecodePanel(document: document, out: .shared)
                 }

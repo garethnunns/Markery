@@ -123,6 +123,15 @@ struct LTCReader {
         decay = Float(exp(-1 / (rate * 0.05)))
     }
 
+    /// How much it has read.
+    var seconds: Double { position / rate }
+
+    /// The frames found since the last time this was asked.
+    mutating func take() -> [Frame] {
+        defer { frames.removeAll(keepingCapacity: true) }
+        return frames
+    }
+
     mutating func read(_ samples: UnsafeBufferPointer<Float>) {
         for sample in samples {
             if (sample < 0) != (last < 0) { crossing = position - 1 + Double(last / (last - sample)) }

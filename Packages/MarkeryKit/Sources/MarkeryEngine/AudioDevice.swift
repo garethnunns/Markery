@@ -1,22 +1,26 @@
 import CoreAudio
 import Foundation
 
-/// Somewhere sound can go.
+/// Somewhere sound can go, or come from.
 public struct AudioDevice: Identifiable, Hashable, Sendable {
     public let id: AudioDeviceID
     public let name: String
     public let outputs: Int
+    public let inputs: Int
     public let sampleRate: Int
 
     /// All the devices with outputs.
-    public static func all() -> [AudioDevice] {
+    public static func all() -> [AudioDevice] { devices().filter { $0.outputs > 0 } }
+    public static func withInputs() -> [AudioDevice] { devices().filter { $0.inputs > 0 } }
+
+    private static func devices() -> [AudioDevice] {
         let system = AudioObjectID(kAudioObjectSystemObject)
         var address = Self.address(kAudioHardwarePropertyDevices)
         var size: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return [] }
         var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
         guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &ids) == noErr else { return [] }
-        return ids.compactMap(AudioDevice.init).filter { $0.outputs > 0 }
+        return ids.compactMap(AudioDevice.init)
     }
 
     /// The one chosen in System Settings.
@@ -40,17 +44,22 @@ public struct AudioDevice: Identifiable, Hashable, Sendable {
         address = Self.address(kAudioDevicePropertyNominalSampleRate)
         guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &rate) == noErr else { return nil }
 
-        address = Self.address(kAudioDevicePropertyStreamConfiguration, scope: kAudioObjectPropertyScopeOutput)
-        guard AudioObjectGetPropertyDataSize(id, &address, 0, nil, &size) == noErr else { return nil }
-        let raw = UnsafeMutableRawPointer.allocate(byteCount: max(Int(size), 16), alignment: 16)
-        defer { raw.deallocate() }
-        guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, raw) == noErr else { return nil }
-        let buffers = UnsafeMutableAudioBufferListPointer(raw.assumingMemoryBound(to: AudioBufferList.self))
-
         self.id = id
         self.name = name.takeRetainedValue() as String
-        self.outputs = buffers.reduce(0) { $0 + Int($1.mNumberChannels) }
+        outputs = Self.channels(of: id, kAudioObjectPropertyScopeOutput)
+        inputs = Self.channels(of: id, kAudioObjectPropertyScopeInput)
         self.sampleRate = Int(rate)
+    }
+
+    private static func channels(of id: AudioDeviceID, _ scope: AudioObjectPropertyScope) -> Int {
+        var address = Self.address(kAudioDevicePropertyStreamConfiguration, scope: scope)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(id, &address, 0, nil, &size) == noErr else { return 0 }
+        let raw = UnsafeMutableRawPointer.allocate(byteCount: max(Int(size), 16), alignment: 16)
+        defer { raw.deallocate() }
+        guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, raw) == noErr else { return 0 }
+        let buffers = UnsafeMutableAudioBufferListPointer(raw.assumingMemoryBound(to: AudioBufferList.self))
+        return buffers.reduce(0) { $0 + Int($1.mNumberChannels) }
     }
 
     private static func address(

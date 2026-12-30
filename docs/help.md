@@ -159,6 +159,14 @@ Timecode is sent whenever the song plays, in any of these ways:
 
 If a song has a stem of LTC, its type is Timecode. Markery reads it, and offers its start as the song's.
 
+### Following timecode
+
+Markery can follow timecode from a console, another computer or a timecode player. Click the clock and choose **LTC**, **MTC** or **Art-Net** under **Follow**. For LTC, choose the input it comes in on too.
+
+The project in front goes to the song that has that time, by the time it starts at, and plays along until the timecode stops. If the timecode is being wound, or runs at another speed, the playhead goes with it without playing.
+
+What you're following isn't sent as well: while you follow MTC, Markery sends no MTC.
+
 ## grandMA3
 
 Markery sends songs to grandMA3 through [MAson](https://github.com/garethnunns/MAson), a free plugin. Install it in grandMA3, start it, and turn on Create, Update and Delete in its window.
