@@ -249,9 +249,16 @@ extension Transcriber {
         let said = Pipe()
         process.standardError = said
         let heard = Mutex("")
+        // once it has stopped, and all it said has been read
+        let over = DispatchGroup()
+        over.enter()
+        over.enter()
         said.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
-            if data.isEmpty { handle.readabilityHandler = nil }
+            guard !data.isEmpty else {
+                handle.readabilityHandler = nil
+                return over.leave()
+            }
             let done = heard.withLock { heard in
                 heard += String(decoding: data, as: UTF8.self)
                 let count = heard.matches(of: /saving output to/).count
@@ -261,12 +268,16 @@ extension Transcriber {
         }
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
-                process.terminationHandler = {
-                    if $0.terminationStatus == 0 { done.resume() } else { done.resume(throwing: Failed()) }
-                }
+                process.terminationHandler = { _ in over.leave() }
                 do { try process.run() } catch {
                     process.terminationHandler = nil
+                    said.fileHandleForReading.readabilityHandler = nil
+                    over.leave()
+                    over.leave()
                     return done.resume(throwing: error)
+                }
+                over.notify(queue: .global()) {
+                    if process.terminationStatus == 0 { done.resume() } else { done.resume(throwing: Failed()) }
                 }
                 if Task.isCancelled { process.terminate() }
             }
