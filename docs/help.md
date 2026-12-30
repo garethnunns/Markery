@@ -298,7 +298,7 @@ A timecode goes into the track with the same name if there is one, or is a new t
 
 ### Macros that control Markery
 
-grandMA3 can play Markery, change track and move around, from macros on the console.
+grandMA3 can play Markery, change track and move around, from macros on the console. This needs MAson 0.8.0 or later.
 
 1. Choose **File > Add Macros to grandMA3…** and type the console's address.
 2. **Start at macro** is the number the first one goes at. If you leave it empty, they go in the first gap with room for them. A macro of yours is never replaced: if one's in the way, it says so.

@@ -356,7 +356,7 @@ public struct GrandMA3: Sendable {
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status != 405 else {
-            throw Failure(errorDescription: "This needs a newer version of MAson than the one in grandMA3.")
+            throw Failure(errorDescription: "This needs a newer version of MAson in grandMA3: 0.8.0 or later.")
         }
         guard (200..<300).contains(status) else {
             let said = (try? JSONDecoder().decode(Problem.self, from: data))?.error
