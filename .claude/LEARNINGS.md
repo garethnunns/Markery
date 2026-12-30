@@ -109,10 +109,12 @@ Worked out from Reaper 7.73's own files, and by opening ours in it:
 - `MARKER <id> <time> <name> <is region> <colour> 1 B "" 0 <lane>`: the lane is the tenth word after `MARKER`. A region is two lines, the second with its end and no name. `RULERLANE`'s flag 4 is where new regions go and 8 where new markers go.
 - Marker colours are `0x1RRGGBB` and a track's `PEAKCOL` is `0x1BBGGRR`.
 - A name goes in whichever of `"`, `'` and `` ` `` it doesn't have in it. With all three, Reaper changes the backticks.
+- An item with no source is an empty one, and shows its `<NOTES` lines, each starting with `|`.
 - A Reaper started with its own `-cfgfile` still loads the plugins in `/Library/Application Support/REAPER`, and macOS asks about the ones it doesn't trust.
 
 ## grandMA3, through MAson
 
+- A name loses its `$ & * , . ; ? \ ^ { | } ~`, and ends at a `"`, without saying: cues, sequences and timecodes alike. What's looked for by name has to be written the same way (`GrandMA3.tidy`), or a track with a comma in its name is added again each time it's sent.
 - A macro sends OSC with `SendOSC "Markery" "/markery/play,i,1"`: the line's name works as well as its number, and without a type and value it answers OK and sends nothing. The line needs `SendCommand` on. While grandMA3's own network interface has no link it answers `Failed`, even to 127.0.0.1. MAson's LEARNINGS.md has the rest.
 MAson's own `.claude/LEARNINGS.md` has grandMA3's quirks. What Markery has needed of it:
 

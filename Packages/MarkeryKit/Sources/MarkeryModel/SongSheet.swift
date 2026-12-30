@@ -243,7 +243,7 @@ extension SongSheet {
         }
     }
 
-    public enum Part: CaseIterable, Sendable { case markers, sections, tempo, start }
+    public enum Part: CaseIterable, Sendable { case markers, sections, tempo, lyrics, start }
 
     /// Which there's anything of.
     public var parts: Set<Part> {
@@ -253,6 +253,7 @@ extension SongSheet {
                 case .markers: markerCount > 0
                 case .sections: !sections.isEmpty
                 case .tempo: !tempo.isEmpty
+                case .lyrics: !lyrics.isEmpty
                 case .start: start != nil
                 }
             })
@@ -354,6 +355,29 @@ extension SongSheet {
                 changes.append(point.setting(Change(new: .tempo).setting(.song, song)))
             }
         }
+        if parts.contains(.lyrics) {
+            let there = project.all(.lyric, of: .song, song)
+            if replacing { changes += there.map { .remove($0.id) } }
+            for line in lyrics {
+                let time = line.time + shift
+                guard time >= Ticks(0), replacing || !there.contains(where: { near($0[.time] ?? Ticks(-1), time) })
+                else { continue }
+                changes.append(
+                    Change(new: .lyric).setting(.song, song).setting(.time, time).setting(.length, line.end - line.time)
+                        .setting(.text, line.text))
+            }
+        }
         return changes
+    }
+
+    /// The lines with ends to be shown by: long enough to see, and gone when
+    /// the next one comes.
+    public var shownLyrics: [Lyric] {
+        lyrics.enumerated().map { place, line in
+            let next = place + 1 < lyrics.count ? lyrics[place + 1].time : nil
+            var line = line
+            line.end = min(max(line.end, line.time + Ticks(seconds: 0.2)), next ?? line.end + Ticks(seconds: 1))
+            return line
+        }.filter { $0.end > $0.time }
     }
 }

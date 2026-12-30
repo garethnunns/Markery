@@ -142,6 +142,11 @@ extension SongSheet {
                 sections.append(section)
                 continue
             }
+            // somebody's lane can be called that too, so it goes by the number
+            if cell(.id).first == "L", cell(.lane) == Self.lyricsName {
+                lyrics.append(Lyric(cell(.name), time: time, end: time + (length ?? Ticks(0))))
+                continue
+            }
             let lane = cell(.lane).isEmpty ? "Markers" : cell(.lane)
             if lanes[lane] == nil { order.append(lane) }
             var marker = Marker(
@@ -151,7 +156,7 @@ extension SongSheet {
             lanes[lane, default: Lane(name: lane)].markers.append(marker)
         }
         self.lanes = order.compactMap { lanes[$0] }
-        if markerCount + sections.count == 0 {
+        if markerCount + sections.count + lyrics.count == 0 {
             throw FormatError.unreadable(
                 isBars
                     ? "The times are in bars and beats, which needs a track with a beat grid. In Reaper, set the ruler to minutes and seconds before exporting."
@@ -166,12 +171,14 @@ extension SongSheet {
         if isTimecode { startAtTheHour() }
         for place in self.lanes.indices { self.lanes[place].markers.sort { $0.time < $1.time } }
         sections.sort { $0.time < $1.time }
+        lyrics.sort { $0.time < $1.time }
     }
 
     /// Times that are timecode are taken to be for a song that starts on the
     /// hour before the first of them.
     private mutating func startAtTheHour() {
-        guard let first = (lanes.flatMap { $0.markers.map(\.time) } + sections.map(\.time)).min() else { return }
+        let times = lanes.flatMap { $0.markers.map(\.time) } + sections.map(\.time) + lyrics.map(\.time)
+        guard let first = times.min() else { return }
         let start = Ticks(seconds: (first.seconds / 3600 + 1e-6).rounded(.down) * 3600)
         self.start = start
         countsTimecode = true
@@ -183,6 +190,10 @@ extension SongSheet {
         for place in sections.indices {
             sections[place].time = sections[place].time - start
             sections[place].end = sections[place].end - start
+        }
+        for place in lyrics.indices {
+            lyrics[place].time = lyrics[place].time - start
+            lyrics[place].end = lyrics[place].end - start
         }
     }
 
@@ -260,10 +271,22 @@ extension SongSheet {
                     ] + fades
                 ))
         }
+        for (place, line) in shownLyrics.enumerated() {
+            lines.append(
+                (
+                    line.time,
+                    [
+                        "L\(place + 1)", line.text, text(line.time), text(line.end),
+                        text(line.end - line.time, isLength: true), "", Self.lyricsName, "", "", "", "",
+                    ]
+                ))
+        }
         rows += lines.enumerated().sorted { ($0.element.time, $0.offset) < ($1.element.time, $1.offset) }
             .map(\.element.row)
         return CSV.text(rows, separator: separator)
     }
+
+    static let lyricsName = "Lyrics"
 
     private static func plain(_ colour: String?) -> String { String(colour?.drop { $0 == "#" } ?? "") }
 }

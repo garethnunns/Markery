@@ -99,7 +99,10 @@ public struct GrandMA3: Sendable {
     /// selected one.
     ///
     /// `sections` makes the sections a sequence too, named after the song.
-    public func plan(_ sheet: SongSheet, sections: Bool, styles: [String: Style], slot: Int) async throws -> Plan {
+    /// `lyrics` makes them one of their own, with a cue for each line.
+    public func plan(
+        _ sheet: SongSheet, sections: Bool, lyrics: Bool = false, styles: [String: Style], slot: Int
+    ) async throws -> Plan {
         let name = Self.tidy(sheet.name)
         async let info = about()
         async let timecodes: Timecodes = get("timecodes")
@@ -112,7 +115,7 @@ public struct GrandMA3: Sendable {
             name: name, offsetSeconds: sheet.start?.seconds ?? 0, slot: slot,
             durationSeconds: sheet.length.seconds, frameReadout: Self.readout(sheet.rate))
         plan.sections = sheet.sections
-        for var track in Self.tracks(sheet, sections: sections, styles: styles) {
+        for var track in Self.tracks(sheet, sections: sections, lyrics: lyrics, styles: styles) {
             if let sequence = known.first(where: { $0.name == track.sequence }) {
                 track.number = sequence.no
                 let own: Sequence = try await get("sequences/\(sequence.no)")
@@ -136,7 +139,9 @@ public struct GrandMA3: Sendable {
     }
 
     /// The sections, and the lanes that have a style, with their cues and events.
-    static func tracks(_ sheet: SongSheet, sections: Bool, styles: [String: Style]) -> [Track] {
+    static func tracks(
+        _ sheet: SongSheet, sections: Bool, lyrics: Bool = false, styles: [String: Style]
+    ) -> [Track] {
         var master: [Track] = []
         if sections, !sheet.sections.isEmpty {
             let own = sheet.sections.map { CueNumber.read($0.number) == nil ? "" : $0.number }
@@ -147,13 +152,23 @@ public struct GrandMA3: Sendable {
             }
             master = [track(of: .init(name: "Sections", markers: markers), .cues, sequence: tidy(sheet.name))]
         }
-        return master
-            + sheet.lanes.compactMap { lane in
-                guard let style = styles[lane.name], !lane.markers.isEmpty else { return nil }
-                let name = style == .hits ? lane.name : "\(sheet.name) \(lane.name)"
-                return track(of: lane, style, sequence: tidy(name))
-            }
+        let lanes = sheet.lanes.compactMap { lane -> Track? in
+            guard let style = styles[lane.name], !lane.markers.isEmpty else { return nil }
+            let name = style == .hits ? lane.name : "\(sheet.name) \(lane.name)"
+            return track(of: lane, style, sequence: tidy(name))
+        }
+        var sung: [Track] = []
+        if lyrics, !sheet.lyrics.isEmpty {
+            // a lane can be called that too
+            var name = lyricsSequence(of: sheet.name)
+            if lanes.contains(where: { $0.sequence.lowercased() == name.lowercased() }) { name += " Sung" }
+            let lines = sheet.lyrics.map { SongSheet.Marker(name: $0.text, time: $0.time) }
+            sung = [track(of: .init(name: SongSheet.lyricsName, markers: lines), .cues, sequence: name)]
+        }
+        return master + lanes + sung
     }
+
+    static func lyricsSequence(of song: String) -> String { tidy("\(song) \(SongSheet.lyricsName)") }
 
     private static func track(of lane: SongSheet.Lane, _ style: Style, sequence: String) -> Track {
         let markers = lane.markers.sorted { $0.time < $1.time }
@@ -164,7 +179,8 @@ public struct GrandMA3: Sendable {
             track.events = markers.map { .init(time: $0.time.seconds, cue: 1) }
         case .cues:
             for (marker, number) in zip(markers, numbers(for: markers.map(\.number))) {
-                let name = marker.name.isEmpty ? "Cue \(key(number))" : tidy(marker.name)
+                let own = tidy(marker.name)
+                let name = own.isEmpty ? "Cue \(key(number))" : own
                 // the same number twice is the same cue, fired again
                 if !track.newCues.contains(where: { $0.number == number }) {
                     track.newCues.append(cue(number, name, marker.fades.over(lane.fades)))
@@ -203,9 +219,11 @@ public struct GrandMA3: Sendable {
         }
     }
 
-    /// As grandMA3 keeps a name: it loses double quotes.
+    /// As grandMA3 keeps a name, or one sent before wouldn't be found again: it
+    /// ends at a double quote, and leaves out some of the rest.
     static func tidy(_ name: String) -> String {
-        String(name.map { $0 == "\"" ? "'" : $0.isNewline ? " " : $0 }).trimmingCharacters(in: .whitespaces)
+        String(name.filter { !"$&*,.;?\\^{|}~".contains($0) }.map { $0 == "\"" ? "'" : $0.isNewline ? " " : $0 })
+            .trimmingCharacters(in: .whitespaces)
     }
 
     /// 5, or 5.25: a number as it's written.

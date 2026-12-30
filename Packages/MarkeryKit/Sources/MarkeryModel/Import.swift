@@ -226,7 +226,7 @@ public struct ImportPlan: Hashable, Sendable {
         var song = Song(name: sheet.name, existing: existing?.id, stems: stems, sheet: sheet)
         // A song that's there keeps its own start, and its grid if it has one.
         song.parts = sheet.parts
-        if existing != nil { song.parts.formIntersection([.markers, .sections]) }
+        if existing != nil { song.parts.formIntersection([.markers, .sections, .lyrics]) }
         if existing == nil { song.nameMain(isAlone: true) }
         song.isShow = existing == nil && !files.isEmpty && files.allSatisfy(\.isShow)
         songs = [song]

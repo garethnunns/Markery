@@ -12,7 +12,7 @@ Show.markery/
   waveforms/<sample>.peaks      what to draw for each file, linked ones too
 ```
 
-It's made to sit in a folder that Dropbox, Google Drive or a NAS shares between people, who may be editing at the same time or offline.
+It's made to sit in a folder that Dropbox, Google Drive or a NAS shared between users, who may be editing at the same time or offline.
 
 - **A file has one writer.** A computer only adds to its own folder in `history`, so two never change the same file.
 - **History is only added to.** Undoing adds an edit that puts the old values back.

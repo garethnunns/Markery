@@ -56,6 +56,8 @@ extension GrandMA3 {
         var cues: [Cue]?
     }
 
+    private static let longestLine = Ticks(seconds: 5)
+
     public func timecodes() async throws -> [Listed] {
         struct All: Decodable { var timecodes: [ReadTimecode] }
         let all: All = try await get("timecodes")
@@ -104,6 +106,9 @@ extension GrandMA3 {
         let fade = { (seconds: Double?) in seconds.flatMap { $0 > 0 ? Ticks(seconds: $0) : nil } }
         var marked: [SongSheet.Section] = []
         var others = 0
+        // what `tracks` calls theirs, and if there's a lane called that too
+        let names = [" Sung", ""].map { lyricsSequence(of: name) + $0 }
+        let sung = names.first { name in timecode.tracks?.contains { $0.target?.name == name } == true }
         for track in timecode.tracks ?? [] {
             guard let all = events[track.key]?.events.filter({ $0.timeSeconds != nil }), !all.isEmpty else { continue }
             let sorted = all.sorted { $0.timeSeconds! < $1.timeSeconds! }
@@ -119,7 +124,8 @@ extension GrandMA3 {
                 continue
             }
             let cues = sequences[no]?.cues ?? []
-            let isHit = cues.count(where: { ($0.number ?? 0) > 0 }) == 1
+            let isLyrics = target.name == sung
+            let isHit = !isLyrics && cues.count(where: { ($0.number ?? 0) > 0 }) == 1
             var lane = SongSheet.Lane(name: target.name ?? track.name ?? "Sequence \(no)")
             var markers: [SongSheet.Marker] = []
             for event in sorted {
@@ -155,6 +161,14 @@ extension GrandMA3 {
                         section.fadeIn = marker.fades.fadeIn
                         return section
                     }
+                continue
+            }
+            // which only say when they start
+            if isLyrics {
+                let ends = markers.dropFirst().map(\.time) + [markers.last!.time + longestLine]
+                sheet.lyrics = zip(markers, ends).map {
+                    .init($0.name, time: $0.time, end: min($1, $0.time + ($0.length ?? longestLine)))
+                }
                 continue
             }
             // as Markery names one it sends

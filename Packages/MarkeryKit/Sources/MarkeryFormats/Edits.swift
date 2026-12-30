@@ -109,13 +109,7 @@ extension SongSheet {
             return String(
                 format: "%02d:%02d:%02d,%03d", all / 3_600_000, all / 60_000 % 60, all / 1000 % 60, all % 1000)
         }
-        let shown = lyrics.enumerated().map { place, line in
-            let next = place + 1 < lyrics.count ? lyrics[place + 1].time : nil
-            return (
-                line, end: min(max(line.end, line.time + Ticks(seconds: 0.2)), next ?? line.end + Ticks(seconds: 1))
-            )
-        }.filter { $0.end > $0.0.time }
-        return shown.enumerated().map { "\($0 + 1)\n\(text($1.0.time)) --> \(text($1.end))\n\($1.0.text)\n" }
+        return shownLyrics.enumerated().map { "\($0 + 1)\n\(text($1.time)) --> \(text($1.end))\n\($1.text)\n" }
             .joined(separator: "\n")
     }
 }

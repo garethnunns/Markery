@@ -4,7 +4,7 @@ Markery is for marking up tracks before a show. You import a track, set its beat
 
 ![A track with its stems, sections and markers](images/song.png)
 
-## Your first track
+## Getting started
 
 1. Choose **File > New Project…** and say where to keep it.
 2. Drop a track on the window, or a folder of its stems, and click **Import**.
@@ -75,9 +75,9 @@ Each stem has a level, mute (**M**) and solo (**S**) beside its waveform.
 - The up and down arrow beside the zoom slider makes all the stems taller or shorter. It catches on the usual height, half way.
 - **Main** and its lanes stay at the top as you scroll through the others.
 
-### Which stem it is
+### Stem types
 
-Right-click a stem and choose **Stem** to say what it is: Kick, Vocals and so on, or **Main** for all of the music in one file. That sets its icon and colour, in all the project's tracks. Drums are grouped together, and a Timecode stem has a row at the top that shows the time it's sending.
+Right-click a stem and choose **Stem** to assign what it is: Kick, Vocals and so on, or **Main** for all of the music in one file. That sets its icon and colour, in all the project's tracks. Drums are grouped together, and a Timecode stem has a row at the top that shows the time it's sending.
 
 If yours isn't there, choose **Stem > New Stem Type…**. It's for the whole project, and files with its name in theirs are given it when you import them.
 
@@ -284,14 +284,16 @@ Markery sends tracks to grandMA3 through [MAson](https://github.com/garethnunns/
 3. Choose what each lane becomes. **A cue for each marker** gives the lane a sequence for this track. **One cue, for all tracks** suits something that happens over and over, like a kick: each marker fires the same cue.
 4. Read what it will do, then click **Send**.
 
-Cues have the [fades](#fades) of their markers, and sections their fade in.
+Cues have the [fades](#fades) of their markers, and sections their fade in. If the track has lyrics, they can have a sequence of their own, with a cue for each line.
+
+grandMA3 leaves some punctuation out of names, commas and question marks among it.
 
 You can send a track again after changing it. The track's events are replaced, and your cues keep what you've programmed in them.
 
 To bring tracks in, choose **File > Import from grandMA3…** and tick the timecodes you want. Nothing in grandMA3 changes. Each timecode is a track, with the timecode it starts at:
 
 - The sequence with the timecode's own name becomes the sections. If there isn't one, its Marker track does.
-- The other sequences it fires become lanes, with their cues' names, numbers and fades.
+- The other sequences it fires become lanes, with their cues' names, numbers and fades. One that Markery sent the lyrics as becomes lyrics again.
 - A sequence with one cue is taken as something that's hit, so its markers have no names.
 
 A timecode goes into the track with the same name if there is one, or is a new track. You can change that before it's added.
@@ -309,7 +311,7 @@ Do it again if your Mac's address changes, or if you delete one. grandMA3 only s
 
 ## Reaper
 
-**File > Export > Reaper Project…** makes a project with the track's stems, tempo, markers and sections.
+**File > Export > Reaper Project…** makes a project with the track's stems, tempo, markers and sections. Lyrics are on a track called Lyrics, with an empty item for each line that shows its words.
 
 To bring one in, import its `.RPP` file as you would a track. To read the markers of a project that's open in Reaper, choose **File > Import from Reaper…**. Reaper's web browser interface has to be on, in its settings under **Control/OSC/Web**.
 
@@ -338,7 +340,7 @@ Files that are copied into the project are copied again into a folder beside the
 
 ## Tables
 
-**File > Export > Markers as a Table…** writes a CSV file, laid out like Reaper's, with times as you choose. End the name in `.tsv` for tabs instead of commas.
+**File > Export > Markers as a Table…** writes a CSV file, laid out like Reaper's, with times as you choose. End the name in `.tsv` for tabs instead of commas. Each line of the lyrics is a row too, with Lyrics as its lane.
 
 You can import one too. Add it to a track that's there already, or make a new one.
 

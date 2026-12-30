@@ -265,7 +265,47 @@ func sample() -> SongSheet {
     let audio = URL(filePath: ProcessInfo.processInfo.environment["REAPER_AUDIO"] ?? "/tmp/a.wav")
     var stem = SongSheet.Stem(name: "Kick", url: audio)
     (stem.length, stem.colour, stem.gain) = (seconds(60), "#F2555A", 0.5)
+    sheet.lyrics = sung
     sheet.stems = [stem]
     try sheet.reaper().write(
         toFile: ProcessInfo.processInfo.environment["REAPER_OUT"]!, atomically: true, encoding: .utf8)
+}
+
+/// The second runs into the third, and the last has no length.
+let sung: [SongSheet.Lyric] = [
+    .init("Paper \"lanterns\", rising", time: seconds(12), end: seconds(14)),
+    .init("> |oh oh", time: seconds(15), end: seconds(17)),
+    .init("Café, high", time: seconds(16.5), end: seconds(16.5)),
+]
+
+@Test(arguments: TimeStyle.allCases) func lyricsComeBackFromATable(_ style: TimeStyle) throws {
+    var sheet = sample()
+    sheet.lyrics = sung
+    // somebody's own lane, which isn't them
+    sheet.lanes[1].name = "Lyrics"
+    let back = try SongSheet(csv: sheet.csv(style), name: "Paper Lanterns", rate: .fps25)
+    #expect(back.lyrics.map(\.text) == sung.map(\.text) && back.lyrics[0].time == seconds(12))
+    #expect(back.lyrics[0].end == seconds(14) && back.lyrics[1].end == back.lyrics[2].time)
+    #expect(back.lanes.map(\.name) == ["Lighting", "Lyrics"] && back.sections.count == 2)
+    #expect(back.parts.contains(.lyrics))
+
+    sheet.lanes = []
+    sheet.sections = []
+    #expect(try SongSheet(csv: sheet.csv(style), name: "", rate: .fps25).lyrics.count == 3, "nothing else is needed")
+}
+
+@Test func lyricsComeBackFromReaper() throws {
+    var sheet = sample()
+    sheet.lyrics = sung
+    var stem = SongSheet.Stem(name: "Kick", url: URL(filePath: "/tmp/Kick.wav"))
+    stem.length = seconds(60)
+    sheet.stems = [stem]
+    let text = sheet.reaper()
+    let back = try SongSheet(reaper: text, at: URL(filePath: "/tmp/One.rpp")) { _ in true }
+    #expect(back.lyrics.map(\.text) == sung.map(\.text) && back.lyrics.map(\.time) == sung.map(\.time))
+    #expect(back.lyrics.map(\.end) == [seconds(14), seconds(16.5), seconds(16.7)])
+    #expect(back.stems.map(\.name) == ["Kick"] && back.notices.isEmpty && back.lanes.count == 2)
+    // moved along to where the audio is
+    let late = text.replacing("POSITION 0.000000000000", with: "POSITION 10.000000000000")
+    #expect(try SongSheet(reaper: late, at: URL(filePath: "/tmp/One.rpp")) { _ in true }.lyrics[0].time == seconds(2))
 }

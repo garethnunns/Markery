@@ -162,6 +162,7 @@ struct GrandMA3Sheet: View {
     @AppStorage("grandMA3Address") private var address = "127.0.0.1"
     @AppStorage("grandMA3Slot") private var slot = 1
     @AppStorage("grandMA3Sections") private var sendsSections = true
+    @AppStorage("grandMA3Lyrics") private var sendsLyrics = true
     /// How each lane goes, by its id. It's for this Mac.
     @State private var styles = UserDefaults.standard.dictionary(forKey: "grandMA3Lanes") as? [String: String] ?? [:]
     @State private var plan: GrandMA3.Plan?
@@ -202,6 +203,9 @@ struct GrandMA3Sheet: View {
                     Section("Sections") {
                         Toggle("Make them the track's cue list", isOn: $sendsSections)
                     }
+                }
+                if !document.lyrics.isEmpty {
+                    Section("Lyrics") { Toggle("Make each line a cue, in a sequence of their own", isOn: $sendsLyrics) }
                 }
                 Section("Lanes") {
                     ForEach(lanes) { lane in
@@ -252,7 +256,7 @@ struct GrandMA3Sheet: View {
             .padding(20)
         }
         .frame(width: 520, height: 600)
-        .task(id: "\(address) \(slot) \(sendsSections) \(chosen.sorted { $0.key < $1.key })") {
+        .task(id: "\(address) \(slot) \(sendsSections) \(sendsLyrics) \(chosen.sorted { $0.key < $1.key })") {
             try? await Task.sleep(for: .milliseconds(400))
             await look()
         }
@@ -270,7 +274,8 @@ struct GrandMA3Sheet: View {
                 problem = "Turn on Create, Update and Delete in MAson's window in grandMA3."
                 return
             }
-            let made = try await desk.plan(sheet, sections: sendsSections, styles: chosen, slot: slot)
+            let made = try await desk.plan(
+                sheet, sections: sendsSections, lyrics: sendsLyrics, styles: chosen, slot: slot)
             guard !Task.isCancelled else { return }
             plan = made
         } catch { if !Task.isCancelled { problem = error.localizedDescription } }
@@ -285,10 +290,12 @@ struct GrandMA3Sheet: View {
             do {
                 let desk = try GrandMA3(address: address)
                 // Somebody may have changed something since it was looked up.
-                let now = try await desk.plan(sheet, sections: sendsSections, styles: chosen, slot: slot)
+                let now = try await desk.plan(
+                    sheet, sections: sendsSections, lyrics: sendsLyrics, styles: chosen, slot: slot)
                 try await desk.send(now) { done in await MainActor.run { progress = done } }
                 isDone = true
-                plan = try await desk.plan(sheet, sections: sendsSections, styles: chosen, slot: slot)
+                plan = try await desk.plan(
+                    sheet, sections: sendsSections, lyrics: sendsLyrics, styles: chosen, slot: slot)
             } catch { if !Task.isCancelled { problem = error.localizedDescription } }
         }
     }

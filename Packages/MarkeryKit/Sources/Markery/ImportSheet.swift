@@ -251,7 +251,7 @@ private struct SheetParts: View {
                 }
             }
             if let id = song.existing, let there = document.project[id] {
-                if hasOwn(id), !song.parts.isDisjoint(with: [.markers, .sections]) {
+                if hasOwn(id), !song.parts.isDisjoint(with: [.markers, .sections, .lyrics]) {
                     Toggle("Replace those that \(there[.name] ?? "the track") has", isOn: $song.replaces)
                 }
                 if song.parts.contains(.tempo), !document.project.all(.tempo, of: .song, id).isEmpty {
@@ -269,6 +269,7 @@ private struct SheetParts: View {
     private func hasOwn(_ id: String) -> Bool {
         (song.parts.contains(.markers) && !document.project.all(.marker, of: .song, id).isEmpty)
             || (song.parts.contains(.sections) && !document.project.all(.section, of: .song, id).isEmpty)
+            || (song.parts.contains(.lyrics) && !document.project.all(.lyric, of: .song, id).isEmpty)
     }
 
     private func name(_ part: SongSheet.Part) -> String {
@@ -276,6 +277,7 @@ private struct SheetParts: View {
         case .markers: sheet.markerCount == 1 ? "1 marker" : "\(sheet.markerCount) markers"
         case .sections: sheet.sections.count == 1 ? "1 section" : "\(sheet.sections.count) sections"
         case .tempo: "Beat grid"
+        case .lyrics: sheet.lyrics.count == 1 ? "1 line of lyrics" : "\(sheet.lyrics.count) lines of lyrics"
         case .start:
             "Starts at "
                 + Timecode(

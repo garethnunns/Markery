@@ -26,6 +26,28 @@ import Testing
     #expect(tracks[2].newCues == [.init(number: 1, name: "Kick")])
 }
 
+@Test func lyricsHaveASequence() {
+    var sheet = sample()
+    sheet.lyrics = sung
+    #expect(GrandMA3.tracks(sheet, sections: false, styles: [:]).isEmpty, "only if they're wanted")
+    let track = GrandMA3.tracks(sheet, sections: false, lyrics: true, styles: [:])[0]
+    #expect(track.sequence == "Paper Lanterns Lyrics" && track.events.map(\.time) == [12, 15, 16.5])
+    #expect(track.newCues.map(\.name) == ["Paper 'lanterns' rising", "> oh oh", "Café high"])
+    #expect(track.newCues.map(\.number) == [1, 2, 3])
+    sheet.lanes[0].name = "Lyrics"
+    let both = GrandMA3.tracks(sheet, sections: false, lyrics: true, styles: ["Lyrics": .cues])
+    #expect(both.map(\.sequence) == ["Paper Lanterns Lyrics", "Paper Lanterns Lyrics Sung"])
+}
+
+@Test func namesAreAsGrandMA3KeepsThem() {
+    #expect(GrandMA3.tidy("Me, You & \"us\"?\n(Live)") == "Me You  'us' (Live)" && GrandMA3.tidy(" ... ") == "")
+    let lane = SongSheet.Lane(
+        name: "Q", markers: [.init(name: "?!", time: Ticks(0)), .init(name: "...", time: Ticks(9))])
+    var sheet = SongSheet(name: "One")
+    sheet.lanes = [lane]
+    #expect(GrandMA3.tracks(sheet, sections: false, styles: ["Q": .cues])[0].newCues.map(\.name) == ["!", "Cue 2"])
+}
+
 @Test func cuesHaveFades() {
     var sheet = sample()
     sheet.sections[1].fadeIn = Ticks(seconds: 2)
@@ -115,7 +137,8 @@ import Testing
 @Test(.enabled(if: ProcessInfo.processInfo.environment["MASON"] != nil)) func aSongGoesToGrandMA3() async throws {
     let address = ProcessInfo.processInfo.environment["MASON"]!
     let desk = try GrandMA3(address: address)
-    let mark = "Markery test \(Int(Date().timeIntervalSince1970))"
+    let mark = "Markery, test \(Int(Date().timeIntervalSince1970))"
+    let kept = GrandMA3.tidy(mark)
     var sheet = sample()
     sheet.name = mark
     sheet.lanes[0].fades = Fades(fadeIn: Ticks(seconds: 0.5), fadeOut: Ticks(seconds: 1.5))
@@ -123,6 +146,7 @@ import Testing
     sheet.lanes.append(
         .init(name: hits, markers: (0..<1_200).map { .init(name: "", time: Ticks(seconds: Double($0) * 0.05)) }))
     let styles: [String: GrandMA3.Style] = ["Lighting": .cues, hits: .hits]
+    sheet.lyrics = sung
 
     func call(_ method: String, _ path: String) async throws -> [String: Any] {
         var request = URLRequest(
@@ -132,7 +156,7 @@ import Testing
         return try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
     }
 
-    let first = try await desk.plan(sheet, sections: true, styles: styles, slot: 1)
+    let first = try await desk.plan(sheet, sections: true, lyrics: true, styles: styles, slot: 1)
     #expect(first.number == nil && first.tracks.allSatisfy { $0.number == nil && $0.key == nil })
     let clock = ContinuousClock()
     print("sent in \(try await clock.measure { try await desk.send(first) })")
@@ -141,24 +165,24 @@ import Testing
     sheet.lanes[0].markers[0].name = "Blackout"
     sheet.lanes[0].markers[2].number = "4"
     sheet.lanes[0].markers[1].fades.fadeIn = Ticks(seconds: 2)
-    let second = try await desk.plan(sheet, sections: true, styles: styles, slot: 1)
+    let second = try await desk.plan(sheet, sections: true, lyrics: true, styles: styles, slot: 1)
     let number = try #require(second.number)
     let sequences = second.tracks.compactMap(\.number)
     print("timecode \(number), sequences \(sequences)")
-    #expect(second.oldEvents == 1_205 && sequences.count == 3 && second.tracks.allSatisfy { $0.key != nil })
+    #expect(second.oldEvents == 1_208 && sequences.count == 4 && second.tracks.allSatisfy { $0.key != nil })
     #expect(second.tracks[1].changed.map(\.number) == [1, 2] && second.tracks[1].changed.map(\.inFade) == [0.5, 2])
     #expect(second.tracks[1].newCues.map(\.number) == [4])
     print("sent again in \(try await clock.measure { try await desk.send(second) })")
 
     let timecode = try await call("GET", "timecodes/\(number)")
-    #expect(timecode["offsetSeconds"] as? Double == 3_600 && timecode["name"] as? String == mark)
+    #expect(timecode["offsetSeconds"] as? Double == 3_600 && timecode["name"] as? String == kept)
     let events =
         try await call("GET", "timecodes/\(number)/tracks/\(second.tracks[1].key!)/events")["events"]
         as? [[String: Any]]
     #expect(events?.compactMap { $0["timeSeconds"] as? Double }.map { ($0 * 100).rounded() } == [50, 300, 1_100])
     #expect(events?.compactMap { ($0["cue"] as? [String: Any])?["name"] as? String }.first == "Blackout")
-    let third = try await desk.plan(sheet, sections: true, styles: styles, slot: 1)
-    #expect(third.oldEvents == 1_205 && third.tracks.allSatisfy { $0.newCues.isEmpty && $0.changed.isEmpty })
+    let third = try await desk.plan(sheet, sections: true, lyrics: true, styles: styles, slot: 1)
+    #expect(third.oldEvents == 1_208 && third.tracks.allSatisfy { $0.newCues.isEmpty && $0.changed.isEmpty })
     let cues = try await call("GET", "sequences/\(second.tracks[1].number!)")["cues"] as? [[String: Any]]
     #expect(cues?.compactMap { $0["inFade"] as? Double }.prefix(2) == [0.5, 2])
     #expect(cues?.compactMap { $0["outFade"] as? Double }.prefix(2) == [1.5, 1.5])
@@ -167,22 +191,24 @@ import Testing
     #expect(markers?.compactMap { $0["durationSeconds"] as? Double } == [11, 49])
 
     // and back again
-    #expect(try await desk.timecodes().contains { $0.no == number && $0.name == mark })
+    #expect(try await desk.timecodes().contains { $0.no == number && $0.name == kept })
     let back = try await desk.read(number)
     #expect(back.start?.seconds == 3_600 && back.sections.map(\.name) == ["Intro", "Verse 1"])
     #expect(back.lanes.map(\.name) == ["Lighting", "Kick"] && back.lanes[1].markers.count == 1_200)
     #expect(back.lanes[0].markers.map(\.name).first == "Blackout")
+    #expect(back.lyrics.map(\.text) == ["Paper 'lanterns' rising", "> oh oh", "Café high"])
+    #expect(back.lyrics.map(\.time.seconds) == [12, 15, 16.5])
     #expect(back.lanes[0].markers.map(\.fades.fadeIn?.seconds) == [0.5, 2, 0.5])
 
     for path in ["Timecodes/\(number)"] + sequences.sorted(by: >).map({ "Sequences/\($0)" }) {
         let there = try await call("GET", "show/DataPools/1/\(path)")
-        guard (there["name"] as? String)?.hasPrefix(mark) == true else {
+        guard (there["name"] as? String)?.hasPrefix(kept) == true else {
             Issue.record("\(path) isn't what this made")
             continue
         }
         _ = try await call("DELETE", "show/DataPools/1/\(path)")
     }
-    #expect(try await desk.plan(sheet, sections: true, styles: styles, slot: 1).number == nil)
+    #expect(try await desk.plan(sheet, sections: true, lyrics: true, styles: styles, slot: 1).number == nil)
 }
 
 private let some = ["play", "pause", "track/next"].map {
