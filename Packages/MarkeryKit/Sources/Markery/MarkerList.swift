@@ -26,7 +26,7 @@ struct MarkerRow: Equatable, Identifiable {
         var title: String {
             switch self {
             case .colour: ""
-            case .number: "No."
+            case .number: "Cue"
             case .name: "Name"
             case .bar: "Bar"
             case .time: "Time"

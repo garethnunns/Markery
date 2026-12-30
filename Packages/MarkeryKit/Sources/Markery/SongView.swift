@@ -296,6 +296,7 @@ private struct StemRow: View {
     @State private var moving: Double?
 
     private var colour: Color { Color(hex: stem.colour) }
+    private var isCollapsed: Bool { document.collapsedStems.contains(stem.id) }
     private var isChosen: Bool { document.chosenStems.contains(stem.id) }
 
     var body: some View {
@@ -308,7 +309,7 @@ private struct StemRow: View {
                 .accessibilityAddTraits(isChosen ? .isSelected : [])
             waveform.frame(maxWidth: .infinity)
         }
-        .frame(height: stem.isTimecode ? 32 : Self.height)
+        .frame(height: stem.isTimecode ? 32 : isCollapsed ? 30 : Self.height)
         .contextMenu { menu }
     }
 
@@ -355,6 +356,15 @@ private struct StemRow: View {
     private var fullHeader: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
+                Button {
+                    document.collapse(stem, all: NSEvent.modifierFlags.contains(.option))
+                } label: {
+                    Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(isCollapsed ? 0 : 90)).frame(width: 10, height: 18)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).help("Option-click for all the stems")
+                .accessibilityLabel("\(isCollapsed ? "Expand" : "Collapse") \(stem.name)")
                 StemIcon.image(stem.icon).foregroundStyle(colour).frame(width: 18)
                 Name(text: stem.name, isEditing: $isRenaming) { document.rename(stem.track, to: $0) }
                 Spacer(minLength: 4)
@@ -369,13 +379,17 @@ private struct StemRow: View {
                     }
                 }
             }
-            HStack(spacing: 6) {
-                fader
-                Text(Fader.text(moving.map(Fader.gain) ?? stem.gain))
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 36, alignment: .trailing)
-                    .onTapGesture(count: 2) { document.set(.gain, nil, of: stem, "Reset level of") }
-                    .help("Double-click for 0 dB")
-                if outputs > 2 || stem.output > 0 { outputMenu }
+            if !isCollapsed {
+                HStack(spacing: 6) {
+                    fader
+                    Text(Fader.text(moving.map(Fader.gain) ?? stem.gain))
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(
+                            width: 36, alignment: .trailing
+                        )
+                        .onTapGesture(count: 2) { document.set(.gain, nil, of: stem, "Reset level of") }
+                        .help("Double-click for 0 dB")
+                    if outputs > 2 || stem.output > 0 { outputMenu }
+                }
             }
         }
         .disabled(!document.canEdit)
@@ -397,19 +411,22 @@ private struct StemRow: View {
         .help(isThere ? "The outputs this plays on" : "This device doesn't have these outputs")
     }
 
+    /// The file's name, along the top of its waveform.
+    private var hasTitle: Bool { !stem.isTimecode && !isCollapsed }
+
     @ViewBuilder private var waveform: some View {
         ZStack {
             if stem.media != nil {
                 Region(
-                    document: document, name: stem.isTimecode ? "" : stem.media?[.name] ?? "", colour: stem.colour,
+                    document: document, name: hasTitle ? stem.media?[.name] ?? "" : "", colour: stem.colour,
                     length: stem.media?[.length]?.seconds ?? 0
                 )
                 .opacity(stem.isMuted || stem.url == nil ? 0.4 : 1)
                 StemWave(document: document, stem: stem)
-                    .padding(.top, stem.isTimecode ? 0 : RegionView.titleHeight)
+                    .padding(.top, hasTitle ? RegionView.titleHeight : 0)
             }
             if document.finding?.isOf(stem) == true {
-                Found(document: document).padding(.top, RegionView.titleHeight)
+                Found(document: document).padding(.top, hasTitle ? RegionView.titleHeight : 0)
             }
             if stem.isTimecode, stem.url != nil { TimecodeOffsets(document: document, stem: stem) }
             if stem.url == nil {

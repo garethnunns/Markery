@@ -4,7 +4,9 @@ import SwiftUI
 
 /// The lanes and their markers.
 final class LanesView: TimelinePart, NSMenuItemValidation {
-    static let rowHeight = 30.0
+    static let fullHeight = 30.0
+    /// For a stem that's collapsed.
+    static let smallHeight = 14.0
 
     private enum Drag {
         /// Moving the chosen markers: how far, and to which lane if they're all
@@ -22,6 +24,8 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
 
     /// Which of the lanes these are, or nil for all of them.
     var place: Document.LanePlace?
+    private var isSmall: Bool { place.map(document.isCollapsed) ?? false }
+    private var rowHeight: Double { isSmall ? Self.smallHeight : Self.fullHeight }
     private var lanes: [Lane] { place.map(document.lanes(at:)) ?? document.lanes }
     private var others: [LanesView] { document.laneViews.allObjects.filter { $0 !== self && $0.window != nil } }
 
@@ -52,10 +56,10 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
         let shownHere = Set(lanes.map(\.id))
 
         for (row, lane) in lanes.enumerated() {
-            let top = Double(row) * Self.rowHeight
+            let top = Double(row) * rowHeight
             let colour = CGColor.hex(lane.colour)
             context.setFillColor(colour.copy(alpha: lane.id == document.chosenLane ? 0.12 : 0.05)!)
-            context.fill(CGRect(x: 0, y: top, width: bounds.width, height: Self.rowHeight - 1))
+            context.fill(CGRect(x: 0, y: top, width: bounds.width, height: rowHeight - 1))
         }
         var rows: [String: [(marker: Marker, x: Double, isChosen: Bool)]] = [:]
         for marker in document.markers {
@@ -69,7 +73,7 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
         for (row, lane) in lanes.enumerated() {
             guard var shown = rows[lane.id] else { continue }
             if moved != Ticks(0) || movedTo != nil { shown.sort { $0.x < $1.x } }
-            draw(shown, top: Double(row) * Self.rowHeight, colour: lane.colour, in: context)
+            draw(shown, top: Double(row) * rowHeight, colour: lane.colour, in: context)
         }
         if case .choosing(let from, let to, _) = source?.drag {
             let area = convert(Self.area(from, to), from: source)
@@ -89,14 +93,18 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
             if marker.length > 0 {
                 context.setFillColor(CGColor.hex(colour).copy(alpha: 0.25)!)
                 context.fill(
-                    CGRect(x: x, y: top + 4, width: marker.length / view.perPoint, height: Self.rowHeight - 9))
+                    CGRect(
+                        x: x, y: top + (isSmall ? 1 : 4), width: marker.length / view.perPoint,
+                        height: rowHeight - (isSmall ? 3 : 9)))
             }
             if let tab = tab(colour, isChosen: isChosen) {
                 // on a whole pixel, so it stays sharp
                 let left = (x * scale).rounded() / scale - 8
-                context.draw(tab, in: CGRect(x: left, y: top, width: 16, height: Self.rowHeight - 1))
+                context.draw(tab, in: CGRect(x: left, y: top, width: 16, height: rowHeight - 1))
             }
         }
+        // there's no room for their names
+        if isSmall { return }
         context.setFillColor(NSColor.labelColor.cgColor)
         context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
         for (place, (marker, x, _)) in shown.enumerated() where !marker.label.isEmpty {
@@ -107,7 +115,7 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
             let isCut = width > room - 16
             if isCut {
                 context.saveGState()
-                context.clip(to: CGRect(x: x + 8, y: top, width: room - 14, height: Self.rowHeight))
+                context.clip(to: CGRect(x: x + 8, y: top, width: room - 14, height: rowHeight))
             }
             context.textPosition = CGPoint(x: x + 9, y: top + 18)
             CTLineDraw(line, context)
@@ -119,9 +127,9 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
     /// took a fifth of a second.
     private func tab(_ colour: String, isChosen: Bool) -> CGImage? {
         let edge = isChosen ? NSColor.labelColor.usingColorSpace(.sRGB)?.cgColor : nil
-        let key = "\(colour) \(scale) \(edge?.components ?? [])"
+        let key = "\(colour) \(scale) \(isSmall) \(edge?.components ?? [])"
         if let known = tabs[key] { return known }
-        let height = Self.rowHeight - 1
+        let height = rowHeight - 1
         guard
             let context = CGContext(
                 data: nil, width: Int(16 * scale), height: Int(height * scale), bitsPerComponent: 8, bytesPerRow: 0,
@@ -131,9 +139,10 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
         context.scaleBy(x: scale, y: scale)
         context.setFillColor(CGColor.hex(colour))
         context.fill(CGRect(x: 7.5, y: 0, width: 1, height: height))
+        let (left, right, top, side, point) = isSmall ? (4.5, 11.5, 2.0, 6.5, 11.0) : (3, 13, 7, 16, 23)
         context.addLines(between: [
-            CGPoint(x: 3, y: 7), CGPoint(x: 13, y: 7), CGPoint(x: 13, y: 16), CGPoint(x: 8, y: 23),
-            CGPoint(x: 3, y: 16),
+            CGPoint(x: left, y: top), CGPoint(x: right, y: top), CGPoint(x: right, y: side),
+            CGPoint(x: 8, y: point), CGPoint(x: left, y: side),
         ])
         context.closePath()
         // a thin dark edge tells ones that are close together apart
@@ -169,7 +178,7 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
     // MARK: Finding
 
     func lane(at point: NSPoint) -> Lane? {
-        let row = Int((point.y / Self.rowHeight).rounded(.down))
+        let row = Int((point.y / rowHeight).rounded(.down))
         return lanes.indices.contains(row) ? lanes[row] : nil
     }
 
@@ -188,7 +197,7 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
         let nearest = here.min { abs(view.x($0.time.seconds) - point.x) < abs(view.x($1.time.seconds) - point.x) }
         if let nearest, abs(view.x(nearest.time.seconds) - point.x) <= 7 { return nearest }
         guard let before = here.last(where: { view.x($0.time.seconds) < point.x }) else { return nil }
-        return point.x < view.x(before.time.seconds) + 9 + line(before.label).width ? before : nil
+        return !isSmall && point.x < view.x(before.time.seconds) + 9 + line(before.label).width ? before : nil
     }
 
     // MARK: The mouse
@@ -244,14 +253,18 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
             let area = Self.area(from, point)
             // How far down each lane is, those in the others too.
             var tops: [String: Double] = [:]
+            var bottoms: [String: Double] = [:]
             for part in [self] + others {
                 let top = convert(NSPoint.zero, from: part).y
-                for (row, lane) in part.lanes.enumerated() { tops[lane.id] = top + Double(row) * Self.rowHeight }
+                for (row, lane) in part.lanes.enumerated() {
+                    tops[lane.id] = top + Double(row) * part.rowHeight
+                    bottoms[lane.id] = tops[lane.id]! + part.rowHeight
+                }
             }
             let inside = document.markers.filter { marker in
-                guard let top = tops[marker.lane] else { return false }
+                guard let top = tops[marker.lane], let bottom = bottoms[marker.lane] else { return false }
                 let x = view.x(marker.time.seconds)
-                return x >= area.minX && x <= area.maxX && top < area.maxY && top + Self.rowHeight > area.minY
+                return x >= area.minX && x <= area.maxX && top < area.maxY && bottom > area.minY
             }
             document.chosenMarkers = before.union(inside.map(\.id))
         case nil: break
@@ -320,9 +333,9 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
             return
         }
         let x = view.x(marker.time.seconds)
-        showDetails(at: NSRect(x: x - 5, y: Double(row) * Self.rowHeight + 7, width: 10, height: 16)) { close in
+        showDetails(at: NSRect(x: x - 5, y: Double(row) * rowHeight + 7, width: 10, height: 16)) { close in
             Details(
-                name: marker.name, time: marker.time, number: marker.item[.number] ?? "",
+                name: marker.name, time: marker.time, tempo: document.tempo, number: marker.item[.number] ?? "",
                 note: marker.item[.note] ?? "", close: close
             ) { [document] in
                 document.change(marker, name: $0.name, number: $0.number ?? "", note: $0.note ?? "", time: $0.time)
@@ -341,7 +354,7 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
             let name = marker.label.isEmpty ? "Marker" : marker.label
             return element(
                 "\(name), \(text(marker.time)), \(lanes[row].name)",
-                NSRect(x: x - 5, y: Double(row) * Self.rowHeight, width: 10, height: Self.rowHeight))
+                NSRect(x: x - 5, y: Double(row) * rowHeight, width: 10, height: rowHeight))
         }
     }
 }
@@ -371,18 +384,20 @@ struct LaneRows: View {
 
     var body: some View {
         let lanes = document.lanes(at: place)
+        let isSmall = document.isCollapsed(place)
+        let height = isSmall ? LanesView.smallHeight : LanesView.fullHeight
         if !lanes.isEmpty {
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
                     ForEach(lanes) { lane in
-                        LaneHeader(document: document, lane: lane, group: lanes, indent: indent)
-                            .frame(height: LanesView.rowHeight)
+                        LaneHeader(document: document, lane: lane, group: lanes, indent: indent, isSmall: isSmall)
+                            .frame(height: height)
                     }
                 }
                 .frame(width: SongView.headerWidth)
                 Lanes(document: document, place: place)
             }
-            .frame(height: Double(lanes.count) * LanesView.rowHeight)
+            .frame(height: Double(lanes.count) * height)
         }
     }
 }
@@ -394,15 +409,19 @@ struct LaneHeader: View {
     /// Those it's shown with.
     let group: [Lane]
     let indent: Double
+    var isSmall = false
     @State private var isRenaming = false
 
     private var number: Int { (document.lanes.firstIndex { $0.id == lane.id } ?? 0) + 1 }
 
     var body: some View {
         HStack(spacing: 6) {
-            RoundedRectangle(cornerRadius: 3).fill(Color(hex: lane.colour)).frame(width: 12, height: 12)
-                .frame(width: 18)
+            RoundedRectangle(cornerRadius: 3).fill(Color(hex: lane.colour)).frame(
+                width: isSmall ? 8 : 12, height: isSmall ? 8 : 12
+            )
+            .frame(width: 18)
             Name(text: lane.name, isEditing: $isRenaming) { document.rename(lane.item, to: $0) }
+                .font(isSmall ? .caption2 : .body)
             Spacer(minLength: 4)
             // Beside its stem it doesn't need saying.
             if document.place(of: lane) == .top,
@@ -413,8 +432,10 @@ struct LaneHeader: View {
             }
             let count = document.markers.count { $0.lane == lane.id }
             if count > 0 {
-                Text("\(count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    .accessibilityLabel(count == 1 ? "1 marker" : "\(count) markers")
+                Text("\(count)").font((isSmall ? Font.caption2 : .caption).monospacedDigit()).foregroundStyle(
+                    .secondary
+                )
+                .accessibilityLabel(count == 1 ? "1 marker" : "\(count) markers")
             }
         }
         .padding(.leading, indent).padding(.trailing, 10)

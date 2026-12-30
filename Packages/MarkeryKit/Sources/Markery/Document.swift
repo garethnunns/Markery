@@ -69,8 +69,8 @@ import Observation
     var taps = Taps()
     @ObservationIgnored var tapping: Task<Void, Never>?
     /// It's for this Mac, not the project.
-    var snapsToBeats = UserDefaults.standard.object(forKey: "snapsToBeats") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(snapsToBeats, forKey: "snapsToBeats") }
+    var snaps = UserDefaults.standard.object(forKey: "snapsToBeats") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(snaps, forKey: "snapsToBeats") }
     }
     private(set) var sections: [SongSection] = []
     var chosenSection: String? { didSet { if chosenSection != nil { (chosenMarkers, chosenTempo) = ([], nil) } } }
@@ -275,6 +275,22 @@ import Observation
             case .drums(let stems): stems
             }
         }
+    }
+
+    /// The stems that take up one line. It's for this Mac, not the project.
+    private(set) var collapsedStems = Set(UserDefaults.standard.stringArray(forKey: "collapsedStems") ?? []) {
+        didSet { UserDefaults.standard.set(collapsedStems.sorted(), forKey: "collapsedStems") }
+    }
+
+    /// Collapses a stem, or opens it out again, and all the others with it if
+    /// they're wanted too.
+    func collapse(_ stem: Stem, all: Bool = false) {
+        let ids = all ? Set(stems.filter { !$0.isTimecode }.map(\.id)) : [stem.id]
+        if collapsedStems.contains(stem.id) { collapsedStems.subtract(ids) } else { collapsedStems.formUnion(ids) }
+    }
+
+    func isCollapsed(_ place: LanePlace) -> Bool {
+        if case .stem(let id) = place { collapsedStems.contains(id) } else { false }
     }
 
     var timecode: [Stem] { stems.filter(\.isTimecode) }

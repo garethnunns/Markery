@@ -661,6 +661,7 @@ import Testing
 
 @MainActor @Test func aSongHasATimecode() async throws {
     try await withSong { document in
+        #expect(document.readout(at: 9.25) == "00:09:06" && document.readout(at: 187, hasFrames: false) == "03:07")
         #expect(document.startTimecode.description == "00:00:00:00" && document.frameRate == .fps25)
         #expect(!document.setStartTimecode("01:00:00:25") && !document.setStartTimecode("soon"))
         #expect(document.setStartTimecode(" 01:00:00:24"))
@@ -740,6 +741,9 @@ import Testing
         #expect(document.step == .beats(4))
         #expect(document.snap(Ticks(seconds: 0.13), within: 0.02) == Ticks(seconds: 0.125))
         #expect(document.snap(Ticks(seconds: 0.13), within: 0.02, toGrid: false) == Ticks(seconds: 0.13))
+        document.snaps = false
+        #expect(document.snap(Ticks(seconds: 0.13), within: 0.02) == Ticks(seconds: 0.13))
+        document.snaps = true
         document.chooseAllMarkers()
         document.snapMarkersToGrid()
         #expect(document.markers.map(\.time) == [Ticks(seconds: 0.25), Ticks(seconds: 0.375)])

@@ -98,7 +98,9 @@ final class SectionsView: TimelinePart, NSMenuItemValidation {
     private func edit(_ section: SongSection) {
         let start = max(0, view.x(section.time.seconds))
         showDetails(at: NSRect(x: start, y: 2, width: 20, height: bounds.height - 4)) { close in
-            Details(name: section.name, time: section.time, number: section.number, close: close) { [document] in
+            Details(
+                name: section.name, time: section.time, tempo: document.tempo, number: section.number, close: close
+            ) { [document] in
                 document.change(
                     section, name: $0.name, number: $0.number, time: $0.time == section.time ? nil : $0.time)
             }
@@ -181,7 +183,8 @@ struct Sections: View {
     }
 }
 
-/// The name and time of a marker or a section, and a marker's number and note.
+/// The name, cue number and time of a marker or a section, and a marker's note.
+/// The time is in bars and beats too, if there's a grid, and either can be typed.
 /// It's kept when it closes.
 struct Details: View {
     struct Answer {
@@ -193,18 +196,23 @@ struct Details: View {
 
     @State private var answer: Answer
     @State private var time: String
+    @State private var bar: String
     @State private var isCancelled = false
     @FocusState private var isNaming: Bool
     private let before: Ticks
+    private let tempo: TempoMap
     private let close: () -> Void
     private let save: (Answer) -> Void
 
     init(
-        name: String, time: Ticks, number: String? = nil, note: String? = nil, close: @escaping () -> Void,
+        name: String, time: Ticks, tempo: TempoMap, number: String? = nil, note: String? = nil,
+        close: @escaping () -> Void,
         save: @escaping (Answer) -> Void
     ) {
         _answer = State(initialValue: Answer(name: name, time: time, number: number, note: note))
         _time = State(initialValue: text(time))
+        _bar = State(initialValue: tempo.text(at: time.seconds) ?? "")
+        self.tempo = tempo
         before = time
         self.close = close
         self.save = save
@@ -213,10 +221,31 @@ struct Details: View {
     var body: some View {
         Form {
             TextField("Name", text: $answer.name).focused($isNaming)
-            if let number = Binding($answer.number) { TextField("Number", text: number) }
+            if let number = Binding($answer.number) { TextField("Cue", text: number) }
             TextField("Time", text: $time).foregroundStyle(
                 moment(time) == nil ? Color(hex: Colours.warning) : Color.primary)
+            if !tempo.isEmpty {
+                TextField(
+                    "Bar",
+                    text: Binding(
+                        get: { bar },
+                        set: { typed in
+                            guard typed != bar else { return }
+                            bar = typed
+                            if let seconds = tempo.seconds(typed) { time = text(Ticks(seconds: max(0, seconds))) }
+                        })
+                )
+                .foregroundStyle(tempo.seconds(bar) == nil ? Color(hex: Colours.warning) : Color.primary)
+                .help("Bar, beat, and hundredths of a beat")
+            }
             if let note = Binding($answer.note) { TextField("Note", text: note, axis: .vertical).lineLimit(2...5) }
+        }
+        .onChange(of: time) {
+            // Typed as a time, the bar follows. The other way round it's there already.
+            guard let moved = moment(time), tempo.seconds(bar).map({ abs($0 - moved.seconds) > 0.002 }) ?? true else {
+                return
+            }
+            bar = tempo.text(at: moved.seconds) ?? ""
         }
         .onSubmit(close)
         .onExitCommand {
@@ -228,7 +257,11 @@ struct Details: View {
         .onDisappear {
             guard !isCancelled else { return }
             // It's only written to the thousandth, so left alone it isn't set.
-            if time != text(before), let moved = moment(time) { answer.time = moved }
+            if time != text(before), let moved = moment(time) {
+                // from the bar if that's what it is, so that it's right on the beat
+                let exact = tempo.seconds(bar).map { max(0, $0) }
+                answer.time = exact.flatMap { abs($0 - moved.seconds) <= 0.001 ? Ticks(seconds: $0) : nil } ?? moved
+            }
             save(answer)
         }
     }

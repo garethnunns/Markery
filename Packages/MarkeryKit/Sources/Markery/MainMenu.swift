@@ -102,7 +102,7 @@ private final class MenuBar: NSMenu {
                 item("Zoom Out", #selector(ProjectWindow.zoomOut(_:)), "-"),
                 item("Show All of the Song", #selector(ProjectWindow.zoomToFit(_:)), "0"),
                 .separator(),
-                item("Snap to Beats", #selector(ProjectWindow.snapToBeats(_:)), "b", [.command, .option]),
+                item("Snapping", #selector(ProjectWindow.toggleSnapping(_:)), "b", [.command, .option]),
                 item("Follow Playhead", #selector(ProjectWindow.followPlayhead(_:)), "f", []),
                 .separator(),
                 item("Show Marker List", #selector(ProjectWindow.toggleMarkers(_:)), "m", [.command, .option]),

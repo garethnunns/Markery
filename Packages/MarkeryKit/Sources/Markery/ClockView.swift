@@ -5,7 +5,7 @@ import SwiftUI
 /// always the same size: as text in SwiftUI, each change laid out the whole
 /// window again.
 final class ClockView: NSView {
-    static let size = NSSize(width: 272, height: 24)
+    static let size = NSSize(width: 292, height: 24)
     private let document: Document
     private var link: CADisplayLink?
     private var shown = ""
@@ -41,7 +41,7 @@ final class ClockView: NSView {
         let position = document.transport.position
         let bar = document.tempo.place(at: position).map { "\($0.bar).\($0.beat)" } ?? ""
         return (
-            bar, "\(clock(position, places: 1)) / \(clock(document.length))",
+            bar, "\(document.readout(at: position)) / \(document.readout(at: document.length, hasFrames: false))",
             document.timecode(at: position).description
         )
     }

@@ -101,6 +101,15 @@ extension Document {
             frame: start.frame + Timecode(at: Ticks(seconds: seconds + 1e-6), rate: start.rate).frame, rate: start.rate)
     }
 
+    /// Minutes, seconds and frames from the start of the song, with as many
+    /// digits as its timecode has.
+    func readout(at seconds: Double, hasFrames: Bool = true) -> String {
+        let rate = startTimecode.rate
+        let place = Timecode(at: Ticks(seconds: seconds + 1e-6), rate: rate).fields
+        let text = String(format: "%02d:%02d", place.hours * 60 + place.minutes, place.seconds)
+        return hasFrames ? text + String(format: rate.isDrop ? ";%02d" : ":%02d", place.frames) : text
+    }
+
     /// It's false if that isn't a timecode at this frame rate.
     @discardableResult func setStartTimecode(_ text: String) -> Bool {
         guard let song, let start = Timecode(text.trimmingCharacters(in: .whitespaces), rate: frameRate) else {

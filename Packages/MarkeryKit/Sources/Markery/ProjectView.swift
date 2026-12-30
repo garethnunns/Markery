@@ -147,6 +147,10 @@ struct ProjectView: View {
             Toggle("Follow Playhead", systemImage: "arrow.right.to.line", isOn: $document.followsPlayhead)
                 .help("Scroll along with the playhead")
         }
+        ToolbarItem(placement: .primaryAction) {
+            Toggle("Snapping", systemImage: "arrow.right.and.line.vertical.and.arrow.left", isOn: $document.snaps)
+                .help("Snap to beats, markers and sections. Hold Command as you drag to go without.")
+        }
         ToolbarItemGroup(placement: .primaryAction) {
             Toggle("Markers", systemImage: "list.bullet", isOn: shows(.markers)).help("All the markers and sections")
             Toggle("Notes", systemImage: "note.text", isOn: shows(.notes)).help("This song's notes")

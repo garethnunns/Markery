@@ -111,3 +111,15 @@ private func near(_ a: [Double], _ b: [Double]) -> Bool {
     add(Change(new: .tempo, id: "c").setting(.time, Ticks(0)).setting(.bpm, 90).setting(.beats, 0))
     #expect(Tempo(project["c"]!)?.signature == nil)
 }
+
+@Test func barsAndBeatsCanBeTyped() {
+    let map = TempoMap([Tempo(id: "a", time: Ticks(0), bpm: 120, signature: .init(3, 4))])
+    // each bar is a second and a half
+    #expect(map.seconds("1") == 0 && map.seconds("3.2") == 3.5 && map.seconds(" 3.2.50 ") == 3.75)
+    #expect(map.seconds("3.2.5") == 3.75 && map.seconds("3.2.05").map { abs($0 - 3.525) < 1e-9 } == true)
+    for text in ["", "0.1", "3.4", "3.0", "3.", "a", "1.1.1.1", "-2", "3.2.505"] { #expect(map.seconds(text) == nil) }
+    for time in [0, 1.25, 7.13] {
+        #expect(map.seconds(map.text(at: time)!).map { abs($0 - time) < 0.006 } == true)
+    }
+    #expect(TempoMap().seconds("1.1") == nil)
+}

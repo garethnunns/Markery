@@ -101,7 +101,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func findTempo(_ sender: Any?) { project.findTempo() }
     @objc func addTempo(_ sender: Any?) { project.addTempo(at: project.transport.position) }
     @objc func snapMarkers(_ sender: Any?) { project.snapMarkersToGrid() }
-    @objc func snapToBeats(_ sender: Any?) { project.snapsToBeats.toggle() }
+    @objc func toggleSnapping(_ sender: Any?) { project.snaps.toggle() }
     @objc func newLane(_ sender: Any?) { project.addLane() }
     @objc func zoomIn(_ sender: Any?) { project.view.zoom(2) }
     @objc func zoomOut(_ sender: Any?) { project.view.zoom(0.5) }
@@ -141,8 +141,8 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             return project.song != nil && project.canEdit
         case #selector(snapMarkers(_:)):
             return project.canEdit && !project.tempo.isEmpty && !project.chosenMarkers.isEmpty
-        case #selector(snapToBeats(_:)):
-            item.state = project.snapsToBeats ? .on : .off
+        case #selector(toggleSnapping(_:)):
+            item.state = project.snaps ? .on : .off
             return true
         case #selector(findTempo(_:)): return project.canFind
         case #selector(newLane(_:)): return project.canEdit

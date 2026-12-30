@@ -170,6 +170,21 @@ public struct TempoMap: Equatable, Sendable {
         return "\(place.bar).\(place.beat)\(after)"
     }
 
+    /// The moment "12.3.50" stands for, or nil if that isn't one. The beat can
+    /// be left out.
+    public func seconds(_ text: String) -> Double? {
+        let parts = text.trimmingCharacters(in: .whitespaces).split(separator: ".", omittingEmptySubsequences: false)
+        let numbers = parts.compactMap { $0.allSatisfy(\.isNumber) ? Int($0) : nil }
+        guard (1...3).contains(parts.count), numbers.count == parts.count, parts.count < 3 || parts[2].count <= 2,
+            let start = seconds(bar: numbers[0], beat: 1), start >= -1e-6
+        else { return nil }
+        let beat = numbers.count > 1 ? numbers[1] : 1
+        guard beat >= 1, beat <= signature(at: start)?.beats ?? 4 else { return nil }
+        // "5" is half way, as ".5" is
+        let part = numbers.count < 3 ? 0 : Double(numbers[2]) / (parts[2].count == 1 ? 10 : 100)
+        return seconds(bar: numbers[0], beat: Double(beat) + part)
+    }
+
     // MARK: Lines
 
     /// The closest together that lines can be with at least a time between

@@ -54,6 +54,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | What | Status |
 | --- | --- |
 | Level, mute, solo and outputs for each stem. Option-click solos only that one, and again goes back. | Done |
+| Collapse a stem to one line, with a thin waveform and its lanes made smaller | Done |
 | Choose one or more stems, and an inspector with their name, type, colour, level, output and file | Done |
 | Choose the main left and right, and which stem is the timecode | Part done: by a stem's output and type |
 | A router, perhaps of nodes, with EQ and delay for each output | 0.2 |

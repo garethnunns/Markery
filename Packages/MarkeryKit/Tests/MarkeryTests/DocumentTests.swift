@@ -275,6 +275,22 @@ import Testing
         document.setColour("#E93D82", of: [try stem("Kick")])
         #expect(try stem("Kick").colour == "#E93D82" && stem("Bass").colour == Colours.plain)
 
+        // one line each, on their own or all together
+        document.setType(StemType.all.first { $0.id == "kick" }, of: [try stem("Kick")])
+        let row = Document.LanePlace.stem(try stem("Kick").id)
+        document.collapse(try stem("Kick"))
+        #expect(document.isCollapsed(row) && document.collapsedStems.count == 1)
+        document.addMarker(at: 0.1, in: lane)
+        let view = LanesView(document)
+        view.place = row
+        view.frame = NSRect(x: 0, y: 0, width: 500, height: LanesView.smallHeight)
+        #expect(view.lane(at: NSPoint(x: 5, y: LanesView.smallHeight - 1))?.id == lane)
+        #expect(view.lane(at: NSPoint(x: 5, y: LanesView.smallHeight + 1)) == nil)
+        document.collapse(try stem("Bass"), all: true)
+        #expect(document.stems.allSatisfy { document.isCollapsed(.stem($0.id)) })
+        document.collapse(try stem("Bass"), all: true)
+        #expect(!document.stems.contains { document.isCollapsed(.stem($0.id)) })
+
         document.remove(try stem("Kick").track)
         #expect(document.chosenStems == [try stem("Bass").id])
     }
