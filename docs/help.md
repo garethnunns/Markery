@@ -1,0 +1,230 @@
+# Markery Help
+
+Markery is for marking up songs before a show. You import a song, set its beat grid, mark where things happen, and send that to grandMA3, Reaper or a table, with timecode to match.
+
+![A song with its stems, sections and markers](images/song.png)
+
+## Your first song
+
+1. Choose **File > New Project…** and say where to keep it.
+2. Drop a song on the window, or a folder of its stems, and click **Import**.
+3. Choose **Markers > Find Tempo and Key**. Lines appear over the song: play it to check they're on the beat, then click **Use**.
+4. Press **S** where each part of the song starts, and type its name.
+5. Press **Space** to play, and **M** when something happens that you want a cue for.
+6. Export it from the **File** menu.
+
+Anything you do can be undone with **Edit > Undo**.
+
+## Projects
+
+A project is one file on your Mac, ending in `.markery`. Changes are saved as you make them, so there's nothing to save yourself.
+
+You can keep a project in Dropbox, Google Drive or on a shared drive, and more than one person can have it open. If two people change the same thing, the later change is the one you see.
+
+Audio is copied into the project when you import it, and video is linked to where it is. You can choose for each file. If a linked file goes missing, the stem says so, and nothing is removed.
+
+Video can be imported, but not watched yet.
+
+## Songs and lists
+
+The songs are on the left, in lists. Double-click a song or list to rename it, or right-click it for the rest.
+
+**New List** makes another, such as a set list for one night. Drag songs to put them in order. Right-click a song and choose **Add to List** to have it in more than one: it's the same song in each, so a marker you add in one is in the others.
+
+Removing a list leaves its songs in the project.
+
+## Importing
+
+Drop files on the window, or choose **File > Import…**. It takes WAV, AIFF, FLAC, MP3 and M4A, along with Reaper projects and tables of markers.
+
+Before anything is added, you see what it will do:
+
+- Files named after instruments become one song's stems, with their types filled in. Others are a song each. **Make One Song** and **Split** change it, if it's wrong.
+- **Copy** keeps the file in the project. **Link** uses it from where it is.
+- **Split into stems** starts splitting the song once it's imported.
+
+## Stems
+
+Each stem has a level, mute (**M**) and solo (**S**) beside its waveform.
+
+- Option-click a solo to solo only that stem. Do it again to go back.
+- Double-click a level to set it to 0 dB.
+- Click the arrow to collapse a stem to one line. Option-click it for all of them. A collapsed stem opens out while it's soloed, unless **View > Expand Stems When Soloed** is off.
+- Click a stem's name to choose it, and Command-click or Shift-click for more. **View > Show Stem Details** has their type, colour, level, outputs and file.
+
+### Types
+
+A stem's type sets its icon and colour, in all the project's songs. Drums are grouped together, and a Timecode stem has a row at the top that shows the time it's sending.
+
+If yours isn't there, right-click the stem and choose **Type > New Type…**. It's for the whole project, and files with its name in theirs are given it when you import them.
+
+### Splitting a song into stems
+
+Right-click a stem and choose **Split into Stems…**, or use the **File** menu. Choose what you'd like: single drums, bass, guitar, keys, synths and vocals.
+
+It's done on your Mac, without a connection, and takes a few minutes. You can carry on working. When it's finished, choose which to add. Those the song doesn't have are left out.
+
+Drums, bass and vocals come out best. Listen to the others before you rely on them.
+
+## Getting around
+
+| To | Do this |
+| --- | --- |
+| Play or pause | Press **Space** |
+| Go somewhere | Click the timeline |
+| Scroll | Swipe sideways with two fingers |
+| Zoom | Pinch, or hold **⌘** and scroll |
+| See all of the song | Press **⌘0** |
+| Go to the next or previous marker | Press **K** or **J** |
+| Go to the next or previous section | Press **⇧K** or **⇧J** |
+| Stop the timeline following the playhead | Press **F** |
+
+### Loops
+
+Press **L** to loop the markers or section you've chosen. With nothing chosen, it's the last loop, or the section you're in. Press **L** again to stop.
+
+To loop any part, hold Shift and drag along the ruler. Drag the ends of a loop to change it.
+
+### Panels and layouts
+
+The songs, marker list, notes and stem details are panels. Open and close them from the toolbar. Drag one by its heading to the left, right or bottom, or use the **⋯** menu in its heading.
+
+**View > Layouts** has some to choose from. **Save Layout…** in the same menu keeps the one you have now.
+
+## The beat grid
+
+The grid is what markers and sections snap to, so it's worth getting right first.
+
+**Find Tempo and Key** in the **Markers** menu listens to the song. A bar at the bottom shows what it found:
+
+- **Half** and **Double**, if it's counting at the wrong speed.
+- The arrows beside **Bar 1** move where the bars start. Option-click them for half a beat.
+- The time signature and key.
+
+To set it by hand, press **T** along to the music, or **B** to type a tempo at the playhead.
+
+### When the tempo changes
+
+Double-click the tempo row to add a change, and double-click one to edit it. **Ramp to the next tempo** speeds up or slows down steadily between the two.
+
+Drag a tempo to move it. To stretch the grid instead, hold Option and drag a beat to where it should be.
+
+If markers are on the grid already, **Move what's on the grid** takes them with it.
+
+### Snapping
+
+What you drag snaps to beats, markers and sections. Hold Command to place it freely. Press **⌥S** to turn snapping off, or choose what it snaps to in **View > Snap To**.
+
+## Markers
+
+Markers go in lanes, such as one for each thing you're going to cue. Lanes are the project's, so all its songs have the same ones.
+
+- Press **M** to add a marker to the chosen lane, or **1** to **9** for the first nine lanes. It works while the song plays.
+- Double-click a lane to add one there, and double-click a marker to edit it.
+- Drag a marker to move it, or into another lane. The arrow keys move it by a frame, or ten with Shift.
+- Drag across empty space to choose several. Shift-click adds one more.
+- Press **Q** to put the chosen markers on the nearest beats.
+
+Right-click a lane for its colour, and to link it to a type of stem. It then sits under that stem in each song.
+
+### Markers from a stem
+
+Right-click a stem and choose **Markers from Transients…** to add a marker where each sound starts, such as each kick. Slide **Sensitivity** until the lines are on the ones you want, then click **Add**.
+
+### The marker list
+
+**View > Show Marker List** has all of the song's markers and sections. Search it, sort it, or click one to go there.
+
+![The marker list, open beside the song](images/markers.png)
+
+## Sections
+
+Sections are the parts of a song: intro, verse, chorus. Press **S** to start one at the playhead. Each lasts until the next, and they're numbered in order.
+
+Drag where one starts to move it. Double-click it to change its name, cue number or time, or to add a note. When you send the song to grandMA3, the sections can be its cue list.
+
+## Notes
+
+Press **N** to write a note at the playhead, or for the whole song. Notes show on the ruler. You can tick them off in **View > Show Notes** once they're done.
+
+## Timecode
+
+Click the clock in the toolbar to set the time each song starts at, and the frame rate for all of them: 24, 25, 29.97 drop or 30.
+
+Timecode is sent whenever the song plays, in any of these ways:
+
+- **LTC** plays on an output of your audio interface. Nothing else plays on that output, so it can't end up in the PA with the music.
+- **MTC** goes to MIDI devices, and to other apps on your Mac as Markery Timecode.
+- **Art-Net** goes over the network. Leave the address empty to send it to all of them.
+
+If a song has a stem of LTC, its type is Timecode. Markery reads it, and offers its start as the song's.
+
+## grandMA3
+
+Markery sends songs to grandMA3 through [MAson](https://github.com/garethnunns/MAson), a free plugin. Install it in grandMA3, start it, and turn on Create, Update and Delete in its window.
+
+1. Choose **File > Send to grandMA3…** and type the console's address. It's `127.0.0.1` for onPC on the same Mac.
+2. Choose the timecode slot it follows.
+3. Choose what each lane becomes. **A cue for each marker** gives the lane a sequence for this song. **One cue, for all songs** suits something that happens over and over, like a kick: each marker fires the same cue.
+4. Read what it will do, then click **Send**.
+
+You can send a song again after changing it. The song's events are replaced, and your cues keep what you've programmed in them.
+
+## Reaper
+
+**File > Export > Reaper Project…** makes a project with the song's stems, tempo, markers and sections.
+
+To bring one in, import its `.RPP` file as you would a song. To read the markers of a project that's open in Reaper, choose **File > Import from Reaper…**. Reaper's web browser interface has to be on, in its settings under **Control/OSC/Web**.
+
+## Tables
+
+**File > Export > Markers as a Table…** writes a CSV file, laid out like Reaper's, with times as you choose. End the name in `.tsv` for tabs instead of commas.
+
+You can import one too. Add it to a song that's there already, or make a new one.
+
+## Remote control
+
+Other apps and AI assistants on your Mac can read a project, play it and mark it up. It's off until you choose how much they can do in **Markery > Settings…**. [How to use it](https://github.com/garethnunns/markery/blob/main/docs/api.md) has the commands.
+
+An assistant sees what it asks for, so think about whose music and show it is first.
+
+## Shortcuts
+
+<!-- shortcuts -->
+
+| Menu | Item | Keys |
+| --- | --- | --- |
+| File | New Project | **⌘N** |
+| File | Open | **⌘O** |
+| File | Import | **⌘I** |
+| File | Reaper Project | **⇧⌘E** |
+| File | Send to grandMA3 | **⇧⌘G** |
+| File | Close | **⌘W** |
+| Markers | Add Marker | **M** |
+| Markers | Edit Marker | **⌘E** |
+| Markers | Next Marker | **K** |
+| Markers | Previous Marker | **J** |
+| Markers | Add Section | **S** |
+| Markers | Next Section | **⇧K** |
+| Markers | Previous Section | **⇧J** |
+| Markers | Add Note | **N** |
+| Markers | Tap Tempo | **T** |
+| Markers | Set Tempo | **B** |
+| Markers | Snap Markers to Grid | **Q** |
+| Markers | New Lane | **⇧⌘L** |
+| View | Zoom In | **⌘+** |
+| View | Zoom Out | **⌘-** |
+| View | Show All of the Song | **⌘0** |
+| View | Snapping | **⌥S** |
+| View | Follow Playhead | **F** |
+| View | Show Songs | **⌃⌘S** |
+| View | Show Marker List | **⌥⌘M** |
+| View | Show Notes | **⌥⌘N** |
+| View | Show Stem Details | **⌥⌘I** |
+| Playback | Play | **Space** |
+| Playback | Go to Start | **Return** |
+| Playback | Loop | **L** |
+| Help | Markery Help | **⌘?** |
+<!-- end -->
+
+The ones with no Command, Option or Control key type as normal while you're typing a name.

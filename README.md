@@ -9,7 +9,9 @@
 
 A Mac app for marking up music for live shows. Import the songs and stems, set up the beat grid, add markers and cues, then send them to grandMA3, Reaper or a CSV file, with timecode to match.
 
-> **Status:** just started, with nothing to download yet. The app can make a project, import songs and stems, play them, add markers in lanes, sections and notes, set up the beat grid, and loop part of a song. [The roadmap](docs/roadmap.md) has what's coming, and in what order.
+![A song with its stems, sections and markers](docs/images/song.png)
+
+> **Status:** nothing to download yet, but nearly all of 0.1 is there if you build it. [The help](docs/help.md) says what it does and how. [The roadmap](docs/roadmap.md) has what's coming, and in what order.
 
 - A project is a folder. Keep it on your Mac, Dropbox, Google Drive or a NAS, with no account.
 - Changes are kept in the project's history, with who made them and when.

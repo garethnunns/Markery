@@ -123,6 +123,8 @@ extension UTType {
         settings?.makeKeyAndOrderFront(nil)
     }
 
+    @objc func showHelp(_ sender: Any?) { HelpWindow.shared.makeKeyAndOrderFront(nil) }
+
     static func show(_ text: String, title: String) {
         let alert = NSAlert()
         alert.messageText = title

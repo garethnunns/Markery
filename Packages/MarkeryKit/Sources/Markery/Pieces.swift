@@ -82,14 +82,15 @@ extension View {
         for item in menu.items {
             if let inside = item.submenu {
                 if let found = of(action, in: inside) { return found }
-            } else if item.action == action, !item.keyEquivalent.isEmpty {
-                return text(item)
+            } else if item.action == action, let keys = text(item) {
+                return keys
             }
         }
         return nil
     }
 
-    private static func text(_ item: NSMenuItem) -> String {
+    static func text(_ item: NSMenuItem) -> String? {
+        guard !item.keyEquivalent.isEmpty else { return nil }
         let marks: [(NSEvent.ModifierFlags, String)] = [
             (.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘"),
         ]

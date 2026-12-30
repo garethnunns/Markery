@@ -14,6 +14,8 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Packages/MarkeryKit/.build-release/release/Markery "$app/Contents/MacOS/"
 # a copy that shares the originals' space on the disk
 cp -Rc "$stems" "$app/Contents/Resources/Stems"
+mkdir "$app/Contents/Resources/Help"
+cp -R docs/help.md docs/images "$app/Contents/Resources/Help/"
 cp App/Info.plist "$app/Contents/"
 xcrun actool App/Markery.icon --compile "$app/Contents/Resources" --app-icon Markery --platform macosx \
     --minimum-deployment-target 15.0 --output-partial-info-plist "$(mktemp)" --errors >/dev/null

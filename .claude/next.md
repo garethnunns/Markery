@@ -4,7 +4,7 @@ What somebody carrying on needs that isn't in the code. `docs/requirements.md` i
 
 ## Next, for 0.1
 
-1. The release: help, pictures, signing. `demo-project` makes the project to use in them.
+1. The release: signing, and a long soak. The help's pictures are of what `demo-project` makes, taken through remote control: take them again if the window changes much.
 
 ## Only Gareth can do
 

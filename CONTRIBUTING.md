@@ -15,6 +15,7 @@ Markery has only just been started, so please open an issue to talk something th
   - `playback-soak` and `timeline-spike` are tools for measuring playback and drawing on a real Mac.
   - `demo-project` makes a project of made-up music to try things on: `scripts/swift run -c release demo-project "Demo.markery"`.
 - `App` has the app's `Info.plist` and icon. There's no Xcode project: `scripts/app` builds the package and puts the app together round it.
+- `docs/help.md` is the help, in the app and on GitHub. `HelpPage` draws only the Markdown it uses, and a test checks the menus it names. After changing a shortcut, run `WRITE_DOCS=1 scripts/swift test --filter shortcutsAreDocumented`.
 - `assets/logo.svg` is the logo. `App/Markery.icon` is the same drawing for the Mac's icon, which adds its own shading: change both.
 - `fixtures` has made-up projects in each version of the format, which have to keep opening.
 - `docs/requirements.md` is all it's meant to do, and `docs/roadmap.md` the order it's being built in.

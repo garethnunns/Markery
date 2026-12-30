@@ -75,7 +75,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | An MCP server, so AI assistants can read and mark up a project, with the same commands as REST | Done |
 | All changes kept, with who made them and when, media included | Done. Browsing and going back through them is 0.4. |
 | Tooltips throughout | As each part is made |
-| Thorough help | 0.1, with video by 1.0 |
+| Thorough help | Done: [the help](help.md) is in the app too. Video by 1.0. |
 
 ## To and from other programs
 

@@ -28,7 +28,7 @@ private final class MenuBar: NSMenu {
             ])
         let recent = item("Open Recent", nil)
         recent.submenu = NSMenu(title: "Open Recent")
-        recent.submenu?.delegate = NSApp.delegate as? NSMenuDelegate
+        recent.submenu?.delegate = NSApp?.delegate as? NSMenuDelegate
         let export = item("Export", nil)
         export.submenu = NSMenu(title: "Export")
         export.submenu?.items = [
@@ -136,7 +136,7 @@ private final class MenuBar: NSMenu {
                 item("Go to Start", #selector(ProjectWindow.goToStart(_:)), "\r", []),
                 item("Loop", #selector(ProjectWindow.toggleLoop(_:)), "l", []),
             ])
-        NSApp.windowsMenu = add(
+        let windows = add(
             "Window", to: main,
             [
                 item("Minimise", #selector(NSWindow.performMiniaturize(_:)), "m"),
@@ -145,8 +145,10 @@ private final class MenuBar: NSMenu {
                 .separator(),
                 item("Bring All to Front", #selector(NSApplication.arrangeInFront(_:))),
             ])
-        // Only the search that macOS puts in it, until there's help to open.
-        NSApp.helpMenu = add("Help", to: main, [])
+        let help = add("Help", to: main, [item("Markery Help", #selector(AppDelegate.showHelp(_:)), "?")])
+        // There's no app in the tests.
+        NSApp?.windowsMenu = windows
+        NSApp?.helpMenu = help
         return main
     }
 
