@@ -190,9 +190,13 @@ Two things can transcribe them, and you choose which under **Transcribed by**, t
 
 Download what you need in the settings before you're somewhere without internet.
 
-The lines are along the timeline, under the track's vocals if it has a stem of them, or else under the sections. Zoom in and each word is where it's sung. Click one to go there, or drag it to move it.
+The lines are along the timeline, under the track's vocals if it has a stem of them, or else under the sections. Zoom in and each word is where it's sung. Click one to go there.
 
-**View > Show Lyrics** lists them, and follows along as the track plays. Double-click a line to change it. If it still has as many words, each stays where it is.
+- Drag a line to move it, or either end of it to change how long it is.
+- Option-drag a word to move only that word.
+- To write them yourself, put the playhead where a line starts and click **Add Line** in the lyrics panel. Its words are spread along it, to drag to where they're sung.
+
+**View > Show Lyrics** lists them, and follows along as the track plays. Double-click a line to change it. Words that are still there stay where they are, and new ones go between them.
 
 ## Notes
 

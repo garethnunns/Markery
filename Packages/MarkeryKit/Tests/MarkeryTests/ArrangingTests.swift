@@ -132,6 +132,30 @@ import Testing
     }
 }
 
+/// The ruler's row has a sign in it that's only there while something's soloed.
+@MainActor @Test func theRulerIsOverTheTimeline() async throws {
+    try await withSong { document in
+        let host = NSHostingView(rootView: SongView(document: document, song: document.song!))
+        let window = NSWindow(
+            contentRect: NSRect(x: -5_000, y: 0, width: 900, height: 700), styleMask: [], backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil }
+        @MainActor func parts(of view: NSView) -> [NSView] { [view] + view.subviews.flatMap(parts(of:)) }
+        for isSolo in [false, true] {
+            if isSolo { document.edit("Solo", [Change(document.stems[0].id).setting(.solo, true)]) }
+            #expect(document.stems.contains(where: \.isSolo) == isSolo)
+            for _ in 0..<20 { try await Task.sleep(for: .milliseconds(20)) }
+            let all = parts(of: host)
+            let ruler = try #require(all.first { $0 is RulerView })
+            let tempo = try #require(all.first { $0 is TempoView })
+            let (over, under) = (ruler.convert(ruler.bounds, to: nil), tempo.convert(tempo.bounds, to: nil))
+            #expect(over.minX == SongView.headerWidth && over.minX == under.minX && over.width == under.width)
+        }
+    }
+}
+
 @MainActor @Test func theListAndSectionsFollow() async throws {
     try await withSong { document in
         for time in 0..<40 { document.addMarker(at: Double(time) * 0.01) }

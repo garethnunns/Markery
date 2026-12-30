@@ -1,10 +1,10 @@
 import AppKit
 import Foundation
-import MarkeryModel
 import Speech
 import Testing
 
 @testable import Markery
+@testable import MarkeryModel
 
 /// Hears the same thing in all songs.
 private func pretend(_ words: [HeardWord]) -> Transcriber {
@@ -32,11 +32,11 @@ private let heard = [HeardWord("Hold", 0.02, 0.1), HeardWord("the", 0.1, 0.2), H
         #expect(line.words.map { ($0.time * 100).rounded() } == [2, 10, 20])
         #expect(document.lyric(at: 0.25)?.id == line.id && document.lyric(at: 0) == nil)
 
-        // with as many words they keep their times, and otherwise they've none
+        // with as many words they keep their times, and otherwise the ones that are still there do
         document.change(line, text: " Hold  this light ")
         #expect(document.lyrics[0].text == "Hold this light" && document.lyrics[0].words.count == 3)
         document.change(document.lyrics[0], text: "Hold it")
-        #expect(document.lyrics[0].words.isEmpty)
+        #expect(document.lyrics[0].words.map { ($0.time * 100).rounded() } == [2, 16])
         document.move(document.lyrics[0], to: Ticks(seconds: 0.1))
         #expect(document.lyrics[0].time == Ticks(seconds: 0.1))
         document.change(document.lyrics[0], text: "")
@@ -59,6 +59,72 @@ private let heard = [HeardWord("Hold", 0.02, 0.1), HeardWord("the", 0.1, 0.2), H
         try await wait { document.transcribing.map { $0.problem == nil } ?? false }
         #expect(document.transcribing?.problem?.hasPrefix("No words") == true && document.lyrics.count == 2)
         document.cancelTranscribing()
+    }
+}
+
+@Test func newWordsGoBetweenTheOnesThere() {
+    let place = Lyric.Place(start: 10, end: 14, words: [])
+    let was: [(text: Substring, time: Double)] = [("Hold", 10), ("the", 11), ("light", 13)]
+    #expect(Lyric.spread("one two three four", over: place, was: []) == [10, 11, 12, 13])
+    #expect(Lyric.spread("hold the bright light", over: place, was: was) == [10, 11, 12, 13])
+    #expect(Lyric.spread("the light", over: place, was: was) == [11, 13])
+    #expect(
+        Lyric.spread("oh yes hold the light", over: place, was: [("hold", 12), ("the", 13), ("light", 13.5)]) == [
+            10, 11, 12, 13, 13.5,
+        ])
+}
+
+@MainActor @Test func linesAndWordsAreDragged() async throws {
+    try await withSong { document in
+        document.transport.seek(to: 0.1)
+        document.addLyric()
+        let id = try #require(document.lyrics.first?.id)
+        #expect(document.lyricToEdit == id && document.lyrics[0].text == "New line")
+        document.setLyrics([], of: document.song!.id)
+        document.setLyrics(
+            [
+                LyricLine([HeardWord("Hold", 0.1, 0.15), HeardWord("on", 0.2, 0.3)]),
+                LyricLine([HeardWord("now", 0.4, 0.45)]),
+            ],
+            of: document.song!.id)
+        let strip = LyricsView(document)
+        strip.frame = NSRect(x: 0, y: 0, width: 1_000, height: LyricsView.height)
+        document.view.resize(1_000)
+        let window = NSWindow(contentRect: strip.frame, styleMask: [], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = strip
+        defer { window.contentView = nil }
+        /// With Command, so nothing snaps.
+        @MainActor func drag(_ from: Double, _ to: Double, _ flags: NSEvent.ModifierFlags = []) {
+            for (type, at) in [(NSEvent.EventType.leftMouseDown, from), (.leftMouseDragged, to), (.leftMouseUp, to)] {
+                let event = NSEvent.mouseEvent(
+                    with: type, location: NSPoint(x: at, y: 10), modifierFlags: flags.union(.command), timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+                switch type {
+                case .leftMouseDown: strip.mouseDown(with: event)
+                case .leftMouseDragged: strip.mouseDragged(with: event)
+                default: strip.mouseUp(with: event)
+                }
+            }
+        }
+        @MainActor func now() -> [Double] {
+            let place = document.lyrics[0].place
+            return ([place.start, place.end] + place.words).map { ($0 * 100).rounded() / 100 }
+        }
+        let x = document.view.x
+        drag(x(0.3) - 2, x(0.35) - 2)
+        #expect(now() == [0.1, 0.35, 0.1, 0.2] && document.undoLabel == "Change length of lyrics")
+        drag(x(0.35) - 2, x(0.45))
+        #expect(now() == [0.1, 0.4, 0.1, 0.2], "up to the next line")
+        drag(x(0.1) + 2, x(0.05) + 2)
+        #expect(now() == [0.05, 0.4, 0.05, 0.2], "its first word goes with it")
+        drag(x(0.2) + 4, x(0.3) + 4, .option)
+        #expect(now() == [0.05, 0.4, 0.05, 0.3] && document.undoLabel == "Move a word")
+        drag(x(0.15), x(0.16))
+        #expect(now() == [0.06, 0.41, 0.06, 0.31] && document.undoLabel == "Move lyrics")
+        document.undo()
+        document.undo()
+        #expect(now() == [0.05, 0.4, 0.05, 0.2])
     }
 }
 

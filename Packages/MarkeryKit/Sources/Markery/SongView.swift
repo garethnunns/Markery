@@ -12,7 +12,8 @@ struct SongView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                SoloSign(document: document).padding(.horizontal, 10)
+                // its place is kept while there's nothing in it
+                HStack { SoloSign(document: document) }.padding(.horizontal, 10)
                     .frame(width: Self.headerWidth, alignment: .trailing)
                 Ruler(document: document)
                     .onGeometryChange(for: Double.self) {

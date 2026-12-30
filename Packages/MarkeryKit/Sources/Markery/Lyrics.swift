@@ -23,6 +23,81 @@ struct Lyric: Identifiable {
     }
 }
 
+extension Lyric {
+    /// What of a line can be dragged.
+    enum Part: Equatable {
+        case line, start, end
+        case word(Int)
+    }
+
+    /// When a line is sung, and each word of it if that's known, in seconds.
+    struct Place: Equatable {
+        var start: Double
+        var end: Double
+        var words: [Double]
+    }
+
+    var place: Place { Place(start: time.seconds, end: end.seconds, words: words.map(\.time)) }
+
+    /// Where it is with a part of it moved. The rest is still sung when it was,
+    /// in the same order, and between the lines on either side.
+    func place(moving part: Part, to seconds: Double, between room: ClosedRange<Double>) -> Place {
+        var place = place
+        let least = 0.02
+        func held(_ low: Double, _ high: Double) -> Double { max(low, min(seconds, high)) }
+        switch part {
+        case .line:
+            let by = max(0, seconds) - place.start
+            place = Place(start: place.start + by, end: place.end + by, words: place.words.map { $0 + by })
+        case .start:
+            let last = place.words.count > 1 ? place.words[1] : place.end
+            let isWithWord = place.words.first.map { abs($0 - place.start) < least } ?? false
+            place.start = held(min(room.lowerBound, place.start), last - least)
+            if let first = place.words.first { place.words[0] = isWithWord ? place.start : max(first, place.start) }
+        case .end:
+            place.end = held((place.words.last ?? place.start) + least, max(room.upperBound, place.end))
+        case .word(let index):
+            guard place.words.indices.contains(index) else { break }
+            let before = index == 0 ? place.start : place.words[index - 1] + least
+            let after = (index + 1 < place.words.count ? place.words[index + 1] : place.end) - least
+            place.words[index] = held(before, after)
+        }
+        return place
+    }
+
+    /// When each word of a line is sung once it's been changed: the ones that
+    /// are still there as they were, and new ones spread between them.
+    static func spread(_ text: String, over place: Place, was: [(text: Substring, time: Double)]) -> [Double] {
+        let words = text.split(separator: " ")
+        if words.count == was.count { return was.map(\.time) }
+        var times = [Double?](repeating: nil, count: words.count)
+        let change = words.map { $0.lowercased() }.difference(from: was.map { $0.text.lowercased() })
+        let removed = Set(change.removals.map { if case .remove(let at, _, _) = $0 { at } else { -1 } })
+        let added = Set(change.insertions.map { if case .insert(let at, _, _) = $0 { at } else { -1 } })
+        let kept = was.indices.filter { !removed.contains($0) }
+        for (now, before) in zip(words.indices.filter { !added.contains($0) }, kept) { times[now] = was[before].time }
+        var at = 0
+        while at < times.count {
+            guard times[at] == nil else {
+                at += 1
+                continue
+            }
+            let next = times[at...].firstIndex { $0 != nil } ?? times.count
+            let to = next < times.count ? times[next]! : place.end
+            let count = Double(next - at)
+            for word in at..<next {
+                let along = Double(word - at)
+                times[word] =
+                    at == 0
+                    ? place.start + (to - place.start) * along / count
+                    : times[at - 1]! + (to - times[at - 1]!) * (along + 1) / (count + 1)
+            }
+            at = next
+        }
+        return times.map { $0! }
+    }
+}
+
 /// A song whose words are being written down. It carries on if another song is
 /// chosen.
 @MainActor @Observable final class Transcribing {
@@ -161,10 +236,55 @@ extension Document {
         guard text != lyric.text else { return }
         guard !text.isEmpty else { return remove(lyric) }
         var change = Change(lyric.id).setting(.text, text)
-        if let words = lyric.item[.words], words.count != text.split(separator: " ").count {
-            change = change.setting(.words, [Ticks]?.none)
+        if lyric.item[.words] != nil, !lyric.words.isEmpty {
+            change = change.setting(
+                .words, starts(Lyric.spread(text, over: lyric.place, was: lyric.words), from: lyric.time))
         }
         edit("Edit lyrics", [change])
+    }
+
+    private func starts(_ words: [Double], from start: Ticks) -> [Ticks] {
+        words.map { max(Ticks(0), Ticks(seconds: $0) - start) }
+    }
+
+    /// Between the lines before and after, as far as they leave it any.
+    func room(for lyric: Lyric) -> ClosedRange<Double> {
+        let place = lyric.place
+        let before = lyrics.map(\.end.seconds).filter { $0 <= place.start }.max() ?? 0
+        let after = lyrics.map(\.time.seconds).filter { $0 >= place.end }.min() ?? max(length, place.end)
+        return min(before, place.start)...max(after, place.end)
+    }
+
+    func move(_ part: Lyric.Part, of lyric: Lyric, to seconds: Double) {
+        guard part != .line else { return move(lyric, to: Ticks(seconds: seconds)) }
+        let place = lyric.place(moving: part, to: seconds, between: room(for: lyric))
+        guard place != lyric.place else { return }
+        let start = Ticks(seconds: place.start)
+        var change = Change(lyric.id).setting(.time, start).setting(.length, Ticks(seconds: place.end) - start)
+        if !place.words.isEmpty { change = change.setting(.words, starts(place.words, from: start)) }
+        let label =
+            switch part {
+            case .word: "Move a word"
+            default: "Change length of lyrics"
+            }
+        edit(label, [change])
+    }
+
+    /// A line at the playhead, to type over.
+    func addLyric() {
+        guard canEdit, let song else { return }
+        returnToNow()
+        let start = transport.position
+        let next = lyrics.map(\.time.seconds).filter { $0 > start }.min() ?? max(length, start + 0.5)
+        let place = Lyric.Place(start: start, end: max(start + 0.2, min(start + 2, next)), words: [])
+        let text = "New line"
+        let time = Ticks(seconds: start)
+        let line = Change(new: .lyric).setting(.song, song.id).setting(.text, text).setting(.time, time)
+            .setting(.length, Ticks(seconds: place.end) - time)
+            .setting(.words, starts(Lyric.spread(text, over: place, was: []), from: time))
+        edit("Add line of lyrics", [line])
+        chosenLyric = line.id
+        lyricToEdit = line.id
     }
 
     func move(_ lyric: Lyric, to time: Ticks) {
