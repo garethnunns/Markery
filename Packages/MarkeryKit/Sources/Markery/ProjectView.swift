@@ -7,6 +7,7 @@ struct ProjectView: View {
     @Bindable var document: Document
     let chooseFiles: () -> Void
     @State private var showsTimecode = false
+    @State private var showsOutputs = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -134,20 +135,11 @@ struct ProjectView: View {
                 }
         }
         ToolbarItem(placement: .primaryAction) {
-            Menu {
-                Picker("Output", selection: Bindable(transport).chosen) {
-                    Text("Mac's Output (\(transport.system?.name ?? "none"))").tag(String?.none)
-                    Divider()
-                    ForEach(transport.devices) { Text($0.name).tag(String?.some($0.name)) }
-                    if let chosen = transport.chosen, !transport.devices.contains(where: { $0.name == chosen }) {
-                        Text("\(chosen) (not connected)").tag(String?.some(chosen))
-                    }
-                }
-                .pickerStyle(.inline)
-            } label: {
-                Label(transport.device?.name ?? transport.chosen ?? "Output", systemImage: "hifispeaker.fill")
+            Button(transport.device?.name ?? transport.chosen ?? "Output", systemImage: "hifispeaker.fill") {
+                showsOutputs.toggle()
             }
-            .help("Where the sound goes")
+            .popover(isPresented: $showsOutputs, arrowEdge: .bottom) { OutputPanel(transport: transport) }
+            .help("Where the sound goes, with its delay and EQ")
         }
         ToolbarItem(placement: .primaryAction) {
             Toggle("Follow Playhead", systemImage: "arrow.right.to.line", isOn: $document.followsPlayhead)

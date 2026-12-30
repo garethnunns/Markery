@@ -16,7 +16,7 @@
 extern "C" {
 #endif
 
-enum { MK_BLOCK_FRAMES = 512, MK_MAX_TRACKS = 64, MK_MAX_OUTPUTS = 128 };
+enum { MK_BLOCK_FRAMES = 512, MK_MAX_TRACKS = 64, MK_MAX_OUTPUTS = 128, MK_BANDS = 4 };
 
 typedef struct MKEngine MKEngine;
 typedef struct MKOutput MKOutput;
@@ -48,6 +48,22 @@ void mk_set_track_output(MKEngine *_Nonnull engine, int track, int output);
 /// `startFrame`.
 /// `rate` is 0 to 3: 24, 25, 29.97 drop, 30.
 void mk_set_ltc(MKEngine *_Nonnull engine, int output, int rate, int startFrame, float level);
+
+// What's done to a pair of outputs, from 0 for the first two. LTC is never
+// touched by any of it.
+
+/// Louder or quieter, once all else is done to it.
+void mk_set_output_level(MKEngine *_Nonnull engine, int pair, float level);
+/// In samples, up to a second.
+void mk_set_output_delay(MKEngine *_Nonnull engine, int pair, int frames);
+/// Adds what the tracks play on another pair, before that one's EQ, delay and
+/// level, or -1 for none.
+void mk_set_output_source(MKEngine *_Nonnull engine, int pair, int source);
+/// Its EQ: band 0 is a low shelf, 1 and 2 are bells and 3 is a high shelf.
+/// `gain` is in dB.
+void mk_set_output_band(MKEngine *_Nonnull engine, int pair, int band, float frequency, float gain, float q);
+/// How much a band changes a frequency, in dB, to draw it.
+double mk_band_response(int sampleRate, int band, double frequency, double gain, double q, double at);
 
 typedef struct {
     /// Where the timeline is at `hostTime`, in samples.

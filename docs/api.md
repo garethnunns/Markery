@@ -41,8 +41,10 @@ Only what's allowed in the settings is offered. An assistant sees what it asks f
 | `GET /picture` | `get_picture` | A picture of the project's window, as a PNG. |  |
 | `GET /playback` | `get_playback` | Whether it's playing, where it is, and the loop. |  |
 | `POST /playback` | `set_playback` | Plays, pauses, goes somewhere, or loops part of the song. They can be done together. | `song`, `playing`, `time`, `timecode`, `loopStart`, `loopEnd`, `loop` |
+| `GET /outputs` | `get_outputs` | The pairs of outputs of the device it plays on, and how each is set up. |  |
 | `GET /commands` | `get_commands` | What's in the Markers, View and Playback menus, for run_command. |  |
 | `POST /commands` | `run_command` | Does what a menu item does, in the project's window. | `name` |
+| `POST /outputs` | `set_output` | Sets up a pair of outputs, on this Mac. What's left out stays as it is. | `output`, `name`, `gain`, `muted`, `delay`, `alsoPlays`, `eq` |
 | `POST /projects` | `open_project` | Opens a project. | `path` |
 | `POST /markers` | `add_markers` | Adds markers to a song, as one step to undo. | `song`, `markers` |
 | `PATCH /markers` | `change_markers` | Changes markers. What's left out stays as it is. | `markers` |

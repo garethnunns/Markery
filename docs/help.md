@@ -186,6 +186,17 @@ The project in front goes to the song that has that time, by the time it starts 
 
 What you're following isn't sent as well: while you follow MTC, Markery sends no MTC.
 
+## Outputs
+
+Click the speaker in the toolbar to choose what Markery plays on. Each pair of outputs there has:
+
+- A name, such as PA, which is shown wherever you choose an output.
+- **Also play**, for another pair's music as well as its own. Delay speakers can have what the PA has, with their own level and delay.
+- Its level and a delay of up to a second. The distance beside it is how far sound goes in that time.
+- A four-band EQ.
+
+These are kept on this Mac for each device, not in the project, as they go with the room. Timecode isn't changed by any of them, so a delay moves the music later but not the LTC.
+
 ## MIDI and OSC cues
 
 Markers and sections can set off cues in other programs as the song plays, by MIDI or OSC.

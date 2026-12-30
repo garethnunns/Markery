@@ -58,10 +58,12 @@ import Observation
     /// What to send as it plays, in order of time.
     @ObservationIgnored var cues: [TimedCue] = [] { didSet { if cues != oldValue { sendTimecode() } } }
     private let out: TimecodeOut
+    private let outputs: Outputs
 
-    init(out: TimecodeOut = .shared) {
-        self.out = out
+    init(out: TimecodeOut = .shared, outputs: Outputs = .shared) {
+        (self.out, self.outputs) = (out, outputs)
         out.add(self)
+        outputs.add(self)
         refreshDevices()
     }
 
@@ -135,6 +137,7 @@ import Observation
                 self.tracks = tracks
                 length = player.map { Double($0.length) / Double($0.sampleRate) } ?? 0
                 if tracks.isEmpty { problem = "None of this song's files can be played." }
+                setUpOutputs()
                 setMix()
                 sendTimecode()
                 setLoop(after: nil)
@@ -176,6 +179,12 @@ import Observation
         // Not played at all if the device hasn't got the output, rather than
         // turning up somewhere it wasn't sent.
         player.setOutput(stem.output < source.device?.outputs ?? 0 ? stem.output : nil, track: track)
+    }
+
+    /// Their level, delay and EQ.
+    func setUpOutputs() {
+        guard let player, let device = source.device else { return }
+        for pair in device.pairs { player.setUp(pair: pair, as: outputs[device.name, pair]) }
     }
 
     // MARK: Timecode

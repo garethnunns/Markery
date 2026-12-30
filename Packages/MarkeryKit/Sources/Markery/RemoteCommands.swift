@@ -1,4 +1,5 @@
 import AppKit
+import MarkeryEngine
 import MarkeryModel
 import MarkeryRemote
 
@@ -332,6 +333,10 @@ extension RemoteCommand {
             return .value(document.remotePlayback)
         },
         RemoteCommand(
+            "get_outputs", "GET", "/outputs", .look,
+            "The pairs of outputs of the device it plays on, and how each is set up."
+        ) { .value(try $0.document.transport.remoteOutputs) },
+        RemoteCommand(
             "get_commands", "GET", "/commands", .look,
             "What's in the Markers, View and Playback menus, for run_command."
         ) { call in
@@ -358,6 +363,29 @@ extension RemoteCommand {
         },
 
         // Changing
+        RemoteCommand(
+            "set_output", "POST", "/outputs", .change,
+            "Sets up a pair of outputs, on this Mac. What's left out stays as it is.",
+            [
+                Parameter("output", .number, "The first of the pair, counted from 1: 1, 3, 5.", isNeeded: true),
+                Parameter("name", .text, "What it's called, such as PA."),
+                Parameter("gain", .number, "Its level: 1 is as mixed, 0.5 is half."),
+                Parameter("muted", .bool, "Whether it's silent."),
+                Parameter("delay", .number, "In milliseconds, up to 1000."),
+                Parameter("alsoPlays", .number, "The first of another pair, to play what's on that too. 0 for none."),
+                Parameter(
+                    "eq",
+                    .objects([
+                        Parameter("frequency", .number, "In Hz, from 20 to 20000.", isNeeded: true),
+                        Parameter("gain", .number, "In dB, from -18 to 18.", isNeeded: true),
+                        Parameter("q", .number, "How narrow it is, from 0.3 to 10. The shelves are best left at 0.7."),
+                    ]), "All four bands: a low shelf, two bells and a high shelf."),
+            ]
+        ) { call in
+            let transport = try call.document.transport
+            try transport.setOutput(from: call)
+            return .value(transport.remoteOutputs)
+        },
         RemoteCommand(
             "open_project", "POST", "/projects", .change, "Opens a project.",
             [Parameter("path", .text, "The full path of its .markery file.", isNeeded: true)], hasProject: false
@@ -924,5 +952,63 @@ extension RemoteHost {
             }
         }
         return menus.flatMap { inside($0.submenu!, "\($0.submenu!.title) > ") }
+    }
+}
+
+extension Transport {
+    fileprivate var remoteOutputs: Value {
+        guard let device else { return ["outputs": []] }
+        let pairs: [Value] = device.pairs.map { pair in
+            let setup = Outputs.shared[device.name, pair]
+            let bands: [Value] = setup.bands.map {
+                ["frequency": .double($0.frequency), "gain": .double($0.gain), "q": .double($0.q)]
+            }
+            return [
+                "output": (pair * 2 + 1).field, "name": .string(setup.name), "gain": .double(setup.level),
+                "muted": .bool(setup.isMuted), "delay": .double(setup.delay),
+                "alsoPlays": (setup.source.map { $0 * 2 + 1 } ?? 0).field, "eq": .array(bands),
+            ]
+        }
+        return ["device": .string(device.name), "outputs": .array(pairs)]
+    }
+
+    fileprivate func setOutput(from call: RemoteCall) throws {
+        guard let device else { throw WebProblem(409, "There's nothing to play on.") }
+        func pair(_ output: Double) throws -> Int {
+            guard let pair = device.pairs.first(where: { Double($0 * 2 + 1) == output }) else {
+                throw WebProblem(400, "\(device.name) has no pair of outputs starting at \(output.formatted()).")
+            }
+            return pair
+        }
+        func inside(_ name: String, _ value: Double, _ range: ClosedRange<Double>) throws -> Double {
+            guard range.contains(value) else {
+                throw WebProblem(400, "\(name) is from \(range.lowerBound) to \(range.upperBound).")
+            }
+            return value
+        }
+        let mine = try pair(call.need("output"))
+        var setup = Outputs.shared[device.name, mine]
+        if let name: String = try call.get("name") { setup.name = name }
+        if let gain: Double = try call.get("gain") { setup.level = try inside("gain", gain, 0...2) }
+        if let isMuted: Bool = try call.get("muted") { setup.isMuted = isMuted }
+        if let delay: Double = try call.get("delay") {
+            setup.delay = try inside("delay", delay, 0...OutputSetup.longestDelay)
+        }
+        if let other: Double = try call.get("alsoPlays") {
+            setup.source = other == 0 ? nil : try pair(other)
+            guard setup.source != mine else { throw WebProblem(400, "A pair can't also play itself.") }
+        }
+        if call.arguments["eq"] != nil {
+            let bands = try call.objects("eq").map { object in
+                let band = RemoteCall(host: call.host, arguments: object)
+                return OutputSetup.Band(
+                    frequency: try inside("frequency", band.need("frequency"), OutputSetup.frequencies),
+                    gain: try inside("gain", band.need("gain"), OutputSetup.gains),
+                    q: try inside("q", band.get("q") ?? 0.7, OutputSetup.widths))
+            }
+            guard bands.count == OutputSetup.flat.count else { throw WebProblem(400, "eq is all four bands.") }
+            setup.bands = bands
+        }
+        Outputs.shared[device.name, mine] = setup
     }
 }

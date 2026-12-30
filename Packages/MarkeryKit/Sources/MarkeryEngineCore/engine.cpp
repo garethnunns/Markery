@@ -1,5 +1,6 @@
 #include "MarkeryEngineCore.h"
 #include "ltc.hpp"
+#include "strip.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -44,6 +45,7 @@ struct MKEngine {
     std::vector<float> audio;
     std::vector<Block> blocks;
     std::vector<Track> tracks;
+    std::vector<Strip> strips;
     std::atomic<uint32_t> written{0}, read{0};
     std::atomic<uint32_t> generation{0};
 
@@ -58,6 +60,8 @@ struct MKEngine {
     uint32_t playedGeneration = 0;
     int64_t position = 0;
     LTC encoder;
+    bool hasStarted = false;
+    float before[MK_MAX_OUTPUTS][stripFrames];  // each output as it was mixed
 
     // Written by the audio thread. `sequence` is odd while it does, so a
     // reader can tell it has a position and time that belong together.
@@ -72,7 +76,13 @@ struct MKEngine {
     MKEngine(int rate, int tracks, int outputs, int ring)
         : sampleRate(rate), trackCount(tracks), outputCount(outputs), ringBlocks(uint32_t(ring)),
           blockSize(size_t(tracks) * 2 * MK_BLOCK_FRAMES), step(1.0f / (0.005f * float(rate))),
-          audio(blockSize * size_t(ring)), blocks(size_t(ring)), tracks(size_t(tracks)) {}
+          audio(blockSize * size_t(ring)), blocks(size_t(ring)), tracks(size_t(tracks)),
+          strips(size_t(outputs + 1) / 2) {
+        size_t length = 1;
+        while (length <= size_t(rate)) length *= 2;  // a second, and round it with a mask
+        for (Strip &strip : strips)
+            for (auto &line : strip.lines) line.resize(length);
+    }
 
     float *data(uint32_t index) { return audio.data() + blockSize * (index % ringBlocks); }
 
@@ -87,6 +97,7 @@ struct MKEngine {
     }
 
     void mix(float *const *outputs, int at, int frames, const float *block, int ltcOutput);
+    void finish(float *const *outputs, int frames, int ltcOutput);
 };
 
 /// Adds each track to its outputs, moving its gain and the transport's a
@@ -142,6 +153,52 @@ void MKEngine::mix(float *const *outputs, int at, int frames, const float *block
     if (from != target) transport = fade(frames - 1);
 }
 
+/// What each pair's strip does. It goes on while nothing plays, as a delay
+/// still has some to come.
+void MKEngine::finish(float *const *outputs, int frames, int ltcOutput) {
+    bool copies = false;
+    for (const Strip &strip : strips) copies = copies || strip.source.load(relaxed) >= 0;
+    for (int done = 0; done < frames; done += stripFrames) {
+        const int count = std::min(frames - done, stripFrames);
+        if (copies)
+            for (int o = 0; o < outputCount; o++)
+                std::memcpy(before[o], outputs[o] + done, size_t(count) * sizeof(float));
+        for (int p = 0; p < int(strips.size()); p++) {
+            Strip &strip = strips[size_t(p)];
+            float *sides[2];
+            for (int side = 0; side < 2; side++) {
+                const int o = p * 2 + side;
+                sides[side] = o < outputCount && o != ltcOutput ? outputs[o] + done : nullptr;
+            }
+            const int source = strip.source.load(relaxed);
+            if (source >= 0 && source != p) {
+                const float *from[2];
+                for (int side = 0; side < 2; side++) {
+                    const int o = source * 2 + side;
+                    from[side] = o < outputCount && o != ltcOutput ? before[o] : nullptr;
+                }
+                // one side alone, here or there, is in mono
+                const bool isMono = !from[0] || !from[1];
+                const bool isAlone = !sides[0] || !sides[1];
+                for (int side = 0; side < 2; side++) {
+                    if (!sides[side]) continue;
+                    for (int i = 0; i < count; i++) {
+                        if (isMono) {
+                            sides[side][i] += from[0] ? from[0][i] : from[1] ? from[1][i] : 0;
+                        } else if (isAlone) {
+                            sides[side][i] += (from[0][i] + from[1][i]) * 0.5f;
+                        } else {
+                            sides[side][i] += from[side][i];
+                        }
+                    }
+                }
+            }
+            strip.run(sides, count, sampleRate, step, !hasStarted);
+        }
+        hasStarted = true;
+    }
+}
+
 MKEngine *mk_create(int sampleRate, int tracks, int outputs, int ringBlocks) {
     if (sampleRate <= 0 || tracks < 1 || tracks > MK_MAX_TRACKS || outputs < 1 || outputs > MK_MAX_OUTPUTS ||
         ringBlocks < 2)
@@ -182,6 +239,40 @@ void mk_set_ltc(MKEngine *e, int output, int rate, int startFrame, float level) 
     e->ltc.store(
         packLTC(output < e->outputCount ? std::max(output, -1) : -1, std::clamp(rate, 0, 3), std::max(startFrame, 0)),
         relaxed);
+}
+
+static Strip *strip(MKEngine *e, int pair) {
+    return pair >= 0 && pair < int(e->strips.size()) ? &e->strips[size_t(pair)] : nullptr;
+}
+
+void mk_set_output_level(MKEngine *e, int pair, float level) {
+    if (Strip *s = strip(e, pair)) s->level.store(level, relaxed);
+}
+
+void mk_set_output_delay(MKEngine *e, int pair, int frames) {
+    if (Strip *s = strip(e, pair)) s->delay.store(std::clamp(frames, 0, e->sampleRate), relaxed);
+}
+
+// Changing this while playing jumps rather than fades.
+void mk_set_output_source(MKEngine *e, int pair, int source) {
+    if (Strip *s = strip(e, pair)) s->source.store(strip(e, source) ? source : -1, relaxed);
+}
+
+void mk_set_output_band(MKEngine *e, int pair, int band, float frequency, float gain, float q) {
+    Strip *s = strip(e, pair);
+    if (!s || band < 0 || band >= MK_BANDS) return;
+    s->bands[band].frequency.store(std::clamp(frequency, 10.0f, 24000.0f), relaxed);
+    s->bands[band].gain.store(std::clamp(gain, -24.0f, 24.0f), relaxed);
+    s->bands[band].q.store(std::clamp(q, 0.1f, 20.0f), relaxed);
+}
+
+double mk_band_response(int sampleRate, int band, double frequency, double gain, double q, double at) {
+    const Coefficients c = design(band, sampleRate, frequency, gain, q);
+    const double w = 2 * M_PI * at / sampleRate;
+    auto size = [&](double x, double y, double z) {
+        return std::hypot(x + y * std::cos(w) + z * std::cos(2 * w), y * std::sin(w) + z * std::sin(2 * w));
+    };
+    return 20 * std::log10(size(c.b0, c.b1, c.b2) / size(1, c.a1, c.a2));
 }
 
 MKStatus mk_status(MKEngine *e) {
@@ -270,6 +361,7 @@ void mk_render(MKEngine *e, float *const *outputs, int frames, uint64_t hostTime
         }
     }
     if (!shown) e->show(hostTime, false);
+    e->finish(outputs, frames, ltcOutput);
 
     float peak = e->peak.load(relaxed);
     for (int o = 0; o < e->outputCount; o++)

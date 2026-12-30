@@ -214,3 +214,28 @@ extension Value {
         #expect(text[from..<to] == whole, "docs/api.md isn't up to date")
     }
 }
+
+@MainActor @Test func outputsAreSetUpFromOutside() async throws {
+    try await withDocument { document, _ in
+        guard let device = document.transport.device else { return }  // GitHub's Macs may have none
+        let was = Outputs.shared[device.name, 0]
+        defer { Outputs.shared[device.name, 0] = was }
+        let remote = Remote(document)
+        let bands: [Value] = [100, 400, 2_500, 8_000].map { ["frequency": .double($0), "gain": -3] }
+        let set = try await remote(
+            "set_output", ["output": 1, "name": "PA", "gain": 0.5, "delay": 12.5, "eq": .array(bands)])
+        #expect(set["outputs"].list.first?["name"].text == "PA")
+        let setup = Outputs.shared[device.name, 0]
+        #expect(setup.level == 0.5 && setup.delay == 12.5 && setup.bands.allSatisfy { $0.gain == -3 && $0.q == 0.7 })
+        // the rest is left as it is
+        _ = try await remote("set_output", ["output": 1, "muted": true])
+        #expect(Outputs.shared[device.name, 0].isMuted && Outputs.shared[device.name, 0].delay == 12.5)
+        let wrong: [[String: Value]] = [
+            ["output": 2], ["output": 999], ["output": 1, "delay": 1_001], ["output": 1, "alsoPlays": 1],
+            ["output": 1, "eq": .array(Array(bands.prefix(2)))],
+        ]
+        for one in wrong { #expect(await remote.status("set_output", one) == 400) }
+        #expect(await remote.status("set_output", ["output": 1], as: .play) == 403)
+        #expect(Outputs.shared[device.name, 0].delay == 12.5)
+    }
+}

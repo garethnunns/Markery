@@ -422,7 +422,7 @@ private struct StemRow: View {
         let isThere = stem.output < outputs
         return Menu("\(stem.output + 1)-\(stem.output + 2)") {
             ForEach(Array(stride(from: 0, to: outputs, by: 2)), id: \.self) { first in
-                Button("Outputs \(first + 1)-\(first + 2)") {
+                Button(Outputs.shared.title(first / 2, of: document.transport.device)) {
                     document.set(.output, first == 0 ? nil : String(first + 1), of: stem, "Change output of")
                 }
             }

@@ -99,7 +99,7 @@ struct StemPanel: View {
         ) {
             if now == nil { Text("Mixed").tag(Int?.none) }
             ForEach(Array(stride(from: 0, to: there, by: 2)), id: \.self) { first in
-                Text("\(first + 1)-\(first + 2)").tag(Int?.some(first))
+                Text(Outputs.shared.title(first / 2, of: document.transport.device)).tag(Int?.some(first))
             }
             if let now, now >= there || now % 2 != 0 {
                 Text("\(now + 1)-\(now + 2)\(now >= there ? " (not connected)" : "")").tag(Int?.some(now))
