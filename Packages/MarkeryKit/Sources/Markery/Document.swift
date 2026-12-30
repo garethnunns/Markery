@@ -208,10 +208,12 @@ import UniformTypeIdentifiers
     @ObservationIgnored private nonisolated(unsafe) let file: ProjectFile
     /// What's being sent or read, to another program.
     enum Exchange: String, Identifiable {
-        case reaper, grandMA3, fromGrandMA3, cues, premiere, afterEffects
+        case reaper, grandMA3, grandMA3Macros, fromGrandMA3, cues, premiere, afterEffects, project
         var id: String { rawValue }
     }
     var exchange: Exchange?
+    /// The project that's being taken from.
+    @ObservationIgnored var other: ProjectFile?
     /// What's been heard in the song, before it's used.
     var finding: Finding?
     /// A stem that's being split, whichever song is chosen.
@@ -864,6 +866,7 @@ import UniformTypeIdentifiers
             if looking == nil { error = Self.say(ProjectError.readOnly) }
             return
         }
+        if let other = urls.first(where: Self.isProject) { return offer(project: other) }
         let sheets = urls.filter { Self.isSheet($0) }
         guard sheets.isEmpty else { return offer(sheets: sheets, to: song) }
         isScanning = true
@@ -1001,6 +1004,20 @@ import UniformTypeIdentifiers
 
     /// Does an import, then says what it added, or nil if it couldn't.
     func perform(_ plan: ImportPlan, then: @escaping @MainActor (Edit?) -> Void) {
+        importing(
+            { file, list, progress in
+                let ready = plan.normalises ? try await Self.normalised(plan) : plan
+                return try file.perform(ready, into: list, progress: progress)
+            }, then: then)
+    }
+
+    /// Has something added away from the main thread, with the project to
+    /// itself. `work` is given the list new tracks go in, and says how many
+    /// files are done.
+    func importing(
+        _ work: @escaping @Sendable (ProjectFile, String?, @Sendable (Int) throws -> Void) async throws -> Edit?,
+        then: @escaping @MainActor (Edit?) -> Void
+    ) {
         guard !isImporting else { return }
         imported = 0
         let list = currentList?.id
@@ -1009,15 +1026,14 @@ import UniformTypeIdentifiers
             nonisolated(unsafe) let file = file
             let finished = { @MainActor @Sendable (done: Int) in if self.imported != nil { self.imported = done } }
             let work = Task.detached { () -> Result<Edit?, Error> in
-                let ready: ImportPlan
-                do { ready = plan.normalises ? try await Self.normalised(plan) : plan } catch { return .failure(error) }
-                return Result {
+                do {
                     try file.introduce(as: person)
-                    return try file.perform(ready, into: list) { done in
+                    let edit = try await work(file, list) { done in
                         try Task.checkCancellation()
                         Task { await finished(done) }
                     }
-                }
+                    return .success(edit)
+                } catch { return .failure(error) }
             }
             let result = await work.cancellable()
             imported = nil

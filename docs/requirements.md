@@ -89,6 +89,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | NDI output, for other computers and screens on the network to show, with what's on it arranged and saved as the window's layouts are | Wanted, with no version yet. NDI's own library isn't open source, so whether it can be used beside the AGPL has to be checked first. |
 | Control it by REST, from the same Mac or other computers | Done: [remote control](api.md). Other computers are let in separately, and a password is optional: with one, playback can stay open while changes need it. |
 | Control it by MIDI and OSC | Done: playing, moving around and adding markers. MIDI buttons are learnt, and OSC has set addresses. Off until it's turned on, and OSC from the network is a choice of its own, as it has no password. |
+| Macros in grandMA3 that control Markery by OSC, starting at a number you choose, and the line they need in its OSC settings if you want it | Done, with the next version of MAson. A macro of somebody else's is never replaced. |
 | Control it by sACN and Art-Net | Done, but not tried with a console: each thing it can do has a channel, in a fixed order from the first one you choose. It doesn't answer Art-Net's own search for devices, so a console sends to all, or to this Mac's address. |
 | An MCP server, so AI assistants can read and mark up a project, with the same commands as REST | Done |
 | All changes kept, with who made them and when, media included | Done. They can be looked through, with the project shown as it was, and gone back to: all of it, one track, or one change. |
@@ -104,6 +105,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | --- | --- | --- | --- | --- |
 | Reaper | ✓ | ✓ | ✓ | `.RPP` both ways (tracks, tempo, markers and regions), and reading the markers of an open project through its web interface, are done. The rest of the link is 0.5. |
 | grandMA3 | ✓ | ✓ | ✓ | Sending tracks through [MAson](https://github.com/garethnunns/MAson) and reading its timecodes back as tracks are done. The live link is 0.5. |
+| Another Markery project | ✓ | | | Done: whole tracks, or their markers, sections, beat grid, lyrics or notes into a track that's there, or only lanes |
 | CSV and TSV | ✓ | ✓ | | Done, laid out as Reaper's |
 | Premiere, After Effects | | ✓ | | Done, and tried in Premiere and After Effects 2027 with made-up tracks. A lane is a null in After Effects, with a slider for expressions to follow, and a clear clip on its own video track in Premiere. Run again, After Effects' script changes what's there. The tests run After Effects' script against a stand-in, so a change to either is tried in the real one too. |
 | Any DAW, as stems | ✓ | ✓ | | Done: a WAV for each, all starting where the track does |
@@ -143,8 +145,6 @@ None has a version yet, but nothing built before then should rule them out.
 - Managing share links: only some tracks or lists, with a password
 - Limiting people to some tracks or lists
 - grandMA3's encoders and faders on a page laid out for it
-- Add macros to grandMA3 that control Markery by OSC (play, stop, the next track), and, if you choose to, the line they need in its In & Out menu's OSC settings
-- Importing another Markery project, or parts of it: only some of its tracks, or a track's markers, sections, beat grid or lanes
 - Turning down Spotify, or whatever else is playing, when playback starts
 
 ## Decided

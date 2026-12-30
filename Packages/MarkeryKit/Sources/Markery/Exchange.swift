@@ -202,4 +202,5 @@ extension ProjectWindow {
     @objc func importFromReaper(_ sender: Any?) { project.exchange = .reaper }
     @objc func importFromGrandMA3(_ sender: Any?) { project.exchange = .fromGrandMA3 }
     @objc func sendToGrandMA3(_ sender: Any?) { project.exchange = .grandMA3 }
+    @objc func addGrandMA3Macros(_ sender: Any?) { project.exchange = .grandMA3Macros }
 }

@@ -160,3 +160,54 @@ private func longer(_ url: URL) throws {
         #expect(again != folder, "nothing that's there is replaced")
     }
 }
+
+@MainActor @Test func anotherProjectGivesWhatsAsked() async throws {
+    try await withDocument { document, songs in
+        let folder = songs.deletingLastPathComponent()
+        let other = try ProjectFile.create(
+            at: folder.appending(path: "Last year.markery"), name: "Last year", person: "bob",
+            memory: folder.appending(path: "elsewhere"))
+        try other.perform(
+            "Fill",
+            [
+                Change(new: .lane, id: "lx").setting(.name, "Lighting").setting(.order, "1"),
+                Change(new: .lane, id: "spare").setting(.name, "Spare").setting(.order, "2"),
+                Change(new: .song, id: "a").setting(.name, "Lanterns"),
+                Change(new: .song, id: "b").setting(.name, "Paper"),
+                Change(new: .marker, id: "m").setting(.song, "a").setting(.lane, "lx").setting(
+                    .time, Ticks(seconds: 1)),
+            ])
+        document.offer([other.url])
+        #expect(document.exchange == .project && document.error == nil)
+
+        // the lanes that are used are ticked until somebody says
+        var choice = ProjectImportSheet.Choice()
+        choice.songs = ["a"]
+        #expect(choice.taking(from: other.project).lanes == ["lx"])
+        choice.lanes["spare"] = true
+        choice.parts.remove(.markers)
+        #expect(choice.taking(from: other.project).lanes == ["spare"])
+        choice.parts.insert(.markers)
+
+        document.take(choice.taking(from: other.project), from: other) { #expect($0 != nil) }
+        try await wait { document.isImporting }
+        #expect(document.song?[.name] == "Lanterns" && document.markers.count == 1)
+        #expect(document.lanes.map(\.name) == ["Lighting", "Spare"] && document.hiddenLanes.isEmpty)
+        #expect(document.rows(in: document.lists[0]).count == 1)
+        document.undo()
+        #expect(document.song == nil && document.lanes.isEmpty)
+
+        document.exchange = nil
+        document.offer(project: document.url)
+        #expect(document.error == "That's this project." && document.exchange == nil)
+    }
+}
+
+@MainActor @Test func macrosSayWhatTheyWillDo() {
+    #expect(GrandMA3MacrosSheet.macros.count == ControlAction.allCases.count - ControlAction.lanes)
+    #expect(GrandMA3MacrosSheet.macros[1] == .init(name: "Markery Play", address: "/markery/play"))
+    // OSC is only opened as far as it has to be
+    #expect(GrandMA3MacrosSheet.reach(for: "127.0.0.1", now: .off) == .thisMac)
+    #expect(GrandMA3MacrosSheet.reach(for: "127.0.0.1", now: .network) == nil)
+    #expect(GrandMA3MacrosSheet.reach(for: "10.0.0.5", now: .thisMac) == .network)
+}

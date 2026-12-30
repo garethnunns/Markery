@@ -1,0 +1,313 @@
+import Foundation
+
+/// What to take from another project.
+public struct Taking: Equatable, Sendable {
+    public enum Part: CaseIterable, Sendable { case stems, markers, sections, tempo, lyrics, notes }
+
+    public struct Song: Equatable, Sendable {
+        /// Its id in the other project.
+        public var id: String
+        /// One here to put its parts in, or nil to add it. Stems only come
+        /// with one that's added.
+        public var into: String?
+
+        public init(_ id: String, into: String? = nil) { (self.id, self.into) = (id, into) }
+    }
+
+    public var songs: [Song]
+    public var parts: Set<Part>
+    /// Ids in the other project. They come with the songs' markers in them, or
+    /// on their own.
+    public var lanes: Set<String>
+    /// Takes away what a song that's there has of the same first: its markers
+    /// in these lanes, its sections. It has one beat grid, so that always goes.
+    public var replaces: Bool
+
+    public init(
+        songs: [Song], parts: Set<Part> = Set(Part.allCases), lanes: Set<String> = [], replaces: Bool = false
+    ) {
+        (self.songs, self.parts, self.lanes, self.replaces) = (songs, parts, lanes, replaces)
+    }
+}
+
+extension Project {
+    /// The songs in the order of the lists, then those in none.
+    public var songsInOrder: [Item] {
+        let listed = all(.list).sorted(by: .order).flatMap { all(.item, of: .list, $0.id).sorted(by: .order) }
+            .compactMap { $0[.song].flatMap { self[$0] } }.filter { $0.kind == .song && !$0.isRemoved }
+        var seen: Set<String> = []
+        return (listed + all(.song).sorted(by: .name)).filter { seen.insert($0.id).inserted }
+    }
+
+    /// The files a song plays, in all its versions.
+    public func media(of song: String) -> Set<String> {
+        let tracks = Set(all(.track, of: .song, song).map(\.id))
+        return Set(
+            all(.version, of: .song, song).flatMap { all(.clip, of: .version, $0.id) }
+                .filter { tracks.contains($0[.track] ?? "") }.compactMap { $0[.media] })
+    }
+}
+
+extension ProjectFile {
+    /// Takes songs, or parts of them, from another project, as one edit. The
+    /// other isn't changed. Audio that's in it is copied into this one, and
+    /// what it links to is linked. As with an import, `progress` is told how
+    /// many files are done and can throw to stop it. New songs go at the end
+    /// of `list`, if there is one.
+    @discardableResult public func perform(
+        _ wanted: Taking, from other: ProjectFile, into list: String? = nil,
+        progress: (Int) throws -> Void = { _ in }
+    ) throws -> Edit? {
+        var taker = Taker(file: self, other: other, wanted: wanted)
+        try taker.take(into: list, progress: progress)
+        let names = wanted.songs.compactMap { other.project[$0.id]?[.name] }
+        let label =
+            switch wanted.songs.count {
+            case 0: "Import lanes"
+            case 1: "Import \(names.first ?? "a track")"
+            default: "Import \(wanted.songs.count) tracks"
+            }
+        return try perform("\(label) from \(other.url.deletingPathExtension().lastPathComponent)", taker.changes)
+    }
+}
+
+/// Copies things with all their fields, the ones this version doesn't know
+/// too. What belongs to a song has a new id here, so that taking it twice
+/// doesn't undo what's been done to the first.
+private struct Taker {
+    let file: ProjectFile
+    let other: ProjectFile
+    let wanted: Taking
+    var changes: [Change] = []
+    /// The ids things have here, by their ids there.
+    private var ids: [String: String] = [:]
+    private var ours: Project { file.project }
+    private var theirs: Project { other.project }
+
+    init(file: ProjectFile, other: ProjectFile, wanted: Taking) {
+        (self.file, self.other, self.wanted) = (file, other, wanted)
+    }
+
+    mutating func take(into list: String?, progress: (Int) throws -> Void) throws {
+        takeLanes()
+        let new = wanted.songs.filter { $0.into == nil }
+        // first, as a show's sections say which songs they are
+        for song in new {
+            ids[song.id] = UUID().uuidString.lowercased()
+            for version in versions(of: song.id) { ids[version.id] = UUID().uuidString.lowercased() }
+        }
+        let rate = takeRate(for: new.map(\.id))
+        var last = list.flatMap { ours.all(.item, of: .list, $0).compactMap { $0[.order] }.max() }
+        var done = 0
+        for song in wanted.songs {
+            guard let their = theirs[song.id], their.kind == .song, !their.isRemoved else {
+                throw ProjectError.noSuchSong
+            }
+            if let into = song.into {
+                guard let own = ours[into], own.kind == .song, !own.isRemoved else { throw ProjectError.noSuchSong }
+                takeParts(of: their.id, into: into, isNew: false)
+                continue
+            }
+            let id = ids[their.id]!
+            var made = copy(their)
+            // its own might have been removed
+            if made.fields["version"] == nil {
+                made = made.setting(.version, versions(of: their.id).first.flatMap { ids[$0.id] })
+            }
+            if let start = their[.startTimecode], rate.ours != rate.theirs {
+                let time = Timecode(saved: start, rate: rate.theirs).time + Ticks(rate.ours.ticksPerFrame / 2)
+                made = made.setting(.startTimecode, Timecode(at: time, rate: rate.ours).description)
+            }
+            changes.append(made)
+            for version in versions(of: their.id) { changes.append(copy(version)) }
+            if versions(of: their.id).isEmpty {
+                let version = Change(new: .version).setting(.song, id).setting(.name, "1")
+                    .setting(.order, Order.start(0))
+                changes += [version, Change(id).setting(.version, version.id)]
+            }
+            if let list {
+                last = Order.between(last, nil)
+                changes.append(Change(new: .item).setting(.list, list).setting(.song, id).setting(.order, last))
+            }
+            if wanted.parts.contains(.stems) { try takeStems(of: their.id, &done, progress) }
+            takeParts(of: their.id, into: id, isNew: true)
+        }
+        try progress(done)
+    }
+
+    /// Without its stems, one version is as good as another.
+    private func versions(of song: String) -> [Item] {
+        let all = theirs.versions(of: song)
+        if wanted.parts.contains(.stems) { return all }
+        return all.first { $0.id == theirs[song]?[.version] }.map { [$0] } ?? Array(all.prefix(1))
+    }
+
+    /// The rates starts are written in, there and here. A project whose first
+    /// starts these are takes theirs.
+    private mutating func takeRate(for songs: [String]) -> (theirs: TimecodeRate, ours: TimecodeRate) {
+        let rate = theirs.all(.project).first?[.frameRate]
+        let about = ours.all(.project).first
+        if let own = about?[.frameRate] { return (rate ?? .fps25, own) }
+        let isFirst = !ours.all(.song).contains { $0[.startTimecode] != nil }
+        guard let rate, let about, isFirst, songs.contains(where: { theirs[$0]?[.startTimecode] != nil }) else {
+            return (rate ?? .fps25, .fps25)
+        }
+        changes.append(Change(about.id).setting(.frameRate, rate))
+        return (rate, rate)
+    }
+
+    /// All its fields, with the ids in them as they are here. One that isn't
+    /// here is left out.
+    private func copy(_ item: Item) -> Change {
+        var change = Change(ids[item.id] ?? UUID().uuidString.lowercased(), item.fields.mapValues(\.value))
+        change.fields["removed"] = nil
+        for name in ["song", "version", "track", "media", "stemType", "lane", "plays"] {
+            guard let id = change.fields[name].flatMap({ String(field: $0) }) else { continue }
+            change.fields[name] = ids[id].map { .string($0) }
+        }
+        return change
+    }
+
+    // MARK: What the project has
+
+    /// Something the whole project shares: the one that's here already, by id
+    /// or by name, or else theirs with the same id.
+    private mutating func share(_ item: Item, _ make: (Change) -> Change = { $0 }) {
+        guard ids[item.id] == nil else { return }
+        if let own = ours[item.id], !own.isRemoved, own.kind == item.kind {
+            ids[item.id] = own.id
+            return
+        }
+        let name = item[.name] ?? ""
+        let same = ours.all(item.kind!).sorted(by: .order).first {
+            ($0[.name] ?? "").localizedCaseInsensitiveCompare(name) == .orderedSame
+        }
+        ids[item.id] = same?.id ?? item.id
+        guard same == nil else { return }
+        var change = make(copy(item))
+        // it can have been here once
+        change.fields["removed"] = .null
+        changes.append(change)
+    }
+
+    private mutating func shareType(_ id: String?) {
+        guard let id, let type = theirs[id], type.kind == .stemType else { return }
+        share(type)
+    }
+
+    private mutating func takeLanes() {
+        var last = ours.all(.lane).compactMap { $0[.order] }.max()
+        for lane in theirs.all(.lane).sorted(by: .order) where wanted.lanes.contains(lane.id) {
+            shareType(lane[.stemType])
+            shareType(lane[.below])
+            let below = lane[.below].map { ids[$0] ?? $0 }
+            let count = changes.count
+            let place = Order.between(last, nil)
+            share(lane) { $0.setting(.order, place).setting(.below, below) }
+            if changes.count > count { last = place }
+        }
+    }
+
+    // MARK: What a song has
+
+    private mutating func takeStems(of song: String, _ done: inout Int, _ progress: (Int) throws -> Void) throws {
+        for track in theirs.all(.track, of: .song, song).sorted(by: .order) {
+            shareType(track[.stemType])
+            ids[track.id] = UUID().uuidString.lowercased()
+            changes.append(copy(track))
+        }
+        for version in versions(of: song) {
+            for clip in theirs.all(.clip, of: .version, version.id).sorted(by: .time) {
+                guard ids[clip[.track] ?? ""] != nil, let media = clip[.media].flatMap({ theirs[$0] }) else { continue }
+                if ids[media.id] == nil {
+                    try progress(done)
+                    ids[media.id] = try take(media)
+                    done += 1
+                }
+                changes.append(copy(clip))
+            }
+        }
+    }
+
+    /// Its id here. Two can be the same file.
+    private mutating func take(_ media: Item) throws -> String {
+        let isCopied = media[.sha256] != nil
+        let known = ours.all(.media).first {
+            guard $0[.sample] == media[.sample], $0[.size] == media[.size], media[.sample] != nil else { return false }
+            if case .found = file.find($0) { return !isCopied || $0[.sha256] != nil } else { return false }
+        }
+        takeWaveforms(of: media)
+        if let known { return known.id }
+        var fields = copy(media).fields
+        let id = UUID().uuidString.lowercased()
+        if case .found(let found) = try other.check(media) {
+            // one of theirs is named after its contents
+            let made = try isCopied ? file.copyMedia(found) : file.linkMedia(found)
+            for name in ["sha256", "path"] { fields[name] = made.fields[name] }
+        } else if let path = other.linked(media), media[.path]?.hasPrefix("/") == false {
+            // missing here too, until it's back
+            fields["path"] = .string(file.path(to: path))
+        }
+        changes.append(Change(id, fields))
+        return id
+    }
+
+    /// They can be made again, but only by somebody who has the file.
+    private func takeWaveforms(of media: Item) {
+        guard let sample = media[.sample] else { return }
+        let from = other.url.appending(path: "waveforms")
+        let to = file.url.appending(path: "waveforms")
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: from.path)) ?? []
+        for name in names where name.hasPrefix(sample) && name.hasSuffix(".peaks") {
+            try? FileManager.default.createDirectory(at: to, withIntermediateDirectories: true)
+            // it won't replace one
+            try? FileManager.default.copyItem(at: from.appending(path: name), to: to.appending(path: name))
+        }
+    }
+
+    private mutating func takeParts(of song: String, into id: String, isNew: Bool) {
+        let parts: [(Taking.Part, Kind)] = [
+            (.markers, .marker), (.sections, .section), (.tempo, .tempo), (.lyrics, .lyric), (.notes, .note),
+        ]
+        for (part, kind) in parts where wanted.parts.contains(part) {
+            var new = theirs.all(kind, of: .song, song)
+            var own = isNew ? [] : ours.all(kind, of: .song, id)
+            if kind == .marker {
+                new = new.filter { ids[$0[.lane] ?? ""] != nil }
+                let lanes = Set(wanted.lanes.compactMap { ids[$0] })
+                own = own.filter { lanes.contains($0[.lane] ?? "") }
+            }
+            if new.isEmpty { continue }
+            if wanted.replaces || kind == .tempo {
+                changes += own.map { .remove($0.id) }
+                own = []
+            } else if kind == .section {
+                changes += SongSheet.keepNumbers(of: own)
+            }
+            for item in new.sorted(by: .time) {
+                var made = copy(item)
+                made.fields["song"] = .string(id)
+                // which song it is, only with that song
+                if made.fields["plays"] == nil || made.fields["version"] == nil {
+                    made.fields["plays"] = nil
+                    made.fields["version"] = nil
+                }
+                if own.contains(where: { isSame($0, made, kind) }) { continue }
+                changes.append(made)
+            }
+        }
+    }
+
+    /// Whether one that's there is as good as the same.
+    private func isSame(_ own: Item, _ new: Change, _ kind: Kind) -> Bool {
+        let time = new.fields["time"].flatMap { Ticks(field: $0) }
+        guard abs(((own[.time] ?? Ticks(-1)) - (time ?? Ticks(-1))).value) < Ticks.perSecond / 1000 else {
+            return false
+        }
+        // there can only be one at a time
+        if kind == .section { return true }
+        return ["lane", "name", "text"].allSatisfy {
+            (own.fields[$0]?.value ?? .null) == (new.fields[$0] ?? .null)
+        }
+    }
+}

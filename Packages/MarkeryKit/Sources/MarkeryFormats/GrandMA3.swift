@@ -71,6 +71,7 @@ public struct GrandMA3: Sendable {
 
     public struct Failure: LocalizedError, Equatable {
         public var errorDescription: String?
+        public init(errorDescription: String?) { self.errorDescription = errorDescription }
     }
 
     private let base: URL
@@ -307,8 +308,8 @@ public struct GrandMA3: Sendable {
     }
     private struct Numbered: Decodable { var no: Int }
     private struct NewTrack: Decodable { var key: String }
-    private struct Ignored: Decodable { init(from decoder: Decoder) {} }
-    private struct Nothing: Encodable {}
+    struct Ignored: Decodable { init(from decoder: Decoder) {} }
+    struct Nothing: Encodable {}
     private struct NewCue: Encodable {
         var number: Double
         var name: String
@@ -337,7 +338,7 @@ public struct GrandMA3: Sendable {
 
     func get<T: Decodable>(_ path: String) async throws -> T { try await send("GET", path, Nothing?.none) }
 
-    private func send<T: Decodable, B: Encodable>(_ method: String, _ path: String, _ body: B?) async throws -> T {
+    func send<T: Decodable, B: Encodable>(_ method: String, _ path: String, _ body: B?) async throws -> T {
         var request = URLRequest(url: base.appending(path: path))
         request.httpMethod = method
         if let body {
@@ -354,6 +355,9 @@ public struct GrandMA3: Sendable {
                     "Nothing answers at \(base.host() ?? ""):\(base.port ?? 0). Is MAson running in grandMA3?")
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status != 405 else {
+            throw Failure(errorDescription: "This needs a newer version of MAson than the one in grandMA3.")
+        }
         guard (200..<300).contains(status) else {
             let said = (try? JSONDecoder().decode(Problem.self, from: data))?.error
             throw Failure(errorDescription: said ?? "MAson said no (\(status)).")

@@ -49,6 +49,7 @@ private final class MenuBar: NSMenu {
                 item("Import…", #selector(ProjectWindow.importFiles(_:)), "i"),
                 item("Add Version…", #selector(ProjectWindow.addVersion(_:))),
                 item("Import from Reaper…", #selector(ProjectWindow.importFromReaper(_:))),
+                item("Import from Another Project…", #selector(ProjectWindow.importFromProject(_:))),
                 item("Import from grandMA3…", #selector(ProjectWindow.importFromGrandMA3(_:))),
                 item("Split into Stems…", #selector(ProjectWindow.splitStem(_:))),
                 item("Split Show Record into Tracks…", #selector(ProjectWindow.splitShow(_:))),
@@ -56,6 +57,7 @@ private final class MenuBar: NSMenu {
                 .separator(),
                 export,
                 item("Send to grandMA3…", #selector(ProjectWindow.sendToGrandMA3(_:)), "g", [.command, .shift]),
+                item("Add Macros to grandMA3…", #selector(ProjectWindow.addGrandMA3Macros(_:))),
                 .separator(),
                 item("Close", #selector(NSWindow.performClose(_:)), "w"),
             ])

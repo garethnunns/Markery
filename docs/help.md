@@ -49,6 +49,18 @@ Before anything is added, you see what it will do:
 - A file with timecode on one of its channels, as recorders and OBS make, becomes two stems: the timecode, and the sound.
 - Recordings of 20 minutes or more are taken for [a whole show](#recordings-of-a-whole-show), and linked.
 
+### From another project
+
+Choose **File > Import from Another Project…** to take tracks from one of your other projects, or drop its file on the window. The other project isn't changed.
+
+1. Tick the tracks you want. Each is a new track, or choose one of this project's to put its parts in.
+2. Choose what to take: stems, markers, sections, beat grid, lyrics and notes. Stems only come with a new track.
+3. Lanes with markers in the tracks you've ticked come too. Untick one to leave its markers out, or tick another to have it empty.
+
+Markers go in the lane with the same name here, which keeps its own colour and fades. Lanes that aren't here are added. Audio that's kept in the other project is copied, and linked files are linked.
+
+A track that's here already keeps what it has, unless you turn on **Replace what's there**, and what's in both isn't added twice. It only has one beat grid, so that's replaced either way.
+
 ## Stems
 
 Each stem has a level, mute (**M**) and solo (**S**) beside its waveform.
@@ -283,6 +295,17 @@ To bring tracks in, choose **File > Import from grandMA3…** and tick the timec
 - A sequence with one cue is taken as something that's hit, so its markers have no names.
 
 A timecode goes into the track with the same name if there is one, or is a new track. You can change that before it's added.
+
+### Macros that control Markery
+
+grandMA3 can play Markery, change track and move around, from macros on the console.
+
+1. Choose **File > Add Macros to grandMA3…** and type the console's address.
+2. **Start at macro** is the number the first one goes at. If you leave it empty, they go in the first gap with room for them. A macro of yours is never replaced: if one's in the way, it says so.
+3. Leave **Set up the OSC they use** on. It adds a line called Markery to the console's OSC settings, and has Markery listen to OSC.
+4. Read what it will do, then click **Add**.
+
+Do it again if your Mac's address changes, or if you delete one. grandMA3 only sends OSC while its own network is connected, even to the same computer.
 
 ## Reaper
 

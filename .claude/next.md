@@ -19,6 +19,8 @@ To test against grandMA3, run `GrandMA3Tests` with `MASON=127.0.0.1:8089`: it ad
 
 ## Not tried yet
 
+- grandMA3's macros from a real console to a Mac: only onPC on the same one. They need the MAson with `POST /macros`, on its local `macros` branch and not released yet
+- Importing from a real project: only made-up ones
 - Lyrics on a whole track (only a minute each of three), in another language, on macOS 15, or downloading a language of Apple's for the first time in the app
 - MIDI and OSC cues into another program or a real MIDI device: only the tests have heard them.
 - The key it finds, against tracks whose key is known

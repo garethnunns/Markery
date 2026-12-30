@@ -184,3 +184,96 @@ import Testing
     }
     #expect(try await desk.plan(sheet, sections: true, styles: styles, slot: 1).number == nil)
 }
+
+private let some = ["play", "pause", "track/next"].map {
+    GrandMA3.Macro(name: "Markery \($0)", address: "/markery/\($0)")
+}
+private func existing(_ macro: GrandMA3.Macro) -> GrandMA3.Existing {
+    .init(name: macro.name, commands: [macro.command])
+}
+
+@Test func macrosGoWhereTheresRoom() {
+    let other = GrandMA3.Existing(name: "House lights", commands: ["Go+ Sequence 1"])
+    #expect(some[0].command == "SendOSC \"Markery\" \"/markery/play,i,1\"")
+    #expect(GrandMA3.plan(some, from: nil, there: [:]).new == [1: some[0], 2: some[1], 3: some[2]])
+    // the gap at 2 and 3 is too small
+    #expect(GrandMA3.plan(some, from: nil, there: [1: other, 4: other]).start == 5)
+
+    let blocked = GrandMA3.plan(some, from: 3, there: [1: other, 4: other])
+    #expect(blocked.taken == [4: "House lights"] && !blocked.isDone, "nobody's macro is replaced")
+}
+
+@Test func macrosAreAddedOnce() {
+    var there = Dictionary(uniqueKeysWithValues: some.enumerated().map { ($0 + 20, existing($1)) })
+    #expect(GrandMA3.plan(some, from: nil, there: there).isDone && GrandMA3.plan(some, from: 20, there: there).isDone)
+    #expect(GrandMA3.plan(some, from: nil, there: there).start == 20)
+
+    // renamed at the console is fine, and one that's gone comes back
+    there[20]?.name = "GO"
+    there[21] = nil
+    let again = GrandMA3.plan(some, from: nil, there: there)
+    #expect(again.start == 20 && again.new == [21: some[1]] && again.old.isEmpty && again.taken.isEmpty)
+
+    // moved along one, two do something else now
+    let moved = GrandMA3.plan(some, from: 22, there: there)
+    #expect(moved.old == [22: some[0]] && moved.new == [23: some[1], 24: some[2]] && moved.taken.isEmpty)
+}
+
+@Test func ownAddressIsOnTheWay() {
+    #expect(GrandMA3.ownAddress(towards: "127.0.0.1:8089") == "127.0.0.1")
+}
+
+/// Adds macros and a line, runs one, hears it, and takes them away again.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["MASON"] != nil)) func macrosGoToGrandMA3() async throws {
+    let desk = try GrandMA3(address: ProcessInfo.processInfo.environment["MASON"]!)
+    struct Lines: Decodable {
+        struct Line: Decodable {
+            var no: Int
+            var name: String?
+        }
+        var lines: [Line]
+    }
+    let before: Lines = try await desk.get("inout/osc")
+    try #require(!before.lines.contains { $0.name == "Markery" }, "there's a real one here")
+
+    let to = GrandMA3.Destination(host: "127.0.0.1", port: 18_643)
+    let plan = try await desk.plan(some, from: 9_200, to: to)
+    #expect(plan.new.count == 3 && plan.line == .add && plan.taken.isEmpty)
+    let ear = socket(AF_INET, SOCK_DGRAM, 0)
+    defer { close(ear) }
+    var own = sockaddr_in()
+    (own.sin_family, own.sin_port) = (sa_family_t(AF_INET), in_port_t(18_643).bigEndian)
+    var wait = timeval(tv_sec: 3, tv_usec: 0)
+    setsockopt(ear, SOL_SOCKET, SO_RCVTIMEO, &wait, socklen_t(MemoryLayout<timeval>.size))
+    let isBound = withUnsafePointer(to: &own) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+            bind(ear, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0
+        }
+    }
+    #expect(isBound)
+
+    var failure: (any Error)?
+    do {
+        try await desk.send(plan)
+        #expect(try await desk.plan(some, from: nil, to: to).isDone, "and again does nothing")
+        let _: GrandMA3.Ignored = try await desk.send("POST", "macros/9202/go", GrandMA3.Nothing?.none)
+        var bytes = [UInt8](repeating: 0, count: 200)
+        let count = recv(ear, &bytes, bytes.count, 0)
+        #expect(
+            count > 0 && String(decoding: bytes.prefix(max(0, count)), as: UTF8.self).hasPrefix("/markery/track/next"))
+        // a change of port, and one that does something else
+        let moved = try await desk.plan(some, from: 9_201, to: .init(host: "127.0.0.1", port: 18_644))
+        #expect(moved.old.count == 2 && moved.new.count == 1)
+        try await desk.send(moved)
+        #expect(try await desk.plan(some, from: 9_201, to: moved.destination).isDone)
+    } catch { failure = error }
+    for no in 9_200...9_203 {
+        let _: GrandMA3.Ignored? = try? await desk.send(
+            "DELETE", "show/DataPools/1/Macros/\(no)", GrandMA3.Nothing?.none)
+    }
+    let after: Lines = try await desk.get("inout/osc")
+    for line in after.lines where line.name == "Markery" {
+        let _: GrandMA3.Ignored = try await desk.send("DELETE", "inout/osc/\(line.no)", GrandMA3.Nothing?.none)
+    }
+    if let failure { throw failure }
+}

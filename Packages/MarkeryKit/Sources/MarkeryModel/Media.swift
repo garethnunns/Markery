@@ -82,10 +82,14 @@ extension ProjectFile {
             let copy = stored(sha256, media[.fileExtension] ?? "")
             if FileManager.default.fileExists(atPath: copy.path) { return .found(copy) }
         }
-        guard let path = media[.path] else { return .missing }
-        let file = URL(filePath: path, relativeTo: folder).standardizedFileURL
+        guard let file = linked(media) else { return .missing }
         guard let size = try? Self.size(of: file) else { return .missing }
         return size == media[.size] ? .found(file) : .changed(file)
+    }
+
+    /// Where a link goes, whether or not there's anything there.
+    func linked(_ media: Item) -> URL? {
+        media[.path].map { URL(filePath: $0, relativeTo: folder).standardizedFileURL }
     }
 
     /// Where a file's waveform is kept, for everyone who opens the project, even
@@ -125,9 +129,16 @@ extension ProjectFile {
 
     /// From the project's folder, so both can be moved together, or the whole
     /// path for a file on another drive.
-    private func path(to file: URL) -> String {
+    func path(to file: URL) -> String {
         let file = file.standardizedFileURL
-        let volume = { (url: URL) in try? url.resourceValues(forKeys: [.volumeURLKey]).volume }
+        let volume = { (url: URL) in
+            // one that's missing is on the drive its folder is on
+            var there = url
+            while there.pathComponents.count > 1, !FileManager.default.fileExists(atPath: there.path) {
+                there.deleteLastPathComponent()
+            }
+            return try? there.resourceValues(forKeys: [.volumeURLKey]).volume
+        }
         guard volume(file) == volume(folder) else { return file.path }
         let from = folder.pathComponents
         let to = file.pathComponents

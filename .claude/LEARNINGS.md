@@ -67,6 +67,7 @@ Measured on 23 of Gareth's own Reaper projects, against the tempos and markers i
 
 ## Models for splitting stems
 
+- After the models have finished, making a FLAC of each stem and looking through it takes about 1.5 s for four minutes: 16 s for 11 of them one after another, which looked stuck at 100%. Four at once takes 4.6 s, and it has its own share of the bar.
 Read from their own pages on 29 December 2026. Copies elsewhere are often labelled MIT when the original isn't.
 
 - A FLAC of fewer than 4,608 samples, written with `AVAudioFile`, can't be opened again.
@@ -112,6 +113,7 @@ Worked out from Reaper 7.73's own files, and by opening ours in it:
 
 ## grandMA3, through MAson
 
+- A macro sends OSC with `SendOSC "Markery" "/markery/play,i,1"`: the line's name works as well as its number, and without a type and value it answers OK and sends nothing. The line needs `SendCommand` on. While grandMA3's own network interface has no link it answers `Failed`, even to 127.0.0.1. MAson's LEARNINGS.md has the rest.
 MAson's own `.claude/LEARNINGS.md` has grandMA3's quirks. What Markery has needed of it:
 
 - 0.5.0 can't add an event to a timecode track with no events yet, or rename a cue. The version after it can, and takes a sequence with its cues (`POST /sequences`), a timecode with its offset and slot (`POST /timecodes`), and a track's events as a list, so a song is about four requests: 200 cues took 0.25 s and 500 events 0.5 s on onPC 2.5.1.1.

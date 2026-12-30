@@ -152,15 +152,14 @@ extension Document {
                         whole = folder.appending(path: "part.wav")
                         try source.write(to: whole)
                     }
-                    let made = try await splitter(whole, wanted, folder) { done in Task { await progress(done) } }
+                    // the last of it is for making the files, which takes a few seconds
+                    let share = 0.95
+                    let made = try await splitter(whole, wanted, folder) { done in
+                        Task { await progress(done * share) }
+                    }
                     if !isWhole { try? FileManager.default.removeItem(at: whole) }
-                    var found: [Splitting.Part] = []
-                    for stem in made {
-                        let place = folder.appending(path: "\(title) - \(stem.stem.name).flac")
-                        let gain = try Flac.write(stem.file, to: place)
-                        try FileManager.default.removeItem(at: stem.file)
-                        guard let file = await MediaScan([place]).files.first else { throw ProjectError.mediaIsMissing }
-                        found.append(Splitting.Part(part: stem.stem, file: file, gain: gain, isEmpty: stem.isEmpty))
+                    let found = try await Self.finish(made, called: title, in: folder) { done in
+                        Task { await progress(share + done * (1 - share)) }
                     }
                     return .success(found)
                 } catch { return .failure(error) }
@@ -185,6 +184,32 @@ extension Document {
                         "\(name) couldn't be split."
                     }
             }
+        }
+    }
+
+    /// Makes each stem the file that's kept, a few at once.
+    nonisolated static func finish(
+        _ made: [SplitStem], called title: String, in folder: URL, progress: @Sendable (Double) -> Void
+    ) async throws -> [Splitting.Part] {
+        try await withThrowingTaskGroup(of: (Int, Splitting.Part).self) { group in
+            var found: [(Int, Splitting.Part)] = []
+            func next() async throws {
+                guard let one = try await group.next() else { return }
+                found.append(one)
+                progress(Double(found.count) / Double(made.count))
+            }
+            for (place, stem) in made.enumerated() {
+                if place >= 4 { try await next() }
+                group.addTask {
+                    let to = folder.appending(path: "\(title) - \(stem.stem.name).flac")
+                    let gain = try Flac.write(stem.file, to: to)
+                    try FileManager.default.removeItem(at: stem.file)
+                    guard let file = await MediaScan([to]).files.first else { throw ProjectError.mediaIsMissing }
+                    return (place, Splitting.Part(part: stem.stem, file: file, gain: gain, isEmpty: stem.isEmpty))
+                }
+            }
+            while found.count < made.count { try await next() }
+            return found.sorted { $0.0 < $1.0 }.map(\.1)
         }
     }
 
