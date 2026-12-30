@@ -149,6 +149,8 @@ It comes up from the marker, stays up for the marker's length, then goes. If the
 
 Right-click a stem and choose **Markers from Transients…** to add a marker where each sound starts, such as each kick. Slide **Sensitivity** until the lines are on the ones you want, then click **Add**.
 
+Fades can be worked out from the sound too: how fast each hit comes up, how long it holds and how it dies away. Choose **Same for All** for a drum, which gives the lane the middle one of them, or **One for Each** where they differ, such as chords. They're drawn over the stem before you add them.
+
 If the hits change pace, such as from every two beats to every beat, tick **Split by Pace** for a lane for each.
 
 ### The marker list

@@ -16,13 +16,15 @@ public struct Transients: Sendable {
 
     /// All there could be, however faint, in order.
     public let all: [Transient]
+    private let loudness: Loudness?
 
     public init(_ sound: Sound, _ part: Part = .all) throws {
         let flux = try Flux(sound)
-        self.init(sound, part == .all ? flux.all : flux.low)
+        self.init(sound, part == .all ? flux.all : flux.low, Loudness(sound, part))
     }
 
-    init(_ sound: Sound, _ flux: [Float]) {
+    init(_ sound: Sound, _ flux: [Float], _ loudness: Loudness? = nil) {
+        self.loudness = loudness
         let usual = smoothed(flux, before: 10, after: 6)
         var found: [(moment: Int, strength: Float)] = []
         for moment in flux.indices {
@@ -48,6 +50,15 @@ public struct Transients: Sendable {
             all.append(Transient(time: time, strength: Double(min(1, strength / full))))
         }
         self.all = all
+    }
+
+    /// How each of some hits comes up and dies away, given where they start, in
+    /// order. One is over by the time the next starts.
+    public func shapes(of times: [Double]) -> [HitShape] {
+        guard let loudness else { return [] }
+        return times.indices.map { place in
+            loudness.shape(from: times[place], to: place + 1 < times.count ? times[place + 1] : .infinity)
+        }
     }
 
     /// The ones to use. `sensitivity` is from 0, for only the strongest, to 1

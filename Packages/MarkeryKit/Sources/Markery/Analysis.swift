@@ -30,6 +30,34 @@ import SwiftUI
     /// The lane they'll go in, or nil for a new one.
     var lane: String?
     private(set) var times: [Double] = [] { didSet { pace() } }
+    /// How each of them comes up and dies away.
+    private(set) var shapes: [Double: HitShape] = [:]
+    enum Fading: String, CaseIterable, Identifiable {
+        case none, same, each
+        var id: String { rawValue }
+        var name: String {
+            switch self {
+            case .none: "None"
+            case .same: "Same for All"
+            case .each: "One for Each"
+            }
+        }
+    }
+    /// Whether their fades are worked out from the sound.
+    var fading = Fading(rawValue: UserDefaults.standard.string(forKey: "findsFades") ?? "") ?? .none {
+        didSet { UserDefaults.standard.set(fading.rawValue, forKey: "findsFades") }
+    }
+
+    /// What some of them will have, or nil for no fades.
+    func shapes(of times: [Double]) -> [HitShape]? {
+        let own = times.map { shapes[$0] ?? HitShape(rise: 0, hold: 0, fall: 0) }
+        switch fading {
+        case .none: return nil
+        case .same: return HitShape.middle(of: own).map { Array(repeating: $0, count: own.count) }
+        case .each: return own
+        }
+    }
+
     /// A lane for each pace they come at, rather than one for them all.
     var splitsByPace = false
     private(set) var paces: [(pace: Pace, times: [Double])] = []
@@ -40,7 +68,9 @@ import SwiftUI
     fileprivate init(_ kind: Kind) { self.kind = kind }
 
     fileprivate func choose() {
-        times = heard[part]?.chosen(sensitivity: sensitivity, gap: 0.05).map(\.time) ?? []
+        let chosen = heard[part]?.chosen(sensitivity: sensitivity, gap: 0.05).map(\.time) ?? []
+        shapes = Dictionary(zip(chosen, heard[part]?.shapes(of: chosen) ?? [])) { $1 }
+        times = chosen
     }
 
     var isTempo: Bool { if case .tempo = kind { true } else { false } }
@@ -206,10 +236,21 @@ extension Document {
         for (place, times) in groups {
             // One that's there already isn't added again.
             let there = markers.filter { $0.lane == place }.map(\.time.seconds)
-            for time in times where !there.contains(where: { abs($0 - time) < 0.01 }) {
-                new.append(
-                    Change(new: .marker).setting(.song, song.id).setting(.lane, place)
-                        .setting(.time, Ticks(seconds: time)))
+            let shapes = finding.shapes(of: times)
+            // One for them all is a new lane's own, to change in one place.
+            let isLanes = finding.fading == .same && changes.contains { $0.id == place }
+            if isLanes, let shape = shapes?.first {
+                let made = changes.firstIndex { $0.id == place }!
+                changes[made] = Self.fades(shape).setting(changes[made])
+            }
+            for (at, time) in times.enumerated() where !there.contains(where: { abs($0 - time) < 0.01 }) {
+                var marker = Change(new: .marker).setting(.song, song.id).setting(.lane, place)
+                    .setting(.time, Ticks(seconds: time))
+                if let shape = shapes?[at] {
+                    if shape.hold > 0 { marker = marker.setting(.length, Self.tidy(shape.rise + shape.hold)) }
+                    if !isLanes { marker = Self.fades(shape).setting(marker) }
+                }
+                new.append(marker)
             }
         }
         guard !new.isEmpty else { return }
@@ -217,6 +258,10 @@ extension Document {
         chosenLane = place
         chosenMarkers = Set(new.map(\.id)).intersection(markers.map(\.id))
     }
+
+    /// To a hundredth, as nobody would type any closer.
+    private static func tidy(_ seconds: Double) -> Ticks { Ticks(seconds: (seconds * 100).rounded() / 100) }
+    private static func fades(_ shape: HitShape) -> Fades { Fades(fadeIn: tidy(shape.rise), fadeOut: tidy(shape.fall)) }
 
     private func use(_ finding: Finding, for song: Item) {
         var changes: [Change] = []
@@ -339,6 +384,10 @@ struct FindingBar: View {
                 ForEach(document.lanes) { Text($0.name).tag(String?.some($0.id)) }
             }
             .fixedSize()
+            Picker("Fades", selection: $finding.fading) {
+                ForEach(Finding.Fading.allCases) { Text($0.name).tag($0) }
+            }
+            .fixedSize().help("Fades that follow how the sound comes up and dies away")
             if finding.paces.count > 1 {
                 Toggle("Split by Pace", isOn: $finding.splitsByPace).toggleStyle(.checkbox).fixedSize()
                     .help(
@@ -361,11 +410,15 @@ private struct HalfBeat: ViewModifier {
 /// Lines over a stem, where its sounds start.
 final class FoundView: TimelinePart {
     private let lines = CAShapeLayer()
+    private let shapes = CAShapeLayer()
 
     override init(_ document: Document) {
         super.init(document)
+        layer?.addSublayer(shapes)
         layer?.addSublayer(lines)
         lines.fillColor = .hex(Colours.found)
+        shapes.fillColor = .hex(Colours.found)
+        shapes.opacity = 0.3
     }
 
     /// Only to look at: the mouse goes to what's under it.
@@ -379,8 +432,23 @@ final class FoundView: TimelinePart {
 
     func refresh() {
         let path = CGMutablePath()
-        for time in document.finding?.times ?? [] {
+        let outline = CGMutablePath()
+        let times = document.finding?.times ?? []
+        let found = document.finding?.shapes(of: times)
+        let (top, bottom) = isFlipped ? (0, bounds.height) : (bounds.height, 0)
+        for (place, time) in times.enumerated() {
             let x = view.x(time)
+            if let shape = found?[place] {
+                let up = time + shape.rise
+                let corners = [time, up, up + shape.hold, up + shape.hold + shape.fall].map { view.x($0) }
+                if corners[3] >= 0, x <= bounds.width, corners[3] - x > 1 {
+                    outline.move(to: CGPoint(x: x, y: bottom))
+                    outline.addLine(to: CGPoint(x: corners[1], y: top))
+                    outline.addLine(to: CGPoint(x: corners[2], y: top))
+                    outline.addLine(to: CGPoint(x: corners[3], y: bottom))
+                    outline.closeSubpath()
+                }
+            }
             if x >= -2, x <= bounds.width + 2 {
                 path.addRect(CGRect(x: x - 0.75, y: 0, width: 1.5, height: bounds.height))
             }
@@ -388,6 +456,7 @@ final class FoundView: TimelinePart {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         lines.path = path
+        shapes.path = outline
         CATransaction.commit()
     }
 }
@@ -397,7 +466,7 @@ struct Found: View {
 
     var body: some View {
         let view = document.view
-        let _ = document.finding?.times
+        let _ = (document.finding?.times, document.finding?.fading)
         Part(place: [view.start, view.perPoint, view.length]) {
             FoundView(document)
         } update: {

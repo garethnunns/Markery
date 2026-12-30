@@ -35,7 +35,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Subsections (1.1) | Later. A section can have a number like 1.1 already. |
 | Patterns: mark something once, such as a synth line that comes round every few bars, and repeat it along the grid as far as it goes | Wanted for the first versions. Still to settle: whether changing a pattern changes it everywhere it's used. |
 | Fades in and out for markers, for a lane or one marker, snapping to beats: a snare's flash and how long it takes to go. Each is eased in and out unless it's set to linear. They're drawn on the timeline, where a marker's can be dragged. | Done, in all the exports but Reaper's, which has nowhere for them: keyframes in After Effects and Premiere, columns in a table, and the cue's times in grandMA3, so the executor has them. grandMA3 isn't told the curve. |
-| Those fades worked out from the sound when markers are made from transients: how fast each hit starts and dies away | Later |
+| Those fades worked out from the sound when markers are made from transients: how fast each hit comes up, holds and dies away, the same for the lane or one for each | Done |
 | A fade for each section, for grandMA3's main stack and Disguise | Done for grandMA3. Disguise is with the live links. |
 | Notes, for a moment or the whole song | Done |
 | A list of all the markers and sections, to search, sort, go to and change, as in Reaper's marker manager. It follows the playhead. | Done |

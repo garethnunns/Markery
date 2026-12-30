@@ -182,6 +182,33 @@ func aTempoThatRamps(_ slow: Double, _ fast: Double, _ count: Int) throws {
     #expect(found.chosen(sensitivity: 0, gap: 0).count <= found.chosen(sensitivity: 1, gap: 0).count)
 }
 
+@Test func howHitsDieAway() throws {
+    var band = Band(length: 20)
+    band.kick(1)
+    band.note(57, at: 3, for: 1.5, 0.3)
+    band.note(57, at: 6, for: 2, 0.3)
+    band.note(60, at: 8, for: 1, 0.3)
+    let found = try Transients(band.sound)
+    let shapes = found.shapes(of: [1, 3, 6, 8])
+    // a kick goes at once, and is down to a tenth in ln(10) / 18 seconds
+    #expect(shapes[0].rise == 0 && shapes[0].hold == 0 && abs(shapes[0].fall - 0.128) < 0.03, "\(shapes[0])")
+    // a note holds, then stops
+    #expect(abs(shapes[1].hold - 1.48) < 0.05 && shapes[1].fall < 0.06, "\(shapes[1])")
+    // right up to the next, if there's no gap
+    #expect(abs(shapes[2].hold + shapes[2].fall - 2) < 0.05, "\(shapes[2])")
+
+    // one that swells
+    var swell = Band(length: 6)
+    for place in 0..<Int(4 * Band.rate) {
+        let t = Double(place) / Band.rate
+        swell.samples[place + 44_100] = Float(0.5 * min(1, t) * min(1, (4 - t) / 2) * sin(2 * .pi * 220 * t))
+    }
+    let slow = try Transients(swell.sound).shapes(of: [1])[0]
+    #expect(abs(slow.rise - 0.85) < 0.05 && abs(slow.hold - 1.75) < 0.1 && abs(slow.fall - 1.2) < 0.1, "\(slow)")
+    #expect(try Transients(Band(length: 0).sound).shapes(of: [1]) == [HitShape(rise: 0, hold: 0, fall: 0)])
+    #expect(HitShape.middle(of: []) == nil)
+}
+
 @Test func keys() throws {
     #expect(Key("F#m")?.name == "F♯ minor" && Key("Bb")?.name == "B♭ major" && Key("A#m") == Key("Bbm"))
     #expect(Key("Cb")?.code == "B" && Key("H") == nil && Key("") == nil && Key("Am7") == nil)
