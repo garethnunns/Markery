@@ -93,21 +93,25 @@ struct StemPanel: View {
 
     private func outputs(of stems: [Document.Stem]) -> some View {
         let there = max(2, document.transport.device?.outputs ?? 2)
-        let now: Int? = shared(stems.map(\.output))
+        // -1 is wherever its type goes
+        let now: Int? = shared(stems.map { $0.output ?? -1 })
+        let usual = Set(stems.map(document.usualOutput))
         return Picker(
             "Output",
             selection: Binding<Int?>(
                 get: { now },
                 set: { first in
                     guard let first else { return }
-                    document.set(.output, first == 0 ? nil : String(first + 1), of: stems, "Change output of")
+                    document.set(.output, first < 0 ? nil : String(first + 1), of: stems, "Change output of")
                 })
         ) {
             if now == nil { Text("Mixed").tag(Int?.none) }
+            Text(usual.count == 1 ? usual.first! : "Where they usually go").tag(Int?.some(-1))
+            Divider()
             ForEach(Array(stride(from: 0, to: there, by: 2)), id: \.self) { first in
                 Text(Outputs.shared.title(first / 2, of: document.transport.device)).tag(Int?.some(first))
             }
-            if let now, now >= there || now % 2 != 0 {
+            if let now, now >= 0, now >= there || now % 2 != 0 {
                 Text("\(now + 1)-\(now + 2)\(now >= there ? " (not connected)" : "")").tag(Int?.some(now))
             }
         }

@@ -386,7 +386,7 @@ private struct StemRow: View {
             Name(text: stem.name, isEditing: $isRenaming) { document.rename(stem.track, to: $0) }
             Spacer(minLength: 4)
             fader.frame(width: 70).help("\(Fader.text(moving.map(Fader.gain) ?? stem.gain)) dB")
-            if outputs > 2 || stem.output > 0 { outputMenu }
+            outputMenu
             mute
         }
         .disabled(!document.canEdit)
@@ -450,7 +450,9 @@ private struct StemRow: View {
                         )
                         .onTapGesture(count: 2) { document.set(.gain, nil, of: stem, "Reset level of") }
                         .help("Double-click for 0 dB")
-                    if outputs > 2 || stem.output > 0 { outputMenu }
+                    if outputs > 2 || stem.output != nil || Routes.shared.route(for: stem.type?.id) != nil {
+                        outputMenu
+                    }
                 }
             }
         }
@@ -460,11 +462,13 @@ private struct StemRow: View {
     private var outputs: Int { document.transport.device?.outputs ?? 0 }
 
     private var outputMenu: some View {
-        let isThere = stem.output < outputs
-        return Menu("\(stem.output + 1)-\(stem.output + 2)") {
+        let isThere = stem.output.map { $0 < outputs } ?? true
+        return Menu(stem.output.map { "\($0 + 1)-\($0 + 2)" } ?? document.usualOutput(of: stem)) {
+            Button(document.usualOutput(of: stem)) { document.set(.output, nil, of: stem, "Change output of") }
+            Divider()
             ForEach(Array(stride(from: 0, to: outputs, by: 2)), id: \.self) { first in
                 Button(Outputs.shared.title(first / 2, of: document.transport.device)) {
-                    document.set(.output, first == 0 ? nil : String(first + 1), of: stem, "Change output of")
+                    document.set(.output, String(first + 1), of: stem, "Change output of")
                 }
             }
         }

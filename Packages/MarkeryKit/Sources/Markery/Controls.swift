@@ -10,6 +10,7 @@ enum ControlAction: Hashable, CaseIterable {
     case nextSong, previousSong, nextSection, previousSection, nextMarker, previousMarker
     case addMarker, addSection
     case lane(Int)
+    case muteMain, louder, quieter
 
     static let lanes = 9
     /// Consoles have these patched in this order, so new ones go at the end.
@@ -17,7 +18,7 @@ enum ControlAction: Hashable, CaseIterable {
         [
             .toggle, .play, .pause, .start, .loop, .nextSong, .previousSong, .nextSection, .previousSection,
             .nextMarker, .previousMarker, .addMarker, .addSection,
-        ] + (1...lanes).map(ControlAction.lane)
+        ] + (1...lanes).map(ControlAction.lane) + [.muteMain, .louder, .quieter]
 
     /// What it's saved as, and its OSC address after /markery/.
     var path: String {
@@ -36,6 +37,9 @@ enum ControlAction: Hashable, CaseIterable {
         case .addMarker: "marker/add"
         case .addSection: "section/add"
         case .lane(let place): "lane/\(place)"
+        case .muteMain: "volume/mute"
+        case .louder: "volume/up"
+        case .quieter: "volume/down"
         }
     }
 
@@ -55,6 +59,9 @@ enum ControlAction: Hashable, CaseIterable {
         case .addMarker: "Add Marker"
         case .addSection: "Add Section"
         case .lane(let place): "Add to Lane \(place)"
+        case .muteMain: "Mute or Unmute Main"
+        case .louder: "Main Up 1 dB"
+        case .quieter: "Main Down 1 dB"
         }
     }
 }
@@ -63,6 +70,12 @@ extension Document {
     /// `late` is how long ago it was asked for, in seconds: a marker goes where
     /// the song was then.
     func perform(_ action: ControlAction, late: Double = 0) {
+        switch action {
+        case .muteMain: return Routes.shared.isMuted.toggle()
+        case .louder: return Routes.shared.turn(by: 1)
+        case .quieter: return Routes.shared.turn(by: -1)
+        default: break
+        }
         guard song != nil else { return }
         let at = max(0, transport.position - (transport.isPlaying ? min(max(0, late), 1) : 0))
         switch action {
@@ -80,10 +93,11 @@ extension Document {
         case .addMarker: if canEdit { addMarker(at: at) }
         case .addSection: if canEdit { addSection(at: at) }
         case .lane(let place): if canEdit { addMarker(inLane: place - 1, at: at) }
+        case .muteMain, .louder, .quieter: break
         }
     }
 
-    /// Those that say where to go: /markery/song, /markery/section and
+    /// Those that say how much, or where to go: /markery/volume, /markery/song, /markery/section and
     /// /markery/time.
     func go(to place: String, _ argument: OSC.Argument) {
         switch (place, argument) {
@@ -102,6 +116,10 @@ extension Document {
             guard let found else { return }
             transport.seek(to: found.time.seconds)
             chosenSection = found.id
+        case ("volume", _):
+            if let travel = argument.number { Routes.shared.level = Fader.gain(at: min(max(0, travel), 1)) }
+        case ("volume/db", _):
+            if let level = argument.number { Routes.shared.level = pow(10, min(max(-200, level), 6) / 20) }
         case ("time", _):
             if song != nil, let seconds = argument.number { transport.seek(to: seconds) }
         default: break
@@ -146,7 +164,7 @@ extension OSC.Argument {
             defaults.set(settings.dmx.rawValue, forKey: "hearsDMX")
             defaults.set(settings.universe, forKey: "dmxUniverse")
             defaults.set(settings.address, forKey: "dmxAddress")
-            if !settings.hearsMIDI { learning = nil }
+            if !settings.hearsMIDI { (learning, learnsFader) = (nil, false) }
             listen()
         }
     }
@@ -157,6 +175,7 @@ extension OSC.Argument {
         didSet {
             waiting?.cancel()
             guard learning != nil else { return }
+            learnsFader = false
             // or one pressed much later would be taken for it
             waiting = Task {
                 try? await Task.sleep(for: .seconds(20))
@@ -164,6 +183,10 @@ extension OSC.Argument {
             }
         }
     }
+    /// The MIDI fader that has Main's level, as "control 1 7".
+    private(set) var fader: String?
+    /// Waiting for that one to be moved.
+    var learnsFader = false { didSet { if learnsFader { learning = nil } } }
     private(set) var problem: String?
     /// The last thing that came in, to see that something does.
     private(set) var last: String?
@@ -186,6 +209,7 @@ extension OSC.Argument {
         settings.address = (defaults.object(forKey: "dmxAddress") as? Int).flatMap(Self.address) ?? 1
         settings.channels = ControlAction.allCases.count
         self.settings = settings
+        fader = defaults.string(forKey: "midiFader")
         let saved = defaults.dictionary(forKey: "midiButtons") as? [String: String] ?? [:]
         buttons = Dictionary(
             uniqueKeysWithValues: ControlAction.allCases.compactMap { action in
@@ -217,6 +241,11 @@ extension OSC.Argument {
             Dictionary(uniqueKeysWithValues: buttons.map { ($0.key.path, $0.value) }), forKey: "midiButtons")
     }
 
+    func setFader(_ name: String?) {
+        fader = name
+        defaults.set(name, forKey: "midiFader")
+    }
+
     func hear(_ message: ControlReceiver.Message, late: Double = 0) {
         switch message {
         case .midi(let button):
@@ -227,6 +256,14 @@ extension OSC.Argument {
             } else if let action = buttons.first(where: { $0.value == button })?.key {
                 front()?.perform(action, late: late)
             }
+        case .fader(let name, let travel):
+            if learnsFader {
+                setFader(name)
+                learnsFader = false
+            }
+            guard name == fader else { return }
+            last = Self.name(of: name)
+            Routes.shared.level = Fader.gain(at: travel)
         case .osc(let message):
             last = message.address
             guard message.address.hasPrefix("/markery/") else { return }
@@ -308,6 +345,7 @@ struct ControlSettings: View {
                 .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             }
             Section {
+                mainLevel
                 ForEach(ControlAction.allCases, id: \.self, content: row)
             } header: {
                 HStack {
@@ -327,6 +365,28 @@ struct ControlSettings: View {
             usePort()
             useAddress()
             controls.learning = nil
+            controls.learnsFader = false
+        }
+    }
+
+    @ViewBuilder private var mainLevel: some View {
+        if controls.settings.hearsMIDI || controls.settings.osc != .off {
+            LabeledContent {
+                if controls.settings.hearsMIDI {
+                    if let fader = controls.fader, !controls.learnsFader {
+                        Text(Controls.name(of: fader))
+                        Button("Forget", systemImage: "xmark.circle.fill") { controls.setFader(nil) }
+                            .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary).help("Forget it")
+                    }
+                    Button(controls.learnsFader ? "Move a Fader…" : "Learn") { controls.learnsFader.toggle() }
+                        .controlSize(.small).accessibilityLabel("Learn Main's level")
+                }
+            } label: {
+                Text("Main's Level")
+                if controls.settings.osc != .off {
+                    Text(verbatim: "/markery/volume").font(.caption.monospaced()).textSelection(.enabled)
+                }
+            }
         }
     }
 

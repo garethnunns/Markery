@@ -204,7 +204,8 @@ extension SongSheet {
             stem.length = part.end(of: media[.length] ?? Ticks(0)) - part.time
             (stem.fileChannels, stem.side) = (part.channels, track[.side])
             stem.gain = (track[.gain] ?? 1) * (clip[.trim] ?? 1)
-            stem.isMuted = track[.muted] == true
+            // nobody wants to hear timecode
+            stem.isMuted = track[.muted] == true || track[.stemType] == StemType.timecode.id
             stem.isSolo = track[.solo] == true
             return stem
         }

@@ -67,7 +67,10 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Level, mute, solo and outputs for each stem. Option-click solos only that one, and again goes back. | Done |
 | Collapse a stem to one line, with a thin waveform and its lanes made smaller. Soloing it opens it out until it's unsoloed, which can be turned off. | Done |
 | Choose one or more stems, and an inspector with their name, type, colour, level, output and file | Done |
-| Choose the main left and right, and which stem is the timecode | Part done: by a stem's output and type |
+| Choose where Main plays, with one level and mute for it that's always in view | Done, in the toolbar, and by MIDI, OSC, HTTP and MCP |
+| Send types of stem elsewhere, above all timecode, without setting up each track | Done, for this Mac: Timecode, Click and the rest each go with Main or to outputs of their own |
+| Use several audio interfaces at once | Done, by joining them into one. Only tried with virtual ones and the Mac's speakers |
+| Set Main's level by sACN or Art-Net | Not done on purpose: a channel nobody has patched is at zero, which would silence it |
 | A router, perhaps of nodes, with EQ and delay for each output | Done, as a panel rather than nodes: a pair can also play what another does, with its own level, delay and four-band EQ |
 | Find LTC in a file, and show its offset, again after a break or a jump | Done, for stems of the Timecode type |
 | Send LTC on any output, MTC, and Art-Net over the network for other computers to follow, with a start time for each track. 24, 25, 29.97 drop and 30. | Done, but not tried with a console |
@@ -131,6 +134,7 @@ None has a version yet, but nothing built before then should rule them out.
 - Webhooks and the like, to link to Airtable and Google Sheets
 - User scripting
 - Watermarks on videos
+- An overlay on a show record saying which track it's on and the timecode, perhaps with a logo of your own, to export as a video with its audio
 - Managing share links: only some tracks or lists, with a password
 - Limiting people to some tracks or lists
 - grandMA3's encoders and faders on a page laid out for it

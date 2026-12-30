@@ -55,6 +55,7 @@ Each stem has a level, mute (**M**) and solo (**S**) beside its waveform.
 - Option-click a solo to solo only that stem. Do it again to go back.
 - While anything's soloed, it says so beside the ruler. Click that to turn it off.
 - Double-click a level to set it to 0 dB.
+- Right-click a stem and choose **Normalise** to bring its loudest moment up to 0 dB. That sets its **Trim**, in the stem's details, and leaves the level where it is. Set the trim yourself to match one track to another.
 - Click the arrow to collapse a stem to one line. Option-click it for all of them. A collapsed stem opens out while it's soloed, unless **View > Expand Stems When Soloed** is off.
 - Click a stem's name to choose it, and Command-click or Shift-click for more. **View > Show Stem Details** has which stem they are, their colour, level, outputs and file.
 - Drag a stem by its name to move it up or down. A line shows where it will land.
@@ -218,7 +219,19 @@ What you're following isn't sent as well: while you follow MTC, Markery sends no
 
 ## Outputs
 
-Click the speaker in the toolbar to choose what Markery plays on. Each pair of outputs there has:
+**Main** is the music. Its level is in the toolbar, and is the only one you need while a track plays: it stays as it is from track to track, and wherever Main goes. Click the speaker beside it to choose the device and outputs Main plays on.
+
+**Send a Stem Elsewhere** gives a type of stem its own outputs and its own level, in all your projects. Clicks can go to the band, for example, and drums to another desk. They can be on another audio interface: Markery plays on several at once, and keeps them in time with the one Main is on. If one isn't connected, Markery says so and plays the rest.
+
+A stem of timecode only plays if you send it somewhere, so that it doesn't end up in the PA. If one was imported before this and is muted, unmute it too.
+
+To send one stem somewhere, whatever its type does, use the outputs under its name or in its details.
+
+Different interfaces can take a little longer than each other to play. If two need to match exactly, set a delay on the quicker one.
+
+### Setting up outputs
+
+Each pair of outputs has:
 
 - A name, such as PA, which is shown wherever you choose an output.
 - **Also play**, for another pair's music as well as its own. Delay speakers can have what the PA has, with their own level and delay.
@@ -343,7 +356,7 @@ Click an entry to see the project as it was then. You can look round and play it
 
 Buttons on a MIDI controller, a lighting console or a tablet can work Markery. Choose **Markery > Settings…** and then **Control**. All of these are off until you turn them on there, and they work the project in front.
 
-**MIDI**: click **Learn** beside what you want a button to do, then press the button. It can be a note, a control change or a program change. Other apps on your Mac can send to **Markery Control**.
+**MIDI**: click **Learn** beside what you want a button to do, then press the button. It can be a note, a control change or a program change. For **Main's Level**, move a fader or a knob that sends a control change. Other apps on your Mac can send to **Markery Control**.
 
 **OSC**: choose whether to listen to this Mac only, or to the network too, and send to your Mac's address and the port shown. OSC has no password, so anyone on that network could send these.
 
@@ -358,13 +371,17 @@ Buttons on a MIDI controller, a lighting console or a tablet can work Markery. C
 | `/markery/marker/next`, `/markery/marker/previous` | Goes to another marker |
 | `/markery/marker/add`, `/markery/section/add` | Adds one at the playhead |
 | `/markery/lane/1` to `/markery/lane/9` | Adds a marker to that lane |
+| `/markery/volume`, with a number from 0 to 1 | Moves Main's fader there. 0.91 is 0 dB. |
+| `/markery/volume/db`, with a number up to 6 | Sets Main's level in dB |
+| `/markery/volume/up`, `/markery/volume/down` | Turns Main up or down by 1 dB |
+| `/markery/volume/mute` | Mutes Main, or unmutes it |
 | `/markery/track`, with a name or number | Goes to that track. The number is its place in the list. |
 | `/markery/section`, with a cue number or name | Goes to that section |
 | `/markery/time`, with a number of seconds | Goes there |
 
 A button that sends 1 when it's pressed and 0 when it's let go works once for each press.
 
-**Lighting console**: choose Art-Net or sACN, the universe and the first channel. Each thing Markery can do then has its own channel, shown beside it in the list. Patch 22 dimmers there on the console. Taking one past half does what it says, once, and it has to come down before it works again. Art-Net counts universes from 0 and sACN from 1. With Art-Net, set the console to broadcast, or to send to your Mac's address.
+**Lighting console**: choose Art-Net or sACN, the universe and the first channel. Each thing Markery can do then has its own channel, shown beside it in the list. Patch 25 dimmers there on the console. Taking one past half does what it says, once, and it has to come down before it works again. Art-Net counts universes from 0 and sACN from 1. With Art-Net, set the console to broadcast, or to send to your Mac's address.
 
 Art-Net and sACN have no password either. Nothing here can remove anything.
 

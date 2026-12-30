@@ -15,6 +15,13 @@ import Observation
             tellTransports()
         }
     }
+    /// The name of the device it's on, or nil for the one Main plays on.
+    var ltcDevice: String? {
+        didSet {
+            defaults.set(ltcDevice, forKey: "ltcDevice")
+            tellTransports()
+        }
+    }
     var ltcLevel: Double {
         didSet {
             defaults.set(ltcLevel, forKey: "ltcLevel")
@@ -37,6 +44,7 @@ import Observation
         self.defaults = defaults
         let output = defaults.integer(forKey: "ltcOutput")
         ltcOutput = output > 0 ? output - 1 : nil
+        ltcDevice = defaults.string(forKey: "ltcDevice")
         ltcLevel = defaults.object(forKey: "ltcLevel") as? Double ?? 0.5
         var settings = TimecodeSender.Settings()
         settings.sendsMTC = defaults.bool(forKey: "sendsMTC")
@@ -96,7 +104,7 @@ import Observation
     // MARK: Who it follows
 
     func add(_ transport: Transport) { transports.add(transport) }
-    private func tellTransports() { for transport in transports.allObjects { transport.sendLTC() } }
+    private func tellTransports() { for transport in transports.allObjects { transport.routesChanged() } }
 
     /// The last to play has the timecode, and sends its cues. One that only moves its playhead has
     /// it if no other is playing.

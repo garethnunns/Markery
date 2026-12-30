@@ -156,7 +156,13 @@ extension ThisMacsMIDI {
         for _ in 0..<100 where !heard.all.withLock({ $0.contains(.midi("program 2 5")) }) {
             try await Task.sleep(for: .milliseconds(20))
         }
+        var fader = list(0x20B1_0740)
+        MIDISendEventList(port, try #require(destination).endpoint, &fader)
+        for _ in 0..<100 where !heard.all.withLock({ $0.contains(.fader("control 2 7", 64.0 / 127)) }) {
+            try await Task.sleep(for: .milliseconds(20))
+        }
         let all = heard.all.withLock { $0 }
+        #expect(all.contains(.fader("control 2 7", 64.0 / 127)) && all.contains(.midi("control 2 7")))
         #expect(all.contains(.midi("note 1 60")) && all.contains(.midi("program 2 5")))
         #expect(!all.contains(.midi("note 1 1")), "Markery's own cues aren't buttons")
     }

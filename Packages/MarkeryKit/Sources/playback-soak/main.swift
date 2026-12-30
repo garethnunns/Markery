@@ -1,7 +1,7 @@
 // Plays made-up stems for as long as it's told, muted, while blocking the main
 // thread on purpose, and says if anything dropped out.
 //
-//   playback-soak [--minutes 1] [--stems 16] [--device <part of its name>] [--load <threads>]
+//   playback-soak [--minutes 1] [--stems 16] [--device <part of its name>] [--also <another>] [--load <threads>]
 
 import AVFAudio
 import Foundation
@@ -23,6 +23,10 @@ guard let device = devices.first(where: { $0.name.localizedCaseInsensitiveContai
     print("No output called \(wanted). There are: \(devices.map(\.name).joined(separator: ", "))")
     exit(2)
 }
+let also = option("also").flatMap { name in devices.first { $0.name.localizedCaseInsensitiveContains(name) } }
+if option("also") != nil, also == nil { print("The other device isn't there.") }
+let joined = try also.map { try JoinedDevice([device, $0], clock: device) }
+let outputs = joined?.device.outputs ?? device.outputs
 
 // A minute of each stem, as 24-bit files, gone round and round.
 let folder = FileManager.default.temporaryDirectory.appending(path: "playback-soak-\(getpid())")
@@ -50,10 +54,10 @@ for stem in 0..<stemCount {
     stems.append(url)
 }
 
-let player = try Player(stems: stems, sampleRate: device.sampleRate, outputs: device.outputs)
-let pairs = max(1, device.outputs / 2)
+let player = try Player(stems: stems, sampleRate: device.sampleRate, outputs: outputs)
+let pairs = max(1, outputs / 2)
 for stem in 0..<stemCount { player.setOutput(stem % pairs * 2, track: stem) }
-player.setLTC(output: device.outputs - 1, start: Timecode("01:00:00:00", rate: .fps25)!)
+player.setLTC(output: outputs - 1, start: Timecode("01:00:00:00", rate: .fps25)!)
 player.setLoop(0..<player.length)
 
 // Art-Net, to this Mac only, and MTC, to measure how close each frame is to
@@ -67,10 +71,12 @@ timecode.address = "127.0.0.1"
 timecode.artNetPort = arrivals.port
 sender.use(timecode)
 sender.follow(player, start: Timecode(frame: 0, rate: .fps30))
-try player.startOutput(on: device, muted: true)
+try player.startOutput(on: joined?.device ?? device, muted: true)
 Thread.sleep(forTimeInterval: 0.5)
 player.play()
-print("\(stemCount) stems and LTC on \(device.name), \(device.outputs) outputs at \(device.sampleRate) Hz, muted")
+print(
+    "\(stemCount) stems and LTC on \(joined?.device.name ?? device.name), \(outputs) outputs at \(device.sampleRate) Hz, muted"
+)
 
 for _ in 0..<load {
     Thread.detachNewThread {

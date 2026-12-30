@@ -29,7 +29,8 @@ To test against grandMA3, run `GrandMA3Tests` with `MASON=127.0.0.1:8089`: it ad
 - Panels in their own windows on a second screen, and dragging one out by hand
 - Control from a real console by sACN or Art-Net
 - EQ and delay on real speakers: only the tests have measured them
-- An interface with more than two outputs, and unplugging one while it plays
+- A real interface with more than two outputs, two real interfaces at once, and unplugging one while it plays: only virtual ones and the Mac's speakers have been joined
+- Main's level from a real MIDI fader or an OSC tablet
 - Our LTC into a console or Reaper, and reading LTC recorded off a real machine
 - Dragging files in from Finder by hand
 - Two hours of playback with the Mac sleeping part way, before 0.1

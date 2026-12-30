@@ -52,13 +52,7 @@ struct TimecodePanel: View {
             }
 
             Section("Send from this Mac") {
-                Picker("LTC", selection: $out.ltcOutput) {
-                    Text("Off").tag(Int?.none)
-                    ForEach(0..<max(outputs, (out.ltcOutput ?? -1) + 1), id: \.self) { output in
-                        Text(output < outputs ? "Output \(output + 1)" : "Output \(output + 1) (not there)")
-                            .tag(Int?.some(output))
-                    }
-                }
+                LTCPicker(transport: document.transport, out: out)
                 if let output = out.ltcOutput {
                     LabeledContent("Level") {
                         Slider(
@@ -123,12 +117,59 @@ struct TimecodePanel: View {
         }
     }
 
-    private var outputs: Int { document.transport.device?.outputs ?? 0 }
     private var canUse: Bool { Timecode(start.trimmingCharacters(in: .whitespaces), rate: document.frameRate) != nil }
     private func pair(_ output: Int) -> String { "\(output / 2 * 2 + 1)-\(output / 2 * 2 + 2)" }
 
     private func finish() {
         guard document.canEdit, start != document.startTimecode.description else { return }
         if !document.setStartTimecode(start) { start = document.startTimecode.description }
+    }
+}
+
+/// Which output LTC is on, of any device.
+private struct LTCPicker: View {
+    let transport: Transport
+    let out: TimecodeOut
+
+    private struct Place: Hashable {
+        var device: String?
+        var output: Int
+    }
+
+    var body: some View {
+        let now = out.ltcOutput.map { Place(device: out.ltcDevice, output: $0) }
+        let main = transport.device
+        let others = transport.devices.filter { $0.name != main?.name }
+        let isThere = now.map { now in
+            (now.device.map { name in transport.devices.first { $0.name == name } } ?? main)
+                .map { now.output < $0.outputs } ?? false
+        }
+        Picker(
+            "LTC",
+            selection: Binding(
+                get: { now },
+                set: { place in
+                    if out.ltcDevice != place?.device { out.ltcDevice = place?.device }
+                    out.ltcOutput = place?.output
+                })
+        ) {
+            Text("Off").tag(Place?.none)
+            if let main { outputs(of: main, as: nil) }
+            ForEach(others) { device in outputs(of: device, as: device.name) }
+            // the main one by its own name, or one that's gone
+            if let now, isThere == false || now.device == main?.name {
+                Text("\(now.device.map { "\($0) " } ?? "")\(now.output + 1)\(isThere == false ? " (not there)" : "")")
+                    .tag(Place?.some(now))
+            }
+        }
+    }
+
+    private func outputs(of device: AudioDevice, as name: String?) -> some View {
+        Section(device.name) {
+            ForEach(0..<device.outputs, id: \.self) { output in
+                Text(name == nil ? "Output \(output + 1)" : "\(device.name) \(output + 1)")
+                    .tag(Place?.some(Place(device: name, output: output)))
+            }
+        }
     }
 }

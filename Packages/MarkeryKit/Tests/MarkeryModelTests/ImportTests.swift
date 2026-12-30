@@ -87,7 +87,7 @@ func stemTypesFromNames(name: String, type: String?) {
     #expect(songs.map { $0[.name] } == ["One", "Show", "Two"])
     let tracks = show.project.all(.track, of: .song, songs[0].id).sorted(by: .order)
     #expect(tracks.map { $0[.name] } == ["Kick", "TC"])
-    #expect(tracks.map { $0[.muted] } == [nil, true])
+    #expect(tracks.map { $0[.muted] } == [nil, nil])
     #expect(show.project.all(.stemType).sorted(by: .order).map { $0[.name] } == ["Main", "Kick", "TC"])
     let clip = try #require(show.project.all(.clip, of: .track, tracks[0].id).first)
     #expect(clip[.version] == songs[0][.version])

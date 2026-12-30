@@ -54,10 +54,12 @@ Only what's allowed in the settings is offered. An assistant sees what it asks f
 | `GET /picture` | `get_picture` | A picture of the project's window, as a PNG. |  |
 | `GET /playback` | `get_playback` | Whether it's playing, where it is, and the loop. |  |
 | `POST /playback` | `set_playback` | Plays, pauses, goes somewhere, or loops part of the track. They can be done together. | `track`, `playing`, `time`, `timecode`, `loopStart`, `loopEnd`, `loop` |
-| `GET /outputs` | `get_outputs` | The pairs of outputs of the device it plays on, and how each is set up. |  |
+| `GET /outputs` | `get_outputs` | Main's level, where other stems go, and how each pair of outputs is set up. |  |
+| `POST /volume` | `set_volume` | Sets Main's level, or mutes it, whatever it's playing on. | `gain`, `db`, `muted` |
 | `GET /commands` | `get_commands` | What's in the Markers, View and Playback menus, for run_command. |  |
 | `POST /commands` | `run_command` | Does what a menu item does, in the project's window. | `name` |
-| `POST /outputs` | `set_output` | Sets up a pair of outputs, on this Mac. What's left out stays as it is. | `output`, `name`, `gain`, `muted`, `delay`, `alsoPlays`, `eq` |
+| `POST /routes` | `set_route` | Sends a type of stem, such as Timecode, to its own outputs instead of Main's. It's for this Mac, and all projects. | `stem`, `device`, `output`, `gain`, `muted`, `remove` |
+| `POST /outputs` | `set_output` | Sets up a pair of outputs, on this Mac. What's left out stays as it is. | `output`, `device`, `name`, `gain`, `muted`, `delay`, `alsoPlays`, `eq` |
 | `POST /projects` | `open_project` | Opens a project. | `path` |
 | `POST /markers` | `add_markers` | Adds markers to a track, as one step to undo. | `track`, `markers` |
 | `PATCH /markers` | `change_markers` | Changes markers. What's left out stays as it is. | `markers` |

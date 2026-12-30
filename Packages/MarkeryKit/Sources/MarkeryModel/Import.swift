@@ -459,8 +459,7 @@ extension ProjectFile {
                 order = Order.between(order, nil)
                 let track = Change(new: .track).setting(.song, id).setting(.name, stem.name).setting(.order, order)
                     .setting(.stemType, stem.stemType)
-                    // nobody wants to hear timecode
-                    .setting(.muted, stem.isMuted || stem.stemType == StemType.timecode.id ? true : nil)
+                    .setting(.muted, stem.isMuted ? true : nil)
                     .setting(.solo, stem.isSolo ? true : nil).setting(.gain, stem.gain == 1 ? nil : stem.gain)
                     .setting(.output, stem.output).setting(.side, stem.side)
                 changes.append(track)

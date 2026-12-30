@@ -51,12 +51,21 @@ extension AudioDevice {
 /// Where the sound goes, and what's done to it on the way out.
 struct OutputPanel: View {
     let transport: Transport
+    let types: [StemType]
     @Bindable var outputs = Outputs.shared
-    @State private var pair = 0
+    @Bindable var routes = Routes.shared
+    /// The one being set up, or nil for Main's.
+    @State private var device: String?
+    @State private var pair: Int?
+    @State private var showsEQ = false
+
+    private var shownDevice: AudioDevice? {
+        device.flatMap { name in transport.devices.first { $0.name == name } } ?? transport.device
+    }
 
     var body: some View {
         Form {
-            Section {
+            Section("Main") {
                 Picker("Play on", selection: Bindable(transport).chosen) {
                     Text("Mac's Output (\(transport.system?.name ?? "none"))").tag(String?.none)
                     Divider()
@@ -65,19 +74,43 @@ struct OutputPanel: View {
                         Text("\(chosen) (not connected)").tag(String?.some(chosen))
                     }
                 }
+                if let device = transport.device, device.pairs.count > 1 {
+                    Picker(
+                        "Outputs",
+                        selection: Binding(
+                            get: { routes.pair(on: device.name) }, set: { routes.setPair($0, on: device.name) })
+                    ) {
+                        ForEach(device.pairs, id: \.self) { Text(outputs.title($0, of: device)).tag($0) }
+                    }
+                }
+                LabeledContent("Level") {
+                    MainLevel(width: 200)
+                    Text("\(Fader.text(routes.level)) dB").monospacedDigit().frame(width: 60, alignment: .trailing)
+                }
             }
-            if let device = transport.device { setup(of: device) }
+            RoutesSection(transport: transport, types: types)
+            if let device = shownDevice { setup(of: device) }
         }
-        .formStyle(.grouped).frame(width: 500).fixedSize(horizontal: false, vertical: true)
-        .onChange(of: transport.device) { pair = 0 }
+        .formStyle(.grouped).frame(width: 540).fixedSize(horizontal: false, vertical: true)
+        .onChange(of: transport.device) { (device, pair) = (nil, nil) }
     }
 
     @ViewBuilder private func setup(of device: AudioDevice) -> some View {
-        let shown = min(pair, max(0, device.pairs.count - 1))
+        let shown = min(pair ?? routes.pair(on: device.name), max(0, device.pairs.count - 1))
         let setup = $outputs[device.name, shown]
-        Section {
+        Section("Set Up Outputs") {
+            if transport.devices.count > 1 {
+                Picker(
+                    "Device",
+                    selection: Binding(
+                        get: { device.name },
+                        set: { (self.device, pair) = ($0, nil) })
+                ) {
+                    ForEach(transport.devices) { Text($0.name).tag($0.name) }
+                }
+            }
             if device.pairs.count > 1 {
-                Picker("Outputs", selection: $pair) {
+                Picker("Outputs", selection: Binding(get: { shown }, set: { pair = $0 })) {
                     ForEach(device.pairs, id: \.self) { Text(outputs.title($0, of: device)).tag($0) }
                 }
             }
@@ -118,12 +151,12 @@ struct OutputPanel: View {
             .help("The distance is how far sound goes in that time")
         }
         Section {
-            EQCurve(bands: setup.wrappedValue.bands, sampleRate: device.sampleRate).frame(height: 96)
-            ForEach(Array(setup.wrappedValue.bands.indices), id: \.self) { index in
-                EQBandRow(index: index, band: setup.bands[index])
+            DisclosureGroup("EQ", isExpanded: $showsEQ) {
+                EQCurve(bands: setup.wrappedValue.bands, sampleRate: device.sampleRate).frame(height: 96)
+                ForEach(Array(setup.wrappedValue.bands.indices), id: \.self) { index in
+                    EQBandRow(index: index, band: setup.bands[index])
+                }
             }
-        } header: {
-            Text("EQ")
         } footer: {
             HStack {
                 Text("Kept on this Mac, for \(device.name). Timecode isn't changed by any of it.")

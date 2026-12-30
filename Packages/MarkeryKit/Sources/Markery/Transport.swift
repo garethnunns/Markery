@@ -9,7 +9,7 @@ import Observation
         var song: String?
         var parts: [MediaPart]
         var silence = 0.0
-        var device: AudioDevice?
+        var rig: Rig?
     }
 
     private(set) var isPlaying = false
@@ -41,12 +41,14 @@ import Observation
     /// watched, or the window would be laid out again each time.
     @ObservationIgnored private var seen = 0.0
     @ObservationIgnored private var player: Player?
-    @ObservationIgnored private var source = Source(song: nil, parts: [], device: nil)
+    @ObservationIgnored private var source = Source(song: nil, parts: [], rig: nil)
     @ObservationIgnored private var stems: [Document.Stem] = []
     @ObservationIgnored private var silence = 0.0
     /// The stems being played, in the player's order.
     @ObservationIgnored private var tracks: [String] = []
     @ObservationIgnored private var hasOutput = false
+    /// What it plays on, if that's more than one device.
+    @ObservationIgnored private var joined: JoinedDevice?
     /// Counts up, so a player that took too long to make isn't used.
     @ObservationIgnored private var loads = 0
     @ObservationIgnored private var playsWhenLoaded = false
@@ -61,15 +63,54 @@ import Observation
     @ObservationIgnored var cues: [TimedCue] = [] { didSet { if cues != oldValue { sendTimecode() } } }
     private let out: TimecodeOut
     private let outputs: Outputs
+    private let routes: Routes
 
-    init(out: TimecodeOut = .shared, outputs: Outputs = .shared) {
-        (self.out, self.outputs) = (out, outputs)
+    init(out: TimecodeOut = .shared, outputs: Outputs = .shared, routes: Routes = .shared) {
+        (self.out, self.outputs, self.routes) = (out, outputs, routes)
         out.add(self)
         outputs.add(self)
+        routes.add(self)
         refreshDevices()
     }
 
+    /// What Main plays on.
     var device: AudioDevice? { chosen.map { name in devices.first { $0.name == name } } ?? system }
+
+    /// The others that something is sent to, connected or not.
+    private var others: Set<String> {
+        var names = Set(routes.stems.values.compactMap(\.device))
+        if out.ltcOutput != nil, let device = out.ltcDevice { names.insert(device) }
+        return names.subtracting([device?.name].compactMap(\.self))
+    }
+
+    private var rig: Rig? {
+        let others = others
+        return device.map { main in
+            Rig(main: main, others: others.sorted().compactMap { name in devices.first { $0.name == name } })
+        }
+    }
+
+    /// Where a route goes, if that's connected and has those outputs.
+    func device(for route: Routes.Route) -> AudioDevice? {
+        let device = route.device.map { name in devices.first { $0.name == name } } ?? self.device
+        return device.flatMap { route.pair < $0.pairs.count ? $0 : nil }
+    }
+
+    /// Types of stem in this track that are sent to something that isn't there.
+    var lost: [(stem: String, device: String)] {
+        var seen: Set<String> = []
+        return stems.compactMap { stem in
+            guard stem.output == nil, let route = routes.route(for: stem.type?.id), device(for: route) == nil,
+                seen.insert(stem.type?.id ?? "").inserted
+            else { return nil }
+            return (stem.type?[.name] ?? stem.name, route.device ?? device?.name ?? "Its output")
+        }
+    }
+
+    func routesChanged() {
+        reload()
+        sendLTC()
+    }
 
     func close() {
         loads += 1
@@ -90,7 +131,12 @@ import Observation
         if found != devices { devices = found }
         let system = AudioDevice.system()
         if system != self.system { self.system = system }
-        let lost = isPlaying ? source.device.flatMap { was in found.contains { $0.id == was.id } ? nil : was } : nil
+        let lost =
+            isPlaying
+            ? source.rig.flatMap { rig in
+                let was = rig.main
+                return found.contains { $0.id == was.id } ? nil : was
+            } : nil
         if lost != nil { pause() }
         reload()
         if let lost { problem = "\(lost.name) was disconnected." }
@@ -100,10 +146,12 @@ import Observation
         let song = song ?? source.song
         let new = Source(
             song: stems.isEmpty && silence == 0 ? nil : song, parts: stems.compactMap(\.part), silence: silence,
-            device: device)
+            rig: rig)
         guard new != source else { return setMix() }
         // The Mac's output changing doesn't interrupt what's playing.
-        if isPlaying, new.song == source.song, new.parts == source.parts, new.silence == source.silence, chosen == nil {
+        if isPlaying, new.song == source.song, new.parts == source.parts, new.silence == source.silence, chosen == nil,
+            let was = source.rig, was.main != device, was.devices.allSatisfy(devices.contains)
+        {
             return setMix()
         }
         // another song starts from its beginning, wherever the last one was
@@ -111,11 +159,15 @@ import Observation
         // Another version of what's playing: this one carries on until it's
         // ready, so they can be compared.
         let isSwap =
-            isPlaying && player != nil && new.song == source.song && new.device == source.device
+            isPlaying && player != nil && new.song == source.song && new.rig == source.rig
             && !(new.parts.isEmpty && silence == 0)
+        // With another device to play on as well, or one fewer, it carries on
+        // after a moment.
+        let carriesOn = isPlaying && new.song == source.song && new.rig?.main == source.rig?.main
         source = new
         if !isSwap {
             letGo()
+            playsWhenLoaded = carriesOn
             resting = at
             length = 0
         }
@@ -124,7 +176,7 @@ import Observation
         let load = loads
         isLoading = false
         guard !new.parts.isEmpty || silence > 0 else { return }
-        guard let device = new.device else {
+        guard let rig = new.rig else {
             problem = "\(chosen ?? "An output") isn't connected."
             return
         }
@@ -138,13 +190,13 @@ import Observation
                     let playable = wanted.filter { Peaks.canPlay($0.part.url) }
                     if playable.isEmpty, least == 0 { return (nil, []) }
                     let player = try Player(
-                        stems: playable.map(\.part), sampleRate: device.sampleRate, outputs: device.outputs,
+                        stems: playable.map(\.part), sampleRate: rig.main.sampleRate, outputs: rig.outputs,
                         least: least)
                     return (player, playable.map(\.id))
                 }
             }.value
             guard load == loads else {
-                if case .success((let player?, _)) = result { Self.close(player) }
+                if case .success((let player?, _)) = result { Self.close(player, nil) }
                 return
             }
             isLoading = false
@@ -182,13 +234,16 @@ import Observation
         scrub = nil
         if let player {
             out.letGo(of: player)
-            Self.close(player)
+            Self.close(player, joined)
         }
-        player = nil
+        (player, joined) = (nil, nil)
     }
 
     /// Waits for the thread that's reading, so not on the main one.
-    private static func close(_ player: Player) { DispatchQueue.global().async { player.close() } }
+    private static func close(_ player: Player, _ joined: JoinedDevice?) {
+        // the device has to be there until nothing plays on it
+        DispatchQueue.global().async { withExtendedLifetime(joined) { player.close() } }
+    }
 
     // MARK: Mixing
 
@@ -201,25 +256,55 @@ import Observation
         // Timecode carries on whatever is soloed.
         let isAlone = stems.contains { $0.isSolo && !$0.isTimecode }
         let isHeard = !stem.isMuted && (stem.isTimecode || stem.isSolo || !isAlone)
-        player.setGain(isHeard ? Float(gain * stem.trim) : 0, track: track)
+        let (output, level) = place(of: stem)
+        player.setGain(isHeard ? Float(gain * stem.trim * level) : 0, track: track)
         // Not played at all if the device hasn't got the output, rather than
         // turning up somewhere it wasn't sent.
-        player.setOutput(stem.output < source.device?.outputs ?? 0 ? stem.output : nil, track: track)
+        player.setOutput(output, track: track)
+    }
+
+    /// Which of the rig's outputs a stem plays on, and what its level is
+    /// multiplied by there. Main's level isn't for ones with a place of their
+    /// own.
+    private func place(of stem: Document.Stem) -> (output: Int?, level: Double) {
+        guard let rig = source.rig else { return (nil, 0) }
+        if let own = stem.output { return (rig.output(own, of: nil), 1) }
+        if let route = routes.route(for: stem.type?.id) {
+            return (rig.output(route.pair * 2, of: route.device), route.gain)
+        }
+        if stem.isTimecode { return (nil, 0) }
+        return (rig.output(routes.pair(on: rig.main.name) * 2, of: nil), routes.isMuted ? 0 : routes.level)
     }
 
     /// Their level, delay and EQ.
     func setUpOutputs() {
-        guard let player, let device = source.device else { return }
-        for pair in device.pairs { player.setUp(pair: pair, as: outputs[device.name, pair]) }
+        guard let player, let rig = source.rig else { return }
+        for device in rig.devices {
+            // a second device with an odd number has no pairs to set up
+            guard let base = rig.base(of: device.name), base % 2 == 0 else { continue }
+            for pair in device.pairs {
+                var setup = outputs[device.name, pair]
+                setup.source = setup.source.map { $0 + base / 2 }
+                player.setUp(pair: base / 2 + pair, as: setup)
+            }
+        }
     }
 
     // MARK: Timecode
 
     /// The output's own, from what's been chosen.
     func sendLTC() {
-        let outputs = source.device?.outputs ?? 0
+        let output = out.ltcOutput.flatMap { source.rig?.output($0, of: out.ltcDevice) }
         player?.setLTC(
-            output: out.ltcOutput.flatMap { $0 < outputs ? $0 : nil }, start: start, level: Float(out.ltcLevel))
+            output: output, start: start, level: Float(out.ltcLevel))
+    }
+
+    /// Why there's no LTC, when there should be.
+    var ltcProblem: String? {
+        guard let output = out.ltcOutput, device != nil else { return nil }
+        let place = out.ltcDevice.map { name in devices.first { $0.name == name } } ?? device
+        guard let place else { return "\(out.ltcDevice ?? "An output") isn't connected, so there's no LTC." }
+        return output < place.outputs ? nil : "\(place.name) has no output \(output + 1), so there's no LTC."
     }
 
     var isSendingTimecode: Bool { player.map(out.isFollowing) ?? false }
@@ -281,13 +366,17 @@ import Observation
     func toggle() { if isPlaying { pause() } else { play() } }
 
     func play() {
-        guard let player, let device = source.device else {
+        guard let player, let rig = source.rig else {
             playsWhenLoaded = (!source.parts.isEmpty || silence > 0) && problem == nil
             return
         }
         if resting >= length { seek(to: loop?.lowerBound ?? 0) }
         if !hasOutput {
-            do { try player.startOutput(on: device) } catch {
+            do {
+                joined = rig.devices.count > 1 ? try JoinedDevice(rig.devices, clock: rig.main) : nil
+                try player.startOutput(on: joined?.device ?? rig.main)
+            } catch {
+                joined = nil
                 problem = "\(error)"
                 return
             }

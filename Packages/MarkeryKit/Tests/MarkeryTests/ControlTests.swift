@@ -33,7 +33,9 @@ import Testing
         #expect(document.song?[.name] == "One", "and stays at the first")
 
         // a channel from a console, in the order they're patched
-        #expect(ControlAction.allCases[5] == .nextSong && ControlAction.allCases.count == 22)
+        #expect(
+            ControlAction.allCases[5] == .nextSong && ControlAction.allCases.count == 25
+                && ControlAction.allCases[13] == .lane(1))
         controls.hear(.dmx(5))
         #expect(document.song?[.name] == "Three")
         controls.hear(.dmx(99))
@@ -48,6 +50,34 @@ import Testing
         send("/markery/song", .text("One"))
         #expect(document.song?[.name] == "One")
         try await wait { document.transport.isLoading }
+
+        // Main's level, however it's asked for
+        do {
+            // all in one go, as other tests use it too
+            let routes = Routes.shared
+            let was = (routes.level, routes.isMuted)
+            defer { (routes.level, routes.isMuted) = was }
+            send("/markery/volume/db", .int(-6))
+            #expect(Fader.text(routes.level) == "-6.0")
+            send("/markery/volume/up", .int(1))
+            send("/markery/volume/up", .int(0))
+            #expect(Fader.text(routes.level) == "-5.0")
+            send("/markery/volume", .float(0))
+            send("/markery/volume", .text("loud"))
+            #expect(routes.level == 0)
+            send("/markery/volume", .float(7))
+            controls.hear(.dmx(24))
+            #expect(Fader.text(routes.level) == "+5.0")
+            send("/markery/volume/mute")
+            #expect(routes.isMuted != was.1)
+            controls.hear(.fader("control 1 7", 0.5))
+            #expect(Fader.text(routes.level) == "+5.0", "not until it's learnt")
+            controls.learnsFader = true
+            controls.hear(.fader("control 1 7", 0.5))
+            controls.hear(.fader("control 1 8", 0))
+            #expect(!controls.learnsFader && abs(Fader.travel(for: routes.level) - 0.5) < 1e-9)
+            #expect(Controls(defaults).fader == "control 1 7")
+        }
 
         // sections, by number or name
         document.addSection(at: 0)

@@ -25,6 +25,9 @@ public final class ControlReceiver: Sendable {
         /// Such as "note 1 60", "control 1 20" or "program 1 5", with the
         /// channel from 1. It's said once, as it's pressed.
         case midi(String)
+        /// A control change, such as "control 1 7", and how far up it is, from 0
+        /// to 1. It's said as well as the press it may be.
+        case fader(String, Double)
         case osc(OSC.Message)
         /// A channel that has come up past half, from 0 for the first.
         case dmx(Int)
@@ -54,7 +57,7 @@ public final class ControlReceiver: Sendable {
             if settings.hearsMIDI != s.settings.hearsMIDI {
                 (s.midi, s.midiProblem) = (nil, nil)
                 if settings.hearsMIDI {
-                    s.midi = MIDIControlInput { heard(.midi($0), $1) }
+                    s.midi = MIDIControlInput { heard($0, $1) }
                     if s.midi == nil { s.midiProblem = "This Mac's MIDI isn't working." }
                 }
             }
@@ -137,7 +140,7 @@ private final class MIDIControlInput: @unchecked Sendable {
         }
     }
 
-    init?(_ heard: @escaping @Sendable (String, Double) -> Void) {
+    init?(_ heard: @escaping @Sendable (ControlReceiver.Message, Double) -> Void) {
         let hearing = Hearing()
         let read: MIDIReceiveBlock = { list, from in
             let from = UInt(bitPattern: from)
@@ -146,7 +149,11 @@ private final class MIDIControlInput: @unchecked Sendable {
                 let host = stamp == 0 ? HostClock.now : Double(stamp) * HostClock.secondsPerTick
                 for word in packet.words() where word >> 28 == 2 {
                     let pressed = hearing.press(word, from: from)
-                    if let pressed { heard(pressed, host) }
+                    if let pressed { heard(.midi(pressed), host) }
+                    if word >> 20 & 15 == 11 {
+                        let name = "control \((word >> 16 & 15) + 1) \(word >> 8 & 0x7F)"
+                        heard(.fader(name, Double(word & 0x7F) / 127), host)
+                    }
                 }
             }
         }

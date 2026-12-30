@@ -354,8 +354,34 @@ extension RemoteCommand {
         },
         RemoteCommand(
             "get_outputs", "GET", "/outputs", .read,
-            "The pairs of outputs of the device it plays on, and how each is set up."
+            "Main's level, where other stems go, and how each pair of outputs is set up."
         ) { .value(try $0.document.transport.remoteOutputs) },
+        RemoteCommand(
+            "set_volume", "POST", "/volume", .control, "Sets Main's level, or mutes it, whatever it's playing on.",
+            [
+                Parameter("gain", .number, "1 is as mixed, 0.5 is half, and 0 to 2 is all there is."),
+                Parameter("db", .number, "The same in dB, up to 6, instead of gain."),
+                Parameter("muted", .bool, "Whether it's silent."),
+            ]
+        ) { call in
+            let routes = Routes.shared
+            let transport = try call.document.transport
+            let most = Fader.gain(at: 1)
+            var level: Double?
+            if let gain: Double = try call.get("gain") {
+                guard (0...2).contains(gain) else { throw WebProblem(400, "gain is from 0 to 2.") }
+                level = min(gain, most)
+            }
+            if let db: Double = try call.get("db") {
+                guard level == nil else { throw WebProblem(400, "Say gain or db, not both.") }
+                guard db <= 6 else { throw WebProblem(400, "db is 6 at most.") }
+                level = min(pow(10, db / 20), most)
+            }
+            let isMuted: Bool? = try call.get("muted")
+            if let level { routes.level = level }
+            if let isMuted { routes.isMuted = isMuted }
+            return .value(transport.remoteOutputs)
+        },
         RemoteCommand(
             "get_commands", "GET", "/commands", .read,
             "What's in the Markers, View and Playback menus, for run_command."
@@ -384,10 +410,29 @@ extension RemoteCommand {
 
         // Changing
         RemoteCommand(
+            "set_route", "POST", "/routes", .change,
+            "Sends a type of stem, such as Timecode, to its own outputs instead of Main's. It's for this Mac, and all projects.",
+            [
+                Parameter(
+                    "stem", .text, "The type of stem, by its id or name. Main is where Main itself plays.",
+                    isNeeded: true),
+                Parameter("device", .text, "The name of a device. Without it, it's the one Main plays on."),
+                Parameter("output", .number, "The first of its pair, counted from 1: 1, 3, 5."),
+                Parameter("gain", .number, "Its level: 1 is as mixed, 0.5 is half."),
+                Parameter("muted", .bool, "Whether it's silent."),
+                Parameter("remove", .bool, "True to send it to Main again."),
+            ]
+        ) { call in
+            let document = try call.document
+            try document.setRoute(from: call)
+            return .value(document.transport.remoteOutputs)
+        },
+        RemoteCommand(
             "set_output", "POST", "/outputs", .change,
             "Sets up a pair of outputs, on this Mac. What's left out stays as it is.",
             [
                 Parameter("output", .number, "The first of the pair, counted from 1: 1, 3, 5.", isNeeded: true),
+                Parameter("device", .text, "The name of its device. Without it, it's the one Main plays on."),
                 Parameter("name", .text, "What it's called, such as PA."),
                 Parameter("gain", .number, "Its level: 1 is as mixed, 0.5 is half."),
                 Parameter("muted", .bool, "Whether it's silent."),
@@ -1011,8 +1056,28 @@ extension RemoteHost {
 
 extension Transport {
     fileprivate var remoteOutputs: Value {
-        guard let device else { return ["outputs": []] }
-        let pairs: [Value] = device.pairs.map { pair in
+        let routes = Routes.shared
+        let stems: [Value] = routes.stems.sorted { $0.key < $1.key }.map { stem, route in
+            [
+                "stem": .string(stem), "device": .string(route.device ?? device?.name ?? ""),
+                "output": (route.pair * 2 + 1).field, "gain": .double(route.level), "muted": .bool(route.isMuted),
+                "isConnected": .bool(self.device(for: route) != nil),
+            ]
+        }
+        let main: Value = [
+            "output": ((device.map { routes.pair(on: $0.name) } ?? 0) * 2 + 1).field, "gain": .double(routes.level),
+            "db": .double(20 * log10(max(routes.level, 1e-6))), "muted": .bool(routes.isMuted),
+        ]
+        var all: [String: Value] = [
+            "main": main, "routes": .array(stems), "devices": .array(devices.map { .string($0.name) }),
+            "outputs": .array(device.map(remotePairs) ?? []),
+        ]
+        if let device { all["device"] = .string(device.name) }
+        return .object(all)
+    }
+
+    private func remotePairs(of device: AudioDevice) -> [Value] {
+        device.pairs.map { pair in
             let setup = Outputs.shared[device.name, pair]
             let bands: [Value] = setup.bands.map {
                 ["frequency": .double($0.frequency), "gain": .double($0.gain), "q": .double($0.q)]
@@ -1023,11 +1088,22 @@ extension Transport {
                 "alsoPlays": (setup.source.map { $0 * 2 + 1 } ?? 0).field, "eq": .array(bands),
             ]
         }
-        return ["device": .string(device.name), "outputs": .array(pairs)]
+    }
+
+    /// The one that's asked for, or Main's.
+    fileprivate func remoteDevice(_ call: RemoteCall) throws -> AudioDevice {
+        if let name: String = try call.get("device") {
+            guard let device = devices.first(where: { $0.name == name }) else {
+                throw WebProblem(404, "There's no device called \(name).")
+            }
+            return device
+        }
+        guard let device else { throw WebProblem(409, "There's nothing to play on.") }
+        return device
     }
 
     fileprivate func setOutput(from call: RemoteCall) throws {
-        guard let device else { throw WebProblem(409, "There's nothing to play on.") }
+        let device = try remoteDevice(call)
         func pair(_ output: Double) throws -> Int {
             guard let pair = device.pairs.first(where: { Double($0 * 2 + 1) == output }) else {
                 throw WebProblem(400, "\(device.name) has no pair of outputs starting at \(output.formatted()).")
@@ -1064,5 +1140,46 @@ extension Transport {
             setup.bands = bands
         }
         Outputs.shared[device.name, mine] = setup
+    }
+}
+
+extension Document {
+    fileprivate func setRoute(from call: RemoteCall) throws {
+        let routes = Routes.shared
+        let wanted: String = try call.need("stem")
+        guard
+            let type = stemTypes.first(where: {
+                $0.id == wanted || $0.name.localizedCaseInsensitiveCompare(wanted) == .orderedSame
+            })
+        else { throw WebProblem(404, "There's no type of stem called \(wanted).") }
+        if try call.get("remove") == true {
+            routes.stems[type.id] = nil
+            return
+        }
+        let device = try transport.remoteDevice(call)
+        let pair = try call.get("output", as: Double.self).map { output in
+            guard let pair = device.pairs.first(where: { Double($0 * 2 + 1) == output }) else {
+                throw WebProblem(400, "\(device.name) has no pair of outputs starting at \(output.formatted()).")
+            }
+            return pair
+        }
+        let gain: Double? = try call.get("gain")
+        if let gain, !(0...2).contains(gain) { throw WebProblem(400, "gain is from 0 to 2.") }
+        let isMuted: Bool? = try call.get("muted")
+        if type == .main {
+            guard device == transport.device else {
+                throw WebProblem(400, "Which device Main plays on is chosen in Markery.")
+            }
+            if let pair { routes.setPair(pair, on: device.name) }
+            if let gain { routes.level = min(gain, Fader.gain(at: 1)) }
+            if let isMuted { routes.isMuted = isMuted }
+            return
+        }
+        var route = routes.stems[type.id] ?? .init()
+        if call.arguments["device"] != nil { route.device = device == transport.device ? nil : device.name }
+        if let pair { route.pair = pair }
+        if let gain { route.level = gain }
+        if let isMuted { route.isMuted = isMuted }
+        routes.stems[type.id] = route
     }
 }

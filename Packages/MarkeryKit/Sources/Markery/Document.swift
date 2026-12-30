@@ -56,8 +56,9 @@ import UniformTypeIdentifiers
         var gain: Double { track[.gain] ?? 1 }
         /// How much louder its file is made first, to match others.
         var trim: Double { clip?[.trim] ?? 1 }
-        /// The first of its pair of outputs, from 0.
-        var output: Int { max(0, (track[.output].flatMap(Int.init) ?? 1) - 1) }
+        /// The first of its own pair of outputs, from 0, on what Main plays on.
+        /// Nil goes where its type does.
+        var output: Int? { track[.output].flatMap(Int.init).map { max(0, $0 - 1) } }
     }
 
     let url: URL
@@ -311,6 +312,15 @@ import UniformTypeIdentifiers
 
     func set<T: FieldValue>(_ field: Field<T>, _ value: T?, of stems: [Stem], _ label: String) {
         edit("\(label) \(Self.name(stems))", stems.map { Change($0.id).setting(field, value) })
+    }
+
+    /// Where a stem goes if it hasn't outputs of its own.
+    func usualOutput(of stem: Stem) -> String {
+        guard let route = Routes.shared.route(for: stem.type?.id) else { return stem.isTimecode ? "Not sent" : "Main" }
+        let device = transport.device(for: route)
+        let numbers =
+            device.map { Outputs.shared.title(route.pair, of: $0) } ?? "\(route.pair * 2 + 1)-\(route.pair * 2 + 2)"
+        return route.device.map { "\($0) \(numbers)" } ?? numbers
     }
 
     static let trims = -60.0...40.0

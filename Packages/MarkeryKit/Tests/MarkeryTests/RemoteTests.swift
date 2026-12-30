@@ -41,7 +41,7 @@ private func request(_ text: String) throws -> WebRequest? {
     #expect(try status("Host: localhost\nContent-Type: application/json", "{}") == nil)
 }
 
-@MainActor private struct Remote {
+@MainActor struct Remote {
     let host: RemoteHost
 
     init(_ document: Markery.Document) {
@@ -67,7 +67,7 @@ private func request(_ text: String) throws -> WebRequest? {
 }
 
 extension Value {
-    fileprivate subscript(_ name: String) -> Value {
+    subscript(_ name: String) -> Value {
         if case .object(let fields) = self { fields[name] ?? .null } else { .null }
     }
     fileprivate var list: [Value] { if case .array(let list) = self { list } else { [] } }

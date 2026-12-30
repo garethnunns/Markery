@@ -83,8 +83,9 @@ struct ProjectView: View {
         if let problem = document.transport.problem { Notice(text: problem) }
         if let problem = TimecodeOut.shared.problem { Notice(text: problem) }
         if let problem = TimecodeOut.shared.cueProblem { Notice(text: problem) }
-        if let output = TimecodeOut.shared.ltcOutput, let device = document.transport.device, output >= device.outputs {
-            Notice(text: "\(device.name) has no output \(output + 1), so there's no LTC.")
+        if let problem = document.transport.ltcProblem { Notice(text: problem) }
+        ForEach(document.transport.lost, id: \.stem) { lost in
+            Notice(text: "\(lost.stem) goes to \(lost.device), which isn't connected or hasn't got those outputs.")
         }
     }
 
@@ -146,11 +147,14 @@ struct ProjectView: View {
                     TimecodePanel(document: document, out: .shared)
                 }
         }
+        ToolbarItem(placement: .primaryAction) { MainLevel() }
         ToolbarItem(placement: .primaryAction) {
             Button(transport.device?.name ?? transport.chosen ?? "Output", systemImage: "hifispeaker.fill") {
                 showsOutputs.toggle()
             }
-            .popover(isPresented: $showsOutputs, arrowEdge: .bottom) { OutputPanel(transport: transport) }
+            .popover(isPresented: $showsOutputs, arrowEdge: .bottom) {
+                OutputPanel(transport: transport, types: document.stemTypes)
+            }
             .help("Where the sound goes, with its delay and EQ")
         }
         ToolbarItem(placement: .primaryAction) {
