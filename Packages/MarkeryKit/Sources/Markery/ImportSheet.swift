@@ -38,6 +38,10 @@ struct ImportSheet: View {
                                 for place in songs.indices { document.plan?.songs[place].transcribes = isOn }
                             }))
                 }
+                if count > 0, let plan = Binding($document.plan) {
+                    Toggle("Normalise", isOn: plan.normalises)
+                        .help("Trims each track so its loudest moment is at 0 dB")
+                }
                 if songs.count > 1 {
                     Button("Make One Track") { document.plan?.join() }.help("Use all of these as one track's stems")
                 }

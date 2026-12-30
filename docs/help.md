@@ -45,6 +45,7 @@ Before anything is added, you see what it will do:
 - **Copy** keeps the file in the project. **Link** uses it from where it is.
 - **Starts at** is the track's timecode. It's filled in if the file says: from LTC on one of its channels, a video's timecode, or the time a recorder or DAW writes in a WAV. Leave it empty if you don't know yet.
 - **Split into stems** starts splitting the track once it's imported.
+- **Normalise** trims each track so its loudest moment is at 0 dB. A track's stems all get the same trim, worked out from its **Main** or from all of them together, so the balance between them stays as it was. Stems that Markery splits a file into get that file's trim.
 - A file with timecode on one of its channels, as recorders and OBS make, becomes two stems: the timecode, and the sound.
 - Recordings of 20 minutes or more are taken for [a whole show](#recordings-of-a-whole-show), and linked.
 

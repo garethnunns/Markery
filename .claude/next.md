@@ -13,17 +13,19 @@ What somebody carrying on needs that isn't in the code. `docs/requirements.md` i
 
 `markery.app` is registered with Cloudflare, and the trademark check is done.
 
+To try a real show record without playing it, run `RECORDING=<folder> scripts/swift test --filter aRealShowIsLinedUp` in the package. It prints only counts and times, and leaves files that are still online alone.
+
 To test against grandMA3, run `GrandMA3Tests` with `MASON=127.0.0.1:8089`: it adds its own things to the show and deletes them.
 
 ## Not tried yet
 
-- Lyrics on a whole track (only a minute each of three), in another language, on macOS 15, or fetching a language or Whisper's model for the first time in the app
+- Lyrics on a whole track (only a minute each of three), in another language, on macOS 15, or downloading a language of Apple's for the first time in the app
 - MIDI and OSC cues into another program or a real MIDI device: only the tests have heard them.
 - The key it finds, against tracks whose key is known
 - Remote control from an actual other computer: only this Mac, by its own network address
 - Control from a real MIDI controller, or OSC from another computer or tablet: only the tests have pressed anything
 - A long video, or one from a camera or phone
-- A real show record: lining up a camera with a desk's recording has only been tried with made-up ones, and so have files from a HyperDeck or OBS. A video with several audio tracks only has its first read.
+- A camera with a real show record: a desk's three files (92 minutes, one stopping early) lined up in about 30 s, and their timecode split into 19 tracks. Lining up a camera has only been tried with made-up ones, and so have files from a HyperDeck or OBS. A video with several audio tracks only has its first read.
 - Fades worked out from the sound, on real stems: only made-up ones, so what counts as holding or gone may need changing
 - Comparing real mixes: the tests only have made-up ones. It could be too quick to say something has changed, or too slow.
 - Panels in their own windows on a second screen, and dragging one out by hand

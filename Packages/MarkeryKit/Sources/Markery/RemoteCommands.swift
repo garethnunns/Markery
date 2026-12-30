@@ -628,6 +628,7 @@ extension RemoteCommand {
                 Parameter("track", .text, "A track to add them to as stems, by its id or name."),
                 Parameter("split", .bool, "Whether to split whole tracks into stems once they're in."),
                 Parameter("lyrics", .bool, "Whether to write down their lyrics too."),
+                Parameter("normalise", .bool, "Whether to trim each track so its loudest moment is at 0 dB."),
             ]
         ) { try await $0.importFiles() },
         RemoteCommand("undo", "POST", "/undo", .change, "Undoes the last change made on this Mac.") { call in
@@ -777,7 +778,8 @@ extension RemoteCall {
         let splits = try get("split") ?? false
         let transcribes = try get("lyrics") ?? false
         let edit = try await document.importNow(
-            paths.map { URL(filePath: $0) }, to: into, splits: splits, transcribes: transcribes)
+            paths.map { URL(filePath: $0) }, to: into, splits: splits, transcribes: transcribes,
+            normalises: try get("normalise") ?? false)
         let songs =
             edit.set.filter { $0.fields["kind"] == .string(Kind.song.rawValue) }.map(\.id)
             + (into.map { [$0.id] } ?? [])
@@ -894,14 +896,18 @@ extension Document {
     }
 
     /// Imports as the sheet would if nothing in it was changed.
-    fileprivate func importNow(_ urls: [URL], to song: Item?, splits: Bool, transcribes: Bool) async throws -> Edit {
+    fileprivate func importNow(
+        _ urls: [URL], to song: Item?, splits: Bool, transcribes: Bool, normalises: Bool
+    ) async throws -> Edit {
         offer(urls, to: song)
         while isScanning { try await Task.sleep(for: .milliseconds(20)) }
         try throwError()
         guard plan != nil else { throw WebProblem(409, "There's nothing there to import.") }
         if splits { for place in plan!.songs.indices { plan!.songs[place].splits = true } }
         if transcribes { for place in plan!.songs.indices { plan!.songs[place].transcribes = true } }
-        let edit = await withCheckedContinuation { done in performImport { done.resume(returning: $0) } }
+        plan!.normalises = normalises
+        let edit = await withCheckedContinuation { done in performImport(isRemote: true) { done.resume(returning: $0) }
+        }
         try throwError()
         guard let edit else { throw WebProblem(409, "Nothing was imported.") }
         return edit

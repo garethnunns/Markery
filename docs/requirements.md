@@ -25,7 +25,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Split stems: individual drums, vocals, bass, guitar, keys and synths. It's on the Mac, included in the app, with no account. Those the track hasn't got are left out. | Done, with MVSEP's 53-stem model through [markery-stems](https://github.com/garethnunns/markery-stems) |
 | Lyrics, transcribed on the Mac from the vocals or whichever stems are chosen, or pasted in and only timed | Done, with Apple's transcription on macOS 26 or later, or Whisper as a download |
 | Tick boxes when importing a track, to split it into stems and transcribe it | Done, one track after another |
-| A trim for each file, to match the loudness of tracks and stems, and normalising to 0 dB by setting it | Done |
+| A trim for each file, to match the loudness of tracks and stems, and normalising to 0 dB by setting it, for one stem or a whole track as it's imported | Done |
 | Versions of a track's audio, compared when a new one arrives | Done: heard from the same place without stopping, with which stems have changed and where, and the markers moved to match. It goes by loudness, so it doesn't notice a change of sound at the same level. |
 
 ## The timeline

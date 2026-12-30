@@ -70,6 +70,10 @@ public struct ImportPlan: Hashable, Sendable {
         public var channels: [Int]?
         public var side: MediaPart.Side?
 
+        public var part: MediaPart {
+            MediaPart(file.url, start: mediaStart, length: length, time: time, side: side, channels: channels)
+        }
+
         public init(
             file: MediaFile, name: String, stemType: String?, copies: Bool, gain: Double = 1, isMuted: Bool = false,
             isSolo: Bool = false, output: String? = nil
@@ -116,6 +120,16 @@ public struct ImportPlan: Hashable, Sendable {
             return stem.flatMap { $0.stemType == StemType.timecode.id || $0.file.isVideo ? nil : $0 }
         }
 
+        /// What's heard of it: all of the music where there's a file of that,
+        /// or else the stems, which are only that together.
+        public var heard: [[Stem]] {
+            let sound = stems.filter { $0.stemType != StemType.timecode.id && !$0.isMuted }
+            let main = sound.filter { $0.stemType == StemType.main.id }
+            guard !main.isEmpty else { return sound.isEmpty ? [] : [sound] }
+            // the two sides of one, or several that aren't played together
+            return Dictionary(grouping: main) { $0.side == nil ? $0.id.uuidString : "sides" }.map(\.value)
+        }
+
         /// What its files say it starts at. LTC is there on purpose, so it
         /// comes before a camera's clock, and that before a sound file's.
         public var found: MediaFile.Start? {
@@ -152,6 +166,8 @@ public struct ImportPlan: Hashable, Sendable {
     }
 
     public var songs: [Song]
+    /// Whether each song is to be trimmed to its loudest moment.
+    public var normalises = false
     /// The project's own stem types, to look for in names.
     private var own: [StemType] = []
     /// What undoing it is called, if not what it would be.

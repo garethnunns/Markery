@@ -486,3 +486,31 @@ private let pretendSplit: Markery.Document.Splitter = { _, parts, folder, progre
         #expect(document.error?.hasPrefix("There's nothing to hear in Two") == true)
     }
 }
+
+@MainActor @Test func aTrackIsNormalisedAsItsImported() async throws {
+    try await withDocument { document, songs in
+        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
+        // the first two are loudest at the same moment, and the mix is of other music
+        for (name, level) in [
+            ("Song/Kick", Float(0.25)), ("Song/Bass", 0.15), ("Mixed/Kick", 0.25), ("Mixed/Main", 0.5),
+        ] {
+            let url = songs.appending(path: "New/\(name).wav")
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 96_000)!
+            buffer.frameLength = 96_000
+            buffer.floatChannelData![0][90_000] = level
+            try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
+        }
+        for (name, wanted) in [("Song", 2.5), ("Mixed", 2)] {
+            document.offer([songs.appending(path: "New/\(name)")])
+            try await wait { document.isScanning }
+            document.plan?.normalises = true
+            if document.plan?.songs.count != 1 { document.plan?.join() }
+            document.performImport(isRemote: true)
+            try await wait { document.isImporting }
+            #expect(document.error == nil && document.stems.count == 2)
+            #expect(document.stems.allSatisfy { abs($0.trim - wanted) < 0.001 }, "\(document.stems.map(\.trim))")
+        }
+    }
+}

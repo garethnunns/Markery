@@ -76,7 +76,7 @@ Only what's allowed in the settings is offered. An assistant sees what it asks f
 | `POST /stems/{id}/split` | `split_stem` | Starts splitting a stem into the ones inside it. They're added, muted, when it's done: ask for the track to see how it's getting on. | `id` |
 | `POST /lyrics` | `transcribe_lyrics` | Starts writing down what's sung, in place of any lyrics the track has. With text, those words are only timed. Ask for the track to see how it's getting on. | `track`, `text`, `language`, `stems` |
 | `POST /lists` | `add_list` | Adds a list to a project, with tracks in it if they're given. | `name`, `tracks` |
-| `POST /import` | `import_files` | Imports audio, or folders of it. Files named after instruments in one folder are one track's stems. | `paths`, `track`, `split`, `lyrics` |
+| `POST /import` | `import_files` | Imports audio, or folders of it. Files named after instruments in one folder are one track's stems. | `paths`, `track`, `split`, `lyrics`, `normalise` |
 | `POST /undo` | `undo` | Undoes the last change made on this Mac. |  |
 | `POST /redo` | `redo` | Does what was undone again. |  |
 <!-- end -->

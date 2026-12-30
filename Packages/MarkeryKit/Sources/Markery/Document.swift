@@ -323,7 +323,7 @@ import UniformTypeIdentifiers
         return route.device.map { "\($0) \(numbers)" } ?? numbers
     }
 
-    static let trims = -60.0...40.0
+    nonisolated static let trims = -60.0...40.0
 
     /// `trims` are by stem, in the order they're in.
     func setTrim(_ trims: [Double], of stems: [Stem], _ label: String = "Change trim of") {
@@ -869,8 +869,43 @@ import UniformTypeIdentifiers
             }
             unreadable = scan.unreadable
             plan.fillStarts(in: project)
+            plan.normalises = Self.normalisesImports
             self.plan = plan
         }
+    }
+
+    /// As it was the last time.
+    private static var normalisesImports: Bool {
+        get { UserDefaults.standard.bool(forKey: "normalisesImports") }
+        set { UserDefaults.standard.set(newValue, forKey: "normalisesImports") }
+    }
+
+    /// Gives all of a song's stems the one trim, so they keep their balance.
+    nonisolated private static func normalised(_ plan: ImportPlan) async throws -> ImportPlan {
+        var plan = plan
+        try await withThrowingTaskGroup(of: (Int, Float).self) { group in
+            for (place, song) in plan.songs.enumerated() {
+                group.addTask {
+                    let peaks = try song.heard.map { stems -> Float in
+                        do {
+                            return try MediaPart.peak(of: stems.map { ($0.part, Float($0.gain * ($0.trim ?? 1))) })
+                        } catch is AudioError {
+                            return 0  // the import says so, if it matters there
+                        }
+                    }
+                    return (place, peaks.max() ?? 0)
+                }
+            }
+            for try await (place, peak) in group where peak > 0.0001 {
+                let trim = min(1 / Double(peak), pow(10, trims.upperBound / 20))
+                for stem in plan.songs[place].stems.indices
+                where plan.songs[place].stems[stem].stemType != StemType.timecode.id {
+                    let now = (plan.songs[place].stems[stem].trim ?? 1) * trim
+                    plan.songs[place].stems[stem].trim = abs(now - 1) < 0.0005 ? nil : now
+                }
+            }
+        }
+        return plan
     }
 
     /// Finds what each stem is a new version of, and whether they all are.
@@ -917,9 +952,11 @@ import UniformTypeIdentifiers
     }
 
     /// `then` is given what it added, or nil if it couldn't.
-    func performImport(then: @escaping @MainActor (Edit?) -> Void = { _ in }) {
+    /// What's asked for from outside isn't remembered for the next.
+    func performImport(isRemote: Bool = false, then: @escaping @MainActor (Edit?) -> Void = { _ in }) {
         guard let plan, !isImporting else { return then(nil) }
         let before = Set(project.all(.song).map(\.id))
+        if !isRemote { Self.normalisesImports = plan.normalises }
         perform(plan) { [self] edit in
             self.plan = nil
             defer { then(edit) }
@@ -959,9 +996,11 @@ import UniformTypeIdentifiers
             nonisolated(unsafe) let file = file
             let finished = { @MainActor @Sendable (done: Int) in if self.imported != nil { self.imported = done } }
             let work = Task.detached { () -> Result<Edit?, Error> in
-                Result {
+                let ready: ImportPlan
+                do { ready = plan.normalises ? try await Self.normalised(plan) : plan } catch { return .failure(error) }
+                return Result {
                     try file.introduce(as: person)
-                    return try file.perform(plan, into: list) { done in
+                    return try file.perform(ready, into: list) { done in
                         try Task.checkCancellation()
                         Task { await finished(done) }
                     }
