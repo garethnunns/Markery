@@ -213,18 +213,23 @@ extension RemoteCommand {
         Parameter("time", .number, "Seconds from the start of the song."),
         Parameter("timecode", .text, "The timecode it's at, such as 01:00:10:12, instead of time."),
     ]
+    private static let sends = Parameter(
+        "sends", .text,
+        "The MIDI or OSC it sends in place of its lane's or the sections', such as note 1 60 127 or osc /cue/{number}/go."
+    )
     private static let markerFields =
         place + [
             Parameter("lane", .text, "A lane's id or name. One is made if there's none of that name."),
             Parameter("name", .text, "Its name."), Parameter("number", .text, "Its cue number."),
             Parameter("note", .text, "A note about it."), Parameter("length", .number, "How long it is, in seconds."),
             Parameter("colour", .text, "Its colour, as #RRGGBB. Its lane's if left out."),
+            sends,
         ]
     private static let sectionFields =
         place + [
             Parameter("name", .text, "Its name, such as Verse."),
             Parameter("number", .text, "Its cue number. The next one if left out."),
-            Parameter("colour", .text, "Its colour, as #RRGGBB."),
+            Parameter("colour", .text, "Its colour, as #RRGGBB."), sends,
         ]
     private static let noteFields =
         place + [
@@ -722,8 +727,14 @@ extension Document {
                     throw WebProblem(400, "colour is written as #RRGGBB.")
                 }
                 change = change.setting(.colour, colour.uppercased())
+            case ("sends", .string(let message)) where !message.isEmpty:
+                guard CueMessage(message) != nil else {
+                    throw WebProblem(400, "sends is written as note 1 60 127, or osc /cue/{number}/go.")
+                }
+                change = change.setting(.sends, message)
             case ("done", .bool(let isDone)): change = change.setting(.done, isDone ? true : nil)
-            case ("name", .string), ("number", .string), ("note", .string), ("text", .string), (_, .null):
+            case ("name", .string), ("number", .string), ("note", .string), ("text", .string), ("sends", .string),
+                (_, .null):
                 change.fields[name] = value == .string("") ? .null : value
             default: throw WebProblem(400, "\(name) isn't what it should be.")
             }
@@ -765,7 +776,7 @@ extension Document {
                 lanes.map {
                     .having([
                         "id": .string($0.id), "name": .string($0.name), "colour": .string($0.colour),
-                        "stemType": $0.item[.stemType]?.field,
+                        "stemType": $0.item[.stemType]?.field, "sends": $0.item[.sends]?.field,
                     ])
                 }), "song": song.map(about) ?? .null,
         ]
@@ -828,7 +839,8 @@ extension Document {
             "timecode": timecode.map { .string($0.description) }, "lane": item[.lane]?.field,
             "name": item[.name]?.field, "number": item[.number]?.field, "note": item[.note]?.field,
             "length": item[.length].map { .seconds($0.seconds) }, "colour": item[.colour]?.field,
-            "text": item[.text]?.field, "done": item.kind == .note ? .bool(item[.done] == true) : nil,
+            "sends": item[.sends]?.field, "text": item[.text]?.field,
+            "done": item.kind == .note ? .bool(item[.done] == true) : nil,
         ])
     }
 

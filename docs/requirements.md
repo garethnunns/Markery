@@ -49,7 +49,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | The beat grid is the cornerstone: BPM, time signatures and tap tempo. The tempo and time signature can change any number of times within a song, at once or as a ramp. Everything can snap to it, and it's exported. When it changes, offer to move the markers on it too. | Done, but for exporting it |
 | Find the BPM and key, on the Mac | Done, with where the bars start, and tempos that change or ramp. One still changing as the song starts or ends is found as steps. It's shown on the timeline to change before it's used. |
 | Find transients, and make markers of them | Done, from one stem or all the drums |
-| MIDI and OSC cues | 0.2 |
+| MIDI and OSC cues | Done: notes, control changes, program changes and OSC, for a lane, the sections or one marker. All of them go to the same addresses. MIDI Show Control could be added if it's wanted. |
 
 ## Sound and timecode
 

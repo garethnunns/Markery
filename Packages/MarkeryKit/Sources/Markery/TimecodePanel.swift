@@ -77,15 +77,7 @@ struct TimecodePanel: View {
                 if out.settings.sendsMTC {
                     Text("Other apps on this Mac can listen to Markery Timecode.").font(.callout)
                         .foregroundStyle(.secondary)
-                    ForEach(Set(ports).union(out.settings.ports).sorted(), id: \.self) { port in
-                        Toggle(
-                            ports.contains(port) ? port : "\(port) (not connected)",
-                            isOn: Binding(
-                                get: { out.settings.ports.contains(port) },
-                                set: { isOn in
-                                    if isOn { out.settings.ports.insert(port) } else { out.settings.ports.remove(port) }
-                                }))
-                    }
+                    MIDIPortToggles(ports: ports, chosen: $out.settings.ports)
                 }
                 Toggle("Art-Net", isOn: $out.settings.sendsArtNet).disabled(incoming.kind == .artNet)
                 if out.settings.sendsArtNet {

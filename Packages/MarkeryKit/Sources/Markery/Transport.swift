@@ -55,6 +55,8 @@ import Observation
     @ObservationIgnored var start = Timecode(frame: 0, rate: .fps25) {
         didSet { if start != oldValue { sendTimecode() } }
     }
+    /// What to send as it plays, in order of time.
+    @ObservationIgnored var cues: [TimedCue] = [] { didSet { if cues != oldValue { sendTimecode() } } }
     private let out: TimecodeOut
 
     init(out: TimecodeOut = .shared) {
@@ -189,7 +191,7 @@ import Observation
 
     private func sendTimecode() {
         sendLTC()
-        if let player { out.follow(player, of: self, start: start) }
+        if let player { out.follow(player, of: self, start: start, cues: cues) }
     }
 
     // MARK: Looping
@@ -260,7 +262,7 @@ import Observation
         seen = resting
         player.play()
         isPlaying = true
-        out.follow(player, of: self, start: start)
+        out.follow(player, of: self, start: start, cues: cues)
         stopped = 0
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
@@ -283,7 +285,7 @@ import Observation
         seen = resting
         moved(resting)
         guard let player else { return }
-        out.follow(player, of: self, start: start)
+        out.follow(player, of: self, start: start, cues: cues)
         player.seek(to: Int64((resting * Double(player.sampleRate)).rounded()))
     }
 

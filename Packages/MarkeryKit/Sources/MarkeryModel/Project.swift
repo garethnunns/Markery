@@ -22,6 +22,8 @@ extension Field where T == String {
     public static var number: Self { .init("number") }
     public static var startTimecode: Self { .init("startTimecode") }
     public static var output: Self { .init("output") }
+    /// A `CueMessage`, as it's written.
+    public static var sends: Self { .init("sends") }
     public static var sha256: Self { .init("sha256") }
     public static var fileExtension: Self { .init("extension") }
     public static var path: Self { .init("path") }

@@ -99,10 +99,12 @@ final class SectionsView: TimelinePart, NSMenuItemValidation {
         let start = max(0, view.x(section.time.seconds))
         showDetails(at: NSRect(x: start, y: 2, width: 20, height: bounds.height - 4)) { close in
             Details(
-                name: section.name, time: section.time, tempo: document.tempo, number: section.number, close: close
+                name: section.name, time: section.time, tempo: document.tempo, number: section.number,
+                sends: section.item[.sends] ?? "", close: close
             ) { [document] in
                 document.change(
-                    section, name: $0.name, number: $0.number, time: $0.time == section.time ? nil : $0.time)
+                    section, name: $0.name, number: $0.number, sends: $0.sends,
+                    time: $0.time == section.time ? nil : $0.time)
             }
         }
     }
@@ -192,11 +194,14 @@ struct Details: View {
         var time: Ticks
         var number: String?
         var note: String?
+        /// What it sends instead of what its lane does. Nil if that can't be used.
+        var sends: String?
     }
 
     @State private var answer: Answer
     @State private var time: String
     @State private var bar: String
+    @State private var sends: String
     @State private var isCancelled = false
     @FocusState private var isNaming: Bool
     private let before: Ticks
@@ -206,10 +211,12 @@ struct Details: View {
 
     init(
         name: String, time: Ticks, tempo: TempoMap, number: String? = nil, note: String? = nil,
+        sends: String,
         close: @escaping () -> Void,
         save: @escaping (Answer) -> Void
     ) {
         _answer = State(initialValue: Answer(name: name, time: time, number: number, note: note))
+        _sends = State(initialValue: sends)
         _time = State(initialValue: text(time))
         _bar = State(initialValue: tempo.text(at: time.seconds) ?? "")
         self.tempo = tempo
@@ -239,6 +246,7 @@ struct Details: View {
                 .help("Bar, beat, and hundredths of a beat")
             }
             if let note = Binding($answer.note) { TextField("Note", text: note, axis: .vertical).lineLimit(2...5) }
+            CueEditor(title: "Sends", none: answer.note == nil ? "Same as Sections" : "Same as Lane", text: $sends)
         }
         .onChange(of: time) {
             // Typed as a time, the bar follows. The other way round it's there already.
@@ -252,10 +260,11 @@ struct Details: View {
             isCancelled = true
             close()
         }
-        .padding().frame(width: 280)
+        .padding().frame(width: 350)
         .onAppear { isNaming = true }
         .onDisappear {
             guard !isCancelled else { return }
+            answer.sends = sends.isEmpty || CueMessage(sends) != nil ? sends : nil
             // It's only written to the thousandth, so left alone it isn't set.
             if time != text(before), let moved = moment(time) {
                 // from the bar if that's what it is, so that it's right on the beat

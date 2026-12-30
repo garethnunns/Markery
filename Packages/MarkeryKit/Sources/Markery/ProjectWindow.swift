@@ -112,6 +112,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         let target = Document.SnapTarget.allCases[item.tag]
         project.setSnaps(!project.snapsTo(target), to: target)
     }
+    @objc func showCues(_ sender: Any?) { project.exchange = .cues }
     @objc func newLane(_ sender: Any?) { project.addLane() }
     @objc func zoomIn(_ sender: Any?) { project.view.zoom(2) }
     @objc func zoomOut(_ sender: Any?) { project.view.zoom(0.5) }

@@ -61,7 +61,8 @@ extension Document {
     }
 
     func change(
-        _ section: SongSection, name: String? = nil, number: String? = nil, colour: String? = nil, time: Ticks? = nil
+        _ section: SongSection, name: String? = nil, number: String? = nil, colour: String? = nil, sends: String? = nil,
+        time: Ticks? = nil
     ) {
         var change = Change(section.id)
         if let name { change = change.setting(.name, name.trimmingCharacters(in: .whitespacesAndNewlines)) }
@@ -69,6 +70,9 @@ extension Document {
             change = change.setting(.number, number.isEmpty ? nil : number)
         }
         if let colour { change = change.setting(.colour, colour) }
+        if let sends, sends != section.item[.sends] ?? "" {
+            change = change.setting(.sends, sends.isEmpty ? nil : sends)
+        }
         if let time { change = change.setting(.time, limit(time, of: section)) }
         let what = section.name.isEmpty ? "section" : section.name
         edit(time != nil && name == nil ? "Move \(what)" : "Edit \(what)", [change])

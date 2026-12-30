@@ -50,7 +50,7 @@ Lengths and moments are whole numbers of ticks, 705,600,000 a second, from the s
 
 | Kind | Fields |
 | --- | --- |
-| `project` | `name`, `frameRate` (`24`, `25`, `29.97df` or `30`, as text; 25 if left out). Its `id` is the one in `project.json`. |
+| `project` | `name`, `frameRate` (`24`, `25`, `29.97df` or `30`, as text; 25 if left out), `sends`: what the sections send. Its `id` is the one in `project.json`. |
 | `person` | `name` |
 | `list` | `name`, `order` |
 | `item` | `list`, `song`, `order`: a song's place in a list. A song can be in several. |
@@ -60,9 +60,9 @@ Lengths and moments are whole numbers of ticks, 705,600,000 a second, from the s
 | `clip` | `track`, `version`, `media`, `time`: what a track plays in one version of the song. `mediaStart` is where in the file it starts and `length` how much it plays, or all of it if they're left out. |
 | `media` | `name` (as imported), `extension`, `size` in bytes, `sample`, `sha256` if copied, `path` if linked, `length`, `sampleRate`, `channels` |
 | `stemType` | `name`, `icon` (an SF Symbol, or `snare`, which Markery draws), `colour`, `order`. The ones Markery starts with have the same `id` in all projects (`kick`, `backing-vocals`), so two people adding Kick add the same one. They're added when first used. |
-| `lane` | `name`, `colour`, `stemType`, `order`: shared by the whole project, so Kick is the same lane in each song. One with a `stemType` is shown with the stem of that type and in its colour, a little lighter or darker for each after the first, whatever its own `colour` says. |
-| `marker` | `song`, `lane`, `time`, `length`, `name`, `number`, `note`, `colour` (the lane's, if left out) |
-| `section` | `song`, `time`, `number`, `name`, `colour`: lasts until the next. `number` is its cue number. One with none has the next whole number after the one before, or one between if that's taken (3.5). |
+| `lane` | `name`, `colour`, `stemType`, `order`, `sends`: shared by the whole project, so Kick is the same lane in each song. One with a `stemType` is shown with the stem of that type and in its colour, a little lighter or darker for each after the first, whatever its own `colour` says. |
+| `marker` | `song`, `lane`, `time`, `length`, `name`, `number`, `note`, `colour` and `sends` (the lane's, if left out) |
+| `section` | `song`, `time`, `number`, `name`, `colour`: lasts until the next. `number` is its cue number. One with none has the next whole number after the one before, or one between if that's taken (3.5). `sends` is the project's, if left out. |
 | `tempo` | `song`, `time`, `bpm`, `ramp`, `beats`, `unit`: see [the beat grid](#the-beat-grid) |
 | `note` | `song`, `time` (left out for the whole song), `text`, `done` |
 
@@ -76,6 +76,22 @@ A song's `tempo`s, in order of `time`, make its grid. The first is the start of 
 - One with no `time`, or a `bpm` out of range, is left out.
 
 Markers, sections and notes have times of their own, and nothing in them says they're on a beat. The app moves them if it's asked to when the grid changes.
+
+### What's sent
+
+`sends` is the MIDI or OSC message that goes out as the playhead reaches a marker or section. It's text, in words with spaces between them:
+
+| Message | |
+| --- | --- |
+| `note 1 60 127` | A MIDI note: channel (1 to 16), note and velocity. It's held for the marker's `length`, or a tenth of a second. |
+| `control 1 7 127` | A MIDI control change: channel, controller and value |
+| `program 1 5` | A MIDI program change: channel and program |
+| `osc /cue/5/start 0.5 "two words"` | An OSC message: its address, then any arguments. A whole number is an int32, one with a decimal point a float32, `true` and `false` themselves, and anything else a string. In quotes it's always a string, with `\"` for a quote and `\\` for a backslash. |
+
+- MIDI's numbers other than the channel are 0 to 127, as they're sent. Some programs count them from 1.
+- **`{number}`** is the marker or section's cue number, and **`{name}`** its name. In an OSC address, what an address can't have in it becomes `_`. One that needs a cue number, or needs it to be one MIDI can send, isn't sent without it.
+- One that can't be read is kept, and not sent.
+- Where they go isn't in the project. It belongs to the computer that's sending, which sends nothing until it's told to, so opening somebody's project can't set anything off.
 
 ## Media
 

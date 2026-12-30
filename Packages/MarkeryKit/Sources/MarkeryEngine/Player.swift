@@ -107,6 +107,13 @@ public final class Player: Sendable {
         state.withLock { $0.loop = range.flatMap { $0.isEmpty ? nil : $0 } }
     }
 
+    /// The loop, in seconds.
+    var loop: Range<Double>? {
+        state.withLock { $0.loop }.map {
+            Double($0.lowerBound) / Double(sampleRate)..<Double($0.upperBound) / Double(sampleRate)
+        }
+    }
+
     // Mix
 
     public func setGain(_ gain: Float, track: Int) { mk_set_track_gain(engine, Int32(track), gain) }

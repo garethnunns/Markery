@@ -161,17 +161,17 @@ extension Document {
         edit("Delete \(count(chosen))", chosen.map { .remove($0.id) })
     }
 
-    func change(_ marker: Marker, name: String, number: String, note: String, time: Ticks) {
+    func change(
+        _ marker: Marker, name: String, number: String, note: String, sends: String? = nil, time: Ticks
+    ) {
         let tidy = { (text: String) in
             let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
             return text.isEmpty ? nil : text
         }
-        edit(
-            "Edit marker",
-            [
-                Change(marker.id).setting(.name, tidy(name)).setting(.number, tidy(number))
-                    .setting(.note, tidy(note)).setting(.time, time)
-            ])
+        var change = Change(marker.id).setting(.name, tidy(name)).setting(.number, tidy(number))
+            .setting(.note, tidy(note)).setting(.time, time)
+        if let sends { change = change.setting(.sends, tidy(sends)) }
+        edit("Edit marker", [change])
     }
 
     func chooseAllMarkers() { chosenMarkers = Set(markers.map(\.id)) }

@@ -37,6 +37,9 @@ struct PlayClock {
         moments.last { $0.moment.host <= host } ?? moments.first
     }
 
+    /// Where it last started or jumped to, or as far back as it remembers.
+    func start(of run: Int) -> Moment? { moments.first { $0.run == run }?.moment }
+
     /// When it next starts, stops or jumps, if the engine has said.
     func next(after host: Double) -> Double? {
         guard let now = latest(at: host) else { return nil }

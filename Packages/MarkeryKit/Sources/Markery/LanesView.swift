@@ -336,9 +336,10 @@ final class LanesView: TimelinePart, NSMenuItemValidation {
         showDetails(at: NSRect(x: x - 5, y: Double(row) * rowHeight + 7, width: 10, height: 16)) { close in
             Details(
                 name: marker.name, time: marker.time, tempo: document.tempo, number: marker.item[.number] ?? "",
-                note: marker.item[.note] ?? "", close: close
+                note: marker.item[.note] ?? "", sends: marker.item[.sends] ?? "", close: close
             ) { [document] in
-                document.change(marker, name: $0.name, number: $0.number ?? "", note: $0.note ?? "", time: $0.time)
+                document.change(
+                    marker, name: $0.name, number: $0.number ?? "", note: $0.note ?? "", sends: $0.sends, time: $0.time)
             }
         }
     }
@@ -469,6 +470,7 @@ struct LaneHeader: View {
                     Button(type.name, stem: type.icon) { document.follow(type, lane: lane) }
                 }
             }
+            Button("MIDI and OSC Cues…") { document.exchange = .cues }
             Divider()
             Button("Move Up") { document.move(lane, by: -1) }.disabled(lane.id == group.first?.id)
             Button("Move Down") { document.move(lane, by: 1) }.disabled(lane.id == group.last?.id)

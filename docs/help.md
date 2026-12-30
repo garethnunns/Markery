@@ -167,6 +167,20 @@ The project in front goes to the song that has that time, by the time it starts 
 
 What you're following isn't sent as well: while you follow MTC, Markery sends no MTC.
 
+## MIDI and OSC cues
+
+Markers and sections can set off cues in other programs as the song plays, by MIDI or OSC.
+
+1. Choose **Markers > MIDI and OSC Cues…**. Turn on **MIDI** or **OSC**, and choose where it goes. OSC needs an address and a port, such as `192.168.1.20:53000`. Put commas between them for more than one.
+2. Choose what the sections and each lane send: a MIDI note, control change or program change, or an OSC message.
+3. Click **Send Now** to try one, then **Save**.
+
+Type `{number}` where the marker's cue number goes, and `{name}` for its name. `/cue/{number}/start` sends `/cue/5/start` for cue 5.
+
+Double-click a marker or section to have it send something else. A MIDI note is held for as long as the marker is.
+
+Other apps on this Mac can listen to **Markery Cues** instead of a MIDI device. Where cues go is set on each Mac, and nothing is sent until you turn it on there. Moving the playhead past a marker doesn't send it.
+
 ## grandMA3
 
 Markery sends songs to grandMA3 through [MAson](https://github.com/garethnunns/MAson), a free plugin. Install it in grandMA3, start it, and turn on Create, Update and Delete in its window.

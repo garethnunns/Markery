@@ -3,7 +3,7 @@ import MarkeryEngine
 import MarkeryModel
 import Observation
 
-/// What timecode goes out of this Mac, and where. It's the same whichever
+/// What timecode and cues go out of this Mac, and where. It's the same whichever
 /// project is open, and isn't saved in any.
 @MainActor @Observable final class TimecodeOut {
     static let shared = TimecodeOut(.standard)
@@ -24,6 +24,8 @@ import Observation
     var settings: TimecodeSender.Settings { didSet { if settings != oldValue { useSettings() } } }
     /// Why MTC or Art-Net isn't going out.
     private(set) var problem: String?
+    /// Why cues aren't.
+    private(set) var cueProblem: String?
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let sender = TimecodeSender()
@@ -41,13 +43,27 @@ import Observation
         settings.ports = Set(defaults.stringArray(forKey: "mtcPorts") ?? [])
         settings.sendsArtNet = defaults.bool(forKey: "sendsArtNet")
         settings.address = defaults.string(forKey: "artNetAddress") ?? ""
+        settings.sendsMIDICues = defaults.bool(forKey: "sendsMIDICues")
+        settings.cuePorts = Set(defaults.stringArray(forKey: "cuePorts") ?? [])
+        settings.sendsOSC = defaults.bool(forKey: "sendsOSC")
+        settings.oscAddresses = defaults.string(forKey: "oscAddresses") ?? "127.0.0.1:53000"
         self.settings = settings
-        if settings != TimecodeSender.Settings() { start() }
+        if settings.sendsTimecode || settings.sendsCues { start() }
     }
 
     var sendsAnything: Bool { ltcOutput != nil || settings.sendsMTC || settings.sendsArtNet }
 
+    /// Sends one now, to try it.
+    func test(_ message: CueMessage.Ready) {
+        sender.test(message)
+        check()
+    }
+
     private func useSettings() {
+        defaults.set(settings.sendsMIDICues, forKey: "sendsMIDICues")
+        defaults.set(settings.cuePorts.sorted(), forKey: "cuePorts")
+        defaults.set(settings.sendsOSC, forKey: "sendsOSC")
+        defaults.set(settings.oscAddresses, forKey: "oscAddresses")
         defaults.set(settings.sendsMTC, forKey: "sendsMTC")
         defaults.set(settings.ports.sorted(), forKey: "mtcPorts")
         defaults.set(settings.sendsArtNet, forKey: "sendsArtNet")
@@ -66,25 +82,28 @@ import Observation
         sender.use(settings)
         check()
         timer?.invalidate()
-        guard settings.sendsMTC || settings.sendsArtNet else { return }
+        guard settings.sendsTimecode || settings.sendsCues else { return }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.check() }
         }
     }
 
-    private func check() { if sender.problem != problem { problem = sender.problem } }
+    private func check() {
+        if sender.problem != problem { problem = sender.problem }
+        if sender.cueProblem != cueProblem { cueProblem = sender.cueProblem }
+    }
 
     // MARK: Who it follows
 
     func add(_ transport: Transport) { transports.add(transport) }
     private func tellTransports() { for transport in transports.allObjects { transport.sendLTC() } }
 
-    /// The last to play has the timecode. One that only moves its playhead has
+    /// The last to play has the timecode, and sends its cues. One that only moves its playhead has
     /// it if no other is playing.
-    func follow(_ player: Player, of transport: Transport, start: Timecode) {
+    func follow(_ player: Player, of transport: Transport, start: Timecode, cues: [TimedCue] = []) {
         if let last, last !== transport, last.isPlaying, !transport.isPlaying { return }
         last = transport
-        sender.follow(player, start: start)
+        sender.follow(player, start: start, cues: cues)
     }
 
     /// Before a player is closed.

@@ -18,6 +18,7 @@ To test against grandMA3, run `GrandMA3Tests` with `MASON=127.0.0.1:8089`: it ad
 
 ## Not tried yet
 
+- MIDI and OSC cues into another program or a real MIDI device: only the tests have heard them. A MIDI device plugged in after it was chosen may need its tick turning off and on.
 - The key it finds, against songs whose key is known
 - An interface with more than two outputs, and unplugging one while it plays
 - Our LTC into a console or Reaper, and reading LTC recorded off a real machine

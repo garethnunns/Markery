@@ -140,85 +140,88 @@ private func play(
     #expect(out[0][500] == 0.25 && out[1][500] == -0.25, "music on other outputs is as it was")
 }
 
-/// Both, out of the sender and back in through the Mac's own network and MIDI.
-@Test func timecodeArrives() async throws {
-    let socket = socket(AF_INET, SOCK_DGRAM, 0)
-    defer { close(socket) }
-    var address = sockaddr_in()
-    address.sin_family = sa_family_t(AF_INET)
-    address.sin_addr.s_addr = INADDR_LOOPBACK.bigEndian
-    var size = socklen_t(MemoryLayout<sockaddr_in>.size)
-    let port = try withUnsafeMutablePointer(to: &address) {
-        try $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { address in
-            try #require(bind(socket, address, size) == 0 && getsockname(socket, address, &size) == 0)
+/// One at a time, as they all hear each other.
+@Suite(.serialized) struct ThisMacsMIDI {
+    /// Both, out of the sender and back in through the Mac's own network and MIDI.
+    @Test func timecodeArrives() async throws {
+        let socket = socket(AF_INET, SOCK_DGRAM, 0)
+        defer { close(socket) }
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = INADDR_LOOPBACK.bigEndian
+        var size = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let port = try withUnsafeMutablePointer(to: &address) {
+            try $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { address in
+                try #require(bind(socket, address, size) == 0 && getsockname(socket, address, &size) == 0)
+            }
+            return UInt16(bigEndian: $0.pointee.sin_port)
         }
-        return UInt16(bigEndian: $0.pointee.sin_port)
-    }
-    _ = fcntl(socket, F_SETFL, O_NONBLOCK)
+        _ = fcntl(socket, F_SETFL, O_NONBLOCK)
 
-    let url = try makeStem(seconds: 3)
-    defer { try? FileManager.default.removeItem(at: url) }
-    let player = try Player(stems: [url], sampleRate: 48_000, outputs: 2)
-    defer { player.close() }
-    let sender = TimecodeSender()
-    var settings = TimecodeSender.Settings()
-    settings.sendsArtNet = true
-    settings.address = "127.0.0.1"
-    settings.artNetPort = port
-    let sources = Set((0..<MIDIGetNumberOfSources()).map(MIDIGetSource))
-    settings.sendsMTC = true
-    sender.use(settings)
-    // no MIDI on a computer without the Mac's MIDI server, as some that run
-    // tests are
-    nonisolated(unsafe) var heard: [UInt8] = []
-    // A queue, not a lock: the thread sanitiser can't see that CoreMIDI's thread
-    // starts after this is made.
-    let hearing = DispatchQueue(label: "heard")
-    hearing.sync { heard.reserveCapacity(1_000) }
-    var client = MIDIClientRef()
-    var input = MIDIPortRef()
-    let source = (0..<MIDIGetNumberOfSources()).map(MIDIGetSource).first { !sources.contains($0) }
-    if let source {
-        MIDIClientCreateWithBlock("Markery test" as CFString, &client, nil)
-        MIDIInputPortCreateWithProtocol(client, "in" as CFString, ._1_0, &input) { list, _ in
-            for packet in list.unsafeSequence() {
-                for word in packet.words() where word >> 16 == 0x10F1 {
-                    hearing.sync { heard.append(UInt8(word >> 8 & 0x7F)) }
+        let url = try makeStem(seconds: 3)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let player = try Player(stems: [url], sampleRate: 48_000, outputs: 2)
+        defer { player.close() }
+        let sender = TimecodeSender()
+        var settings = TimecodeSender.Settings()
+        settings.sendsArtNet = true
+        settings.address = "127.0.0.1"
+        settings.artNetPort = port
+        let sources = Set((0..<MIDIGetNumberOfSources()).map(MIDIGetSource))
+        settings.sendsMTC = true
+        sender.use(settings)
+        // no MIDI on a computer without the Mac's MIDI server, as some that run
+        // tests are
+        nonisolated(unsafe) var heard: [UInt8] = []
+        // A queue, not a lock: the thread sanitiser can't see that CoreMIDI's thread
+        // starts after this is made.
+        let hearing = DispatchQueue(label: "heard")
+        hearing.sync { heard.reserveCapacity(1_000) }
+        var client = MIDIClientRef()
+        var input = MIDIPortRef()
+        let source = (0..<MIDIGetNumberOfSources()).map(MIDIGetSource).first { !sources.contains($0) }
+        if let source {
+            MIDIClientCreateWithBlock("Markery test" as CFString, &client, nil)
+            MIDIInputPortCreateWithProtocol(client, "in" as CFString, ._1_0, &input) { list, _ in
+                for packet in list.unsafeSequence() {
+                    for word in packet.words() where word >> 16 == 0x10F1 {
+                        hearing.sync { heard.append(UInt8(word >> 8 & 0x7F)) }
+                    }
                 }
             }
+            MIDIPortConnectSource(input, source, nil)
         }
-        MIDIPortConnectSource(input, source, nil)
-    }
-    defer { if source != nil { MIDIClientDispose(client) } }
-    sender.follow(player, start: Timecode("01:00:00:00", rate: .fps25)!)
-    player.play()
+        defer { if source != nil { MIDIClientDispose(client) } }
+        sender.follow(player, start: Timecode("01:00:00:00", rate: .fps25)!)
+        player.play()
 
-    // Rendered by hand, in time with the Mac's clock.
-    // As a device does, it asks for sound a little before it's heard.
-    let began = mach_absolute_time()
-    let ahead = UInt64(0.05 / HostClock.secondsPerTick)
-    let block = 480
-    let planes = (0..<2).map { _ in UnsafeMutablePointer<Float>.allocate(capacity: block) }
-    defer { for plane in planes { plane.deallocate() } }
-    var got: [String] = []
-    var bytes = [UInt8](repeating: 0, count: 64)
-    for i in 0..<100 {
-        let when = began + UInt64(Double(i) * 0.01 / HostClock.secondsPerTick)
-        while mach_absolute_time() < when { try await Task.sleep(for: .milliseconds(1)) }
-        mk_render(player.engine, planes, Int32(block), when + ahead)
-        while recv(socket, &bytes, 64, 0) == 19 {
-            got.append(bytes[14..<18].reversed().map { "\($0)" }.joined(separator: ":"))
+        // Rendered by hand, in time with the Mac's clock.
+        // As a device does, it asks for sound a little before it's heard.
+        let began = mach_absolute_time()
+        let ahead = UInt64(0.05 / HostClock.secondsPerTick)
+        let block = 480
+        let planes = (0..<2).map { _ in UnsafeMutablePointer<Float>.allocate(capacity: block) }
+        defer { for plane in planes { plane.deallocate() } }
+        var got: [String] = []
+        var bytes = [UInt8](repeating: 0, count: 64)
+        for i in 0..<100 {
+            let when = began + UInt64(Double(i) * 0.01 / HostClock.secondsPerTick)
+            while mach_absolute_time() < when { try await Task.sleep(for: .milliseconds(1)) }
+            mk_render(player.engine, planes, Int32(block), when + ahead)
+            while recv(socket, &bytes, 64, 0) == 19 {
+                got.append(bytes[14..<18].reversed().map { "\($0)" }.joined(separator: ":"))
+            }
         }
+        sender.follow(nil, start: Timecode(frame: 0, rate: .fps25))
+        settings.sendsArtNet = false
+        settings.sendsMTC = false
+        sender.use(settings)
+        #expect(got.count > 15)
+        if source != nil {
+            #expect(sender.problem == nil)
+            let codes = decode(hearing.sync { heard })
+            #expect(codes.count > 6 && codes.first?.description == "01:00:00:00")
+        }
+        #expect(got.first == "1:0:0:0" && Set(got).count == got.count)
     }
-    sender.follow(nil, start: Timecode(frame: 0, rate: .fps25))
-    settings.sendsArtNet = false
-    settings.sendsMTC = false
-    sender.use(settings)
-    #expect(got.count > 15)
-    if source != nil {
-        #expect(sender.problem == nil)
-        let codes = decode(hearing.sync { heard })
-        #expect(codes.count > 6 && codes.first?.description == "01:00:00:00")
-    }
-    #expect(got.first == "1:0:0:0" && Set(got).count == got.count)
 }

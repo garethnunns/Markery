@@ -34,6 +34,7 @@ struct ProjectView: View {
             switch $0 {
             case .reaper: ReaperSheet(document: document)
             case .grandMA3: GrandMA3Sheet(document: document)
+            case .cues: CueSheet(document: document)
             }
         }
         .alert(
@@ -67,6 +68,7 @@ struct ProjectView: View {
         if !document.problems.isEmpty { Notice(text: problems) }
         if let problem = document.transport.problem { Notice(text: problem) }
         if let problem = TimecodeOut.shared.problem { Notice(text: problem) }
+        if let problem = TimecodeOut.shared.cueProblem { Notice(text: problem) }
         if let output = TimecodeOut.shared.ltcOutput, let device = document.transport.device, output >= device.outputs {
             Notice(text: "\(device.name) has no output \(output + 1), so there's no LTC.")
         }

@@ -1,0 +1,172 @@
+import Foundation
+
+/// What a lane, a marker or a section sends when the playhead reaches it, as
+/// it's written in a project: `note 1 60 127`, `osc /cue/{number}/start`.
+/// docs/format.md has them all.
+public struct CueMessage: Equatable, Sendable {
+    public enum Kind: String, CaseIterable, Sendable {
+        case note, control, program, osc
+        /// What a new one starts as.
+        public var example: String {
+            switch self {
+            case .note: "note 1 60 127"
+            case .control: "control 1 1 127"
+            case .program: "program 1 {number}"
+            case .osc: "osc /cue/{number}/start"
+            }
+        }
+    }
+
+    /// Ready to send.
+    public enum Ready: Equatable, Sendable {
+        /// The channel is from 0 here.
+        case note(channel: UInt8, note: UInt8, velocity: UInt8)
+        case control(channel: UInt8, controller: UInt8, value: UInt8)
+        case program(channel: UInt8, program: UInt8)
+        /// A whole OSC packet.
+        case osc([UInt8])
+    }
+
+    private struct Word: Equatable {
+        var text: String
+        var isQuoted = false
+    }
+
+    public let kind: Kind
+    private let words: [Word]
+
+    /// Nil if it isn't one, or never could be sent.
+    public init?(_ text: String) {
+        guard var words = Self.words(text),
+            let kind = words.first.flatMap({ $0.isQuoted ? nil : Kind(rawValue: $0.text) })
+        else { return nil }
+        words.removeFirst()
+        self.kind = kind
+        self.words = words
+        switch kind {
+        case .osc: guard words.first.map({ $0.text.hasPrefix("/") && !$0.isQuoted }) == true else { return nil }
+        case .note, .control, .program:
+            guard words.count == (kind == .program ? 2 : 3), Int(words[0].text).map((1...16).contains) == true else {
+                return nil
+            }
+        }
+        guard ready(number: "1", name: "") != nil else { return nil }
+    }
+
+    /// Whether it needs a cue number.
+    public var usesNumber: Bool { words.contains { $0.text.contains("{number}") } }
+
+    /// Nil if it uses the cue number and there isn't one, or it can't go in it.
+    public func ready(number: String?, name: String) -> Ready? {
+        if usesNumber, number?.isEmpty != false { return nil }
+        let fill = { (text: String) in
+            text.replacingOccurrences(of: "{number}", with: number ?? "").replacingOccurrences(of: "{name}", with: name)
+        }
+        if kind == .osc {
+            // a name can have things in it that an address can't
+            let address = words[0].text.split(separator: "/", omittingEmptySubsequences: false).map {
+                String(fill(String($0)).map { $0.isASCII && !" #*,/?[]{}".contains($0) ? $0 : "_" })
+            }
+            return .osc(
+                OSC.packet(
+                    address.joined(separator: "/"),
+                    words.dropFirst().map { word in
+                        word.isQuoted || word.text == "{name}" ? .text(fill(word.text)) : OSC.Argument(fill(word.text))
+                    }))
+        }
+        let values = words.map { Int(fill($0.text)) }
+        guard let channel = values[0].map({ UInt8($0 - 1) }), !values.contains(nil),
+            values.dropFirst().allSatisfy({ (0...127).contains($0!) })
+        else { return nil }
+        let data = values.dropFirst().map { UInt8($0!) }
+        return switch kind {
+        case .note: .note(channel: channel, note: data[0], velocity: data[1])
+        case .control: .control(channel: channel, controller: data[0], value: data[1])
+        case .program: .program(channel: channel, program: data[0])
+        case .osc: nil
+        }
+    }
+
+    /// Split at spaces that aren't in quotes. Nil if a quote isn't closed.
+    private static func words(_ text: String) -> [Word]? {
+        var words: [Word] = []
+        var word: Word?
+        var isInside = false
+        var isEscaped = false
+        for letter in text {
+            if isInside {
+                if isEscaped || (letter != "\"" && letter != "\\") {
+                    word?.text.append(letter)
+                    isEscaped = false
+                } else if letter == "\\" {
+                    isEscaped = true
+                } else {
+                    isInside = false
+                }
+            } else if letter == " " {
+                if let word { words.append(word) }
+                word = nil
+            } else if letter == "\"", word == nil {
+                word = Word(text: "", isQuoted: true)
+                isInside = true
+            } else if letter == "\"" || word?.isQuoted == true {
+                return nil
+            } else {
+                word = Word(text: (word?.text ?? "") + String(letter))
+            }
+        }
+        if let word { words.append(word) }
+        return isInside ? nil : words
+    }
+}
+
+/// OSC 1.0's packets.
+enum OSC {
+    enum Argument: Equatable {
+        case int(Int32)
+        case float(Float)
+        case text(String)
+        case bool(Bool)
+
+        /// A number if it looks like one.
+        init(_ text: String) {
+            if let whole = Int32(text) {
+                self = .int(whole)
+            } else if let number = Float(text), number.isFinite {
+                self = .float(number)
+            } else if text == "true" || text == "false" {
+                self = .bool(text == "true")
+            } else {
+                self = .text(text)
+            }
+        }
+    }
+
+    static func packet(_ address: String, _ arguments: [Argument]) -> [UInt8] {
+        var tags = ","
+        var data: [UInt8] = []
+        for argument in arguments {
+            switch argument {
+            case .int(let value):
+                tags += "i"
+                data += bigEndian(UInt32(bitPattern: value))
+            case .float(let value):
+                tags += "f"
+                data += bigEndian(value.bitPattern)
+            case .text(let value):
+                tags += "s"
+                data += padded(value)
+            case .bool(let value): tags += value ? "T" : "F"
+            }
+        }
+        return padded(address) + padded(tags) + data
+    }
+
+    private static func bigEndian(_ value: UInt32) -> [UInt8] { withUnsafeBytes(of: value.bigEndian, Array.init) }
+
+    /// Ended by a zero, and up to a multiple of four bytes with more.
+    private static func padded(_ text: String) -> [UInt8] {
+        let bytes = Array(text.utf8.filter { $0 != 0 })
+        return bytes + Array(repeating: 0, count: 4 - bytes.count % 4)
+    }
+}

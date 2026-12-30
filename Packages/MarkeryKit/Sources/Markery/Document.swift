@@ -137,7 +137,7 @@ import Observation
     @ObservationIgnored private nonisolated(unsafe) let file: ProjectFile
     /// What's being sent or read, to another program.
     enum Exchange: String, Identifiable {
-        case reaper, grandMA3
+        case reaper, grandMA3, cues
         var id: String { rawValue }
     }
     var exchange: Exchange?
@@ -538,6 +538,7 @@ import Observation
         if map != tempo { tempo = map }
         if let chosen = chosenTempo, !tempo.points.contains(where: { $0.id == chosen }) { chosenTempo = nil }
         readSections(of: song)
+        transport.cues = timedCues
         // Room to see one that's past the end of the audio.
         let last = max(markers.last?.time.seconds ?? 0, sections.last?.time.seconds ?? 0)
         view.length = last > length ? last + 1 : length

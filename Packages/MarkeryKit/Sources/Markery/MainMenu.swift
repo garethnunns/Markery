@@ -92,6 +92,7 @@ private final class MenuBar: NSMenu {
                 item("Snap Markers to Grid", #selector(ProjectWindow.snapMarkers(_:)), "q", []),
                 .separator(),
                 item("New Lane", #selector(ProjectWindow.newLane(_:)), "l", [.command, .shift]),
+                item("MIDI and OSC Cues…", #selector(ProjectWindow.showCues(_:))),
             ])
         let snapTo = item("Snap To", nil)
         snapTo.submenu = NSMenu(title: "Snap To")

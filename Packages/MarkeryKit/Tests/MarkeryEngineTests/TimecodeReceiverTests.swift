@@ -101,31 +101,33 @@ private func clock(_ speed: Double, from start: Timecode, for seconds: Double) -
     #expect(receiver.clock.state(at: HostClock.now) == .nothing)
 }
 
-/// Through the Mac's own MIDI, if it has it.
-@Test func mtcIsFollowed() async throws {
-    let receiver = TimecodeReceiver()
-    receiver.listen(to: .mtc)
-    defer { receiver.listen(to: nil) }
-    guard receiver.problem == nil else { return }
-    let url = try makeStem(seconds: 5)
-    defer { try? FileManager.default.removeItem(at: url) }
-    let player = try Player(stems: [url], sampleRate: 48_000, outputs: 2)
-    defer { player.close() }
-    let sender = TimecodeSender()
-    let start = Timecode("07:00:00:00", rate: .fps25)!
-    sender.follow(player, start: start)
-    var settings = TimecodeSender.Settings()
-    settings.sendsMTC = true
-    settings.ports = ["Markery"]
-    sender.use(settings)
-    defer {
-        sender.use(.init())
-        sender.follow(nil, start: start)
+extension ThisMacsMIDI {
+    /// Through the Mac's own MIDI, if it has it.
+    @Test func mtcIsFollowed() async throws {
+        let receiver = TimecodeReceiver()
+        receiver.listen(to: .mtc)
+        defer { receiver.listen(to: nil) }
+        guard receiver.problem == nil else { return }
+        let url = try makeStem(seconds: 5)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let player = try Player(stems: [url], sampleRate: 48_000, outputs: 2)
+        defer { player.close() }
+        let sender = TimecodeSender()
+        let start = Timecode("07:00:00:00", rate: .fps25)!
+        sender.follow(player, start: start)
+        var settings = TimecodeSender.Settings()
+        settings.sendsMTC = true
+        settings.ports = ["Markery"]
+        sender.use(settings)
+        defer {
+            sender.use(.init())
+            sender.follow(nil, start: start)
+        }
+        for _ in 0..<100 where receiver.clock.state(at: HostClock.now) == .nothing {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(receiver.clock.state(at: HostClock.now) == .stopped(start))
     }
-    for _ in 0..<100 where receiver.clock.state(at: HostClock.now) == .nothing {
-        try await Task.sleep(for: .milliseconds(20))
-    }
-    #expect(receiver.clock.state(at: HostClock.now) == .stopped(start))
 }
 
 /// LTC as the engine makes it, a buffer at a time as an input gives it.

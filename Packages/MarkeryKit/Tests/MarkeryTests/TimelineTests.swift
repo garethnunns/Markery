@@ -83,7 +83,7 @@ import Testing
 }
 
 /// A document with a song in it, half a second long.
-@MainActor private func withSong(_ body: @MainActor (Document) async throws -> Void) async throws {
+@MainActor func withSong(_ body: @MainActor (Document) async throws -> Void) async throws {
     _ = NSApplication.shared
     try await withDocument { document, songs in
         document.offer([songs.appending(path: "One")])

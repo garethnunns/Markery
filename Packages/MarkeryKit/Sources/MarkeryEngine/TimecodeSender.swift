@@ -3,7 +3,7 @@ import Foundation
 import MarkeryModel
 import Synchronization
 
-/// Sends MTC and Art-Net in time with a player, on a thread of its own so that
+/// Sends MTC, Art-Net and cues in time with a player, on a thread of its own so that
 /// nothing the window does holds it up.
 public final class TimecodeSender: Sendable {
     public struct Settings: Equatable, Sendable {
@@ -16,8 +16,17 @@ public final class TimecodeSender: Sendable {
         public var address = ""
         public var artNetPort: UInt16 = 6454
 
+        /// Cues' MIDI, the same way.
+        public var sendsMIDICues = false
+        public var cuePorts: Set<String> = []
+        public var sendsOSC = false
+        /// Addresses and ports, with commas between them.
+        public var oscAddresses = ""
+
         public init() {}
-        var sendsAnything: Bool { sendsMTC || sendsArtNet }
+        public var sendsTimecode: Bool { sendsMTC || sendsArtNet }
+        public var sendsCues: Bool { sendsMIDICues || sendsOSC }
+        var sendsAnything: Bool { sendsTimecode || sendsCues }
     }
 
     private struct State {
@@ -28,6 +37,10 @@ public final class TimecodeSender: Sendable {
         var midi: MIDIOutput?
         var network: ArtNetOutput?
         var problem: String?
+        var cues = CueStream()
+        var cueMIDI: MIDIOutput?
+        var osc: OSCOutput?
+        var cueProblem: String?
     }
 
     private let state = Mutex(State())
@@ -37,6 +50,9 @@ public final class TimecodeSender: Sendable {
     /// Why Art-Net or MTC isn't going out, if it isn't.
     public var problem: String? { state.withLock { $0.problem } }
 
+    /// The same for cues.
+    public var cueProblem: String? { state.withLock { $0.cueProblem } }
+
     public func use(_ settings: Settings) {
         let starts = state.withLock { s in
             guard settings != s.settings else { return false }
@@ -44,7 +60,7 @@ public final class TimecodeSender: Sendable {
             if settings.sendsMTC != s.settings.sendsMTC || settings.ports != s.settings.ports {
                 s.midi = nil
                 if settings.sendsMTC {
-                    s.midi = MIDIOutput(ports: settings.ports)
+                    s.midi = MIDIOutput("Markery Timecode", ports: settings.ports)
                     if s.midi == nil { s.problem = "This Mac's MIDI isn't working, so there's no MTC." }
                 }
             }
@@ -57,6 +73,7 @@ public final class TimecodeSender: Sendable {
                     if s.network == nil { s.problem = "\(settings.address) isn't an IP address." }
                 }
             }
+            useCues(settings, &s)
             s.settings = settings
             // so that whatever has just been turned on is told where it is
             s.stream = Self.fresh(s.stream)
@@ -70,13 +87,42 @@ public final class TimecodeSender: Sendable {
         thread.start()
     }
 
-    /// Sends the timecode of this player from now on, or nobody's. Once it
-    /// returns, the last one isn't used any more and can be closed.
-    public func follow(_ player: Player?, start: Timecode) {
+    private func useCues(_ settings: Settings, _ s: inout State) {
+        let isMIDI = settings.sendsMIDICues != s.settings.sendsMIDICues || settings.cuePorts != s.settings.cuePorts
+        let isOSC = settings.sendsOSC != s.settings.sendsOSC || settings.oscAddresses != s.settings.oscAddresses
+        guard isMIDI || isOSC else { return }
+        s.cueProblem = nil
+        if isMIDI {
+            for message in s.cues.finish() { send(message, &s) }
+            s.cueMIDI = settings.sendsMIDICues ? MIDIOutput("Markery Cues", ports: settings.cuePorts) : nil
+        }
+        if isOSC { s.osc = settings.sendsOSC ? OSCOutput(settings.oscAddresses) : nil }
+        if settings.sendsMIDICues, s.cueMIDI == nil {
+            s.cueProblem = "This Mac's MIDI isn't working, so there are no MIDI cues."
+        } else if settings.sendsOSC, s.osc == nil {
+            s.cueProblem = "OSC needs an IP address and a port to go to, such as 192.168.1.20:53000."
+        }
+    }
+
+    /// Sends one now, whatever is playing, to try it.
+    public func test(_ message: CueMessage.Ready) {
         state.withLock { s in
-            if player !== s.player { s.stream = TimecodeStream() }
+            send(.start(message), &s)
+            if case .note(let channel, let note, _) = message { send(.end(channel: channel, note: note), &s) }
+        }
+    }
+
+    /// Sends the timecode and cues of this player from now on, or nobody's. Once it
+    /// returns, the last one isn't used any more and can be closed.
+    public func follow(_ player: Player?, start: Timecode, cues: [TimedCue] = []) {
+        state.withLock { s in
+            if player !== s.player {
+                s.stream = TimecodeStream()
+                for message in s.cues.finish() { send(message, &s) }
+            }
             s.player = player
             s.stream.start = start
+            s.cues.cues = cues
         }
     }
 
@@ -99,10 +145,15 @@ public final class TimecodeSender: Sendable {
                 }
                 guard let player = s.player else { return now + 0.01 }
                 s.stream.clock.add(player.moment)
+                if s.settings.sendsCues {
+                    s.cues.loop = player.loop
+                    for message in s.cues.messages(at: now, s.stream.clock) { send(message, &s) }
+                }
                 for message in s.stream.messages(at: now) { send(message, &s) }
                 // The engine says where it is each time it renders, which can be
                 // under three milliseconds apart.
-                guard let next = s.stream.next(after: now) else { return now + 0.01 }
+                let cue = s.settings.sendsCues ? s.cues.next(after: now, s.stream.clock) : nil
+                guard let next = [s.stream.next(after: now), cue].compactMap(\.self).min() else { return now + 0.01 }
                 return min(max(next, now), now + (player.place.isPlaying ? 0.002 : 0.01))
             }
             guard let next else { return }
@@ -117,6 +168,21 @@ public final class TimecodeSender: Sendable {
         case .frame(let code):
             guard let network = s.network else { return }
             s.problem = network.send(code.artNet)
+        }
+    }
+}
+
+extension TimecodeSender {
+    private func send(_ message: CueStream.Message, _ s: inout State) {
+        switch message {
+        case .end(let channel, let note): s.cueMIDI?.send(0x80 | channel, note, 0)
+        case .start(.note(let channel, let note, let velocity)): s.cueMIDI?.send(0x90 | channel, note, velocity)
+        case .start(.control(let channel, let controller, let value)):
+            s.cueMIDI?.send(0xB0 | channel, controller, value)
+        case .start(.program(let channel, let program)): s.cueMIDI?.send(0xC0 | channel, program, 0)
+        case .start(.osc(let packet)):
+            guard let osc = s.osc else { return }
+            s.cueProblem = osc.send(packet)
         }
     }
 }
@@ -163,10 +229,10 @@ private final class MIDIOutput {
     private var port = MIDIPortRef()
     private let destinations: [MIDIEndpointRef]
 
-    init?(ports: Set<String>) {
+    init?(_ name: String, ports: Set<String>) {
         destinations = MIDIPorts.all().filter { ports.contains($0.name) }.map(\.endpoint)
         guard MIDIClientCreateWithBlock("Markery" as CFString, &client, nil) == noErr else { return nil }
-        guard MIDISourceCreateWithProtocol(client, "Markery Timecode" as CFString, ._1_0, &source) == noErr,
+        guard MIDISourceCreateWithProtocol(client, name as CFString, ._1_0, &source) == noErr,
             MIDIOutputPortCreate(client, "Markery" as CFString, &port) == noErr
         else {
             MIDIClientDispose(client)
@@ -175,6 +241,11 @@ private final class MIDIOutput {
     }
 
     deinit { MIDIClientDispose(client) }
+
+    /// A message on a channel, which is part of its status.
+    func send(_ status: UInt8, _ first: UInt8, _ second: UInt8) {
+        send([0x2000_0000 | UInt32(status) << 16 | UInt32(first) << 8 | UInt32(second)])
+    }
 
     func send(quarter: UInt8) { send([0x10F1_0000 | UInt32(quarter) << 8]) }
 
@@ -217,23 +288,14 @@ public enum MIDIPorts {
     public static var names: [String] { all().map(\.name) }
 }
 
-private final class ArtNetOutput {
+/// Sends packets on the network.
+private final class UDPOutput {
     private let socket: Int32
-    private let port: UInt16
-    /// One address, or nil for all the networks there are at the time.
-    private let only: in_addr?
-    private var networks: [in_addr] = []
-    private var looked = -Double.infinity
+    /// What it calls itself when something's wrong.
+    private let name: String
 
-    init?(address: String, port: UInt16) {
-        self.port = port
-        if address.isEmpty {
-            only = nil
-        } else {
-            var parsed = in_addr()
-            guard inet_pton(AF_INET, address, &parsed) == 1 else { return nil }
-            only = parsed
-        }
+    init?(_ name: String) {
+        self.name = name
         socket = Darwin.socket(AF_INET, SOCK_DGRAM, 0)
         guard socket >= 0 else { return nil }
         var on: Int32 = 1
@@ -244,23 +306,16 @@ private final class ArtNetOutput {
 
     deinit { close(socket) }
 
-    /// What went wrong, if it didn't reach any network.
-    func send(_ packet: [UInt8]) -> String? {
-        if only == nil, HostClock.now - looked > 5 {
-            // cables are plugged in part way through
-            networks = Self.broadcasts()
-            looked = HostClock.now
-        }
-        let targets = only.map { [$0] } ?? networks
-        guard !targets.isEmpty else { return "There's no network to send Art-Net on." }
+    /// What went wrong, if it didn't reach any of them.
+    func send(_ packet: [UInt8], to targets: [(address: in_addr, port: UInt16)]) -> String? {
         var failure: Int32 = 0
         var isSent = false
         for target in targets {
             var to = sockaddr_in()
             to.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
             to.sin_family = sa_family_t(AF_INET)
-            to.sin_port = port.bigEndian
-            to.sin_addr = target
+            to.sin_port = target.port.bigEndian
+            to.sin_addr = target.address
             let count = withUnsafePointer(to: &to) {
                 $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                     sendto(socket, packet, packet.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
@@ -272,9 +327,65 @@ private final class ArtNetOutput {
         // what macOS says until somebody has allowed it
         if failure == EHOSTUNREACH {
             return
-                "Art-Net can't get out. Check Markery is allowed in System Settings > Privacy & Security > Local Network."
+                "\(name) can't get out. Check Markery is allowed in System Settings > Privacy & Security > Local Network."
         }
-        return "Art-Net can't get out: \(String(cString: strerror(failure)))."
+        return "\(name) can't get out: \(String(cString: strerror(failure)))."
+    }
+}
+
+private func ipAddress(_ text: some StringProtocol) -> in_addr? {
+    var parsed = in_addr()
+    return inet_pton(AF_INET, String(text), &parsed) == 1 ? parsed : nil
+}
+
+private final class OSCOutput {
+    private let output: UDPOutput
+    private let targets: [(address: in_addr, port: UInt16)]
+
+    /// Nil unless they're all addresses with ports.
+    init?(_ addresses: String) {
+        let targets = addresses.split(separator: ",").map { one -> (address: in_addr, port: UInt16)? in
+            let parts = one.trimmingCharacters(in: .whitespaces).split(separator: ":", omittingEmptySubsequences: false)
+            guard parts.count == 2, let address = ipAddress(parts[0]), let port = UInt16(parts[1]), port > 0 else {
+                return nil
+            }
+            return (address, port)
+        }
+        guard !targets.isEmpty, !targets.contains(where: { $0 == nil }), let output = UDPOutput("OSC") else {
+            return nil
+        }
+        self.output = output
+        self.targets = targets.compactMap(\.self)
+    }
+
+    func send(_ packet: [UInt8]) -> String? { output.send(packet, to: targets) }
+}
+
+private final class ArtNetOutput {
+    private let output: UDPOutput
+    private let port: UInt16
+    /// One address, or nil for all the networks there are at the time.
+    private let only: in_addr?
+    private var networks: [in_addr] = []
+    private var looked = -Double.infinity
+
+    init?(address: String, port: UInt16) {
+        self.port = port
+        only = ipAddress(address)
+        guard address.isEmpty || only != nil, let output = UDPOutput("Art-Net") else { return nil }
+        self.output = output
+    }
+
+    /// What went wrong, if it didn't reach any network.
+    func send(_ packet: [UInt8]) -> String? {
+        if only == nil, HostClock.now - looked > 5 {
+            // cables are plugged in part way through
+            networks = Self.broadcasts()
+            looked = HostClock.now
+        }
+        let targets = only.map { [$0] } ?? networks
+        guard !targets.isEmpty else { return "There's no network to send Art-Net on." }
+        return output.send(packet, to: targets.map { ($0, port) })
     }
 
     /// The broadcast address of each network this Mac is on.
