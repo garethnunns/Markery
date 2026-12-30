@@ -73,8 +73,8 @@ extension Document {
     }
 
     /// Puts the chosen markers on the nearest lines.
-    func snapMarkersToGrid() {
-        let step = step
+    func snapMarkersToGrid(_ step: TempoMap.Step? = nil) {
+        let step = step ?? self.step
         let changes: [Change] = markers.compactMap { marker in
             guard chosenMarkers.contains(marker.id), let line = tempo.nearest(to: marker.time.seconds, step) else {
                 return nil

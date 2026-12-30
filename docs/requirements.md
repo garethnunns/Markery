@@ -21,7 +21,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Drums grouped together, and the timecode in a row of its own at the top | Done. The group has mute and solo, with no level of its own. |
 | Video, linked where it is unless it's copied in, and whole show records | 0.4. It can be imported, but not played. |
 | Split stems: individual drums, vocals, bass, guitar, keys and synths. It's on the Mac, included in the app, with no account. Those the song hasn't got are left out. | Done, with MVSEP's 53-stem model through [markery-stems](https://github.com/garethnunns/markery-stems) |
-| Lyrics, transcribed on the Mac from the vocals, or pasted in and only timed | Done, with Apple's transcription on macOS 26 or later, or Whisper as a download |
+| Lyrics, transcribed on the Mac from the vocals or whichever stems are chosen, or pasted in and only timed | Done, with Apple's transcription on macOS 26 or later, or Whisper as a download |
 | Tick boxes when importing a song, to split it into stems and transcribe it | Done, one song after another |
 | Versions of a song's audio, compared when a new one arrives | 0.4. The format has them. |
 
@@ -38,7 +38,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Those fades worked out from the sound when markers are made from transients: how fast each hit starts and dies away | Later |
 | A fade for each section, for grandMA3's main stack and Disguise | Later |
 | Notes, for a moment or the whole song | Done |
-| A list of all the markers and sections, to search, sort, go to and change, as in Reaper's marker manager | Done |
+| A list of all the markers and sections, to search, sort, go to and change, as in Reaper's marker manager. It follows the playhead. | Done |
 | Follow the playhead, or leave the timeline where it is | Done |
 | See how far in it's zoomed, with a slider to change it | Done |
 | Go to the start of the song or the section | Done |
@@ -49,10 +49,10 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | The beat grid is the cornerstone: BPM, time signatures and tap tempo. The tempo and time signature can change any number of times within a song, at once or as a ramp. Everything can snap to it, and it's exported. When it changes, offer to move the markers on it too. | Done, but for exporting it |
 | Find the BPM and key, on the Mac | Done, with where the bars start, and tempos that change or ramp. One still changing as the song starts or ends is found as steps. It's shown on the timeline to change before it's used. |
 | Find transients, and make markers of them | Done, from one stem or all the drums |
-| Split those by pace, as a choice when they're found: hits that mostly fall every two beats and then move to every beat go in a lane for each | Wanted. It goes by the beat grid. |
-| Quantise the chosen markers: move them to the nearest beat or half beat | Done, to the grid lines that are drawn (Q). Choosing beats or half beats whatever the zoom is wanted. One undo puts them back, so there's no preview unless it turns out to need one. |
-| Drag stems and lanes up and down to put them in order, with a line or a gap where they'll land. A lane that isn't linked to a stem can go anywhere, not only at the top. How they're ordered now stays the default. | Wanted |
-| Drag songs to put a list in order, with a line where they'll land | It was written, but doesn't seem to work: to be looked into |
+| Split those by pace, as a choice when they're found: hits that mostly fall every two beats and then move to every beat go in a lane for each | Done. It goes by the beat grid, or the usual gap if there's none. |
+| Quantise the chosen markers: move them to the nearest beat or half beat | Done: to the grid lines that are drawn (Q), beats (⇧Q) or half beats (⌥Q). One undo puts them back, so there's no preview. |
+| Drag stems and lanes up and down to put them in order, with a line where they'll land. A lane that isn't linked to a stem can go anywhere, not only at the top. How they're ordered to begin with stays the default. | Done, but not tried with a mouse |
+| Drag songs to put a list in order, with a line where they'll land | Done, but not tried by hand since something that got in its way was taken out |
 | See which hit each marker is on when its lane is a long way below the waveform | Done: a faint line up to it, unless they're too close together |
 | A marker's name and row flash a little as the playhead passes | Done, in the timeline, beside its lane and in the marker list |
 | MIDI and OSC cues | Done: notes, control changes, program changes and OSC, for a lane, the sections or one marker. All of them go to the same addresses. MIDI Show Control could be added if it's wanted. |
@@ -82,7 +82,8 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Control it by sACN and Art-Net | 0.2 |
 | An MCP server, so AI assistants can read and mark up a project, with the same commands as REST | Done |
 | All changes kept, with who made them and when, media included | Done. Browsing and going back through them is 0.4. |
-| Tooltips throughout | As each part is made |
+| Light, dark, or as the Mac is | Done |
+| Tooltips throughout
 | Thorough help | Done: [the help](help.md) is in the app too. Video by 1.0. |
 
 ## To and from other programs

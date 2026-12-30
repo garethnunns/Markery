@@ -90,6 +90,8 @@ final class PlayheadView: NSView {
 
     private func draw(at position: Double) {
         flash(at: position)
+        document.showPlace(position)
+        for part in document.flashing.allObjects { (part as? Flashing)?.follow(to: position) }
         let view = document.view
         CATransaction.begin()
         CATransaction.setDisableActions(true)

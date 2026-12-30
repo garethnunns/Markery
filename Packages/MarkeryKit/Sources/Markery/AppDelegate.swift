@@ -26,7 +26,10 @@ extension UTType {
 
     // MARK: The app
 
-    func applicationWillFinishLaunching(_ notification: Notification) { MIDISetup.start() }
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        MIDISetup.start()
+        Looks.shared.use()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if windows.isEmpty { showWelcome() }

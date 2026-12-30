@@ -25,6 +25,7 @@ class TimelinePart: NSView {
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
 
+    var isLight: Bool { effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua }
     var scale: Double { Double(window?.backingScaleFactor ?? 2) }
 
     func x(of event: NSEvent) -> Double { convert(event.locationInWindow, from: nil).x }
@@ -297,6 +298,12 @@ final class WaveView: SeekingView {
         refresh()
     }
 
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        drawn = nil
+        refresh()
+    }
+
     func refresh() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -307,8 +314,12 @@ final class WaveView: SeekingView {
             view.length > 0
         else { return }
 
+        let isLight = isLight
+        let colour = colour.map(isLight ? Colours.deep : Colours.tint)
         func key(_ zoom: Int, _ index: Int) -> TileKey {
-            TileKey(media: media, colour: colour, height: bounds.height, scale: scale, zoom: zoom, index: index)
+            TileKey(
+                media: media, colour: colour, isLight: isLight, height: bounds.height, scale: scale, zoom: zoom,
+                index: index)
         }
         func across(_ zoom: Int) -> Range<Int> {
             let seconds = key(zoom, 0).seconds

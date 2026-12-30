@@ -237,6 +237,18 @@ final class MarkerTableView: NSTableView {
     }
 }
 
+/// One with a line under it if the playhead is between it and the next.
+final class MarkerRowView: NSTableRowView {
+    var isHere = false { didSet { if isHere != oldValue { needsDisplay = true } } }
+
+    override func draw(_ dirty: NSRect) {
+        super.draw(dirty)
+        guard isHere else { return }
+        NSColor(cgColor: .hex(Colours.playhead))!.setFill()
+        NSRect(x: 0, y: isFlipped ? bounds.height - 1.5 : 0, width: bounds.width, height: 1.5).fill()
+    }
+}
+
 /// Looks after the table. It's AppKit's, as clicking a row that's already
 /// chosen has to go there again.
 @MainActor
@@ -295,6 +307,66 @@ final class MarkerTableKeeper: NSObject, NSTableViewDataSource, NSTableViewDeleg
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = true
         scroll.autohidesScrollers = true
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(lookAround), name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+    }
+
+    // MARK: Following
+
+    /// The last one the playhead has reached, by its id.
+    private(set) var here: String?
+    /// Somebody has scrolled off to look at something, so it's left there for
+    /// a little.
+    private var awayUntil = 0.0
+
+    @objc private func lookAround() { awayUntil = CACurrentMediaTime() + 5 }
+
+    func follow(to seconds: Double) {
+        var (low, high) = (0, given.count)
+        while low < high {
+            let middle = (low + high) / 2
+            if given[middle].time.seconds <= seconds + 0.001 { low = middle + 1 } else { high = middle }
+        }
+        let now = low > 0 ? given[low - 1].id : nil
+        guard now != here else { return }
+        here = now
+        showHere()
+        guard editing == nil, table.window != nil, CACurrentMediaTime() > awayUntil else { return }
+        // with nothing reached yet, the start
+        guard let place = now == nil ? (rows.isEmpty ? nil : 0) : rows.firstIndex(where: { $0.id == now }) else {
+            return
+        }
+        let row = table.rect(ofRow: place)
+        let clip = scroll.contentView
+        let seen = clip.documentVisibleRect
+        // Left alone while it's well in sight, so that it isn't always moving.
+        let top = seen.minY + clip.contentInsets.top
+        if row.minY > top + row.height, row.maxY < seen.maxY - row.height * 2 { return }
+        let wanted = row.midY - seen.height / 3 - clip.contentInsets.top
+        let last = max(0, table.bounds.height - seen.height)
+        let to = NSPoint(x: seen.minX, y: min(max(-clip.contentInsets.top, wanted), last))
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            clip.setBoundsOrigin(to)
+        } else {
+            NSAnimationContext.runAnimationGroup {
+                $0.duration = 0.25
+                clip.animator().setBoundsOrigin(to)
+            }
+        }
+        scroll.reflectScrolledClipView(clip)
+    }
+
+    /// Marks where it is, among those in sight.
+    private func showHere() {
+        table.enumerateAvailableRowViews { view, place in
+            (view as? MarkerRowView)?.isHere = rows.indices.contains(place) && rows[place].id == here
+        }
+    }
+
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        let view = MarkerRowView()
+        view.isHere = rows.indices.contains(row) && rows[row].id == here
+        return view
     }
 
     // MARK: Showing
@@ -310,6 +382,7 @@ final class MarkerTableKeeper: NSObject, NSTableViewDataSource, NSTableViewDeleg
         if sorted != rows {
             rows = sorted
             table.reloadData()
+            showHere()
         }
         let places = IndexSet(rows.indices.filter { chosen.contains(rows[$0].id) })
         guard places != table.selectedRowIndexes else { return }

@@ -97,7 +97,7 @@ private func request(_ headers: String = "", _ method: String = "GET", _ path: S
         #expect(await status("GET", "/") == 403, "off for others to start with")
         #expect(await status("GET", "/", here: true) == 200)
 
-        remote.network = .play
+        remote.network = .control
         #expect(await status("GET", "/") == 200)
         #expect(await status("POST", "/playback") == 409)
         #expect(await status("POST", "/undo") == 403)

@@ -51,6 +51,7 @@ Each stem has a level, mute (**M**) and solo (**S**) beside its waveform.
 - Double-click a level to set it to 0 dB.
 - Click the arrow to collapse a stem to one line. Option-click it for all of them. A collapsed stem opens out while it's soloed, unless **View > Expand Stems When Soloed** is off.
 - Click a stem's name to choose it, and Command-click or Shift-click for more. **View > Show Stem Details** has their type, colour, level, outputs and file.
+- Drag a stem by its name to move it up or down. A line shows where it will land.
 
 ### Types
 
@@ -123,19 +124,23 @@ Markers go in lanes, such as one for each thing you're going to cue. Lanes are t
 - Double-click a lane to add one there, and double-click a marker to edit it.
 - Drag a marker to move it, or into another lane. The arrow keys move it by a frame, or ten with Shift.
 - Drag across empty space to choose several. Shift-click adds one more.
-- Press **Q** to put the chosen markers on the nearest lines of the grid. Zoom in for half beats and shorter.
+- Press **Q** to put the chosen markers on the nearest lines of the grid you can see. **⇧Q** goes to the nearest beats and **⌥Q** to half beats, however far in you are.
 - A faint line goes up from each marker to its stem's waveform, to show which hit it's on. Where markers are close together, zoom in to see the lines.
 - As the song plays, a marker lights up for a moment when the playhead passes it. So do its lane and its row in the marker list. They don't if **Reduce motion** is on in your Mac's settings.
 
 Right-click a lane for its colour, and to link it to a type of stem. It then sits under that stem in each song.
 
+Drag a lane by its name to move it, among the others or under any stem. It goes under the same type of stem in all the project's songs.
+
 ### Markers from a stem
 
 Right-click a stem and choose **Markers from Transients…** to add a marker where each sound starts, such as each kick. Slide **Sensitivity** until the lines are on the ones you want, then click **Add**.
 
+If the hits change pace, such as from every two beats to every beat, tick **Split by Pace** for a lane for each.
+
 ### The marker list
 
-**View > Show Marker List** has all of the song's markers and sections. Search it, sort it, or click one to go there.
+**View > Show Marker List** has all of the song's markers and sections. Search it, sort it, or click one to go there. It follows along as the song plays, with a line where the playhead is.
 
 ![The marker list, open beside the song](images/markers.png)
 
@@ -149,7 +154,7 @@ Drag where one starts to move it. Double-click it to change its name, cue number
 
 Markery can write down what's sung, with when. Choose **Markers > Find Lyrics…**, or tick **Transcribe the lyrics** when you import a song. It's all done on your Mac.
 
-- It listens to the song's vocal stems if it has them, and otherwise to all of it. Splitting the song first can help.
+- It listens to the song's vocal stems if it has them, and otherwise to all of it. Under **Listen to** you can choose others. Splitting the song first can help.
 - If you have the words, choose **I have the words, and only want them timed** and paste them in, a line at a time. Lines in square brackets, such as `[Chorus]`, are left out.
 - They won't all be right: check them, above all where a voice is chopped up or has a lot of effects on it.
 
@@ -261,11 +266,15 @@ Buttons on a MIDI controller, a console or a tablet can work Markery. Choose **M
 
 A button that sends 1 when it's pressed and 0 when it's let go works once for each press. Nothing here can remove anything.
 
+## Light and dark
+
+Markery is light or dark as your Mac is. To have it one or the other, choose it in **Markery > Settings…**.
+
 ## Remote control
 
 Other apps and AI assistants on your Mac can read a project, play it and mark it up. It's off until you choose how much they can do in **Markery > Settings…**.
 
-Other computers have a setting of their own there. A password is optional. If you set one, choose what they can still do without it, such as playing, and the rest needs the password.
+Other computers have a setting of their own there. A password is optional. If you set one, choose what they can still do without it, such as **Read and control**, and the rest needs the password.
 
 [How to use it](https://github.com/garethnunns/markery/blob/main/docs/api.md) has the commands.
 
@@ -294,6 +303,8 @@ An assistant sees what it asks for, so think about whose music and show it is fi
 | Markers | Tap Tempo | **T** |
 | Markers | Set Tempo | **B** |
 | Markers | Snap Markers to Grid | **Q** |
+| Markers | Snap Markers to Beats | **⇧Q** |
+| Markers | Snap Markers to Half Beats | **⌥Q** |
 | Markers | New Lane | **⇧⌘L** |
 | View | Zoom In | **⌘+** |
 | View | Zoom Out | **⌘-** |

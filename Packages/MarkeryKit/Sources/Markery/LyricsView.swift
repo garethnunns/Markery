@@ -244,6 +244,8 @@ struct LyricsSheet: View {
     @State private var hasWords = false
     @State private var words = ""
     @State private var language = Document.lyricLanguage.identifier
+    /// The stems to listen to, by their ids. Nil until it's shown.
+    @State private var heard: Set<String>?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -261,30 +263,61 @@ struct LyricsSheet: View {
                     .overlay { RoundedRectangle(cornerRadius: 4).stroke(.quaternary) }
                     .accessibilityLabel("Lyrics, a line at a time")
             }
+            HStack(alignment: .top, spacing: 12) {
+                Text("Listen to")
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(choices) { stem in
+                            Toggle(isOn: hears(stem)) {
+                                HStack(spacing: 5) {
+                                    StemIcon.image(stem.icon).foregroundStyle(Color(hex: stem.colour)).frame(width: 18)
+                                    Text(stem.name)
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(height: min(Double(choices.count) * 23, 138)).scrollBounceBehavior(.basedOnSize)
+            }
             Text(note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Find") {
                     Document.lyricLanguage = Locale(identifier: language)
-                    document.transcribe(hasWords ? words : nil)
+                    document.transcribe(hasWords ? words : nil, from: listened)
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(hasWords && words.allSatisfy(\.isWhitespace) || !document.canTranscribe)
+                .disabled(
+                    hasWords && words.allSatisfy(\.isWhitespace) || listened.isEmpty
+                        || !document.canTranscribe)
             }
         }
         .padding(20).frame(width: 440)
     }
 
+    private var choices: [Document.Stem] { document.song.map(document.audible(in:)) ?? [] }
+    private var usual: Set<String> { Set((document.song.map(document.voices(in:)) ?? []).map(\.id)) }
+    private var listened: [Document.Stem] {
+        let wanted = heard ?? usual
+        return choices.filter { wanted.contains($0.id) }
+    }
+
+    private func hears(_ stem: Document.Stem) -> Binding<Bool> {
+        Binding {
+            (heard ?? usual).contains(stem.id)
+        } set: { isOn in
+            var now = heard ?? usual
+            if isOn { now.insert(stem.id) } else { now.remove(stem.id) }
+            heard = now
+        }
+    }
+
     private var note: String {
-        let voices = document.song.map(document.voices(in:)) ?? []
-        let isVocal = voices.contains { ["vocals", "backing-vocals"].contains($0.type?.id) }
-        let source =
-            isVocal
-            ? "It listens to \(voices.map(\.name).formatted(.list(type: .and)))."
-            : "It listens to the whole song. Splitting out the vocals first can help."
-        return "\(source) It's done on this Mac."
+        let isVocal = choices.contains { ["vocals", "backing-vocals"].contains($0.type?.id) }
+        return (isVocal ? "" : "Splitting out the vocals first can help. ") + "It's done on this Mac."
             + (document.lyrics.isEmpty ? "" : " The lyrics that are there are replaced.")
     }
 }

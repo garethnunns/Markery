@@ -30,10 +30,14 @@ final class SectionsView: TimelinePart, NSMenuItemValidation {
         for (section, start, end) in places where end > 0 && start < bounds.width {
             let colour = NSColor(cgColor: .hex(section.colour))!
             let isChosen = section.id == document.chosenSection
-            colour.withAlphaComponent(isChosen ? 0.65 : 0.35).setFill()
+            let isHere = section.id == document.sectionHere
+            colour.withAlphaComponent(isChosen ? 0.65 : isHere ? 0.5 : 0.3).setFill()
             NSRect(x: start, y: 1, width: max(1, end - start - 1), height: bounds.height - 2).fill()
             colour.setFill()
             NSRect(x: start, y: 1, width: 2, height: bounds.height - 2).fill()
+            if isHere {
+                NSRect(x: start, y: bounds.height - 3, width: max(1, end - start - 1), height: 2).fill()
+            }
             // Its name stays in sight while any of it is.
             let left = max(start, 0) + 7
             guard end - left > 12 else { continue }
@@ -42,7 +46,7 @@ final class SectionsView: TimelinePart, NSMenuItemValidation {
             (section.label as NSString).draw(
                 in: NSRect(x: left, y: 5, width: end - left - 4, height: 15),
                 withAttributes: [
-                    .font: NSFont.systemFont(ofSize: 11, weight: isChosen ? .semibold : .regular),
+                    .font: NSFont.systemFont(ofSize: 11, weight: isChosen || isHere ? .semibold : .regular),
                     .foregroundColor: NSColor.labelColor, .paragraphStyle: style,
                 ])
         }
@@ -176,7 +180,7 @@ struct Sections: View {
 
     var body: some View {
         let view = document.view
-        let _ = (document.sections.count, document.chosenSection)
+        let _ = (document.sections.count, document.chosenSection, document.sectionHere)
         Part(place: [view.start, view.perPoint, view.length]) {
             SectionsView(document)
         } update: {

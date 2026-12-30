@@ -37,6 +37,8 @@ extension Field where T == String {
     public static var media: Self { .init("media") }
     public static var stemType: Self { .init("stemType") }
     public static var lane: Self { .init("lane") }
+    /// Where a lane has been put, rather than with its stem.
+    public static var below: Self { .init("below") }
 }
 
 extension Field where T == Ticks {
@@ -68,6 +70,7 @@ extension Field where T == Bool {
     public static var solo: Self { .init("solo") }
     public static var ramp: Self { .init("ramp") }
     public static var done: Self { .init("done") }
+    public static var ordersDrums: Self { .init("ordersDrums") }
     public static var removed: Self { .init("removed") }
 }
 

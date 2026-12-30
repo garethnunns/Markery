@@ -2,6 +2,7 @@ import AppKit
 import MarkeryEngine
 import MarkeryModel
 import Observation
+import UniformTypeIdentifiers
 
 /// One open project: what its window shows, and all the changes it can make.
 @MainActor @Observable final class Document {
@@ -28,6 +29,8 @@ import Observation
         var colour: String { type?[.colour] ?? track[.colour] ?? Colours.plain }
         var url: URL? { if case .found(let url) = state { url } else { nil } }
         /// It has a row of its own, above the music.
+        /// Going by what it's called, as that says so even while it's missing.
+        var isVideo: Bool { UTType(filenameExtension: media?[.fileExtension] ?? "")?.conforms(to: .movie) ?? false }
         var isTimecode: Bool { type?.id == StemType.timecode.id }
         /// Soloing it unmutes it, for as long as it's soloed.
         var isMuted: Bool { track[.muted] == true && (isTimecode || !isSolo) }
@@ -96,6 +99,13 @@ import Observation
     }
     private(set) var sections: [SongSection] = []
     var chosenSection: String? { didSet { if chosenSection != nil { (chosenMarkers, chosenTempo) = ([], nil) } } }
+    /// The one the playhead is in.
+    private(set) var sectionHere: String?
+    func showPlace(_ seconds: Double) {
+        // a jump to its start can land a sample before it
+        let here = sections.last { $0.time.seconds <= seconds + 0.001 }?.id
+        if here != sectionHere { sectionHere = here }
+    }
     /// The whole song's first, then in order of time.
     private(set) var notes: [Note] = []
     var chosenNote: String?
@@ -373,12 +383,14 @@ import Observation
         let place = { (stem: Stem) in stem.type.flatMap { StemType.kit.firstIndex(of: $0.id) } }
         let kit = stems.enumerated().filter { place($0.element) != nil }
             .sorted { (place($0.element)!, $0.offset) < (place($1.element)!, $1.offset) }.map(\.element)
+        // in the order of a kit, until they're put in another
+        let isOwn = song?[.ordersDrums] == true
         guard kit.count > 1 else { return stems.map(StemGroup.stem) }
         var hasKit = false
         return stems.compactMap { stem in
             guard place(stem) != nil else { return .stem(stem) }
             defer { hasKit = true }
-            return hasKit ? nil : .drums(kit)
+            return hasKit ? nil : .drums(isOwn ? stems.filter { place($0) != nil } : kit)
         }
     }
 
@@ -393,8 +405,14 @@ import Observation
 
     /// A lane is under the first stem of the type it's linked to. A drum the
     /// song has no stem for is under the drums. With neither it's at the top.
-    func place(of lane: Lane) -> LanePlace {
-        guard let type = lane.item[.stemType] else { return .top }
+    /// One that's been put somewhere else is there.
+    func place(of lane: Lane) -> LanePlace { place(of: lane, below: lane.item[.below]) }
+
+    func place(of lane: Lane, below: String?) -> LanePlace {
+        if below == "untyped" {
+            return stems.first { !$0.isTimecode && $0.type == nil }.map { .stem($0.id) } ?? .top
+        }
+        guard let type = below ?? lane.item[.stemType], type != "top" else { return .top }
         let isDrum = StemType.kit.contains(type)
         let isGrouped = stemRows.contains { if case .drums = $0 { true } else { false } }
         let there = { (type: String) in self.stems.first { !$0.isTimecode && $0.type?.id == type } }
@@ -424,6 +442,8 @@ import Observation
         hiddenLanes.remove(lane.id)
         chosenLane = lane.id
     }
+
+    @ObservationIgnored let arranger = Arranger()
 
     /// The parts of the timeline that have lanes in, as a drag can go from one
     /// to another.

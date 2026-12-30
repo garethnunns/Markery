@@ -211,7 +211,7 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
             }
             let place = CGRect(
                 x: x - 8, y: Double(row) * rowHeight + 2, width: width, height: rowHeight - (isSmall ? 4 : 5))
-            flashes.add(place, marker.colour ?? lanes[row].colour, strength: 0.55, to: layer, at: marker.time)
+            flashes.add(place, marker.colour ?? lanes[row].colour, strength: 0.22, to: layer, at: marker.time)
         }
     }
 
@@ -474,6 +474,8 @@ struct LaneHeader: View {
         .contentShape(Rectangle())
         .help(number <= 9 ? "Press \(number) to add a marker here" : "")
         .simultaneousGesture(TapGesture().onEnded { document.chosenLane = lane.id })
+        .arranges(.lane(lane.id), in: document)
+        .arranged(.lane(lane.id), in: document)
         .contextMenu {
             Button("Rename") { isRenaming = true }
             if lane.item[.stemType] == nil {

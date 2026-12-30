@@ -79,6 +79,9 @@ struct SongView: View {
                         }
                     }
                 }
+                .background { ScrollFinder(arranger: document.arranger) }
+                .overlay(alignment: .top) { ArrangerLine(arranger: document.arranger) }
+                .coordinateSpace(.named(ArrangerLine.space))
             }
             .overlay { Grid(document: document).padding(.leading, Self.headerWidth) }
             Divider()
@@ -138,6 +141,7 @@ struct SongView: View {
                 }
         }
         .frame(height: 26)
+        .arranged(.add, in: document)
     }
 
     /// A stem, and the lanes that go with it.
@@ -265,6 +269,7 @@ private struct DrumsRow: View {
                 .disabled(!document.canEdit)
             }
             .padding(.horizontal, 10).frame(width: SongView.headerWidth)
+            .arranges(.drums, in: document, isButton: true)
             ZStack {
                 if document.foldsDrums {
                     let drums = Colours.stem("drums") ?? Colours.plain
@@ -282,6 +287,7 @@ private struct DrumsRow: View {
             .frame(maxWidth: .infinity)
         }
         .frame(height: document.foldsDrums ? StemRow.height : 30)
+        .arranged(.drums, in: document)
         .contextMenu {
             Button("Markers from Transients…") {
                 document.findTransients(in: stems, name: "Drums", type: "drums")
@@ -299,7 +305,7 @@ private struct StemWave: View {
     var body: some View {
         Waveform(
             document: document, media: stem.media?.id ?? "",
-            colour: document.isColoured ? nil : Colours.tint(stem.colour)
+            colour: document.isColoured ? nil : stem.colour
         )
         .opacity(stem.isMuted || stem.url == nil ? 0.3 : 1)
         .padding(.vertical, 4)
@@ -329,9 +335,11 @@ private struct StemRow: View {
                 .contentShape(Rectangle())
                 .onTapGesture { document.choose(stem, NSEvent.modifierFlags) }
                 .accessibilityAddTraits(isChosen ? .isSelected : [])
+                .arranges(.stem(stem.id), in: document)
             waveform.frame(maxWidth: .infinity)
         }
         .frame(height: stem.isTimecode ? 32 : isCollapsed ? 30 : Self.height)
+        .arranged(.stem(stem.id), in: document)
         .contextMenu { menu }
     }
 

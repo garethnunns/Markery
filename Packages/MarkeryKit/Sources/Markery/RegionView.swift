@@ -13,7 +13,7 @@ final class RegionView: SeekingView {
     private var text = ""
     private var colour = Colours.plain
     private var length = 0.0
-    /// Nearly black, for a waveform with colours of its own.
+    /// Nearly black, or white in a light window, for a waveform with colours of its own.
     private var isDark = false
 
     override init(_ document: Document) {
@@ -24,7 +24,6 @@ final class RegionView: SeekingView {
         name.font = NSFont.systemFont(ofSize: 11, weight: .semibold)
         name.fontSize = 11
         name.truncationMode = .end
-        name.foregroundColor = .hex(Colours.regionName)
         body.addSublayer(title)
         body.addSublayer(name)
         layer?.addSublayer(body)
@@ -40,6 +39,11 @@ final class RegionView: SeekingView {
         refresh()
     }
 
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refresh()
+    }
+
     private func refresh() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -51,13 +55,16 @@ final class RegionView: SeekingView {
         body.isHidden = length <= 0 || end <= start
         guard !body.isHidden else { return }
         body.frame = CGRect(x: start, y: 1, width: max(2, end - start), height: bounds.height - 2)
-        body.backgroundColor = .hex(Colours.shade(colour, isDark ? 0.1 : 0.32))
-        body.borderColor = CGColor.hex(colour).copy(alpha: 0.8)
+        let isLight = isLight
+        body.backgroundColor = .hex(
+            isLight ? Colours.pale(colour, isDark ? 0.06 : 0.18) : Colours.shade(colour, isDark ? 0.1 : 0.32))
+        body.borderColor = CGColor.hex(colour).copy(alpha: isLight ? 0.55 : 0.8)
         let hasTitle = !text.isEmpty
         title.isHidden = !hasTitle
         name.isHidden = !hasTitle
         title.frame = CGRect(x: 0, y: 0, width: body.bounds.width, height: Self.titleHeight)
-        title.backgroundColor = .hex(Colours.shade(colour, 0.6))
+        title.backgroundColor = .hex(isLight ? Colours.pale(colour, 0.42) : Colours.shade(colour, 0.6))
+        name.foregroundColor = .hex(isLight ? Colours.regionNameLight : Colours.regionName)
         // The name stays in sight while any of it is.
         let left = max(start, 0) - start + 7
         name.string = text

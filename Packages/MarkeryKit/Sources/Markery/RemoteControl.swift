@@ -6,7 +6,7 @@ import SystemConfiguration
 
 /// How much other programs may do here. Each allows what's before it.
 enum RemoteLevel: String, CaseIterable, Comparable, Sendable {
-    case off, look, play, change
+    case off, read, control, change
 
     static func < (a: RemoteLevel, b: RemoteLevel) -> Bool {
         allCases.firstIndex(of: a)! < allCases.firstIndex(of: b)!
@@ -15,9 +15,9 @@ enum RemoteLevel: String, CaseIterable, Comparable, Sendable {
     var name: String {
         switch self {
         case .off: "Off"
-        case .look: "Look only"
-        case .play: "Look and play"
-        case .change: "Look, play and make changes"
+        case .read: "Read only"
+        case .control: "Read and control"
+        case .change: "Read, control and make changes"
         }
     }
 }
@@ -48,10 +48,14 @@ enum RemoteLevel: String, CaseIterable, Comparable, Sendable {
 
     init(_ defaults: UserDefaults, port: UInt16 = RemoteControl.port) {
         (self.defaults, self.port) = (defaults, port)
-        let saved = { (key: String) in defaults.string(forKey: key).flatMap(RemoteLevel.init) }
+        // what they were called before
+        let old = ["look": "read", "play": "control"]
+        let saved = { (key: String) in
+            defaults.string(forKey: key).flatMap { RemoteLevel(rawValue: old[$0] ?? $0) }
+        }
         level = saved("remoteControl") ?? .off
         network = saved("remoteNetwork") ?? .off
-        open = saved("remoteOpen") ?? .play
+        open = saved("remoteOpen") ?? .control
         password = defaults.data(forKey: "remotePassword").flatMap {
             try? JSONDecoder().decode(Password.self, from: $0)
         }
@@ -181,7 +185,7 @@ enum RemoteLevel: String, CaseIterable, Comparable, Sendable {
                     "name": .string(command.name), "description": .string(command.about),
                     "inputSchema": RemoteCommand.Parameter.schema(command.parameters),
                     "annotations": [
-                        "readOnlyHint": .bool(command.level == .look),
+                        "readOnlyHint": .bool(command.level == .read),
                         "destructiveHint": .bool(command.method == "DELETE"), "openWorldHint": false,
                     ],
                 ]
@@ -250,7 +254,7 @@ struct NetworkSettings: View {
                     }
                     Picker("Without it they can", selection: open) {
                         Text("Do nothing").tag(RemoteLevel.off)
-                        ForEach([RemoteLevel.look, .play].filter { $0 <= remote.network }, id: \.self) {
+                        ForEach([RemoteLevel.read, .control].filter { $0 <= remote.network }, id: \.self) {
                             Text($0.name).tag($0)
                         }
                     }
@@ -270,7 +274,7 @@ struct NetworkSettings: View {
 
     /// What's chosen, or as much of it as they could do with the password.
     private var open: Binding<RemoteLevel> {
-        Binding(get: { min(remote.open, remote.network, .play) }, set: { remote.open = $0 })
+        Binding(get: { min(remote.open, remote.network, .control) }, set: { remote.open = $0 })
     }
 
     private func set() {
@@ -284,15 +288,22 @@ struct NetworkSettings: View {
     }
 }
 
-/// Remote control, and how lyrics are found.
+/// Light or dark, remote control, and how lyrics are found.
 struct GeneralSettings: View {
     @Bindable var remote = RemoteControl.shared
+    @Bindable var looks = Looks.shared
     @State private var hasCopied = false
     @State private var language = Document.lyricLanguage.identifier
     private let command = "claude mcp add --transport http markery http://localhost:\(RemoteControl.port)/mcp"
 
     var body: some View {
         Form {
+            Section {
+                Picker("Appearance", selection: $looks.chosen) {
+                    ForEach(Look.allCases, id: \.self) { Text($0.name).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            }
             Section {
                 Picker("Programs on this Mac can", selection: $remote.level) {
                     ForEach(RemoteLevel.allCases, id: \.self) { Text($0.name).tag($0) }

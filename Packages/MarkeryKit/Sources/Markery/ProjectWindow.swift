@@ -109,6 +109,8 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func findTempo(_ sender: Any?) { project.findTempo() }
     @objc func addTempo(_ sender: Any?) { project.addTempo(at: project.transport.position) }
     @objc func snapMarkers(_ sender: Any?) { project.snapMarkersToGrid() }
+    @objc func snapMarkersToBeats(_ sender: Any?) { project.snapMarkersToGrid(.beats(1)) }
+    @objc func snapMarkersToHalves(_ sender: Any?) { project.snapMarkersToGrid(.beats(2)) }
     @objc func toggleSnapping(_ sender: Any?) { project.snaps.toggle() }
     @objc func toggleSnapTarget(_ item: NSMenuItem) {
         let target = Document.SnapTarget.allCases[item.tag]
@@ -153,7 +155,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         case #selector(addMarker(_:)), #selector(addSection(_:)), #selector(addNote(_:)),
             #selector(tapTempo(_:)), #selector(addTempo(_:)):
             return project.song != nil && project.canEdit
-        case #selector(snapMarkers(_:)):
+        case #selector(snapMarkers(_:)), #selector(snapMarkersToBeats(_:)), #selector(snapMarkersToHalves(_:)):
             return project.canEdit && !project.tempo.isEmpty && !project.chosenMarkers.isEmpty
         case #selector(toggleSnapping(_:)):
             item.state = project.snaps ? .on : .off

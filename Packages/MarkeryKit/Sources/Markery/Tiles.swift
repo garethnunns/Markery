@@ -10,6 +10,8 @@ struct TileKey: Hashable, Sendable {
     let media: String
     /// Nil to colour it by what's low, middle and high.
     let colour: String?
+    /// For a light window, which wants them darker.
+    var isLight = false
     let height: Double
     let scale: Double
     /// Each step is twice as much of the song in a point.
@@ -110,7 +112,7 @@ struct TileKey: Hashable, Sendable {
             if key.colour != nil {
                 bars.append(bar)
             } else {
-                let mix = blend(peaks.bands(from: from, to: from + step), bands)
+                let mix = blend(peaks.bands(from: from, to: from + step), bands) * (key.isLight ? 0.72 : 1)
                 context.setFillColor(red: mix.x, green: mix.y, blue: mix.z, alpha: 1)
                 context.fill(bar)
             }

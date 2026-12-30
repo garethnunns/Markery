@@ -142,16 +142,16 @@ extension Value {
         #expect(await remote.status("set_tempo", ["points": [["time": 0, "bpm": 5]]]) == 400)
         #expect(document.markers.count == count && document.lanes.count == 2 && document.error == nil)
         // and only what's allowed is done
-        #expect(await remote.status("undo", as: .play) == 403)
-        #expect(await remote.status("set_playback", ["playing": false], as: .look) == 403)
-        #expect(await remote.status("get_song", as: .look) == nil)
+        #expect(await remote.status("undo", as: .control) == 403)
+        #expect(await remote.status("set_playback", ["playing": false], as: .read) == 403)
+        #expect(await remote.status("get_song", as: .read) == nil)
         #expect(await remote.status("get_song", as: .off) == 403)
     }
 }
 
 @MainActor @Test func assistantsHaveTheSameCommands() async throws {
     try await withDocument { document, _ in
-        func ask(_ method: String, _ parameters: Value = [:], as level: RemoteLevel = .look) async throws -> Value {
+        func ask(_ method: String, _ parameters: Value = [:], as level: RemoteLevel = .read) async throws -> Value {
             let body: Value = ["jsonrpc": "2.0", "id": "a", "method": .string(method), "params": parameters]
             let data = try body.data()
             var asked = try #require(try request("POST /mcp HTTP/1.1\nHost: localhost\n\n"))
@@ -236,7 +236,7 @@ extension Value {
             ["output": 1, "eq": .array(Array(bands.prefix(2)))],
         ]
         for one in wrong { #expect(await remote.status("set_output", one) == 400) }
-        #expect(await remote.status("set_output", ["output": 1], as: .play) == 403)
+        #expect(await remote.status("set_output", ["output": 1], as: .control) == 403)
         #expect(Outputs.shared[device.name, 0].delay == 12.5)
     }
 }

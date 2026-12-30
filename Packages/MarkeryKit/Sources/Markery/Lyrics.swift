@@ -51,6 +51,9 @@ extension Document {
         return whole.isEmpty ? stems : whole
     }
 
+    /// All that could be listened to.
+    func audible(in song: Item) -> [Stem] { stems(of: song).filter { !$0.isTimecode && !$0.isVideo && $0.url != nil } }
+
     var canTranscribe: Bool { transcriber != nil && canAskForLyrics }
 
     /// Whisper can be fetched from the sheet that asks.
@@ -67,8 +70,8 @@ extension Document {
 
     /// With the words somebody has already, it only works out when they're
     /// sung. Takes the place of any lyrics the song has.
-    func transcribe(_ text: String? = nil) {
-        if let song, canTranscribe { transcribe(song, text, isAutomatic: false) }
+    func transcribe(_ text: String? = nil, from stems: [Stem]? = nil) {
+        if let song, canTranscribe { transcribe(song, text, from: stems, isAutomatic: false) }
     }
 
     /// Starts on the next that's waiting. One that's being split waits for its
@@ -85,11 +88,11 @@ extension Document {
         }
     }
 
-    func transcribe(_ song: Item, _ text: String?, isAutomatic: Bool) {
+    func transcribe(_ song: Item, _ text: String?, from stems: [Stem]? = nil, isAutomatic: Bool) {
         guard let transcriber else { return }
         let transcribing = Transcribing(song, isAutomatic: isAutomatic)
         self.transcribing = transcribing
-        let files = voices(in: song).compactMap(\.url).map { (url: $0, gain: 1.0) }
+        let files = (stems ?? voices(in: song)).compactMap(\.url).map { (url: $0, gain: 1.0) }
         let language = Self.lyricLanguage
         let progress = { @MainActor @Sendable (done: Double?) in transcribing.progress = done }
         transcribing.work = Task {

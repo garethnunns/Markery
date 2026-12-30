@@ -39,6 +39,9 @@ enum Fader {
 struct Name: View {
     let text: String
     @Binding var isEditing: Bool
+    /// Not where rows are dragged: waiting for a second click would keep the
+    /// press from the list.
+    var takesClicks = true
     let rename: (String) -> Void
     @State private var draft = ""
     @FocusState private var isFocused: Bool
@@ -56,8 +59,8 @@ struct Name: View {
                 .onExitCommand { isEditing = false }
                 .onChange(of: isFocused) { if !isFocused { finish() } }
         } else {
-            Text(text).lineLimit(1).truncationMode(.middle)
-                .onTapGesture(count: 2) { isEditing = true }
+            let shown = Text(text).lineLimit(1).truncationMode(.middle)
+            if takesClicks { shown.onTapGesture(count: 2) { isEditing = true } } else { shown }
         }
     }
 

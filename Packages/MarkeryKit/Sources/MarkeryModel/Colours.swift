@@ -15,6 +15,8 @@ public enum Colours {
     public static let found = "#1FC98B"
     /// A name along the top of a stem's block.
     public static let regionName = "#FFFFFF"
+    /// The same in a light window.
+    public static let regionNameLight = "#1D1D1F"
     public static let warning = "#F2555A"
     /// What a waveform is made of, when it's coloured by that, as on a DJ
     /// player. All three together are nearly white.
@@ -43,6 +45,11 @@ public enum Colours {
     public static func shade(_ hex: String, _ amount: Double) -> String { mix(hex, amount, with: 0) }
     /// A colour made paler, for a waveform on its own dark shade.
     public static func tint(_ hex: String) -> String { mix(hex, 0.35, with: 255) }
+
+    /// The same two the other way round, for a light window: darker for the
+    /// waveform, and paler for what's behind it.
+    public static func deep(_ hex: String) -> String { mix(hex, 0.68, with: 0) }
+    public static func pale(_ hex: String, _ amount: Double) -> String { mix(hex, amount, with: 255) }
 
     /// A stem's colour for one of the lanes that go with it, from 0: the same,
     /// then a little lighter, a little darker, and lighter still.

@@ -1,6 +1,6 @@
 import AppKit
 
-/// The menu bar. Space, Return and ⌥S (ß) are the text's while a name is being typed:
+/// The menu bar. Space, Return, ⌥S (ß) and the like are the text's while a name is being typed:
 /// turning their items off isn't enough, as a menu takes the key all the same.
 private final class MenuBar: NSMenu {
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -91,6 +91,8 @@ private final class MenuBar: NSMenu {
                 item("Tap Tempo", #selector(ProjectWindow.tapTempo(_:)), "t", []),
                 item("Set Tempo…", #selector(ProjectWindow.addTempo(_:)), "b", []),
                 item("Snap Markers to Grid", #selector(ProjectWindow.snapMarkers(_:)), "q", []),
+                item("Snap Markers to Beats", #selector(ProjectWindow.snapMarkersToBeats(_:)), "q", .shift),
+                item("Snap Markers to Half Beats", #selector(ProjectWindow.snapMarkersToHalves(_:)), "q", .option),
                 .separator(),
                 item("New Lane", #selector(ProjectWindow.newLane(_:)), "l", [.command, .shift]),
                 item("MIDI and OSC Cues…", #selector(ProjectWindow.showCues(_:))),

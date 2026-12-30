@@ -253,7 +253,7 @@ extension RemoteCommand {
     static let all: [RemoteCommand] = [
         // Looking
         RemoteCommand(
-            "get_app", "GET", "/", .look, "What Markery this is, and what other programs may do.", hasProject: false
+            "get_app", "GET", "/", .read, "What Markery this is, and what other programs may do.", hasProject: false
         ) { call in
             .value([
                 "name": "Markery", "version": .string(RemoteControl.version),
@@ -262,19 +262,19 @@ extension RemoteCommand {
             ])
         },
         RemoteCommand(
-            "get_project", "GET", "/project", .look, "A project's lists, songs and marker lanes.",
+            "get_project", "GET", "/project", .read, "A project's lists, songs and marker lanes.",
             [Parameter("project", .text, "An open project's id or name. The one in front if left out.")],
             hasProject: false
         ) { .value(try $0.document.remoteValue) },
         RemoteCommand(
-            "get_song", "GET", "/song", .look,
+            "get_song", "GET", "/song", .read,
             "A song's stems, sections, tempo, key, notes and lyrics. Its markers are asked for separately.", [song]
         ) { call in
             let document = try call.document
             return .value(document.remoteValue(of: try call.song(in: document)))
         },
         RemoteCommand(
-            "get_markers", "GET", "/markers", .look, "A song's markers, in order of time.",
+            "get_markers", "GET", "/markers", .read, "A song's markers, in order of time.",
             [
                 song, Parameter("lane", .text, "Only those in this lane, by its id or name."),
                 Parameter("from", .number, "Only those from here on, in seconds."),
@@ -297,7 +297,7 @@ extension RemoteCommand {
             }
             return .value(["markers": .array(found.sorted(by: .time).map { document.remoteValue(of: $0, in: song) })])
         },
-        RemoteCommand("get_picture", "GET", "/picture", .look, "A picture of the project's window, as a PNG.") { call in
+        RemoteCommand("get_picture", "GET", "/picture", .read, "A picture of the project's window, as a PNG.") { call in
             guard let window = call.host.window(try call.document),
                 let view = (window.attachedSheet ?? window).contentView.map({ $0.superview ?? $0 }),
                 let map = view.bitmapImageRepForCachingDisplay(in: view.bounds)
@@ -310,11 +310,11 @@ extension RemoteCommand {
         },
 
         // Playing
-        RemoteCommand("get_playback", "GET", "/playback", .look, "Whether it's playing, where it is, and the loop.") {
+        RemoteCommand("get_playback", "GET", "/playback", .read, "Whether it's playing, where it is, and the loop.") {
             .value(try $0.document.remotePlayback)
         },
         RemoteCommand(
-            "set_playback", "POST", "/playback", .play,
+            "set_playback", "POST", "/playback", .control,
             "Plays, pauses, goes somewhere, or loops part of the song. They can be done together.",
             [
                 Parameter("song", .text, "A song to change to first, by its id or name."),
@@ -343,11 +343,11 @@ extension RemoteCommand {
             return .value(document.remotePlayback)
         },
         RemoteCommand(
-            "get_outputs", "GET", "/outputs", .look,
+            "get_outputs", "GET", "/outputs", .read,
             "The pairs of outputs of the device it plays on, and how each is set up."
         ) { .value(try $0.document.transport.remoteOutputs) },
         RemoteCommand(
-            "get_commands", "GET", "/commands", .look,
+            "get_commands", "GET", "/commands", .read,
             "What's in the Markers, View and Playback menus, for run_command."
         ) { call in
             .value([
@@ -507,6 +507,9 @@ extension RemoteCommand {
                 Parameter("song", .text, "A song's id or name. The one on screen if left out."),
                 Parameter("text", .text, "The lyrics, a line at a time, if they're known."),
                 Parameter("language", .text, "What they're in, such as en-GB. The last one used if left out."),
+                Parameter(
+                    "stems", .texts,
+                    "The stems to listen to, by their ids. The vocals if left out, or the whole song if it has none."),
             ]
         ) { call in
             let document = try call.document
@@ -523,7 +526,18 @@ extension RemoteCommand {
             if let language: String = try call.get("language") {
                 Document.lyricLanguage = Locale(identifier: language)
             }
-            document.transcribe(song, try call.get("text"), isAutomatic: false)
+            var stems: [Document.Stem]?
+            if call.arguments["stems"] != nil {
+                let all = document.audible(in: song)
+                stems = try call.strings("stems").map { id in
+                    guard let stem = all.first(where: { $0.id == id }) else {
+                        throw WebProblem(404, "The song has no stem \(id) to listen to.")
+                    }
+                    return stem
+                }
+                if stems?.isEmpty == true { throw WebProblem(400, "stems has none in it.") }
+            }
+            document.transcribe(song, try call.get("text"), from: stems, isAutomatic: false)
             return .value(["finding": .string(song[.name] ?? "")])
         },
         RemoteCommand(

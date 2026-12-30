@@ -29,7 +29,13 @@ import SwiftUI
     var sensitivity = 0.35 { didSet { choose() } }
     /// The lane they'll go in, or nil for a new one.
     var lane: String?
-    private(set) var times: [Double] = []
+    private(set) var times: [Double] = [] { didSet { pace() } }
+    /// A lane for each pace they come at, rather than one for them all.
+    var splitsByPace = false
+    private(set) var paces: [(pace: Pace, times: [Double])] = []
+    fileprivate var grid = TempoMap()
+
+    private func pace() { paces = Pace.split(times, on: grid) }
 
     fileprivate init(_ kind: Kind) { self.kind = kind }
 
@@ -126,6 +132,7 @@ extension Document {
     private func look(_ kind: Finding.Kind, _ work: @escaping @MainActor (Finding) async -> Void) {
         cancelFinding()
         let finding = Finding(kind)
+        finding.grid = tempo
         self.finding = finding
         finding.looking = Task {
             await work(finding)
@@ -173,12 +180,31 @@ extension Document {
             let (id, new) = newLane(following: type, name: name)
             (place, changes) = (id, new)
         }
-        // One that's there already isn't added again.
-        let there = markers.filter { $0.lane == place }.map(\.time.seconds)
-        let new = finding.times.filter { time in !there.contains { abs($0 - time) < 0.01 } }
-            .map {
-                Change(new: .marker).setting(.song, song.id).setting(.lane, place).setting(.time, Ticks(seconds: $0))
+        var groups = [(place, finding.times)]
+        if finding.splitsByPace, let most = finding.paces.first {
+            groups[0].1 = most.times
+            let from = lanes.first { $0.id == place }
+            let (made, own) = newLane(for: finding)
+            let type = from.map { lane in stemTypes.first { $0.id == lane.item[.stemType] } } ?? own
+            var order = lanes.last?.item[.order]
+            if !changes.isEmpty { order = Order.between(order, nil) }
+            for (pace, times) in finding.paces.dropFirst() {
+                let (id, new) = newLane(following: type, name: "\(from?.name ?? made), \(pace.name)")
+                order = Order.between(order, nil)
+                changes += [new[0].setting(.order, order)]
+                groups.append((id, times))
             }
+        }
+        var new: [Change] = []
+        for (place, times) in groups {
+            // One that's there already isn't added again.
+            let there = markers.filter { $0.lane == place }.map(\.time.seconds)
+            for time in times where !there.contains(where: { abs($0 - time) < 0.01 }) {
+                new.append(
+                    Change(new: .marker).setting(.song, song.id).setting(.lane, place)
+                        .setting(.time, Ticks(seconds: time)))
+            }
+        }
         guard !new.isEmpty else { return }
         edit(new.count == 1 ? "Add marker" : "Add \(new.count) markers", changes + new)
         chosenLane = place
@@ -306,6 +332,12 @@ struct FindingBar: View {
                 ForEach(document.lanes) { Text($0.name).tag(String?.some($0.id)) }
             }
             .fixedSize()
+            if finding.paces.count > 1 {
+                Toggle("Split by Pace", isOn: $finding.splitsByPace).toggleStyle(.checkbox).fixedSize()
+                    .help(
+                        "A lane each for "
+                            + finding.paces.map(\.pace.name).formatted(.list(type: .and)))
+            }
         }
     }
 }

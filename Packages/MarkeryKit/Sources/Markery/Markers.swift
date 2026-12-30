@@ -72,12 +72,16 @@ extension Document {
     /// The lane goes with stems of a type from now on, in whatever colour they
     /// have.
     func follow(_ type: StemType, lane: Lane) {
-        edit("Link \(lane.name) to \(type.name)", [Change(lane.id).setting(.colour, nil).setting(.stemType, type.id)])
+        edit(
+            "Link \(lane.name) to \(type.name)",
+            [Change(lane.id).setting(.colour, nil).setting(.stemType, type.id).setting(.below, nil)])
     }
 
     /// It stays the colour it was.
     func unlink(_ lane: Lane) {
-        edit("Unlink \(lane.name)", [Change(lane.id).setting(.colour, lane.colour).setting(.stemType, nil)])
+        edit(
+            "Unlink \(lane.name)",
+            [Change(lane.id).setting(.colour, lane.colour).setting(.stemType, nil).setting(.below, nil)])
     }
 
     /// Up or down among those it's shown with.

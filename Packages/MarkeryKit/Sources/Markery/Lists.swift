@@ -133,7 +133,12 @@ struct SongList: View {
             document.offer(urls)
             return true
         }
-        .contextMenu { Button("New List", action: addList).disabled(!document.canEdit) }
+        // Double-clicking a song renames it. A row's own menu comes before this.
+        .contextMenu(forSelectionType: String.self) { _ in
+            Button("New List", action: addList).disabled(!document.canEdit)
+        } primaryAction: {
+            if document.canEdit { renaming = $0.first }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack {
                 Button("New List", systemImage: "plus", action: addList).buttonStyle(.borderless).controlSize(.small)
@@ -164,27 +169,29 @@ struct SongList: View {
     }
 
     private func row(_ row: Document.Row, in list: Item?) -> some View {
-        Name(text: row.song[.name] ?? "Untitled", isEditing: editing(row.id)) { document.rename(row.song, to: $0) }
-            .tag(row.id)
-            .contextMenu {
-                Group {
-                    Button("Rename") { renaming = row.id }
-                    Menu("Add to List") {
-                        let has = Set(document.lists(with: row.song).map(\.id))
-                        ForEach(document.lists) { list in
-                            Button(list[.name] ?? "Untitled") { document.add(row.song, to: list) }
-                                .disabled(has.contains(list.id))
-                        }
-                        Divider()
-                        Button("New List") { renaming = document.addList(with: [row.song]) }
+        Name(text: row.song[.name] ?? "Untitled", isEditing: editing(row.id), takesClicks: false) {
+            document.rename(row.song, to: $0)
+        }
+        .tag(row.id)
+        .contextMenu {
+            Group {
+                Button("Rename") { renaming = row.id }
+                Menu("Add to List") {
+                    let has = Set(document.lists(with: row.song).map(\.id))
+                    ForEach(document.lists) { list in
+                        Button(list[.name] ?? "Untitled") { document.add(row.song, to: list) }
+                            .disabled(has.contains(list.id))
                     }
                     Divider()
-                    if let list {
-                        Button("Remove from \(list[.name] ?? "List")") { document.removeFromList(row) }
-                    }
-                    Button("Remove from Project", role: .destructive) { document.remove(row.song) }
+                    Button("New List") { renaming = document.addList(with: [row.song]) }
                 }
-                .disabled(!document.canEdit)
+                Divider()
+                if let list {
+                    Button("Remove from \(list[.name] ?? "List")") { document.removeFromList(row) }
+                }
+                Button("Remove from Project", role: .destructive) { document.remove(row.song) }
             }
+            .disabled(!document.canEdit)
+        }
     }
 }

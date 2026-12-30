@@ -1,6 +1,6 @@
 # Remote control
 
-Other programs can read a project, play it and mark it up, on the same Mac or from other computers. It's off until you turn it on in **Markery > Settings**, where you choose how much each of those can do: look only, look and play, or make changes too.
+Other programs can read a project, play it and mark it up, on the same Mac or from other computers. It's off until you turn it on in **Markery > Settings**, where you choose how much each of those can do: read only, read and control, or make changes too.
 
 ## Over HTTP
 
@@ -23,7 +23,7 @@ curl localhost:8642/api/v1/markers -H 'Content-Type: application/json' \
 
 Choose what they can do under **Other computers can**. The settings show the address to use, such as `http://stage-mac.local:8642/api/v1`. The Mac's IP address works too.
 
-A password is optional. With none, other computers can do whatever you chose. If you set one, you also choose what they can do without it: nothing, look, or look and play. Send the password as a bearer token, or as curl's `-u` does, with any name:
+A password is optional. With none, other computers can do whatever you chose. If you set one, you also choose what they can do without it: nothing, read, or read and control. Send the password as a bearer token, or as curl's `-u` does, with any name:
 
 ```sh
 curl stage-mac.local:8642/api/v1/playback -H 'Content-Type: application/json' -d '{"playing": true}'
@@ -72,7 +72,7 @@ Only what's allowed in the settings is offered. An assistant sees what it asks f
 | `PATCH /song` | `change_song` | Changes a song's name, key or the timecode it starts at. | `song`, `name`, `key`, `startTimecode` |
 | `PATCH /stems/{id}` | `change_stem` | Changes a stem's name, level, mute or solo. | `id`, `name`, `gain`, `muted`, `solo` |
 | `POST /stems/{id}/split` | `split_stem` | Starts splitting a stem into the ones inside it. They're added, muted, when it's done: ask for the song to see how it's getting on. | `id` |
-| `POST /lyrics` | `find_lyrics` | Starts writing down what's sung, in place of any lyrics the song has. With text, those words are only timed. Ask for the song to see how it's getting on. | `song`, `text`, `language` |
+| `POST /lyrics` | `find_lyrics` | Starts writing down what's sung, in place of any lyrics the song has. With text, those words are only timed. Ask for the song to see how it's getting on. | `song`, `text`, `language`, `stems` |
 | `POST /lists` | `add_list` | Adds a list to a project, with songs in it if they're given. | `name`, `songs` |
 | `POST /import` | `import_files` | Imports audio, or folders of it. Files named after instruments in one folder are one song's stems. | `paths`, `song`, `split`, `lyrics` |
 | `POST /undo` | `undo` | Undoes the last change made on this Mac. |  |

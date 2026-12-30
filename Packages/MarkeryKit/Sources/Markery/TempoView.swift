@@ -273,8 +273,8 @@ final class GridView: TimelinePart {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            bars.fillColor = NSColor.labelColor.withAlphaComponent(0.16).cgColor
-            beats.fillColor = NSColor.labelColor.withAlphaComponent(0.07).cgColor
+            bars.fillColor = NSColor.labelColor.withAlphaComponent(isLight ? 0.11 : 0.16).cgColor
+            beats.fillColor = NSColor.labelColor.withAlphaComponent(isLight ? 0.05 : 0.07).cgColor
         }
         (bars.path, beats.path) = (strong, faint)
         CATransaction.commit()

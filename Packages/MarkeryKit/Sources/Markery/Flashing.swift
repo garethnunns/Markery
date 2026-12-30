@@ -33,6 +33,12 @@ struct Passing {
 /// Something that lights up for a moment as the playhead passes a marker.
 @MainActor protocol Flashing: AnyObject {
     func flash(_ markers: [Marker])
+    /// Where the playhead is, for each frame.
+    func follow(to seconds: Double)
+}
+
+extension Flashing {
+    func follow(to seconds: Double) {}
 }
 
 /// Layers that light up and fade, leaving what's under them alone, so nothing
