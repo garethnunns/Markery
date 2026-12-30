@@ -126,3 +126,7 @@ MAson's own `.claude/LEARNINGS.md` has grandMA3's quirks. What Markery has neede
 - With `-dtw`, its word times come about 0.17 s after the voice on split vocals, so that's taken off.
 - A letter that isn't in English can be split across two tokens, so what it writes isn't always proper UTF-8 and has to be mended before it's read as JSON.
 - Turbo took 4 to 9 seconds for a minute of song, where Apple's took 1.4.
+
+## GitHub's compiler
+
+- It's slower than this Mac's, and gives up on long expressions that are fine here, one file at a time. To find them all at once, build into a folder of its own with `-Xswiftc -Xfrontend -Xswiftc -warn-long-expression-type-checking=100`, and split up what's slowest.

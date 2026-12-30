@@ -817,50 +817,47 @@ extension Document {
         let numbers = CueNumber.fill(sections.map { $0[.number] ?? "" })
         let stems = stems(of: song)
         let length = stems.compactMap { $0.media?[.length]?.seconds }.max() ?? 0
+        // one at a time: all together takes the compiler too long
+        let stemValues: [Value] = stems.map { stem in
+            .having([
+                "id": .string(stem.id), "name": .string(stem.name), "type": stem.type.map { .string($0.id) },
+                "gain": .double(stem.gain), "muted": .bool(stem.isMuted), "solo": .bool(stem.isSolo),
+                "file": stem.media?[.name]?.field, "isMissing": .bool(stem.url == nil),
+            ])
+        }
+        let sectionValues: [Value] = zip(sections, numbers).map { section, number in
+            guard case .object(var value) = remoteValue(of: section, in: song) else { return .null }
+            value["number"] = .string(number)
+            return .object(value)
+        }
+        let tempoValues: [Value] = project.all(.tempo, of: .song, song.id).sorted(by: .time).map { change in
+            .having([
+                "time": change[.time].map { .seconds($0.seconds) }, "bpm": change[.bpm]?.field,
+                "beats": change[.beats]?.field, "unit": change[.unit]?.field, "ramp": change[.ramp]?.field,
+            ])
+        }
+        func values(_ kind: Kind) -> Value {
+            .array(project.all(kind, of: .song, song.id).sorted(by: .time).map { remoteValue(of: $0, in: song) })
+        }
+        var finding: Value?
+        if let transcribing, transcribing.song == song.id {
+            finding = .having([
+                "progress": transcribing.progress.map { .seconds($0) }, "problem": transcribing.problem?.field,
+            ])
+        }
+        var split: Value?
+        if let splitting, splitting.song == song.id {
+            split = .having([
+                "stem": .string(splitting.stem.name), "progress": .seconds(splitting.progress),
+                "problem": splitting.problem?.field,
+            ])
+        }
         return .having([
             "id": .string(song.id), "name": .string(song[.name] ?? ""), "length": .seconds(length),
             "startTimecode": .string(startTimecode(of: song).description), "key": song[.key]?.field,
-            "stems": .array(
-                stems.map { stem in
-                    .having([
-                        "id": .string(stem.id), "name": .string(stem.name), "type": stem.type.map { .string($0.id) },
-                        "gain": .double(stem.gain), "muted": .bool(stem.isMuted), "solo": .bool(stem.isSolo),
-                        "file": stem.media?[.name]?.field, "isMissing": .bool(stem.url == nil),
-                    ])
-                }),
-            "sections": .array(
-                zip(sections, numbers).map { section, number in
-                    guard case .object(var value) = remoteValue(of: section, in: song) else { return .null }
-                    value["number"] = .string(number)
-                    return .object(value)
-                }),
-            "tempo": .array(
-                project.all(.tempo, of: .song, song.id).sorted(by: .time).map {
-                    .having([
-                        "time": $0[.time].map { .seconds($0.seconds) }, "bpm": $0[.bpm]?.field,
-                        "beats": $0[.beats]?.field, "unit": $0[.unit]?.field, "ramp": $0[.ramp]?.field,
-                    ])
-                }),
-            "notes": .array(
-                project.all(.note, of: .song, song.id).sorted(by: .time).map { remoteValue(of: $0, in: song) }),
-            "lyrics": .array(
-                project.all(.lyric, of: .song, song.id).sorted(by: .time).map { remoteValue(of: $0, in: song) }),
-            "findingLyrics": transcribing.flatMap { transcribing in
-                transcribing.song != song.id
-                    ? nil
-                    : .having([
-                        "progress": transcribing.progress.map { .seconds($0) }, "problem": transcribing.problem?.field,
-                    ])
-            },
-            "markerCount": project.all(.marker, of: .song, song.id).count.field,
-            "splitting": splitting.flatMap { splitting in
-                splitting.song != song.id
-                    ? nil
-                    : .having([
-                        "stem": .string(splitting.stem.name), "progress": .seconds(splitting.progress),
-                        "problem": splitting.problem?.field,
-                    ])
-            },
+            "stems": .array(stemValues), "sections": .array(sectionValues), "tempo": .array(tempoValues),
+            "notes": values(.note), "lyrics": values(.lyric), "findingLyrics": finding,
+            "markerCount": project.all(.marker, of: .song, song.id).count.field, "splitting": split,
         ])
     }
 
