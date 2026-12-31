@@ -131,7 +131,11 @@ For another screen, drag a panel right out of the window, or choose **Move to It
 
 **View > Show Waterfall** has what's coming moving down to a red line, which is now. The sections and each lane have a column. Scroll or pinch to see more or less of it at once.
 
+Both can go to other screens on the network over NDI®. Turn them on in **NDI** in **Markery > Settings…**, and they're there to choose in anything that takes NDI, as **Markery Show View** and **Markery Waterfall**. They're 1080p, with the lanes and zoom chosen in the panels, which don't have to be open. NDI has to be installed on this Mac: [any of its own tools](https://ndi.video/tools) does that.
+
 **Playback > Show Mode** (⌃⌘L) stops anything in the project being changed, by you, a controller or another program. It still plays, goes where you click, and sends timecode and cues, and Main's level and the outputs can still be changed. It's only for this Mac, and stays on until you turn it off. It can't be turned on part way through an import, splitting stems or transcribing.
+
+NDI® is a registered trademark of Vizrt NDI AB. There's more about it at [ndi.video](https://ndi.video).
 
 ## The beat grid
 

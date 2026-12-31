@@ -166,6 +166,12 @@ MAson's own `.claude/LEARNINGS.md` has grandMA3's quirks. What Markery has neede
 - It's an older Swift than this Mac's Xcode, and refuses a local named after a function that's called where it's worked out (`let words = … words(of:)`). The command line tools' Swift here is the same version (6.3.3), so it can stand in: a crash there is a crash on GitHub. It has no SwiftUI macros, so write `@Entry` out by hand first, in a worktree, then run `DEVELOPER_DIR=/Library/Developer/CommandLineTools scripts/swift build -c release -Xswiftc -external-plugin-path -Xswiftc "$P/lib/swift/host/plugins#$P/bin/swift-plugin-server"`, with `P` Xcode's `Platforms/MacOSX.platform/Developer/usr`.
 - It's slower than this Mac's, and gives up on long expressions that are fine here, one file at a time. To find them all at once, build into a folder of its own with `-Xswiftc -Xfrontend -Xswiftc -warn-long-expression-type-checking=100`, and split up what's slowest.
 
+## NDI
+
+- Its library is loaded with `dlopen` from `/usr/local/lib/libndi.dylib`, where NDI's own installers put it. There's no other standard place on a Mac.
+- Sending a 1080p picture takes about 10 ms of a core, so it has a queue of its own. Two at 30 a second took a bit over half a core on an M1 Max, and next to nothing with nobody watching.
+- `NDIlib_find_wait_for_sources` comes back as soon as anything changes, not when the source you want is there. Go round again.
+
 ## Premiere and After Effects
 
 Found in 2027 (27.0.1).

@@ -50,6 +50,7 @@ extension UTType {
         TimecodeIn.shared.changed = { TimecodeOut.shared.start() }
         TimecodeIn.shared.start()
         Controls.shared.front = TimecodeIn.shared.front
+        NDIOutput.shared.start(TimecodeIn.shared.front)
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {

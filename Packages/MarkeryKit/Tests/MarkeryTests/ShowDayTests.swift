@@ -1,4 +1,5 @@
 import AppKit
+import MarkeryEngine
 import MarkeryModel
 import PDFKit
 import Testing
@@ -213,5 +214,31 @@ import Testing
             text[0].contains("Blackout") && text[0].contains("Check the haze")
                 && text[0].contains("1 of \(pages.pageCount)"))
         #expect(text.last?.contains("Cue 89") == true && text.last?.contains("continued") == true)
+    }
+}
+
+/// Drawn whether or not NDI's installed, and with neither panel open.
+@MainActor @Test func theShowViewIsDrawnForNDI() async throws {
+    let output = NDIOutput(try #require(UserDefaults(suiteName: "ndi-\(UUID())")))
+    func picture(_ source: NDIOutput.Source, _ document: Document?) throws -> Data {
+        let row = NDISender.width * 4
+        let context = try #require(
+            CGContext(
+                data: nil, width: NDISender.width, height: NDISender.height, bitsPerComponent: 8, bytesPerRow: row,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue))
+        output.draw(source, of: document, in: context)
+        return Data(bytes: try #require(context.data), count: row * NDISender.height)
+    }
+    try await withSong { document in
+        let empty = try picture(.show, nil)
+        document.addSection(at: 0)
+        document.addMarker(at: 0.25)
+        let (show, waterfall) = (try picture(.show, document), try picture(.waterfall, document))
+        #expect(show != empty && waterfall != empty && show != waterfall)
+        // the background's in the corner: dark, then light
+        #expect(show[0] < 80)
+        output.settings.isLight = true
+        #expect(try picture(.show, document)[0] > 200)
     }
 }

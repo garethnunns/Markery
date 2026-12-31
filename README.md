@@ -40,3 +40,5 @@ scripts/verify   # runs the checks
 [AGPL-3.0](LICENSE), held by Generative Noise. You can use it, change it and host it yourself. If you change it and offer it to others, including over a network, you have to share your changes under the same licence.
 
 Stems are split by [markery-stems](https://github.com/garethnunns/markery-stems), which can be used without Markery. It runs [MVSEP's 53-stem model](https://github.com/ZFTurbo/Music-Source-Separation-Training), by Roman Solovyev. Both are MIT, and their licences are in the app. Lyrics can be found by [Whisper](https://github.com/openai/whisper), run by [whisper.cpp](https://github.com/ggml-org/whisper.cpp): both are MIT, and the licence is in the app too.
+
+Markery can send over NDI® if it's already on your Mac. NDI's library isn't open source, and isn't part of Markery. NDI® is a registered trademark of Vizrt NDI AB: [ndi.video](https://ndi.video).

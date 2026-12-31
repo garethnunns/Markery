@@ -9,7 +9,10 @@ final class WaterfallView: LiveView {
     override var rate: Float { 60 }
     static let ahead = 2.0...60.0
     /// How many seconds there are above the line.
-    private(set) var ahead = UserDefaults.standard.object(forKey: "waterfallSeconds") as? Double ?? 10
+    private(set) var ahead = savedAhead
+    static var savedAhead: Double { UserDefaults.standard.object(forKey: "waterfallSeconds") as? Double ?? 10 }
+    /// As it was last zoomed, there or in another window.
+    func useSavedZoom() { ahead = Self.savedAhead }
     private static let names = 22.0
 
     var line: Double { bounds.height * 0.8 }
