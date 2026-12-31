@@ -189,7 +189,12 @@ private final class MenuBar: NSMenu {
                 .separator(),
                 item("Bring All to Front", #selector(NSApplication.arrangeInFront(_:))),
             ])
-        let help = add("Help", to: main, [item("Markery Help", #selector(AppDelegate.openHelp(_:)), "?")])
+        let help = add(
+            "Help", to: main,
+            [
+                item("Markery Help", #selector(AppDelegate.openHelp(_:)), "?"),
+                item("Demo Project…", #selector(AppDelegate.openDemo(_:))),
+            ])
         // There's no app in the tests.
         NSApp?.windowsMenu = windows
         NSApp?.helpMenu = help

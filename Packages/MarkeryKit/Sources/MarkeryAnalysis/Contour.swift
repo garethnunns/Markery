@@ -194,6 +194,16 @@ extension Contour {
             add(from, to)
             from = to
         }
+        // nor any along the middle of a flat stretch, such as a silence
+        var kept = [0]
+        for (index, place) in places.enumerated().dropFirst() {
+            if index < places.count - 1 {
+                let around = wanted[kept.last!...places[index + 1]]
+                if around.allSatisfy({ abs($0 - wanted[place]) < 0.002 }) { continue }
+            }
+            kept.append(place)
+        }
+        places = kept
         let points = places.enumerated().map { index, place -> CurvePoint in
             func handle(_ other: Int) -> CurveHandle? {
                 guard places.indices.contains(other) else { return nil }

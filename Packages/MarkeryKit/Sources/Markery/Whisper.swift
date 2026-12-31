@@ -1,5 +1,4 @@
 import AVFoundation
-import CryptoKit
 import MarkeryModel
 import SwiftUI
 import Synchronization
@@ -11,7 +10,7 @@ import Synchronization
         case macOS, whisper
         var name: String { self == .macOS ? "macOS" : "Whisper" }
     }
-    /// A file to fetch, and how to know it's the right one.
+    /// A file to fetch, how to know it's the right one, and where it goes.
     struct Model {
         var source: URL
         var sha256: String
@@ -70,24 +69,13 @@ import Synchronization
         fetching = Task {
             defer { (fetched, fetching) = (nil, nil) }
             do {
-                let progress = Progress { done in Task { @MainActor in if self.fetched != nil { self.fetched = done } }
+                try await Fetch(source: model.source, sha256: model.sha256).keep(at: model.file) { done in
+                    Task { @MainActor in if self.fetched != nil { self.fetched = done } }
                 }
-                let (file, response) = try await URLSession.shared.download(from: model.source, delegate: progress)
-                defer { try? FileManager.default.removeItem(at: file) }
-                if let response = response as? HTTPURLResponse, response.statusCode != 200 {
-                    throw URLError(.badServerResponse)
-                }
-                let model = model
-                try await Task.detached { try Self.keep(file, as: model) }.value
                 hasModel = true
             } catch {
                 if Task.isCancelled { return }
-                problem =
-                    switch error {
-                    case is Damaged: "What arrived isn't right, so it wasn't kept. Try again."
-                    case let error as URLError where error.code == .notConnectedToInternet: "This Mac isn't online."
-                    default: "It couldn't be downloaded: \(error.localizedDescription)"
-                    }
+                problem = Fetch.say(error)
             }
         }
     }
@@ -98,32 +86,6 @@ import Synchronization
     func removeModel() {
         try? FileManager.default.removeItem(at: model.file)
         hasModel = FileManager.default.fileExists(atPath: model.file.path)
-    }
-
-    private struct Damaged: Error {}
-
-    private nonisolated static func keep(_ file: URL, as model: Model) throws {
-        let handle = try FileHandle(forReadingFrom: file)
-        defer { try? handle.close() }
-        var hash = SHA256()
-        while let piece = try handle.read(upToCount: 1 << 22), !piece.isEmpty { hash.update(data: piece) }
-        guard hash.finalize().map({ String(format: "%02x", $0) }).joined() == model.sha256 else { throw Damaged() }
-        try FileManager.default.createDirectory(at: model.folder, withIntermediateDirectories: true)
-        try? FileManager.default.removeItem(at: model.file)
-        try FileManager.default.moveItem(at: file, to: model.file)
-    }
-
-    private final class Progress: NSObject, URLSessionTaskDelegate, Sendable {
-        private let watching = Mutex<NSKeyValueObservation?>(nil)
-        private let tell: @Sendable (Double) -> Void
-        init(_ tell: @escaping @Sendable (Double) -> Void) { self.tell = tell }
-
-        func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
-            let watch = task.progress.observe(\.fractionCompleted) { [tell] progress, _ in
-                tell(progress.fractionCompleted)
-            }
-            watching.withLock { $0 = watch }
-        }
     }
 }
 

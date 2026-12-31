@@ -12,6 +12,7 @@ extension UTType {
     private var windows: [ProjectWindow] = []
     private var welcome: NSWindow?
     private var settings: NSWindow?
+    private var demo: NSWindow?
 
     /// Outside any project: which writer this Mac was in each.
     private static let memory = URL.applicationSupportDirectory.appending(path: "Markery/writers")
@@ -97,12 +98,7 @@ extension UTType {
             panel.accessoryView = row
         }
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        guard !FileManager.default.fileExists(atPath: url.path) else {
-            // whatever the panel said about replacing it
-            return Self.show(
-                "Choose another name, or move the old one to the Bin first.",
-                title: "\(url.lastPathComponent) is already there")
-        }
+        guard isFree(url) else { return }
         do {
             let file = try ProjectFile.create(
                 at: url, name: url.deletingPathExtension().lastPathComponent, person: Self.person,
@@ -112,6 +108,49 @@ extension UTType {
             if !templates.all.isEmpty { templates.last = chosen?.name }
             show(file, lanes: chosen)
         } catch { Self.show(Document.say(error), title: "The project couldn't be made") }
+    }
+
+    /// Whatever the panel said about replacing it.
+    private func isFree(_ url: URL) -> Bool {
+        guard FileManager.default.fileExists(atPath: url.path) else { return true }
+        Self.show(
+            "Choose another name, or move the old one to the Bin first.",
+            title: "\(url.lastPathComponent) is already there")
+        return false
+    }
+
+    /// Fetches the demo project, and opens it.
+    @objc func openDemo(_ sender: Any?) {
+        if let demo { return demo.makeKeyAndOrderFront(nil) }
+        let panel = NSSavePanel()
+        panel.title = "Demo Project"
+        panel.message = "Where to keep the demo project. It's a 47 MB download."
+        panel.prompt = "Download"
+        panel.nameFieldStringValue = "Markery Demo"
+        panel.allowedContentTypes = [.markeryProject]
+        guard panel.runModal() == .OK, let url = panel.url, isFree(url) else { return }
+        let project = DemoProject()
+        let fetching = Task {
+            defer {
+                demo?.close()
+                demo = nil
+            }
+            do {
+                try await project.put(at: url)
+                open(url)
+            } catch {
+                if !Task.isCancelled { Self.show(Fetch.say(error), title: "There's no demo project") }
+            }
+        }
+        let host = NSHostingController(rootView: DemoProjectView(demo: project) { fetching.cancel() })
+        let window = NSWindow(contentViewController: host)
+        window.title = "Demo Project"
+        window.styleMask = [.titled]
+        window.isReleasedWhenClosed = false
+        window.setContentSize(host.view.fittingSize)
+        window.center()
+        demo = window
+        window.makeKeyAndOrderFront(nil)
     }
 
     @objc func openProject(_ sender: Any?) {
@@ -171,7 +210,8 @@ extension UTType {
         if welcome == nil {
             let view = WelcomeView(
                 recent: NSDocumentController.shared.recentDocumentURLs, new: { [weak self] in self?.newProject(nil) },
-                open: { [weak self] url in if let url { self?.open(url) } else { self?.openProject(nil) } })
+                open: { [weak self] url in if let url { self?.open(url) } else { self?.openProject(nil) } },
+                demo: { [weak self] in self?.openDemo(nil) })
             let host = NSHostingController(rootView: view)
             let window = NSWindow(contentViewController: host)
             window.title = "Markery"
@@ -207,6 +247,7 @@ private struct WelcomeView: View {
     let recent: [URL]
     let new: () -> Void
     let open: (URL?) -> Void
+    let demo: () -> Void
 
     var body: some View {
         VStack(spacing: 16) {
@@ -218,6 +259,7 @@ private struct WelcomeView: View {
                 Button("New Project…", action: new).keyboardShortcut(.defaultAction)
             }
             .controlSize(.large)
+            Button("Try the demo project", action: demo).buttonStyle(.link)
             if !recent.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Recent").font(.headline)
