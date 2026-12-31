@@ -276,6 +276,10 @@ import Testing
         #expect(document.sheet?.sections.map(\.number) == ["1", "2.5", "10"])
         document.addMarker(at: 0.3, in: document.addLane(following: StemType.all.first { $0.id == "snare" }))
         let snare = document.markerRows(markers: true, sections: false, matching: "")[0]
+        for lane in document.lanes {
+            let only = document.markerRows(markers: true, sections: false, lanes: [lane.id], matching: "")
+            #expect(only.map(\.id) == document.markers.filter { $0.lane == lane.id }.map(\.id))
+        }
         #expect(snare.name.isEmpty && snare.shownName == "Snare")
     }
 }

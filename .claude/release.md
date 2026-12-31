@@ -11,3 +11,4 @@ What `/patch`, `/minor` and `/major` do, once they have said how the version goe
 7. **Stop and ask for them to be read.** Commit nothing until told they are right.
 8. **Commit and push**, as `/commit` does. That publishes nothing; the tag does.
 9. **Stop and ask before publishing**: whether to push the tag. Only once told to, push it, watch the workflow, and give the release's link.
+10. **Once it's out**, change the version, its link and the download's on markery.app: `site/index.html` in markery-site.

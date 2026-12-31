@@ -235,7 +235,7 @@ extension Document {
         let left = Set(clips.compactMap { $0[.media] }).subtracting(found.keys).compactMap { project[$0]?[.name] }
         if !left.isEmpty {
             error =
-                "\(left.sorted().formatted(.list(type: .and))) couldn't be lined up with the rest. Move \(left.count == 1 ? "it" : "them") by hand, with Starts At in Stem Details."
+                "\(left.sorted().formatted(.list(type: .and))) couldn't be lined up with the rest. Move \(left.count == 1 ? "it" : "them") by hand, with Starts At in Details."
         }
     }
 }

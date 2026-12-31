@@ -76,12 +76,13 @@ import Testing
             #expect(fades.fadeOut == Ticks(seconds: seconds) && fades.fadeIn == Ticks(seconds: 0.2))
             #expect(document.sheet?.lanes[0].fades == fades, "in the exports too")
         }
-        // dragged, each stays in what it was in, and a new one is in beats
-        let lane = document.ownFades(ofLane: document.lanes[0].id)
-        let time = Ticks(seconds: 0.4)
-        #expect(document.fadeLength(time, was: lane.fadeOut, at: Ticks(0)) == .beats(1))
-        #expect(document.fadeLength(time, was: lane.fadeIn, at: Ticks(0)) == .time(time))
-        #expect(document.fadeLength(time, was: nil, at: Ticks(0)) == .beats(1))
+        // dragged, it's in beats, and as fine as there's room for
+        let (snaps, time) = (document.snaps, Ticks(seconds: 0.45))
+        defer { document.snaps = snaps }
+        document.snaps = true
+        #expect(document.fadeLength(time, at: Ticks(0), least: 0.02) == .beats(1.125))
+        #expect(document.fadeLength(time, at: Ticks(0), least: 0.15) == .beats(1))
+        #expect(document.fadeLength(Ticks(seconds: 0.41), at: Ticks(0), least: nil) == .beats(1.025))
         #expect(FadeLength(field: FadeLength.beats(0.5).field) == .beats(0.5))
 
         // later on, faster: the marker there says so in an export

@@ -43,8 +43,9 @@ struct EditLane {
         var fades: [(time: Ticks, length: Ticks, fades: Fades)] = []
         for marker in lane.markers.sorted(by: { $0.time < $1.time }) where frame(marker.time) < last {
             let start = frame(marker.time)
-            let length = max(0, min(frame(marker.time + (marker.length ?? Ticks(0))), last) - start)
-            var own = marker.fades.over(lane.fades)
+            var (long, own) = (marker.length ?? Ticks(0), marker.fades.over(lane.fades))
+            if lane.isStack { (long, own) = own.inside(long) }
+            let length = max(0, min(frame(marker.time + long), last) - start)
             own.fadeIn = own.fadeIn.map { time(frame($0)) }
             own.fadeOut = own.fadeOut.map { time(frame($0)) }
             let (names, notes) = ([marker.label].filter { !$0.isEmpty }, [marker.note].filter { !$0.isEmpty })

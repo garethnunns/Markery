@@ -318,6 +318,8 @@ import Testing
         #expect(document.isCollapsed(row))
         document.collapse(try stem("Kick"), all: true)
 
+        document.choose(try stem("Bass"))
+        document.choose(try stem("Kick"), .command)
         document.remove(try stem("Kick").track)
         #expect(document.chosenStems == [try stem("Bass").id])
     }
@@ -515,5 +517,34 @@ private let pretendSplit: Markery.Document.Splitter = { _, parts, folder, progre
             #expect(document.error == nil && document.stems.count == 2)
             #expect(document.stems.allSatisfy { abs($0.trim - wanted) < 0.001 }, "\(document.stems.map(\.trim))")
         }
+    }
+}
+
+@MainActor @Test func markersGoWithTheChosenStem() async throws {
+    try await withDocument { document, songs in
+        document.offer([songs.appending(path: "One")])
+        try await wait { document.isScanning }
+        document.performImport()
+        try await wait { document.isImporting }
+        @MainActor func stem(_ name: String) throws -> Markery.Document.Stem {
+            try #require(document.stems.first { $0.name == name })
+        }
+        for name in ["Kick", "Bass"] {
+            document.choose(try stem(name))
+            document.addMarker(at: 0.1)
+            let marker = try #require(document.markers.last { document.chosenMarkers.contains($0.id) })
+            let home = marker.lane
+            let lane = try #require(document.lanes.first { $0.id == home })
+            #expect(document.place(of: lane) == .stem(try stem(name).id), "a new lane, under it")
+        }
+        #expect(document.lanes.count == 2 && document.markers.count == 2)
+        // and the lane it has already the next time
+        document.choose(try stem("Kick"))
+        document.addMarker(at: 0.2)
+        #expect(document.lanes.count == 2 && document.markers.count == 3)
+        // working in a lane chooses its stem
+        let bass = try stem("Bass")
+        document.work(in: document.lane(under: bass)?.id)
+        #expect(document.chosenStems == [try stem("Bass").id])
     }
 }

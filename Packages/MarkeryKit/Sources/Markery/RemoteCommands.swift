@@ -466,6 +466,7 @@ extension RemoteCommand {
                         Parameter("frequency", .number, "In Hz, from 20 to 20000.", isNeeded: true),
                         Parameter("gain", .number, "In dB, from -18 to 18.", isNeeded: true),
                         Parameter("q", .number, "How narrow it is, from 0.3 to 10. The shelves are best left at 0.7."),
+                        Parameter("bell", .bool, "Makes the first or last a bell rather than a shelf."),
                     ]), "All four bands: a low shelf, two bells and a high shelf."),
             ]
         ) { call in
@@ -1191,7 +1192,10 @@ extension Transport {
         device.pairs.map { pair in
             let setup = Outputs.shared[device.name, pair]
             let bands: [Value] = setup.bands.map {
-                ["frequency": .double($0.frequency), "gain": .double($0.gain), "q": .double($0.q)]
+                [
+                    "frequency": .double($0.frequency), "gain": .double($0.gain), "q": .double($0.q),
+                    "bell": .bool($0.isBell),
+                ]
             }
             return [
                 "output": (pair * 2 + 1).field, "name": .string(setup.name), "gain": .double(setup.level),
@@ -1240,12 +1244,13 @@ extension Transport {
             guard setup.source != mine else { throw WebProblem(400, "A pair can't also play itself.") }
         }
         if call.arguments["eq"] != nil {
-            let bands = try call.objects("eq").map { object in
+            let bands = try call.objects("eq").enumerated().map { index, object in
                 let band = RemoteCall(host: call.host, arguments: object)
                 return OutputSetup.Band(
                     frequency: try inside("frequency", band.need("frequency"), OutputSetup.frequencies),
                     gain: try inside("gain", band.need("gain"), OutputSetup.gains),
-                    q: try inside("q", band.get("q") ?? 0.7, OutputSetup.widths))
+                    q: try inside("q", band.get("q") ?? 0.7, OutputSetup.widths),
+                    isBell: (1...2).contains(index) ? false : try band.get("bell") ?? false)
             }
             guard bands.count == OutputSetup.flat.count else { throw WebProblem(400, "eq is all four bands.") }
             setup.bands = bands

@@ -80,6 +80,12 @@ import SwiftUI
         }
     }
 
+    /// In Settings, drawn as it would be sent.
+    func drawPreview(_ source: Source, in context: CGContext) { draw(source, of: front(), in: context) }
+
+    /// Lets go of what was only drawn for a preview.
+    func endPreview(_ source: Source) { if senders[source] == nil { views[source] = nil } }
+
     private func tick() {
         ticks += 1
         let document = front()
@@ -139,6 +145,16 @@ struct NDISettings: View {
     var body: some View {
         Form {
             Section {
+                HStack(spacing: 12) {
+                    ForEach(NDIOutput.Source.allCases, id: \.self) { source in
+                        VStack(spacing: 4) {
+                            NDIPreview(source: source, isLight: output.settings.isLight)
+                                .aspectRatio(16 / 9, contentMode: .fit).clipShape(.rect(cornerRadius: 4))
+                                .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(.quaternary) }
+                            Text(source.panel.name).font(.callout).foregroundStyle(.secondary)
+                        }
+                    }
+                }
                 ForEach(NDIOutput.Source.allCases, id: \.self) { source in
                     Toggle(
                         isOn: Binding(
@@ -168,7 +184,7 @@ struct NDISettings: View {
                         Button("Look Again") { output.use() }
                     } label: {
                         Label("NDI isn't installed on this Mac", systemImage: "exclamationmark.triangle")
-                        Text("Any of [NDI's own tools](https://ndi.video/tools) installs it.")
+                        Text("Install NDI Tools, then look again.")
                     }
                 }
             } header: {
@@ -176,11 +192,55 @@ struct NDISettings: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Any screen on the network that takes NDI can show them, with the lanes chosen in each panel.")
+                    Text("NDI has to be on this Mac: [download NDI Tools](https://ndi.video/tools/), which is free.")
                     Text("NDI® is a registered trademark of Vizrt NDI AB. [ndi.video](https://ndi.video)")
                 }
                 .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .formStyle(.grouped).frame(width: 540).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// What a source looks like, whether or not it's being sent.
+private struct NDIPreview: NSViewRepresentable {
+    let source: NDIOutput.Source
+    let isLight: Bool
+
+    func makeNSView(context: Context) -> NDIPreviewView { NDIPreviewView(source) }
+    func updateNSView(_ view: NDIPreviewView, context: Context) { view.needsDisplay = true }
+}
+
+final class NDIPreviewView: NSView {
+    private let source: NDIOutput.Source
+    private var link: CADisplayLink?
+
+    init(_ source: NDIOutput.Source) {
+        self.source = source
+        super.init(frame: .zero)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.image)
+        setAccessibilityLabel("Preview of the \(source.panel.name)")
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    /// The link keeps hold of this, so it goes when the window does.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        link?.invalidate()
+        link = nil
+        guard window != nil else { return NDIOutput.shared.endPreview(source) }
+        link = displayLink(target: self, selector: #selector(tick))
+        link?.preferredFrameRateRange = CAFrameRateRange(minimum: 5, maximum: 15, preferred: 10)
+        link?.add(to: .main, forMode: .common)
+    }
+
+    @objc private func tick() { needsDisplay = true }
+
+    override func draw(_ dirty: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        context.scaleBy(x: bounds.width / Double(NDISender.width), y: bounds.height / Double(NDISender.height))
+        NDIOutput.shared.drawPreview(source, in: context)
     }
 }

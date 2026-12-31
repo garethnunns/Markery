@@ -203,8 +203,10 @@ struct ProjectView: View {
                 "This track's notes", as: #selector(ProjectWindow.toggleNotes(_:)))
             Toggle("Lyrics", systemImage: Panel.lyrics.icon, isOn: shows(.lyrics)).help(
                 "This track's lyrics", as: #selector(ProjectWindow.toggleLyrics(_:)))
-            Toggle("Stem Details", systemImage: "slider.horizontal.3", isOn: shows(.stem))
-                .help("Colour, level and file of the stems you've chosen", as: #selector(ProjectWindow.toggleStem(_:)))
+            Toggle("Details", systemImage: "slider.horizontal.3", isOn: shows(.stem))
+                .help(
+                    "The track's start and key, or the stems you've chosen", as: #selector(ProjectWindow.toggleStem(_:))
+                )
             Menu {
                 ForEach([Panel.show, .waterfall, .video, .versions, .history], id: \.self) { panel in
                     Toggle(panel.name, systemImage: panel.icon, isOn: shows(panel))

@@ -21,6 +21,15 @@ public struct Fades: Hashable, Sendable {
 
     public var isNone: Bool { (fadeIn ?? Ticks(0)) == Ticks(0) && (fadeOut ?? Ticks(0)) == Ticks(0) }
 
+    /// For a hit in a cue stack, whose fades are inside its length: how long it
+    /// is until it starts to go, and as much of the fades as there's room for.
+    public func inside(_ length: Ticks) -> (hold: Ticks, fades: Fades) {
+        var fits = self
+        fits.fadeIn = fadeIn.map { min($0, length) }
+        fits.fadeOut = fadeOut.map { min($0, length - (fits.fadeIn ?? Ticks(0))) }
+        return (length - (fits.fadeOut ?? Ticks(0)), fits)
+    }
+
     public func setting(_ change: Change) -> Change {
         OwnFades(self).setting(change)
     }

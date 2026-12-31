@@ -74,6 +74,26 @@ func theEQIsWhatItsCurveSays(band: Int, frequency: Double, gain: Double, q: Doub
     if band == 0 || band == 3 { #expect(abs(far - gain) < 0.3) }
 }
 
+@MainActor @Test func aShelfCanBeABell() {
+    for hertz in [50.0, 100, 2_500] {
+        let bench = Bench()
+        mk_set_output_band(bench.engine, 0, 0, 100, 6, 1)
+        mk_set_output_band_bell(bench.engine, 0, 0, true)
+        let said = mk_band_response(48_000, 1, 100, 6, 1, hertz)
+        #expect(abs(size(play(bench) { tone(hertz, $1) }[0]) - said) < 0.1, "\(hertz) Hz")
+    }
+    // and while it plays, without a click
+    let bench = Bench()
+    mk_set_output_band(bench.engine, 0, 0, 200, 6, 1)
+    var heard = play(bench) { tone(200, $1) }[0]
+    mk_set_output_band_bell(bench.engine, 0, 0, true)
+    heard += play(bench, from: 40 * 512) { tone(200, $1) }[0]
+    let steady = zip(heard, heard.dropFirst()).map { abs($0 - $1) }.max()!
+    let one = zip(heard, heard.dropFirst()).prefix(40 * 512 - 1).map { abs($0 - $1) }.max()!
+    #expect(steady < one * 1.5)
+    #expect(abs(size(play(bench, from: 80 * 512) { tone(200, $1) }[0]) - 6) < 0.1, "it gets there")
+}
+
 @MainActor @Test func changingAnOutputNeverClicks() {
     let bench = Bench()
     var heard = play(bench) { tone(200, $1) }[0]

@@ -9,7 +9,7 @@ enum Panel: String, Codable, CaseIterable {
         case .songs: "Tracks"
         case .markers: "Markers"
         case .notes: "Notes"
-        case .stem: "Stem Details"
+        case .stem: "Details"
         case .lyrics: "Lyrics"
         case .video: "Video"
         case .versions: "Versions"

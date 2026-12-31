@@ -39,14 +39,25 @@ inline Coefficients design(int band, double rate, double frequency, double gain,
 
 struct Band {
     std::atomic<float> frequency{1000}, gain{0}, q{0.7f};
+    std::atomic<bool> bell{false};
     // the audio thread's own from here
     double f = 1000, g = 0, w = 0.7;
+    bool isBell = false;
     Coefficients c{1, 0, 0, 0, 0};
     double state[2][2] = {};
 
     void move(int index, double rate, bool atOnce) {
-        const double toF = frequency.load(std::memory_order_relaxed), toG = gain.load(std::memory_order_relaxed);
-        const double toW = q.load(std::memory_order_relaxed);
+        const double toF = frequency.load(std::memory_order_relaxed), toW = q.load(std::memory_order_relaxed);
+        const bool toBell = bell.load(std::memory_order_relaxed);
+        double toG = gain.load(std::memory_order_relaxed);
+        if (isBell != toBell) {
+            // by way of nothing at all, where they're both the same
+            if (atOnce || (g == 0 && isQuiet())) {
+                isBell = toBell;
+            } else {
+                toG = 0;
+            }
+        }
         if (f == toF && g == toG && w == toW) return;
         if (atOnce || (g == 0 && isQuiet())) {
             // nobody can hear these move
@@ -55,7 +66,7 @@ struct Band {
             f = std::clamp(toF, f * 0.97, f * 1.03), w = std::clamp(toW, w * 0.97, w * 1.03);
         }
         g = atOnce ? toG : std::clamp(toG, g - 0.5, g + 0.5);
-        c = design(index, rate, f, g, w);
+        c = design(isBell ? 1 : index, rate, f, g, w);
     }
 
     bool isQuiet() const {

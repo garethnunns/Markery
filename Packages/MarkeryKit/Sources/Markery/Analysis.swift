@@ -241,14 +241,14 @@ extension Document {
             let isLanes = finding.fading == .same && changes.contains { $0.id == place }
             if isLanes, let shape = shapes?.first {
                 let made = changes.firstIndex { $0.id == place }!
-                changes[made] = Self.fades(shape).setting(changes[made])
+                changes[made] = fades(shape, at: times.first ?? 0).setting(changes[made])
             }
             for (at, time) in times.enumerated() where !there.contains(where: { abs($0 - time) < 0.01 }) {
                 var marker = Change(new: .marker).setting(.song, song.id).setting(.lane, place)
                     .setting(.time, Ticks(seconds: time))
                 if let shape = shapes?[at] {
                     if shape.hold > 0 { marker = marker.setting(.length, Self.tidy(shape.rise + shape.hold)) }
-                    if !isLanes { marker = Self.fades(shape).setting(marker) }
+                    if !isLanes { marker = fades(shape, at: time).setting(marker) }
                 }
                 new.append(marker)
             }
@@ -261,7 +261,13 @@ extension Document {
 
     /// To a hundredth, as nobody would type any closer.
     private static func tidy(_ seconds: Double) -> Ticks { Ticks(seconds: (seconds * 100).rounded() / 100) }
-    private static func fades(_ shape: HitShape) -> Fades { Fades(fadeIn: tidy(shape.rise), fadeOut: tidy(shape.fall)) }
+    /// To a sixteenth of a beat.
+    private func fades(_ shape: HitShape, at time: Double) -> OwnFades {
+        func beats(_ seconds: Double) -> FadeLength {
+            .beats((FadeLength.time(Ticks(seconds: seconds)).beats(at: tempo.bpm(at: time)) * 16).rounded() / 16)
+        }
+        return OwnFades(fadeIn: beats(shape.rise), fadeOut: beats(shape.fall))
+    }
 
     private func use(_ finding: Finding, for song: Item) {
         var changes: [Change] = []

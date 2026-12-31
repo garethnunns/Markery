@@ -57,7 +57,6 @@ struct OutputPanel: View {
     /// The one being set up, or nil for Main's.
     @State private var device: String?
     @State private var pair: Int?
-    @State private var showsEQ = false
 
     private var shownDevice: AudioDevice? {
         device.flatMap { name in transport.devices.first { $0.name == name } } ?? transport.device
@@ -152,20 +151,12 @@ struct OutputPanel: View {
             .help("The distance is how far sound goes in that time")
         }
         Section {
-            DisclosureGroup("EQ", isExpanded: $showsEQ) {
-                EQCurve(bands: setup.wrappedValue.bands, sampleRate: device.sampleRate).frame(height: 96)
-                ForEach(Array(setup.wrappedValue.bands.indices), id: \.self) { index in
-                    EQBandRow(index: index, band: setup.bands[index])
-                }
-            }
+            EQEditor(bands: setup.bands, sampleRate: device.sampleRate).id("\(device.name) \(shown)")
+        } header: {
+            Text("EQ")
         } footer: {
-            HStack {
-                Text("Kept on this Mac, for \(device.name). Timecode isn't changed by any of it.")
-                    .font(.callout).foregroundStyle(.secondary)
-                Spacer()
-                Button("Reset EQ") { setup.wrappedValue.bands = OutputSetup.flat }
-                    .disabled(setup.wrappedValue.bands == OutputSetup.flat)
-            }
+            Text("Kept on this Mac, for \(device.name). Timecode isn't changed by any of it.")
+                .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -173,36 +164,138 @@ struct OutputPanel: View {
     private func distance(_ delay: Double) -> String { String(format: "%.1f m", delay * 0.343) }
 }
 
-/// One band's frequency, gain and width.
-private struct EQBandRow: View {
-    let index: Int
-    @Binding var band: OutputSetup.Band
+/// A pair's EQ, as four points to drag about on its curve.
+struct EQEditor: View {
+    @Binding var bands: [OutputSetup.Band]
+    let sampleRate: Int
+    @State private var chosen = 0
 
     private static let names = ["Low", "Low mid", "High mid", "High"]
-    private var isBell: Bool { index == 1 || index == 2 }
+    private static let height = 170.0
+    private static let space = "eq"
+    private var canBeShelf: Bool { chosen == 0 || chosen == bands.count - 1 }
+    private var isShelf: Bool { canBeShelf && !bands[chosen].isBell }
 
     var body: some View {
-        HStack(spacing: 6) {
-            Text(Self.names[index]).font(.body).frame(width: 62, alignment: .leading)
-            Slider(value: exponent($band.frequency, in: OutputSetup.frequencies), in: 0...1)
-                .accessibilityLabel("\(Self.names[index]) frequency")
-            Text(EQCurve.text(band.frequency)).frame(width: 50, alignment: .trailing)
-            Slider(value: $band.gain, in: OutputSetup.gains).accessibilityLabel("\(Self.names[index]) gain")
-            Text(abs(band.gain) < 0.05 ? "0.0" : String(format: "%+.1f", band.gain))
-                .frame(width: 36, alignment: .trailing)
-            Slider(value: exponent($band.q, in: OutputSetup.widths), in: 0...1).frame(width: 50)
-                .accessibilityLabel("\(Self.names[index]) narrowness")
-                .help("Further right is narrower").opacity(isBell ? 1 : 0).disabled(!isBell)
+        VStack(spacing: 10) {
+            GeometryReader { area in
+                ZStack {
+                    EQCurve(bands: bands, sampleRate: sampleRate)
+                    ForEach(Array(bands.indices), id: \.self) { point($0, in: area.size) }
+                }
+                .coordinateSpace(name: Self.space)
+            }
+            .frame(height: Self.height)
+            HStack {
+                Picker("Point", selection: $chosen) {
+                    ForEach(Array(bands.indices), id: \.self) { Text(Self.names[$0]).tag($0) }
+                }
+                .pickerStyle(.segmented).fixedSize()
+                Spacer()
+                Button("Reset EQ") { bands = OutputSetup.flat }.disabled(bands == OutputSetup.flat)
+            }
+            HStack(spacing: 6) {
+                number("Frequency", $bands[chosen].frequency, in: OutputSetup.frequencies, places: 0, unit: "Hz")
+                number("Gain", $bands[chosen].gain, in: OutputSetup.gains, places: 1, unit: "dB")
+                Spacer()
+                if canBeShelf {
+                    Picker("Shape", selection: shape(chosen)) {
+                        Text("Shelf").tag(false)
+                        Text("Bell").tag(true)
+                    }
+                    .pickerStyle(.segmented).fixedSize()
+                }
+                Slider(value: width, in: 0...1).frame(width: 90)
+                    .accessibilityLabel("Narrowness").help("Further right is narrower")
+                    .opacity(isShelf ? 0 : 1).disabled(isShelf)
+            }
         }
-        .labelsHidden().controlSize(.mini).font(.callout.monospacedDigit())
+        .labelsHidden().controlSize(.small)
     }
 
-    /// Even steps along a slider are even steps in pitch.
-    private func exponent(_ value: Binding<Double>, in range: ClosedRange<Double>) -> Binding<Double> {
+    private func point(_ index: Int, in size: CGSize) -> some View {
+        Circle().fill(index == chosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.background))
+            .overlay { Circle().strokeBorder(.tint, lineWidth: 2) }
+            .overlay {
+                Text("\(index + 1)").font(.caption2.weight(.semibold))
+                    .foregroundStyle(index == chosen ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+            }
+            .frame(width: 18, height: 18)
+            // easier to catch than it looks
+            .padding(5).contentShape(Circle())
+            .position(EQPlot.place(of: bands[index], in: size))
+            .gesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space)).onChanged {
+                    chosen = index
+                    // a click only chooses it
+                    guard $0.translation != .zero else { return }
+                    EQPlot.move(&bands[index], to: $0.location, in: size)
+                }
+            )
+            .simultaneousGesture(TapGesture(count: 2).onEnded { bands[index].gain = 0 })
+            .help("Drag it, or double-click for 0 dB")
+            .accessibilityHidden(true)
+            .zIndex(index == chosen ? 1 : 0)
+    }
+
+    private func shape(_ index: Int) -> Binding<Bool> {
+        Binding(
+            get: { bands[index].isBell },
+            set: { isBell in
+                guard isBell != bands[index].isBell else { return }
+                var band = bands[index]
+                (band.isBell, band.q) = (isBell, isBell ? 1 : 0.7)
+                bands[index] = band
+            })
+    }
+
+    /// Even steps along the slider are even steps in width.
+    private var width: Binding<Double> {
+        let range = OutputSetup.widths
         let span = log(range.upperBound / range.lowerBound)
         return Binding(
-            get: { log(value.wrappedValue / range.lowerBound) / span },
-            set: { value.wrappedValue = range.lowerBound * exp($0 * span) })
+            get: { log(bands[chosen].q / range.lowerBound) / span },
+            set: { bands[chosen].q = range.lowerBound * exp($0 * span) })
+    }
+
+    private func number(
+        _ name: String, _ value: Binding<Double>, in range: ClosedRange<Double>, places: Int, unit: String
+    ) -> some View {
+        HStack(spacing: 4) {
+            TextField(
+                name,
+                value: Binding(
+                    get: { value.wrappedValue },
+                    set: { value.wrappedValue = min(max(range.lowerBound, $0), range.upperBound) }),
+                format: .number.precision(.fractionLength(places)).grouping(.never)
+            )
+            .multilineTextAlignment(.trailing).monospacedDigit().frame(width: 58)
+            Text(unit).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Where frequencies and gains are on the curve.
+enum EQPlot {
+    /// Past what a point can be, so one at the end of its travel is all in sight.
+    static let most = 21.0
+
+    static func x(_ hertz: Double, in size: CGSize) -> Double { log(hertz / 20) / log(1_000) * size.width }
+    static func y(_ gain: Double, in size: CGSize) -> Double { size.height * (0.5 - gain / most / 2) }
+    static func hertz(_ x: Double, in size: CGSize) -> Double { 20 * pow(1_000, x / max(1, size.width)) }
+
+    static func place(of band: OutputSetup.Band, in size: CGSize) -> CGPoint {
+        CGPoint(x: x(band.frequency, in: size), y: y(band.gain, in: size))
+    }
+
+    /// Near 0 dB it's 0 dB.
+    static func move(_ band: inout OutputSetup.Band, to place: CGPoint, in size: CGSize) {
+        let (frequencies, gains) = (OutputSetup.frequencies, OutputSetup.gains)
+        var moved = band
+        moved.frequency = min(max(frequencies.lowerBound, hertz(place.x, in: size)), frequencies.upperBound)
+        let gain = (0.5 - place.y / max(1, size.height)) * 2 * most
+        moved.gain = abs(gain) < 0.4 ? 0 : min(max(gains.lowerBound, gain), gains.upperBound)
+        band = moved
     }
 }
 
@@ -213,37 +306,40 @@ private struct EQCurve: View {
 
     var body: some View {
         Canvas { context, size in
-            func x(_ hertz: Double) -> Double { log(hertz / 20) / log(1_000) * size.width }
-            func y(_ gain: Double) -> Double { size.height * (0.5 - gain / 48) }
             for hertz in [100.0, 1_000, 10_000] {
+                let x = EQPlot.x(hertz, in: size)
                 var line = Path()
-                line.move(to: CGPoint(x: x(hertz), y: 0))
-                line.addLine(to: CGPoint(x: x(hertz), y: size.height))
+                line.move(to: CGPoint(x: x, y: 0))
+                line.addLine(to: CGPoint(x: x, y: size.height))
                 context.stroke(line, with: .style(.quaternary))
+                let name = hertz < 1_000 ? "\(Int(hertz)) Hz" : "\(Int(hertz / 1_000)) kHz"
                 context.draw(
-                    Text(Self.text(hertz)).font(.caption2).foregroundStyle(.secondary),
-                    at: CGPoint(x: x(hertz) + 3, y: size.height), anchor: .bottomLeading)
+                    Text(name).font(.caption2).foregroundStyle(.secondary),
+                    at: CGPoint(x: x + 3, y: size.height), anchor: .bottomLeading)
             }
-            var middle = Path()
-            middle.move(to: CGPoint(x: 0, y: y(0)))
-            middle.addLine(to: CGPoint(x: size.width, y: y(0)))
-            context.stroke(middle, with: .style(.tertiary))
+            for gain in [-12.0, 0, 12] {
+                let y = EQPlot.y(gain, in: size)
+                var line = Path()
+                line.move(to: CGPoint(x: 0, y: y))
+                line.addLine(to: CGPoint(x: size.width, y: y))
+                context.stroke(line, with: gain == 0 ? .style(.tertiary) : .style(.quaternary))
+                guard gain != 0 else { continue }
+                context.draw(
+                    Text(gain > 0 ? "+12 dB" : "-12 dB").font(.caption2).foregroundStyle(.secondary),
+                    at: CGPoint(x: 0, y: y - 1), anchor: .bottomLeading)
+            }
             var curve = Path()
             for step in stride(from: 0.0, through: size.width, by: 2) {
-                let hertz = 20 * pow(1_000, step / max(1, size.width))
+                let hertz = EQPlot.hertz(step, in: size)
                 let gain = bands.enumerated().reduce(0.0) {
                     $0 + $1.element.response(at: hertz, index: $1.offset, sampleRate: sampleRate)
                 }
-                let point = CGPoint(x: step, y: y(gain))
+                let point = CGPoint(x: step, y: EQPlot.y(gain, in: size))
                 if step == 0 { curve.move(to: point) } else { curve.addLine(to: point) }
             }
+            context.clip(to: Path(CGRect(origin: .zero, size: size)))
             context.stroke(curve, with: .style(.tint), lineWidth: 2)
         }
         .accessibilityHidden(true)
-    }
-
-    static func text(_ hertz: Double) -> String {
-        hertz < 1_000
-            ? "\(Int(hertz.rounded())) Hz" : String(format: hertz < 9_950 ? "%.1f kHz" : "%.0f kHz", hertz / 1_000)
     }
 }
