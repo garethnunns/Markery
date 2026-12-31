@@ -67,12 +67,22 @@ extension Document {
         let chosen = markers.filter { chosenMarkers.contains($0.id) }
         let (first, last) = (chosen.first!, chosen.last!)
         var (start, end) = (first.time, last.time + Ticks(seconds: last.length))
-        // one that's a hair early is still that bar's
-        if let from = tempo.place(at: first.time.seconds + 0.001)?.bar,
-            let to = tempo.place(at: last.time.seconds + 0.001)?.bar,
+        // one that's a little early is still that bar's
+        let early = max(0.001, 7.5 / (tempo.bpm(at: first.time.seconds) ?? 120))
+        if let from = tempo.place(at: first.time.seconds + early)?.bar,
+            let to = tempo.place(at: last.time.seconds + early)?.bar,
             let left = tempo.seconds(bar: from, beat: 1), let right = tempo.seconds(bar: to + 1, beat: 1)
         {
             (start, end) = (max(Ticks(0), Ticks(seconds: left)), Ticks(seconds: right))
+            // and then all of it is that much early, so that the hit's in it
+            let ahead = markers.first {
+                $0.lane == lane.id && $0.time < start && $0.time.seconds >= start.seconds - early
+            }
+            if let ahead {
+                let by = tempo.quarters(at: start.seconds) - tempo.quarters(at: ahead.time.seconds)
+                start = ahead.time
+                end = Ticks(seconds: tempo.seconds(atQuarter: tempo.quarters(at: end.seconds) - by))
+            }
         } else if chosen.count > 1 {
             end = last.time + Ticks((last.time - first.time).value / Int64(chosen.count - 1))
         } else {
@@ -84,12 +94,17 @@ extension Document {
     }
 
     var canRepeat: Bool { newPattern != nil }
+    /// What the chosen hits would be as a pattern, to be dragged out.
+    var offeredPattern: Pattern? { chosenMarkers.isEmpty ? nil : newPattern }
 
-    /// Makes the chosen hits a pattern, that goes round twice to begin with.
-    func repeatChosen() {
+    /// Makes the chosen hits a pattern, that goes round twice unless it's said
+    /// where it ends.
+    func repeatChosen(to end: Ticks? = nil) {
         guard let song, let new = newPattern else { return }
         var pattern = new
-        pattern.end = Patterns([new], tempo).end(of: new, after: 2)
+        pattern.end = end ?? Patterns([new], tempo).end(of: new, after: 2)
+        // not dragged far enough to repeat anything
+        guard pattern.end > new.end else { return }
         edit("Repeat \(name(of: pattern))", [pattern.setting(Change(new: .pattern).setting(.song, song.id))])
     }
 
@@ -115,6 +130,40 @@ extension Document {
         let end = max(end, leastEnd(of: pattern))
         guard end != pattern.end else { return }
         edit("Repeat \(name(of: pattern))", [Change(pattern.id).setting(.end, end)])
+    }
+
+    /// Once more, straight after.
+    func repeatOnceMore(_ pattern: Pattern) {
+        let count = Double(patterns.rounds(of: pattern).count)
+        let whole = patterns.end(of: pattern, after: count)
+        setEnd(
+            whole > pattern.end + Ticks(seconds: 0.001) ? whole : patterns.end(of: pattern, after: count + 1),
+            of: pattern)
+    }
+
+    /// Where a pattern dragged out to a moment ends: on the end of a time round
+    /// if it's near one.
+    func snapEnd(_ time: Ticks, of pattern: Pattern, within seconds: Double) -> Ticks {
+        guard snaps else { return time }
+        let snapped = snap(time, within: seconds)
+        let whole = patterns.roundEnd(near: snapped, of: pattern)
+        let near = max(seconds, 7.5 / (tempo.bpm(at: time.seconds) ?? 120))
+        return abs((whole - snapped).seconds) <= near ? whole : snapped
+    }
+
+    /// Adds a hit that's on from one moment to another, and chooses it.
+    func addHit(from: Ticks, to: Ticks, in lane: String) {
+        guard let song, canEdit, to > from else { return }
+        let length = max(Ticks(seconds: 0.02), to - from)
+        let time = placeInPattern(from, in: lane)
+        if let there = markers.first(where: { $0.lane == lane && $0.time == time }) {
+            chosenMarkers = [there.id]
+            return setLength(length, of: [there.id])
+        }
+        let hit = Change(new: .marker).setting(.song, song.id).setting(.lane, lane).setting(.time, time)
+            .setting(.length, length)
+        edit("Add hit", [hit])
+        if markers.contains(where: { $0.id == hit.id }) { chosenMarkers = [hit.id] }
     }
 
     /// Moves a pattern, with its markers if it's the one that has them.

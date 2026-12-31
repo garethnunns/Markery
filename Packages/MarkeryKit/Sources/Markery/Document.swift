@@ -767,10 +767,12 @@ import UniformTypeIdentifiers
 
     private func workOutRepeats() {
         let found = song.map { project.all(.pattern, of: .song, $0.id).compactMap(Pattern.init) } ?? []
-        if found.isEmpty, patterns.all.isEmpty { return }
+        if found.isEmpty, patterns.all.isEmpty, dragged?.pattern == nil { return }
         let known = Set(lanes.map(\.id))
         patterns = Patterns(
-            found.filter { known.contains($0.lane) }.map { dragged?.pattern?.id == $0.id ? dragged!.pattern! : $0 },
+            found.filter { known.contains($0.lane) }.map { dragged?.pattern?.id == $0.id ? dragged!.pattern! : $0 }
+                // one that's only being made
+                + [dragged?.pattern].compactMap { $0 }.filter { $0.id.isEmpty },
             tempo)
         let originals = Dictionary(markers.map { ($0.id, $0) }) { first, _ in first }
         repeats = patterns.repeats(

@@ -108,6 +108,11 @@ public struct Patterns: Sendable {
         time(beats(pattern.time) + count * round(pattern))
     }
 
+    /// The end of whichever time round is nearest to a moment.
+    public func roundEnd(near moment: Ticks, of pattern: Pattern) -> Ticks {
+        end(of: pattern, after: max(1, ((beats(moment) - beats(pattern.time)) / round(pattern)).rounded()))
+    }
+
     /// Where in the first time round a moment is, for one that's in a repeat.
     public func original(of time: Ticks, in pattern: Pattern) -> Ticks {
         let first = first(of: pattern)

@@ -156,6 +156,88 @@ private func times(_ markers: [Marker]) -> [Double] { markers.map { ($0.time.sec
     }
 }
 
+/// All with the mouse: drawn, repeated and dragged out.
+@MainActor @Test func aCueStackIsDrawn() async throws {
+    try await withKicks { document in
+        document.removeMarkers()
+        let lane = document.lanes[0].id
+        let snaps = document.snaps
+        document.snaps = true
+        defer { document.snaps = snaps }
+        let view = LanesView(document)
+        let window = NSWindow(
+            contentRect: NSRect(x: -5_000, y: 0, width: 1_000, height: 30), styleMask: [], backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        defer { window.contentView = nil }
+        // an edit makes it as long as the song again
+        @MainActor func fit() {
+            document.view.resize(1_000)
+            document.view.length = 20
+            document.view.fit()
+        }
+        fit()
+        @MainActor func drag(_ from: Double, _ to: Double, _ flags: NSEvent.ModifierFlags = []) throws {
+            for (kind, x) in [(NSEvent.EventType.leftMouseDown, from), (.leftMouseDragged, to), (.leftMouseUp, to)] {
+                if kind == .leftMouseDragged, from == to { continue }
+                fit()
+                let event = try #require(
+                    NSEvent.mouseEvent(
+                        with: kind, location: view.convert(NSPoint(x: x, y: 18), to: nil), modifierFlags: flags,
+                        timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                        pressure: 1))
+                switch kind {
+                case .leftMouseDown: view.mouseDown(with: event)
+                case .leftMouseDragged: view.mouseDragged(with: event)
+                default: view.mouseUp(with: event)
+                }
+            }
+        }
+        let x = { @MainActor (time: Double) in
+            fit()
+            return document.view.x(time)
+        }
+        try drag(x(2.01), x(2.49))
+        try drag(x(3.5), x(3.01))
+        #expect(times(document.markers) == [2, 3] && document.markers.allSatisfy { abs($0.length - 0.5) < 0.001 })
+        #expect(document.chosenMarkers == [document.markers[1].id] && document.undoLabel == "Add hit")
+        fit()
+        // choosing any of them offers the whole bar
+        let offered = try #require(document.offeredPattern)
+        #expect(offered.time.seconds == 2 && offered.end.seconds == 4 && offered.lane == lane)
+        #expect(view.pointer(at: NSPoint(x: x(4) + 10, y: 18)) == .resizeLeftRight)
+        #expect(view.pointer(at: NSPoint(x: x(12), y: 18)) == .crosshair)
+        // a click goes round again, and again
+        try drag(x(4) + 10, x(4) + 10)
+        #expect(document.patterns.all.map(\.end.seconds) == [6] && times(document.repeats) == [4, 5])
+        try drag(x(6) + 10, x(6) + 10)
+        #expect(document.patterns.all.map(\.end.seconds) == [8])
+        document.undo()
+        document.undo()
+        #expect(document.patterns.all.isEmpty && document.repeats.isEmpty)
+        // or it's dragged as far as it's wanted
+        try drag(x(4) + 10, x(10) + 14)
+        #expect(document.patterns.all.map(\.end.seconds) == [10] && document.repeats.count == 6)
+        try drag(x(10) + 10, x(6) + 10)
+        #expect(document.patterns.all.map(\.end.seconds) == [6])
+        // Shift still chooses
+        try drag(x(1), x(3.6), .shift)
+        #expect(document.markers.count == 2 && document.chosenMarkers.count == 2)
+    }
+}
+
+@MainActor @Test func aBarWithAnEarlyHitRepeats() async throws {
+    try await withKicks { document in
+        document.removeMarkers()
+        for time in [1.96, 3] { document.addMarker(at: time) }
+        document.repeatChosen()
+        #expect(times(document.markers) == [1.96, 3] && times(document.repeats) == [3.96, 5])
+        let pattern = document.patterns.all[0]
+        #expect(abs(document.snapEnd(Ticks(seconds: 8), of: pattern, within: 0.01).seconds - 7.96) < 0.001)
+    }
+}
+
 @MainActor @Test func aLaneWithPatternsStaysACueStack() async throws {
     try await withSong { document in
         document.addMarker(at: 0.1)

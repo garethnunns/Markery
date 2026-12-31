@@ -18,7 +18,9 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
         /// The end of a hit in a cue stack, or of one of its repeats.
         case stretching(Marker)
         /// The end of a pattern, to have it go round more or less.
-        case repeating(Pattern)
+        case repeating(Pattern, from: NSPoint, isHandle: Bool)
+        /// A new hit in a cue stack.
+        case drawing(lane: String, from: Ticks, to: Ticks)
         /// A pattern by its top, with its hits.
         case sliding(from: NSPoint, Pattern, by: Ticks)
     }
@@ -85,6 +87,9 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
                 continue
             }
             draw(shown, top: Double(row) * rowHeight, of: lane, in: context)
+        }
+        for (row, lane) in lanes.enumerated() where lane.isStack && !isSmall && document.canEdit {
+            drawHandles(of: lane, top: Double(row) * rowHeight, in: context)
         }
         if case .choosing(let from, let to, _) = source?.drag {
             let area = convert(Self.area(from, to), from: source)
@@ -279,6 +284,92 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
         }
     }
 
+    /// Something to repeat by: at the end of a pattern, or of what the chosen
+    /// hits would be as one.
+    private struct Handle {
+        var pattern: Pattern
+        /// Across, in a lane.
+        var place: ClosedRange<Double>
+        var isNew: Bool { pattern.id.isEmpty }
+        var hasName: Bool { place.upperBound - place.lowerBound > 30 }
+    }
+    private static let repeatIcon = NSImage(systemSymbolName: "repeat", accessibilityDescription: nil)?
+        .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
+
+    private func handles(of lane: Lane) -> [Handle] {
+        var found: [Handle] = []
+        let patterns = document.patterns.all.filter { $0.lane == lane.id }
+        for (place, pattern) in patterns.enumerated() {
+            let x = view.x(pattern.end.seconds) + 3
+            guard x > 0, x < bounds.width else { continue }
+            // out of the way of what comes next
+            let next = place + 1 < patterns.count ? view.x(patterns[place + 1].time.seconds) : .infinity
+            let hit = document.markers.first { $0.lane == lane.id && $0.time >= pattern.end }
+            guard min(next, hit.map { view.x($0.time.seconds) } ?? .infinity) - x > 26 else { continue }
+            found.append(Handle(pattern: pattern, place: x...(x + 22)))
+        }
+        if let new = document.offeredPattern, new.lane == lane.id {
+            let (from, to) = (view.x(new.time.seconds), view.x(new.end.seconds))
+            if to > 0, from < bounds.width {
+                // always in sight, even if the end of the bar isn't
+                let width = 20 + line("Repeat").width + 10
+                let x = max(3, min(to + 3, bounds.width - width - 4))
+                found.append(Handle(pattern: new, place: x...(x + width)))
+            }
+        }
+        return found
+    }
+
+    private func drawHandles(of lane: Lane, top: Double, in context: CGContext) {
+        if case .drawing(lane.id, let from, let to) = drag {
+            let (left, right) = (view.x(min(from, to).seconds), view.x(max(from, to).seconds))
+            context.setFillColor(CGColor.hex(lane.colour).copy(alpha: 0.7)!)
+            context.fill(
+                CGRect(
+                    x: left, y: top + 2 + stripHeight, width: max(2, right - left), height: rowHeight - 7 - stripHeight)
+            )
+            return
+        }
+        if !document.markers.contains(where: { $0.lane == lane.id }) {
+            context.setFillColor(NSColor.secondaryLabelColor.cgColor)
+            context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+            context.textPosition = CGPoint(x: 8, y: top + 19)
+            CTLineDraw(line("Drag here to draw a hit").line, context)
+            return
+        }
+        guard drag == nil else { return }
+        for handle in handles(of: lane) {
+            if handle.isNew {
+                let (from, to) = (view.x(handle.pattern.time.seconds), view.x(handle.pattern.end.seconds))
+                context.saveGState()
+                context.setStrokeColor(CGColor.hex(lane.colour))
+                context.setLineDash(phase: 0, lengths: [4, 3])
+                context.stroke(CGRect(x: from + 0.5, y: top + 1.5, width: max(1, to - from - 1), height: rowHeight - 4))
+                context.restoreGState()
+            }
+            let area = CGRect(
+                x: handle.place.lowerBound, y: top + 6, width: handle.place.upperBound - handle.place.lowerBound,
+                height: 18)
+            context.addPath(CGPath(roundedRect: area, cornerWidth: 5, cornerHeight: 5, transform: nil))
+            context.setFillColor(CGColor.hex(lane.colour))
+            context.fillPath()
+            let ink = NSColor(cgColor: CGColor.hex(Colours.onLit)) ?? .black
+            if let icon = Self.repeatIcon?.withSymbolConfiguration(.init(paletteColors: [ink])) {
+                icon.draw(
+                    in: CGRect(
+                        x: area.minX + 11 - icon.size.width / 2, y: area.midY - icon.size.height / 2,
+                        width: icon.size.width, height: icon.size.height),
+                    from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            }
+            if handle.hasName {
+                context.setFillColor(ink.cgColor)
+                context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+                context.textPosition = CGPoint(x: area.minX + 21, y: area.minY + 13)
+                CTLineDraw(line("Repeat").line, context)
+            }
+        }
+    }
+
     /// The pattern a point's in, in a cue stack.
     private func pattern(at point: NSPoint) -> Pattern? {
         guard let lane = lane(at: point), lane.isStack else { return nil }
@@ -290,10 +381,15 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
     /// What a press on a cue stack takes hold of besides its hits.
     private func stackDrag(at point: NSPoint) -> Drag? {
         guard document.canEdit, !isSmall, let lane = lane(at: point), lane.isStack else { return nil }
+        if let handle = handles(of: lane).last(where: { $0.place.contains(point.x) }) {
+            return .repeating(handle.pattern, from: point, isHandle: true)
+        }
         let isStrip = point.y.truncatingRemainder(dividingBy: rowHeight) <= stripHeight + 1
         let hit = isStrip ? nil : marker(at: point)
         if let pattern = pattern(at: point), hit == nil {
-            if abs(view.x(pattern.end.seconds) - point.x) <= 6 { return .repeating(pattern) }
+            if abs(view.x(pattern.end.seconds) - point.x) <= 6 {
+                return .repeating(pattern, from: point, isHandle: false)
+            }
             if isStrip { return .sliding(from: point, pattern, by: Ticks(0)) }
         }
         if let hit, width(of: hit) > 12, abs(view.x(hit.time.seconds) + width(of: hit) - point.x) <= 4 {
@@ -468,7 +564,7 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
             document.chosenLane = lane(at: point)?.id
             switch held {
             case .stretching(let hit): if !document.chosenMarkers.contains(hit.id) { document.chosenMarkers = [hit.id] }
-            case .repeating(let pattern), .sliding(_, let pattern, _):
+            case .repeating(let pattern, _, _), .sliding(_, let pattern, _):
                 document.chosenMarkers = Set(document.hits(of: pattern).map(\.id))
             default: break
             }
@@ -503,7 +599,15 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
     override func mouseDragged(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         if let pressed, abs(point.x - pressed.x) + abs(point.y - pressed.y) > 3 {
-            drag = .choosing(from: pressed, to: point, before: document.chosenMarkers)
+            if let lane = lane(at: pressed), lane.isStack, !isSmall, document.canEdit,
+                event.modifierFlags.isDisjoint(with: [.shift, .command])
+            {
+                let start = document.snap(Ticks(seconds: max(0, view.seconds(pressed.x))), within: 6 * view.perPoint)
+                document.chosenLane = lane.id
+                drag = .drawing(lane: lane.id, from: start, to: start)
+            } else {
+                drag = .choosing(from: pressed, to: point, before: document.chosenMarkers)
+            }
             self.pressed = nil
         }
         switch drag {
@@ -525,9 +629,16 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
             if !event.modifierFlags.contains(.command) { end = document.snap(end, within: 6 * view.perPoint) }
             document.dragged = Dragged(
                 markers: document.chosenMarkers, length: max(Ticks(seconds: 0.02), end - hit.time))
-        case .repeating(var pattern):
-            var end = Ticks(seconds: view.seconds(point.x))
-            if !event.modifierFlags.contains(.command) { end = document.snap(end, within: 6 * view.perPoint) }
+        case .drawing(let lane, let from, _):
+            var to = Ticks(seconds: max(0, view.seconds(point.x)))
+            if !event.modifierFlags.contains(.command) { to = document.snap(to, within: 6 * view.perPoint) }
+            drag = .drawing(lane: lane, from: from, to: to)
+        case .repeating(var pattern, let from, _):
+            if document.dragged == nil, abs(point.x - from.x) < 4 { return }
+            var end = pattern.end + Ticks(seconds: (point.x - from.x) * view.perPoint)
+            if !event.modifierFlags.contains(.command) {
+                end = document.snapEnd(end, of: pattern, within: 6 * view.perPoint)
+            }
             pattern.end = max(end, document.leastEnd(of: pattern))
             document.dragged = Dragged(pattern: pattern)
         case .sliding(let from, let pattern, let by):
@@ -593,11 +704,45 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
         document.dragged = nil
         switch held {
         case .stretching: if let length = dragged?.length { document.setLength(length, of: document.chosenMarkers) }
-        case .repeating(let pattern): if let end = dragged?.pattern?.end { document.setEnd(end, of: pattern) }
+        case .repeating(let pattern, _, let isHandle):
+            let end = dragged?.pattern?.end
+            if pattern.id.isEmpty {
+                document.repeatChosen(to: end)
+            } else if let end {
+                document.setEnd(end, of: pattern)
+            } else if isHandle {
+                document.repeatOnceMore(pattern)
+            }
+        case .drawing(let lane, let from, let to): document.addHit(from: min(from, to), to: max(from, to), in: lane)
         case .sliding(_, let pattern, let by): document.slide(pattern, by: by)
         default: break
         }
         drawAll()
+    }
+
+    // MARK: The pointer
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas where area.owner === self { removeTrackingArea(area) }
+        addTrackingArea(
+            NSTrackingArea(
+                rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                owner: self))
+    }
+
+    override func mouseMoved(with event: NSEvent) { pointer(at: convert(event.locationInWindow, from: nil)).set() }
+    override func mouseExited(with event: NSEvent) { NSCursor.arrow.set() }
+
+    /// Says what a press on a cue stack would do.
+    func pointer(at point: NSPoint) -> NSCursor {
+        guard document.canEdit, !isSmall, let lane = lane(at: point), lane.isStack else { return .arrow }
+        if handle(at: point) != nil { return .resizeLeftRight }
+        switch stackDrag(at: point) {
+        case .repeating, .stretching: return .resizeLeftRight
+        case .sliding: return .openHand
+        default: return marker(at: point) == nil ? .crosshair : .arrow
+        }
     }
 
     // MARK: Its menu

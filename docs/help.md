@@ -175,9 +175,12 @@ It comes up from the marker, stays up for the marker's length, then goes. If the
 
 A lane holds either markers or a cue stack. A cue stack is for things that go on and off, and usually repeat, such as a kick, a bass line or keys. To make one, choose **New Cue Stack** in the **Add Lane** menu, or right-click a lane and choose **Cue Stack**.
 
-- Each hit is drawn for as long as it's on. Drag its right-hand end to change that. A new one lasts half a beat.
-- To repeat some hits, choose them and press **R**, or right-click them and choose **Repeat as a Pattern**. The pattern is as many whole bars as they take up.
-- Drag the right-hand end of the pattern to repeat it for longer, or shorter.
+1. Drag along an empty part of the lane to draw a hit, for as long as it's on. Drag its right-hand end to change that.
+2. Click a hit, and a dashed line goes round its bar, with **Repeat** at the end. If the pattern is longer than a bar, drag with Shift held to choose hits in all of its bars.
+3. Click **Repeat** to play the bar again, or drag it out as far as you want it.
+
+Once it repeats, there's a button at its end to do the same: click it for once more, or drag it to make the pattern longer or shorter. You can press **R** instead of clicking **Repeat**.
+
 - The first time round is the one you edit, and the paler repeats follow it. Dragging a hit in a repeat moves the same hit in all of them, and one you add to a repeat goes in them all.
 - Drag a pattern by the bar along its top to move it.
 
