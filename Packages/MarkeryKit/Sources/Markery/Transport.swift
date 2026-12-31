@@ -310,11 +310,13 @@ import Observation
         return !stem.isMuted && (stem.isTimecode || stem.isSolo || !isAlone)
     }
 
-    /// How loud a stem is now, before its trim and level.
-    func level(of stem: Document.Stem) -> Double {
-        meters.level(of: stem.id) {
+    /// How loud a stem's two sides are now, before its trim and level.
+    func levels(of stem: Document.Stem) -> SIMD2<Double> {
+        meters.levels(of: stem.id) {
             guard let player else { return [:] }
-            return loaded.enumerated().reduce(into: [:]) { $0[$1.element] = Double(player.takePeak(stem: $1.offset)) }
+            return loaded.enumerated().reduce(into: [:]) {
+                $0[$1.element] = SIMD2<Double>(player.takePeaks(stem: $1.offset))
+            }
         }
     }
 

@@ -62,6 +62,7 @@ extension Document {
     private func isSame(_ a: Item, _ b: Item) -> Bool {
         a[.media] == b[.media] && a[.mediaStart] == b[.mediaStart] && a[.time] ?? Ticks(0) == b[.time] ?? Ticks(0)
             && a[.length] == b[.length] && a[.fileChannels] == b[.fileChannels]
+            && a[.mono] == b[.mono]
     }
 
     /// Lists what's different, then listens for where.

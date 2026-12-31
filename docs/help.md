@@ -66,7 +66,7 @@ Before anything is added, you see what it will do:
 - **Starts at** is the track's timecode. It's filled in if the file says: from LTC on one of its channels, a video's timecode, or the time a recorder or DAW writes in a WAV. Leave it empty if you don't know yet.
 - **Split into stems** starts splitting the track once it's imported.
 - **Normalise** trims each track so its loudest moment is at 0 dB. A track's stems all get the same trim, worked out from its **Main** or from all of them together, so the balance between them stays as it was. Stems that Markery splits a file into get that file's trim.
-- A file with timecode on one of its channels, as recorders and OBS make, becomes two stems: the timecode, and the sound.
+- A file with timecode on one of its channels becomes two stems: the timecode, and the sound. That's how recorders and OBS make them, and a bounce with the track on the left and LTC on the right. The timecode isn't played until you [send it somewhere](#timecode).
 - Recordings of 20 minutes or more are taken for [a whole show](#recordings-of-a-whole-show), and linked.
 
 ### From another project
@@ -101,6 +101,12 @@ Each stem has a level, mute (**M**) and solo (**S**) beside its waveform.
 Right-click a stem and choose **Stem** to assign what it is: Kick, Vocals and so on, or **Main** for all of the music in one file. That sets its icon and colour, in all the project's tracks. Drums are grouped together, and a Timecode stem has a row at the top that shows the time it's sending.
 
 If yours isn't there, choose **Stem > New Stem Type…**. It's for the whole project, and files with its name in theirs are given it when you import them.
+
+### Channels
+
+**Channels** in **View > Show Details** chooses what a stem plays of its file: stereo, the two swapped, both mixed to mono, or only one of them on both sides.
+
+To have the channels apart, right-click the stem and choose **Split Channels**. If one has timecode on it, you get a Timecode stem and one with the sound. If not, you get a stem for each channel. They all use the same file, so nothing is copied.
 
 ### Splitting a track into stems
 
@@ -537,6 +543,14 @@ Other computers have a setting of their own there. A password is optional. If yo
 [How to use it](https://github.com/garethnunns/markery/blob/main/docs/api.md) has the commands.
 
 An assistant sees what it asks for, so think about whose music and show it is first.
+
+## Bugs and ideas
+
+**Help > Report a Bug…** and **Help > Suggest a Feature…** send what you type to Markery's page on GitHub. You don't need an account. **Sent with it** shows what goes too: Markery's version, your version of macOS and which Mac you have. If Markery closed unexpectedly, it asks when you next open it, and adds where in the code it happened.
+
+Reports are public, with your name if you give it, so leave out anything about a show that isn't. Nothing is sent until you click **Send**.
+
+If you'd like a reply, email [support@generativenoise.com](mailto:support@generativenoise.com) instead. **Save Log…** makes a file to attach, with recent errors and crashes. It can have the names of your files in it, so it isn't sent with a report.
 
 ## Shortcuts
 

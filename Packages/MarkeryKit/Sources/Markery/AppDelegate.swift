@@ -13,6 +13,7 @@ extension UTType {
     private var welcome: NSWindow?
     private var settings: NSWindow?
     private var demo: NSWindow?
+    private var report: NSWindow?
 
     /// Outside any project: which writer this Mac was in each.
     private static let memory = URL.applicationSupportDirectory.appending(path: "Markery/writers")
@@ -56,6 +57,14 @@ extension UTType {
             windows.contains { $0.project.isLocked || $0.project.transport.isPlaying }
         }
         Updates.shared.start()
+        // a crash is only offered by the app itself, not a build being tried
+        if Bundle.main.bundleIdentifier == "app.markery.Markery" {
+            Task {
+                // macOS can still be writing about it
+                try? await Task.sleep(for: .seconds(3))
+                if !Updates.shared.isBusy() { offerCrash() }
+            }
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -191,6 +200,28 @@ extension UTType {
             settings = window
         }
         settings?.makeKeyAndOrderFront(nil)
+    }
+
+    // MARK: Reports
+
+    @objc func reportBug(_ sender: Any?) { show(Report()) }
+    @objc func suggestFeature(_ sender: Any?) { show(Report(kind: .idea)) }
+
+    private func offerCrash() {
+        guard let crash = CrashReport.new()?.summary else { return }
+        show(Report(kind: .crash, title: crash.title, crash: crash.text))
+    }
+
+    private func show(_ report: Report) {
+        self.report?.close()
+        let view = ReportView(report: report) { [weak self] in self?.report?.close() }
+        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+        window.title = report.kind == .idea ? "Suggest a Feature" : "Report a Bug"
+        window.styleMask = [.titled, .closable]
+        window.isReleasedWhenClosed = false
+        window.center()
+        self.report = window
+        window.makeKeyAndOrderFront(nil)
     }
 
     /// Without the build's number in brackets, which is always 1.

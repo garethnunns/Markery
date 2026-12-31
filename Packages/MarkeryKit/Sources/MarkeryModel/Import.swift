@@ -68,10 +68,14 @@ public struct ImportPlan: Hashable, Sendable {
         public var length: Ticks?
         public var time = Ticks(0)
         public var channels: [Int]?
+        /// Whether they are mixed to one.
+        public var isMono = false
         public var side: MediaPart.Side?
 
         public var part: MediaPart {
-            MediaPart(file.url, start: mediaStart, length: length, time: time, side: side, channels: channels)
+            MediaPart(
+                file.url, start: mediaStart, length: length, time: time, side: side, channels: channels,
+                isMono: isMono)
         }
 
         public init(
@@ -216,6 +220,7 @@ public struct ImportPlan: Hashable, Sendable {
                     ? StemType.timecode.id : StemType.guess(from: stem.name, own: own)?.id,
                 copies: !file.isVideo && !file.isShow, gain: stem.gain, isMuted: stem.isMuted, isSolo: stem.isSolo)
             (made.mediaStart, made.time, made.channels) = (stem.mediaStart, stem.time, stem.fileChannels)
+            made.isMono = stem.isMono
             // a stereo file that's all to one side is only turned that way
             made.side = file.channels == 1 || stem.fileChannels?.count == 1 ? stem.side : nil
             // to the end of the file, unless it stops before that
@@ -291,7 +296,7 @@ public struct ImportPlan: Hashable, Sendable {
     }
 
     private static func track(_ files: [MediaFile], named name: String, _ types: [StemType]) -> Track {
-        let own = withoutShared(files.map { $0.url.deletingPathExtension().lastPathComponent })
+        let own = withoutShared(files.map(Self.name))
         let sides = sides(of: files)
         let stems = zip(files, own).enumerated().flatMap { place, file in
             self.stems(file.0, named: tidy(file.1), StemType.guess(from: file.1, own: types)?.id, sides[place])
@@ -342,11 +347,24 @@ public struct ImportPlan: Hashable, Sendable {
     }
 
     private static func track(_ file: MediaFile) -> Track {
-        let name = tidy(file.url.deletingPathExtension().lastPathComponent)
+        let name = tidy(Self.name(of: file))
         var track = Track(name: name, existing: nil, stems: stems(file, named: name, nil))
         track.isShow = file.isShow
         track.nameMain(isAlone: true)
         return track
+    }
+
+    /// A file's name without its extension or, for one with timecode beside the
+    /// sound, what that says: "Lanterns L, LTC 25 01 R" is Lanterns.
+    static func name(of file: MediaFile) -> String {
+        let name = file.url.deletingPathExtension().lastPathComponent
+        guard !file.timecode.isEmpty, file.timecode.count < file.channels,
+            let words = name.firstMatch(
+                of:
+                    /(?i)(?:[^a-z0-9]+(?:l|r|left|right|ch(?:annel)? ?\d))?[^a-z0-9]+(?:ltc|smpte|timecode|tc)(?![a-z]).*$/
+            )
+        else { return name }
+        return words.range.lowerBound > name.startIndex ? String(name[..<words.range.lowerBound]) : name
     }
 
     /// Takes off what all the names start with, which is the track's:
@@ -377,7 +395,8 @@ extension ImportPlan.Stem {
     fileprivate func clip(of media: String, on stem: String, in version: String) -> Change {
         Change(new: .clip).setting(.stem, stem).setting(.version, version).setting(.media, media)
             .setting(.time, time).setting(.mediaStart, mediaStart == Ticks(0) ? nil : mediaStart)
-            .setting(.length, length).setting(.fileChannels, channels).setting(.trim, trim)
+            .setting(.length, length).setting(.fileChannels, channels).setting(.mono, isMono ? true : nil)
+            .setting(.trim, trim)
     }
 }
 
@@ -421,7 +440,8 @@ extension ProjectFile {
                             Change(new: .clip).setting(.stem, stem).setting(.version, version)
                                 .setting(.media, clip[.media]).setting(.time, clip[.time])
                                 .setting(.mediaStart, clip[.mediaStart]).setting(.length, clip[.length])
-                                .setting(.fileChannels, clip[.fileChannels]).setting(.trim, clip[.trim]))
+                                .setting(.fileChannels, clip[.fileChannels]).setting(.mono, clip[.mono])
+                                .setting(.trim, clip[.trim]))
                     }
                 } else {
                     version = track.into ?? current

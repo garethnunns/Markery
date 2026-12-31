@@ -211,25 +211,50 @@ private struct StemPlace: View {
         if let count = stem.media?[.channels], count > 1 {
             Picker(
                 "Channels",
-                selection: Binding<[Int]>(
-                    get: { stem.channels ?? [] },
+                selection: Binding<Choice>(
+                    get: { Choice(channels: stem.channels ?? [], isMono: stem.isMono) },
                     set: { chosen in
                         guard let clip = stem.clip else { return }
                         document.edit(
                             "Change channels of \(stem.name)",
-                            [Change(clip.id).setting(.fileChannels, chosen.isEmpty ? nil : chosen)])
+                            [
+                                Change(clip.id)
+                                    .setting(.fileChannels, chosen.channels.isEmpty ? nil : chosen.channels)
+                                    .setting(.mono, chosen.isMono ? true : nil)
+                            ])
                     })
             ) {
-                Text("1 and 2").tag([Int]())
-                ForEach(Array(stride(from: 3, to: count, by: 2)), id: \.self) {
-                    Text("\($0) and \($0 + 1)").tag([$0, $0 + 1])
-                }
-                ForEach(1...count, id: \.self) { Text("Only \($0)").tag([$0]) }
-                if let channels = stem.channels, channels.count > 1, channels[0] % 2 == 0 || channels[0] == 1 {
-                    Text(channels.map(String.init).joined(separator: " and ")).tag(channels)
-                }
+                ForEach(choices(of: count), id: \.choice) { Text($0.name).tag($0.choice) }
+            }
+            if document.canSplitChannels(stem) {
+                Button("Split Channels") { Task { await document.splitChannels(of: stem) } }
+                    .help("A stem for each, or for the timecode and the sound")
             }
         }
+    }
+
+    private struct Choice: Hashable {
+        var channels: [Int]
+        var isMono = false
+    }
+
+    private func choices(of count: Int) -> [(name: String, choice: Choice)] {
+        var all: [(name: String, choice: Choice)] = [
+            (count == 2 ? "Stereo" : "1 and 2", Choice(channels: [])),
+            (count == 2 ? "Stereo, swapped" : "2 and 1", Choice(channels: [2, 1])),
+            (count == 2 ? "Mono, both mixed" : "1 and 2, mixed", Choice(channels: [], isMono: true)),
+        ]
+        all += stride(from: 3, to: count, by: 2).map { ("\($0) and \($0 + 1)", Choice(channels: [$0, $0 + 1])) }
+        all += (1...count).map {
+            (count > 2 ? "Only \($0)" : $0 == 1 ? "Only 1, the left" : "Only 2, the right", Choice(channels: [$0]))
+        }
+        // one that's come from another program or an import
+        let now = Choice(channels: stem.channels ?? [], isMono: stem.isMono)
+        if !all.contains(where: { $0.choice == now }) {
+            let name = now.channels.map(String.init).joined(separator: " and ")
+            all.append((now.isMono ? name + ", mixed" : name, now))
+        }
+        return all
     }
 
     private func finish() {

@@ -7,23 +7,28 @@ import SwiftUI
 @MainActor final class Meters {
     /// In dB a second.
     static let fall = 40.0
-    private var levels: [String: Double] = [:]
+    private var levels: [String: SIMD2<Double>] = [:]
     private var last = 0.0
 
     /// All of them are read together, once for each frame, as reading one from
     /// the engine starts it again.
-    func level(of stem: String, at now: Double = CACurrentMediaTime(), reading: () -> [String: Double]) -> Double {
+    func levels(of stem: String, at now: Double = CACurrentMediaTime(), reading: () -> [String: SIMD2<Double>])
+        -> SIMD2<Double>
+    {
         if now - last > 1 / 120.0 {
             let falls = pow(10, -min(now - last, 1) * Self.fall / 20)
-            levels = reading().reduce(into: [:]) { $0[$1.key] = max($1.value, levels[$1.key, default: 0] * falls) }
+            levels = reading().reduce(into: [:]) {
+                $0[$1.key] = pointwiseMax($1.value, levels[$1.key, default: .zero] * falls)
+            }
             last = now
         }
-        return levels[stem, default: 0]
+        return levels[stem, default: .zero]
     }
 }
 
-/// How loud some stems are together: as far along as a fader would be. Ones
-/// that can't be heard still move, in grey.
+/// How loud some stems are together: as far along as a fader would be, with the
+/// left over the right if they aren't the same. Ones that can't be heard still
+/// move, in grey.
 struct Meter: View {
     let document: Document
     let stems: [Document.Stem]
@@ -58,10 +63,13 @@ struct Meter: View {
         func updateNSView(_ view: MeterView, context: Context) {
             view.colour = .hex(colour ?? Colours.plain).copy(alpha: colour == nil ? 0.45 : 1)
             view.isMoving = transport.isPlaying
-            view.level = { [transport, stems, moving] in
-                stems.map {
-                    transport.level(of: $0) * $0.trim * (moving.map(Fader.gain) ?? $0.gain)
-                }.max() ?? 0
+            let isStereo = stems.contains(where: \.isStereo)
+            view.levels = { [transport, stems, moving] in
+                let both = stems.reduce(SIMD2<Double>.zero) {
+                    let gain = $1.trim * (moving.map(Fader.gain) ?? $1.gain)
+                    return pointwiseMax($0, transport.levels(of: $1) * gain)
+                }
+                return isStereo ? [both.x, both.y] : [both.max()]
             }
             view.refresh()
         }
@@ -71,20 +79,23 @@ struct Meter: View {
 /// The part of a meter that moves. It has a layer of its own to size, so that
 /// nothing's laid out again as it does.
 final class MeterView: NSView {
-    var level: () -> Double = { 0 }
-    var colour: CGColor? { didSet { bar.backgroundColor = colour } }
+    /// One for each bar, the first at the top.
+    var levels: () -> [Double] = { [] }
+    var colour: CGColor? { didSet { for bar in bars { bar.backgroundColor = colour } } }
     var isMoving = false
-    private let bar = CALayer()
+    private let bars = [CALayer(), CALayer()]
     private var link: CADisplayLink?
 
-    /// How far along it is, from 0 to 1.
-    private(set) var travel = 0.0
+    /// How far along they are, from 0 to 1.
+    private(set) var travels: [Double] = []
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        bar.actions = ["bounds": NSNull(), "position": NSNull(), "backgroundColor": NSNull()]
-        layer?.addSublayer(bar)
+        for bar in bars {
+            bar.actions = ["bounds": NSNull(), "position": NSNull(), "backgroundColor": NSNull(), "hidden": NSNull()]
+            layer?.addSublayer(bar)
+        }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -110,9 +121,16 @@ final class MeterView: NSView {
 
     /// Goes on after it stops until it has fallen.
     @objc func refresh() {
-        travel = Fader.travel(for: level())
-        bar.frame = CGRect(x: 0, y: 0, width: bounds.width * travel, height: bounds.height)
-        link?.isPaused = !isMoving && travel == 0
+        travels = levels().prefix(bars.count).map(Fader.travel)
+        // a fifth of it between two
+        let height = travels.count > 1 ? bounds.height * 0.4 : bounds.height
+        for (place, bar) in bars.enumerated() {
+            bar.isHidden = place >= travels.count
+            guard !bar.isHidden else { continue }
+            bar.frame = CGRect(
+                x: 0, y: place == 0 ? bounds.height - height : 0, width: bounds.width * travels[place], height: height)
+        }
+        link?.isPaused = !isMoving && travels.allSatisfy { $0 == 0 }
     }
 }
 
@@ -136,7 +154,7 @@ struct StemFader: View {
                 Rectangle().fill(.tertiary).frame(width: 1, height: 11)
                     .offset(x: Self.unity * room + Self.thumb / 2 - 0.5)
                 Meter(document: document, stems: [stem], colour: stem.colour, moving: moving)
-                    .frame(height: 4).padding(.horizontal, Self.thumb / 2)
+                    .frame(height: 5).padding(.horizontal, Self.thumb / 2)
                 Capsule().fill(Color(nsColor: .labelColor).opacity(isEnabled ? 1 : 0.4))
                     .frame(width: Self.thumb, height: 14)
                     .overlay { Capsule().strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 1) }

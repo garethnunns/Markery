@@ -175,3 +175,17 @@ func stemTypesFromNames(name: String, type: String?) {
     #expect(CueNumber.fill(["1A", ""]) == ["1A", "1"])
     #expect(CueNumber.fill(Array(repeating: "", count: 5) + ["0.001"]).last == "0.001")
 }
+
+@Test func timecodeIsLeftOutOfAName() {
+    func name(_ file: String, _ timecode: [Int] = [2]) -> String {
+        ImportPlan.name(
+            of: MediaFile(
+                url: URL(filePath: "/\(file).wav"), isVideo: false, length: Ticks(seconds: 200), sampleRate: 48_000,
+                channels: 2, timecode: timecode))
+    }
+    #expect(name("Paper Lanterns L, LTC 25 01 R") == "Paper Lanterns")
+    #expect(name("Paper Lanterns_v3 (LTC R)") == "Paper Lanterns_v3")
+    #expect(name("Paper Lanterns - Left - TC 01.00.00.00") == "Paper Lanterns")
+    #expect(name("LTC L Paper Lanterns R") == "LTC L Paper Lanterns R")
+    #expect(name("Bass Drum R") == "Bass Drum R" && name("Paper Lanterns LTC", []) == "Paper Lanterns LTC")
+}

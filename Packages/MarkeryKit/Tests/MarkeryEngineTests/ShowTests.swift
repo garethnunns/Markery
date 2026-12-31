@@ -57,6 +57,10 @@ private func read(_ part: MediaPart, _ position: Int64, _ frames: Int) throws ->
     let end = try read(part, 16_790, 20)
     #expect(abs(end.left[9] - ramp(35_999, 2)) < 1e-4 && end.left[10] == 0 && end.right[19] == 0)
 
+    // the first two, half of each on both sides
+    let mixed = try read(MediaPart(url, isMono: true), 100, 4)
+    #expect(abs(mixed.left[0] - (ramp(100, 0) + ramp(100, 1)) / 2) < 1e-4 && mixed.left == mixed.right)
+
     part = MediaPart(url, channels: [2, 1])
     let swapped = try read(part, 100, 4)
     #expect(abs(swapped.left[0] - ramp(100, 1)) < 1e-4 && abs(swapped.right[0] - ramp(100, 0)) < 1e-4)
@@ -143,6 +147,19 @@ private func run(_ start: Double, _ end: Double, _ first: String) -> TimecodeRun
     let other = folder.appending(path: "other.wav")
     try write(other, channels: 1, seconds: 25, rate: 8_000) { _, _ in Float.random(in: -0.1...0.1) }
     #expect(LineUp.shift(of: [try Peaks(other)], against: [a]) == nil)
+}
+
+@Test func timecodeThatStartsLateIsFound() throws {
+    let folder = try temporary()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let signal = ltc(Timecode("01:00:00:00", rate: .fps25)!, seconds: 5)
+    let bounce = folder.appending(path: "bounce.wav")
+    // five seconds of it, near the end of a minute
+    try write(bounce, channels: 2, seconds: 60) { channel, place in
+        channel == 0
+            ? stemValue(Int64(place)) : (45 * 48_000..<50 * 48_000).contains(place) ? signal[place - 45 * 48_000] : 0
+    }
+    #expect(TimecodeRun.channels(in: bounce) == [2])
 }
 
 @Test func timecodeIsFoundBesideTheSound() async throws {

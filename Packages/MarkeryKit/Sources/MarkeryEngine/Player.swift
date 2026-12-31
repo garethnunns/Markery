@@ -195,8 +195,10 @@ public final class Player: Sendable {
     /// The loudest sample since this was last asked, before muting.
     public func takePeak() -> Float { mk_take_peak(engine) }
 
-    /// The same for one stem, before its gain.
-    public func takePeak(stem: Int) -> Float { mk_take_stem_peak(engine, Int32(stem)) }
+    /// The same for one stem's left and right, before its gain.
+    public func takePeaks(stem: Int) -> SIMD2<Float> {
+        .init(mk_take_stem_peak(engine, Int32(stem), 0), mk_take_stem_peak(engine, Int32(stem), 1))
+    }
 
     // The feeder's thread
 
