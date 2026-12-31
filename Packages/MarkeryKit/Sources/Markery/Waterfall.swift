@@ -2,22 +2,22 @@ import AppKit
 import MarkeryModel
 import SwiftUI
 
-/// What's coming, falling towards a line that marks now: a column for the
-/// sections and one for each lane.
+/// What's coming, down the page from a line that marks now, and moving up to
+/// it: a column for the sections and one for each lane.
 final class WaterfallView: LiveView {
     var lanes = LiveLanes("waterfallLanes", hasHits: true) { didSet { if lanes != oldValue { needsDisplay = true } } }
     override var rate: Float { 60 }
     static let ahead = 2.0...60.0
-    /// How many seconds there are above the line.
+    /// How many seconds there are below the line.
     private(set) var ahead = savedAhead
     static var savedAhead: Double { UserDefaults.standard.object(forKey: "waterfallSeconds") as? Double ?? 10 }
     /// As it was last zoomed, there or in another window.
     func useSavedZoom() { ahead = Self.savedAhead }
     private static let names = 22.0
 
-    var line: Double { bounds.height * 0.8 }
-    var perSecond: Double { line / ahead }
-    func y(_ seconds: Double, at position: Double) -> Double { line - (seconds - position) * perSecond }
+    var line: Double { bounds.height * 0.2 }
+    var perSecond: Double { max(1, bounds.height - Self.names - line) / ahead }
+    func y(_ seconds: Double, at position: Double) -> Double { line + (seconds - position) * perSecond }
 
     /// The lanes that have something in for this track.
     var columns: [Lane] {
@@ -40,7 +40,7 @@ final class WaterfallView: LiveView {
         guard bounds.height > 60 else { return }
         let columns = columns
         let frames = frames(columns.count)
-        let (from, to) = (position - (bounds.height - line) / perSecond, position + ahead)
+        let (from, to) = (position - line / perSecond, position + ahead)
 
         let step = document.tempo.step(atLeast: 14 / perSecond)
         for beat in document.tempo.lines(from: from, to: to, step) {
@@ -49,17 +49,17 @@ final class WaterfallView: LiveView {
         }
 
         for section in document.sections where section.range.upperBound > from && section.range.lowerBound < to {
-            let (top, bottom) = (y(section.range.upperBound, at: position), y(section.range.lowerBound, at: position))
+            let (top, bottom) = (y(section.range.lowerBound, at: position), y(section.range.upperBound, at: position))
             let colour = NSColor(cgColor: .hex(section.colour)) ?? .gray
             let frame = frames.sections
             colour.withAlphaComponent(0.22).setFill()
             CGRect(x: frame.minX, y: top, width: frame.width, height: bottom - top).fill()
             colour.setFill()
-            CGRect(x: 0, y: bottom - 1, width: bounds.width, height: 2).fill()
+            CGRect(x: 0, y: top - 1, width: bounds.width, height: 2).fill()
             // it's by the start, and waits at the line while the section's on
-            let foot = min(bottom, max(line, top + 24))
+            let head = max(top, min(line, bottom - 24))
             Self.write(
-                section.label, in: CGRect(x: frame.minX + 6, y: foot - 24, width: frame.width - 12, height: 22),
+                section.label, in: CGRect(x: frame.minX + 6, y: head + 2, width: frame.width - 12, height: 22),
                 size: 14,
                 weight: .semibold)
         }
@@ -69,21 +69,21 @@ final class WaterfallView: LiveView {
             let start = marker.time.seconds
             if start > to { break }
             guard start + max(marker.length, 0.3) > from, let (lane, frame) = places[marker.lane] else { continue }
-            let bottom = y(start, at: position)
+            let top = y(start, at: position)
             let height = max(4, marker.length * perSecond - 1)
             let hasBeen = start + marker.length <= position
             let colour = (NSColor(cgColor: .hex(marker.colour ?? lane.colour)) ?? .gray)
                 .withAlphaComponent(hasBeen ? 0.3 : 1)
             colour.setFill()
             NSBezierPath(
-                roundedRect: CGRect(x: frame.minX + 3, y: bottom - height, width: frame.width - 6, height: height),
+                roundedRect: CGRect(x: frame.minX + 3, y: top, width: frame.width - 6, height: height),
                 xRadius: 2, yRadius: 2
             ).fill()
             guard !marker.label.isEmpty, frame.width > 40 else { continue }
             // in a long one it's by the start, and waits at the line while it's on
             let isInside = height >= 22
-            let foot = isInside ? min(bottom, max(line, bottom - height + 20)) - 18 : bottom - height - 17
-            let words = CGRect(x: frame.minX + 7, y: foot, width: frame.width - 14, height: 16)
+            let head = isInside ? max(top, min(line, top + height - 20)) + 2 : top + height + 1
+            let words = CGRect(x: frame.minX + 7, y: head, width: frame.width - 14, height: 16)
             Self.write(
                 marker.label, in: words, size: 12, weight: .medium,
                 colour: hasBeen
@@ -105,7 +105,7 @@ final class WaterfallView: LiveView {
         }
         if columns.isEmpty, document.sections.isEmpty {
             Self.write(
-                "This track's markers and sections come down here.", in: bounds, size: 13, colour: .secondaryLabelColor,
+                "This track's markers and sections show here.", in: bounds, size: 13, colour: .secondaryLabelColor,
                 align: .center)
         }
     }
