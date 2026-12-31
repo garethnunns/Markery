@@ -27,27 +27,45 @@ final class SectionsView: TimelinePart, NSMenuItemValidation {
     }
 
     override func draw(_ dirty: NSRect) {
+        if let finding = document.finding, finding.isSections { return draw(finding) }
         for (section, start, end) in places where end > 0 && start < bounds.width {
-            let colour = NSColor(cgColor: .hex(section.colour))!
             let isChosen = section.id == document.chosenSection
             let isHere = section.id == document.sectionHere
-            colour.withAlphaComponent(isChosen ? 0.65 : isHere ? 0.5 : 0.3).setFill()
-            NSRect(x: start, y: 1, width: max(1, end - start - 1), height: bounds.height - 2).fill()
-            colour.setFill()
-            NSRect(x: start, y: 1, width: 2, height: bounds.height - 2).fill()
-            // Its name stays in sight while any of it is.
-            let left = max(start, 0) + 7
-            guard end - left > 12 else { continue }
-            let style = NSMutableParagraphStyle()
-            style.lineBreakMode = .byTruncatingTail
             let goes = document.track(playedIn: section) != nil ? " ›" : ""
-            ((section.label + goes) as NSString).draw(
-                in: NSRect(x: left, y: 5, width: end - left - 4, height: 15),
-                withAttributes: [
-                    .font: NSFont.systemFont(ofSize: 11),
-                    .foregroundColor: NSColor.labelColor, .paragraphStyle: style,
-                ])
+            draw(section.label + goes, section.colour, isChosen ? 0.65 : isHere ? 0.5 : 0.3, from: start, to: end)
         }
+    }
+
+    /// What's been found, until it's used or not.
+    private func draw(_ finding: Finding) {
+        let starts = finding.sections.map { view.x($0.time) } + [view.x(document.length)]
+        for (place, section) in finding.sections.enumerated()
+        where starts[place + 1] > 0 && starts[place] < bounds.width {
+            draw(section.name, finding.colour(of: section), 0.5, from: starts[place], to: starts[place + 1])
+        }
+    }
+
+    private func draw(_ name: String, _ hex: String, _ strength: Double, from start: Double, to end: Double) {
+        let colour = NSColor(cgColor: .hex(hex))!
+        colour.withAlphaComponent(strength).setFill()
+        NSRect(x: start, y: 1, width: max(1, end - start - 1), height: bounds.height - 2).fill()
+        colour.setFill()
+        NSRect(x: start, y: 1, width: 2, height: bounds.height - 2).fill()
+        // Its name stays in sight while any of it is.
+        let left = max(start, 0) + 7
+        guard end - left > 12 else { return }
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingTail
+        (name as NSString).draw(
+            in: NSRect(x: left, y: 5, width: end - left - 4, height: 15),
+            withAttributes: [
+                .font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor, .paragraphStyle: style,
+            ])
+    }
+
+    /// What's found is only to look at.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        document.finding?.isSections == true ? nil : super.hitTest(point)
     }
 
     override func resetCursorRects() {
@@ -182,7 +200,9 @@ struct Sections: View {
 
     var body: some View {
         let view = document.view
-        let _ = (document.sections.count, document.chosenSection, document.sectionHere)
+        let _ = (
+            document.sections.count, document.chosenSection, document.sectionHere, document.finding?.sections
+        )
         Part(place: [view.start, view.perPoint, view.length]) {
             SectionsView(document)
         } update: {

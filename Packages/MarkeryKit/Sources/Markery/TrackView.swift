@@ -35,6 +35,13 @@ struct TrackView: View {
                 HStack {
                     Text("Sections").foregroundStyle(.secondary)
                     Spacer()
+                    Button("Find Sections", systemImage: "wand.and.sparkles") { document.findSections() }
+                        .labelStyle(.iconOnly).buttonStyle(.borderless)
+                        .help(
+                            "Find the verses, choruses and so on",
+                            as: #selector(ProjectWindow.findSections(_:))
+                        )
+                        .disabled(!document.canFind)
                     Button("Add Section", systemImage: "plus") { document.addSection(at: document.transport.position) }
                         .labelStyle(.iconOnly).buttonStyle(.borderless).help(
                             "Start a section at the playhead", as: #selector(ProjectWindow.addSection(_:))

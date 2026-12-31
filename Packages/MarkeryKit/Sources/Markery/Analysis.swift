@@ -13,6 +13,7 @@ import SwiftUI
         case transients([Document.Stem], name: String, type: String?)
         /// How loud and how high this one is, as a curve.
         case curve(Document.Stem)
+        case sections
     }
 
     let kind: Kind
@@ -44,6 +45,18 @@ import SwiftUI
     }
     private(set) var curve = Curve()
     private func follow() { curve = contour?.curve(mix: mix, detail: detail) ?? Curve() }
+
+    fileprivate var song: SongParts? { didSet { cut() } }
+    /// How many sections there are, from a few to a lot.
+    var sectionDetail = 0.5 { didSet { cut() } }
+    private(set) var sections: [SongParts.Part] = []
+    private func cut() { sections = song?.parts(detail: sectionDetail) ?? [] }
+    /// The same for all the verses, and for all the choruses.
+    func colour(of section: SongParts.Part) -> String {
+        var kinds: [String] = []
+        for section in sections where !kinds.contains(section.kind) { kinds.append(section.kind) }
+        return Colours.lanes[(kinds.firstIndex(of: section.kind) ?? 0) % Colours.lanes.count].1
+    }
 
     var part = Transients.Part.all { didSet { choose() } }
     var sensitivity = 0.35 { didSet { choose() } }
@@ -98,9 +111,10 @@ import SwiftUI
         switch kind {
         case .transients(let stems, _, _): stems.contains { $0.id == stem.id }
         case .curve(let own): own.id == stem.id
-        case .tempo: false
+        case .tempo, .sections: false
         }
     }
+    var isSections: Bool { if case .sections = kind { true } else { false } }
     var isCurve: Bool { if case .curve = kind { true } else { false } }
 
     /// The one it's listening to, if that's all.
@@ -108,7 +122,7 @@ import SwiftUI
         switch kind {
         case .transients(let stems, _, _): stems.count == 1 ? stems[0] : nil
         case .curve(let stem): stem
-        case .tempo: nil
+        case .tempo, .sections: nil
         }
     }
     var canBeUsed: Bool {
@@ -117,6 +131,7 @@ import SwiftUI
         case .tempo: tempo != nil || key != nil
         case .transients: !times.isEmpty
         case .curve: !curve.isEmpty
+        case .sections: !sections.isEmpty
         }
     }
 }
@@ -169,6 +184,50 @@ extension Document {
                 finding.keys = keys
                 finding.key = keys.first.flatMap { $0.likeness > 0.5 ? $0.key : nil } ?? self.key
                 if tempo == nil { finding.problem = "There's no steady beat to find." }
+            case .failure: finding.problem = "The track couldn't be read."
+            }
+        }
+    }
+
+    /// Works out where the sections start and what they are, from the bars, the
+    /// stems and any lyrics.
+    func findSections() {
+        guard canFind else { return }
+        let tempo = tempo
+        let length = length
+        let all = heard.compactMap { stem in stem.part.map { (stem, $0) } }
+        let stems = all.filter { !$0.0.isMain }
+        let whole = all.filter { $0.0.isMain }.isEmpty ? all : all.filter { $0.0.isMain }
+        let tuned = stems.filter { !StemType.kit.contains($0.0.type?.id ?? "") }
+        let parts = stems.map { (part: $0.1, isVoice: ["vocals", "backing-vocals"].contains($0.0.type?.id)) }
+        let (mix, notes) = (whole.map(\.1), (tuned.isEmpty ? whole : tuned).map(\.1))
+        let words = lyrics.flatMap { line -> [SongParts.Word] in
+            line.words.isEmpty
+                ? line.text.split(separator: " ").map { .init(String($0), at: line.time.seconds) }
+                : line.words.map { .init(String($0.text), at: $0.time) }
+        }
+        look(.sections) { finding in
+            guard !tempo.isEmpty else {
+                finding.problem = "Find or set the tempo first, as sections start on a bar."
+                return
+            }
+            let work = Task.detached(priority: .userInitiated) { () -> Result<SongParts, Error> in
+                do {
+                    var edges: [Double] = []
+                    while let next = tempo.seconds(bar: edges.count + 1, beat: 1), next < length { edges.append(next) }
+                    var bars = Bars(edges: edges)
+                    // one at a time, as a long track's stems are big
+                    for (part, isVoice) in parts {
+                        bars.add(Bars.level(of: try await Self.sound([part]), in: edges), isVoice: isVoice)
+                    }
+                    try bars.hear(try await Self.sound(mix), notes: try await Self.sound(notes))
+                    return .success(try SongParts(bars, words: words))
+                } catch { return .failure(error) }
+            }
+            switch await work.cancellable() {
+            case .success(let song):
+                finding.song = song
+                if finding.sections.isEmpty { finding.problem = "There's nothing to hear in the track." }
             case .failure: finding.problem = "The track couldn't be read."
             }
         }
@@ -296,6 +355,13 @@ extension Document {
         guard let finding, finding.canBeUsed, let track else { return }
         self.finding = nil
         if finding.isTempo { return use(finding, for: track) }
+        if finding.isSections {
+            let new = finding.sections.map {
+                Change(new: .section).setting(.track, track.id).setting(.time, Ticks(seconds: $0.time))
+                    .setting(.name, $0.name).setting(.colour, finding.colour(of: $0))
+            }
+            return edit("Find sections", sections.map { .remove($0.id) } + new)
+        }
         if case .curve(let stem) = finding.kind {
             return use(finding.curve, of: stem, in: finding.lane, for: track)
         }
@@ -392,6 +458,8 @@ struct FindingBar: View {
                 if let problem = finding.problem { Label(problem, systemImage: "exclamationmark.triangle") }
                 if finding.isTempo {
                     tempo
+                } else if finding.isSections {
+                    sections
                 } else if finding.problem == nil {
                     transients
                     curve
@@ -399,11 +467,32 @@ struct FindingBar: View {
             }
             Spacer(minLength: 8)
             Button("Cancel", role: .cancel) { document.cancelFinding() }.keyboardShortcut(.cancelAction)
-            Button(finding.isTempo || finding.isCurve ? "Use" : "Add \(finding.times.count)") { document.useFinding() }
-                .buttonStyle(.borderedProminent).monospacedDigit().disabled(!finding.canBeUsed)
+            Button(finding.isTempo || finding.isCurve || finding.isSections ? "Use" : "Add \(finding.times.count)") {
+                document.useFinding()
+            }
+            .buttonStyle(.borderedProminent).monospacedDigit().disabled(!finding.canBeUsed)
         }
         .controlSize(.small).lineLimit(1).fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 12).frame(height: Self.height).background(.bar)
+    }
+
+    // MARK: Sections
+
+    @ViewBuilder private var sections: some View {
+        if finding.problem == nil {
+            Text(finding.sections.count == 1 ? "1 section" : "\(finding.sections.count) sections")
+                .fontWeight(.semibold).monospacedDigit().fixedSize()
+            HStack(spacing: 6) {
+                Text("Fewer").foregroundStyle(.secondary)
+                Slider(value: $finding.sectionDetail, in: 0...1) { Text("How many sections") }
+                    .labelsHidden().frame(minWidth: 110, maxWidth: 200)
+                Text("More").foregroundStyle(.secondary)
+            }
+            let there = document.sections.count
+            if there > 0 {
+                Text("In place of the \(there == 1 ? "one" : "\(there)") there now").foregroundStyle(.secondary)
+            }
+        }
     }
 
     // MARK: Tempo

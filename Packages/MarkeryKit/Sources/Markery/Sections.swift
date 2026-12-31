@@ -17,7 +17,8 @@ struct TrackSection: Identifiable {
 
     /// Names to choose from.
     static let names = [
-        "Intro", "Verse", "Pre-chorus", "Chorus", "Bridge", "Breakdown", "Build", "Drop", "Solo", "Outro",
+        "Intro", "Verse", "Pre-chorus", "Chorus", "Bridge", "Breakdown", "Build", "Drop", "Solo",
+        "Instrumental", "Outro",
     ]
 }
 

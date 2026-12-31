@@ -87,3 +87,37 @@ func thumps(_ url: URL, seconds: Double = 24) throws {
         }
     }
 }
+
+@MainActor @Test func theSectionsAreFound() async throws {
+    _ = NSApplication.shared
+    try await withDocument { document, tracks in
+        try thumps(tracks.appending(path: "One/Kick.wav"))
+        document.offer([tracks.appending(path: "One")])
+        try await wait { document.isScanning }
+        document.performImport()
+        try await wait { document.isImporting }
+        document.addSection(at: 3)
+
+        // they start on bars, so there have to be some
+        document.findSections()
+        try await wait { document.finding?.isLooking == true }
+        #expect(document.finding?.problem != nil && document.finding?.canBeUsed == false)
+
+        let track = try #require(document.track)
+        document.edit(
+            "Set tempo",
+            [
+                Tempo(id: "", time: Ticks(seconds: 0.5), bpm: 120, signature: .init(4, 4)).setting(
+                    Change(new: .tempo).setting(.track, track.id))
+            ])
+        document.findSections()
+        try await wait { document.finding?.isLooking == true }
+        let found = try #require(document.finding?.sections)
+        #expect(!found.isEmpty && document.finding?.problem == nil && document.sections.map(\.name) == ["Section 1"])
+        document.useFinding()
+        #expect(document.finding == nil && document.sections.map(\.name) == found.map(\.name))
+        #expect(document.sections.first?.time == Ticks(seconds: 0.5) && document.undoLabel == "Find sections")
+        document.undo()
+        #expect(document.sections.map(\.name) == ["Section 1"], "one step")
+    }
+}
