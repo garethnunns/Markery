@@ -109,11 +109,12 @@ private func longer(_ url: URL) throws {
         document.addMarker(at: 0.1)
         document.addLane()
         document.addMarker(inLane: 1, at: 0.2)
+        document.addLyric()
         let folder = songs.appending(path: "Out")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appending(path: "One.xml")
         let first = Set([document.lanes[0].id])
-        try await document.export(to: url, for: .premiere, sections: true, lanes: first, media: true)
+        try await document.export(to: url, for: .premiere, sections: true, lanes: first, lyrics: true, media: true)
         let xml = try XMLDocument(contentsOf: url)
         #expect(try xml.nodes(forXPath: "//clipitem/marker").count == 1)
         #expect(try xml.nodes(forXPath: "//sequence/media/video/format//width").first?.stringValue == "64")
@@ -123,9 +124,90 @@ private func longer(_ url: URL) throws {
             let file = try #require(URL(string: path)).path
             #expect(FileManager.default.fileExists(atPath: file) && !file.contains(".markery/"))
         }
+        let words = try String(contentsOf: folder.appending(path: "One Lyrics.srt"), encoding: .utf8)
+        #expect(words.hasPrefix("1\n00:00:00,") && words.contains("New line"))
         let script = folder.appending(path: "One.jsx")
-        try await document.export(to: script, for: .afterEffects, sections: false, lanes: [], media: false)
+        try await document.export(
+            to: script, for: .afterEffects, sections: false, lanes: [], lyrics: true, media: false)
         let text = try String(contentsOf: script, encoding: .utf8)
         #expect(text.contains("\"files\":[]") && text.contains("\"lanes\":[]") && text.contains("\"width\":64"))
     }
+}
+
+@MainActor @Test func stemsGoToAnyProgram() async throws {
+    try await withSong { document in
+        let sound = document.stems.filter { !$0.isVideo }
+        let late = try #require(sound.first)
+        let clip = try #require(late.clip)
+        document.edit("Move", [Change(clip.id).setting(.time, Ticks(seconds: 0.5))])
+        document.edit("Rename", sound.map { Change($0.id).setting(.name, "A/B") })
+        let place = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: place) }
+
+        let folder = try await document.exportStems(in: place)
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+        #expect(sound.count == 2 && names == ["A-B 2.wav", "A-B.wav"])
+        let made = try AVAudioFile(forReading: folder.appending(path: "A-B.wav"))
+        let seconds = Double(made.length) / made.fileFormat.sampleRate
+        let end = try #require(document.stems.first { $0.id == late.id }).end
+        #expect(abs(seconds - end) < 0.001 && end > 0.5, "with silence until it comes in")
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: made.processingFormat, frameCapacity: 1_000))
+        try made.read(into: buffer)
+        #expect((0..<1_000).allSatisfy { buffer.floatChannelData![0][$0] == 0 })
+
+        let again = try await document.exportStems(in: place)
+        #expect(again != folder, "nothing that's there is replaced")
+    }
+}
+
+@MainActor @Test func anotherProjectGivesWhatsAsked() async throws {
+    try await withDocument { document, songs in
+        let folder = songs.deletingLastPathComponent()
+        let other = try ProjectFile.create(
+            at: folder.appending(path: "Last year.markery"), name: "Last year", person: "bob",
+            memory: folder.appending(path: "elsewhere"))
+        try other.perform(
+            "Fill",
+            [
+                Change(new: .lane, id: "lx").setting(.name, "Lighting").setting(.order, "1"),
+                Change(new: .lane, id: "spare").setting(.name, "Spare").setting(.order, "2"),
+                Change(new: .song, id: "a").setting(.name, "Lanterns"),
+                Change(new: .song, id: "b").setting(.name, "Paper"),
+                Change(new: .marker, id: "m").setting(.song, "a").setting(.lane, "lx").setting(
+                    .time, Ticks(seconds: 1)),
+            ])
+        document.offer([other.url])
+        #expect(document.exchange == .project && document.error == nil)
+
+        // the lanes that are used are ticked until somebody says
+        var choice = ProjectImportSheet.Choice()
+        choice.songs = ["a"]
+        #expect(choice.taking(from: other.project).lanes == ["lx"])
+        choice.lanes["spare"] = true
+        choice.parts.remove(.markers)
+        #expect(choice.taking(from: other.project).lanes == ["spare"])
+        choice.parts.insert(.markers)
+
+        document.take(choice.taking(from: other.project), from: other) { #expect($0 != nil) }
+        try await wait { document.isImporting }
+        #expect(document.song?[.name] == "Lanterns" && document.markers.count == 1)
+        #expect(document.lanes.map(\.name) == ["Lighting", "Spare"] && document.hiddenLanes.isEmpty)
+        #expect(document.rows(in: document.lists[0]).count == 1)
+        document.undo()
+        #expect(document.song == nil && document.lanes.isEmpty)
+
+        document.exchange = nil
+        document.offer(project: document.url)
+        #expect(document.error == "That's this project." && document.exchange == nil)
+    }
+}
+
+@MainActor @Test func macrosSayWhatTheyWillDo() {
+    #expect(GrandMA3MacrosSheet.macros.count == ControlAction.allCases.count - ControlAction.lanes)
+    #expect(GrandMA3MacrosSheet.macros[1] == .init(name: "Markery Play", address: "/markery/play"))
+    // OSC is only opened as far as it has to be
+    #expect(GrandMA3MacrosSheet.reach(for: "127.0.0.1", now: .off) == .thisMac)
+    #expect(GrandMA3MacrosSheet.reach(for: "127.0.0.1", now: .network) == nil)
+    #expect(GrandMA3MacrosSheet.reach(for: "10.0.0.5", now: .thisMac) == .network)
 }

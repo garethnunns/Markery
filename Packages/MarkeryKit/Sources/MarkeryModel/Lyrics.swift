@@ -50,18 +50,71 @@ public enum Lyrics {
     /// where it stops. In a whole mix it's never quiet, so nothing moves.
     public static func settle(_ words: [HeardWord], in sound: [Float], rate: Int) -> [HeardWord] {
         let step = max(1, rate / 100)
-        let levels = stride(from: 0, to: sound.count, by: step).map { at in
-            sound[at..<min(at + step, sound.count)].reduce(Float(0)) { max($0, abs($1)) }
-        }
+        let levels = levels(of: sound, each: step)
         guard !levels.isEmpty else { return words }
-        // 26 dB under the loud parts
-        let quiet = levels.sorted()[levels.count * 95 / 100] / 20
+        let quiet = quiet(in: levels)
         let isLoud = { (place: Int) in levels.indices.contains(place) && levels[place] > quiet }
         return words.map { word in
             let places = Int(word.start * 100)...max(Int(word.start * 100), Int(word.end * 100))
             guard let first = places.first(where: isLoud), let last = places.last(where: isLoud) else { return word }
             return HeardWord(
                 word.text, max(word.start, Double(first) / 100), max(min(word.end, Double(last + 1) / 100), word.start))
+        }
+    }
+
+    private static func levels(of sound: [Float], each step: Int) -> [Float] {
+        stride(from: 0, to: sound.count, by: step).map { at in
+            sound[at..<min(at + step, sound.count)].reduce(Float(0)) { max($0, abs($1)) }
+        }
+    }
+    /// 26 dB under the loud parts.
+    private static func quiet(in levels: [Float]) -> Float { levels.sorted()[levels.count * 95 / 100] / 20 }
+
+    /// Cuts what's sung into pieces of about `most` seconds, between phrases if
+    /// it can and where it's quietest if not. Silence is left out. They're in
+    /// samples, in order, and never overlap.
+    public static func pieces(of sound: [Float], rate: Int, most: Double = 8) -> [Range<Int>] {
+        let step = max(1, rate / 50)
+        let levels = levels(of: sound, each: step)
+        guard !levels.isEmpty else { return [] }
+        let quiet = quiet(in: levels)
+        let longest = max(4, Int(most * 50))
+        var pieces: [Range<Int>] = []
+        for (place, level) in levels.enumerated() where level > quiet {
+            guard let last = pieces.last else {
+                pieces.append(place..<place + 1)
+                continue
+            }
+            // within a word, or a phrase there's still room for
+            let gap = place - last.upperBound
+            if gap <= 6 || gap < 100 && place - last.lowerBound < longest {
+                pieces[pieces.count - 1] = last.lowerBound..<place + 1
+            } else {
+                pieces.append(place..<place + 1)
+            }
+        }
+        let cut = pieces.flatMap { piece -> [Range<Int>] in
+            var (cut, from) = ([Range<Int>](), piece.lowerBound)
+            while piece.upperBound - from > longest {
+                let places = from + longest / 2..<from + longest
+                let at = places.min { a, b in
+                    let around = { (place: Int) in levels[max(0, place - 2)..<min(levels.count, place + 3)].max() ?? 0 }
+                    return around(a) < around(b)
+                }!
+                cut.append(from..<at)
+                from = at
+            }
+            return cut + [from..<piece.upperBound]
+        }.filter { $0.count >= 8 }  // a click, or a breath
+        // with a little of the quiet on either side
+        return cut.indices.map { index in
+            let before = index == 0 ? cut[0].lowerBound : (cut[index].lowerBound - cut[index - 1].upperBound) / 2
+            let after =
+                index + 1 == cut.count
+                ? levels.count - cut[index].upperBound : (cut[index + 1].lowerBound - cut[index].upperBound) / 2
+            return (cut[index].lowerBound - min(10, before))
+                * step..<min(
+                    sound.count, (cut[index].upperBound + min(10, after)) * step)
         }
     }
 

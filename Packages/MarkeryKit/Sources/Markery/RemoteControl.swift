@@ -174,7 +174,7 @@ enum RemoteLevel: String, CaseIterable, Comparable, Sendable {
                     "protocolVersion": .string(version), "capabilities": ["tools": [:]],
                     "serverInfo": ["name": "Markery", "version": .string(RemoteControl.version)],
                     "instructions":
-                        "Markery marks up songs for live shows. Times are in seconds from the start of a song. Markers go in lanes, which all the songs share. Each call that changes something is one step to undo.",
+                        "Markery marks up tracks for live shows. Times are in seconds from the start of a track. Markers go in lanes, which all the tracks share. Each call that changes something is one step to undo.",
                 ])
         case "ping": return try reply(id, [:])
         case "tools/list":
@@ -339,7 +339,7 @@ struct GeneralSettings: View {
                 } header: {
                     Text("Lyrics")
                 } footer: {
-                    Text("Fetch what you need before you're somewhere without internet.")
+                    Text("Download what you need before you're somewhere without internet.")
                         .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }

@@ -6,20 +6,63 @@ import SwiftUI
 /// room.
 final class LyricsView: TimelinePart {
     static let height = 22.0
-    private var moving: (lyric: Lyric, from: Double, to: Ticks)?
+    private struct Move {
+        var lyric: Lyric
+        var part: Lyric.Part
+        /// Where the mouse went down.
+        var from: Double
+        /// Where that part was, and where it's going, in seconds.
+        var start: Double
+        var to: Double
+        var hasMoved = false
+    }
+    private var moving: Move?
 
-    private func x(of lyric: Lyric) -> (start: Double, end: Double) {
-        let by = moving?.lyric.id == lyric.id ? (moving!.to - lyric.time).seconds : 0
-        return (view.x(lyric.time.seconds + by), view.x(lyric.end.seconds + by))
+    private func place(of lyric: Lyric) -> Lyric.Place {
+        guard let moving, moving.lyric.id == lyric.id, moving.hasMoved else { return lyric.place }
+        return lyric.place(moving: moving.part, to: moving.to, between: document.room(for: lyric))
     }
 
-    func refresh() { needsDisplay = true }
+    private func x(of lyric: Lyric) -> (start: Double, end: Double) {
+        let place = place(of: lyric)
+        return (view.x(place.start), view.x(place.end))
+    }
+
+    func refresh() {
+        needsDisplay = true
+        window?.invalidateCursorRects(for: self)
+    }
+
+    override func resetCursorRects() {
+        guard document.canEditLyrics else { return }
+        for lyric in document.lyrics {
+            let (start, end) = x(of: lyric)
+            guard end > 0, start < bounds.width, end - start > Self.wide else { continue }
+            for edge in [start, end - Self.edge] {
+                addCursorRect(NSRect(x: edge, y: 0, width: Self.edge, height: bounds.height), cursor: .resizeLeftRight)
+            }
+        }
+    }
+
+    /// How much of each end changes a line's length, if it's wide enough to be
+    /// moved as well.
+    private static let edge = 5.0
+    private static let wide = 24.0
+
+    private func part(of lyric: Lyric, at x: Double, isWord: Bool) -> Lyric.Part {
+        if isWord { return lyric.words.lastIndex(where: { view.x($0.time) <= x + 3 }).map(Lyric.Part.word) ?? .line }
+        let (start, end) = self.x(of: lyric)
+        guard end - start > Self.wide else { return .line }
+        return x < start + Self.edge ? .start : x >= end - Self.edge ? .end : .line
+    }
 
     override func draw(_ dirty: NSRect) {
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingTail
         let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor, .paragraphStyle: style,
+            .font: NSFont.systemFont(ofSize: 11), .paragraphStyle: style,
+            // paler while there may be more to come
+            .foregroundColor: document.isHearingLyrics ? NSColor.secondaryLabelColor : NSColor.labelColor,
         ]
         for (place, lyric) in document.lyrics.enumerated() {
             let (start, end) = x(of: lyric)
@@ -31,7 +74,7 @@ final class LyricsView: TimelinePart {
                 xRadius: 3, yRadius: 3
             ).fill()
             let words = lyric.words
-            let left: [Double] = words.map { view.x($0.time) + start - view.x(lyric.time.seconds) }
+            let left: [Double] = self.place(of: lyric).words.map(view.x)
             let widths: [Double] = words.map { (String($0.text) as NSString).size(withAttributes: attributes).width }
             let next = place + 1 < document.lyrics.count ? x(of: document.lyrics[place + 1]).start : .infinity
             let ends = Array(left.dropFirst()) + [next]
@@ -71,31 +114,45 @@ final class LyricsView: TimelinePart {
             document.lyricToEdit = lyric.id
             return
         }
-        moving = (lyric, x, lyric.time)
+        let part = part(of: lyric, at: x, isWord: event.modifierFlags.contains(.option))
+        let place = lyric.place
+        let start =
+            switch part {
+            case .line, .start: place.start
+            case .end: place.end
+            case .word(let index): place.words[index]
+            }
+        moving = Move(lyric: lyric, part: part, from: x, start: start, to: start)
         refresh()
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard let (lyric, from, to) = moving, document.canEdit else { return }
+        guard let now = moving, document.canEditLyrics else { return }
         let x = x(of: event)
         // a click that slips isn't a drag
-        if to == lyric.time, abs(x - from) < 3 { return }
-        var time = Ticks(seconds: max(0, lyric.time.seconds + (x - from) * view.perPoint))
+        if !now.hasMoved, abs(x - now.from) < 3 { return }
+        var time = Ticks(seconds: max(0, now.start + (x - now.from) * view.perPoint))
         if !event.modifierFlags.contains(.command) { time = document.snap(time, within: 6 * view.perPoint) }
-        moving = (lyric, from, time)
+        moving?.to = time.seconds
+        moving?.hasMoved = true
         needsDisplay = true
     }
 
     override func mouseUp(with event: NSEvent) {
-        if let (lyric, _, to) = moving {
-            if to == lyric.time { document.goTo(lyric) } else { document.move(lyric, to: to) }
-        }
+        let done = moving
         moving = nil
+        if let done {
+            if done.hasMoved, done.to != done.start {
+                document.move(done.part, of: done.lyric, to: done.to)
+            } else {
+                document.goTo(done.lyric)
+            }
+        }
         refresh()
     }
 
     override func removeChosen() {
-        guard document.canEdit, let lyric = document.lyrics.first(where: { $0.id == document.chosenLyric }) else {
+        guard document.canEditLyrics, let lyric = document.lyrics.first(where: { $0.id == document.chosenLyric }) else {
             return
         }
         document.remove(lyric)
@@ -118,7 +175,7 @@ struct LyricsStrip: View {
 
     var body: some View {
         let view = document.view
-        let _ = (document.lyrics.count, document.chosenLyric)
+        let _ = (document.lyrics.count, document.chosenLyric, document.isHearingLyrics)
         Part(place: [view.start, view.perPoint, view.length]) {
             LyricsView(document)
         } update: {
@@ -139,9 +196,10 @@ struct LyricsPanel: View {
                     Label("No Lyrics", systemImage: Panel.lyrics.icon)
                 } description: {
                     Text(
-                        "They can be written down from the song, or timed if you have them.")
+                        "They can be written down from the track, or timed if you have them.")
                 } actions: {
-                    Button("Find Lyrics…") { document.asksForLyrics = true }.disabled(!document.canAskForLyrics)
+                    Button("Transcribe Lyrics…") { document.asksForLyrics = true }.disabled(!document.canAskForLyrics)
+                    Button("Add Line") { document.addLyric() }.disabled(!document.canEditLyrics || document.song == nil)
                 }
             } else {
                 ScrollViewReader { list in
@@ -162,7 +220,9 @@ struct LyricsPanel: View {
                 }
                 Divider()
                 HStack {
-                    Button("Find Again…") { document.asksForLyrics = true }.disabled(!document.canAskForLyrics)
+                    Button("Transcribe Again…") { document.asksForLyrics = true }.disabled(!document.canAskForLyrics)
+                    Button("Add Line") { document.addLyric() }.disabled(!document.canEditLyrics)
+                        .help("Add a line at the playhead")
                     Spacer()
                     Button("Copy") {
                         NSPasteboard.general.clearContents()
@@ -170,7 +230,8 @@ struct LyricsPanel: View {
                             document.lyrics.map(\.text).joined(separator: "\n"), forType: .string)
                     }
                     .help("Copy all the lines as text")
-                    Button("Delete All", role: .destructive) { document.removeLyrics() }.disabled(!document.canEdit)
+                    Button("Delete All", role: .destructive) { document.removeLyrics() }.disabled(
+                        !document.canEditLyrics)
                 }
                 .controlSize(.small).padding(10)
             }
@@ -200,8 +261,10 @@ private struct LyricRow: View {
                 .frame(width: 46, alignment: .trailing)
             if isEditing {
                 TextField("Line", text: $draft).focused($isFocused)
-                    .onAppear {
-                        draft = lyric.text
+                    .onAppear { draft = lyric.text }
+                    // as for a `Name`
+                    .task {
+                        try? await Task.sleep(for: .milliseconds(50))
                         isFocused = true
                     }
                     .onSubmit(finish)
@@ -215,7 +278,7 @@ private struct LyricRow: View {
         .contentShape(Rectangle())
         // Both, or one click would wait to see if it's two.
         .simultaneousGesture(TapGesture().onEnded { if !isEditing { document.goTo(lyric) } })
-        .simultaneousGesture(TapGesture(count: 2).onEnded { isEditing = document.canEdit })
+        .simultaneousGesture(TapGesture(count: 2).onEnded { isEditing = document.canEditLyrics })
         .accessibilityAddTraits(.isButton)
         .contextMenu {
             Button("Edit") { isEditing = true }
@@ -227,7 +290,7 @@ private struct LyricRow: View {
         .onChange(of: document.lyricToEdit, initial: true) {
             guard document.lyricToEdit == lyric.id else { return }
             document.lyricToEdit = nil
-            isEditing = document.canEdit
+            isEditing = document.canEditLyrics
         }
     }
 
@@ -250,7 +313,7 @@ struct LyricsSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Find Lyrics").font(.title2.bold())
+            Text("Transcribe Lyrics").font(.title2.bold())
             LyricFinderRows()
             LyricLanguageRows(language: $language, transcriber: document.transcriber)
             Picker("Lyrics", selection: $hasWords) {
@@ -265,26 +328,36 @@ struct LyricsSheet: View {
             }
             HStack(alignment: .top, spacing: 12) {
                 Text("Listen to")
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(choices) { stem in
-                            Toggle(isOn: hears(stem)) {
-                                HStack(spacing: 5) {
-                                    StemIcon.image(stem.icon).foregroundStyle(Color(hex: stem.colour)).frame(width: 18)
-                                    Text(stem.name)
+                ScrollViewReader { list in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(choices) { stem in
+                                Toggle(isOn: hears(stem)) {
+                                    HStack(spacing: 5) {
+                                        StemIcon.image(stem.icon).foregroundStyle(Color(hex: stem.colour))
+                                            .frame(width: 18)
+                                        Text(stem.name)
+                                    }
                                 }
+                                .frame(height: Self.row - 4)
                             }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(8)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .scrollBounceBehavior(.basedOnSize).scrollIndicatorsFlash(onAppear: true)
+                    // half a row at the bottom says there are more
+                    .frame(height: min(Double(choices.count), 7.5) * Self.row + (choices.count > 7 ? 8 : 12))
+                    .background(.quinary, in: .rect(cornerRadius: 6))
+                    .clipShape(.rect(cornerRadius: 6))
+                    .overlay { RoundedRectangle(cornerRadius: 6).stroke(.quaternary) }
+                    .onAppear { if let first = listened.first { list.scrollTo(first.id, anchor: .center) } }
                 }
-                .frame(height: min(Double(choices.count) * 23, 138)).scrollBounceBehavior(.basedOnSize)
             }
             Text(note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Find") {
+                Button("Transcribe") {
                     Document.lyricLanguage = Locale(identifier: language)
                     document.transcribe(hasWords ? words : nil, from: listened)
                     dismiss()
@@ -298,8 +371,13 @@ struct LyricsSheet: View {
         .padding(20).frame(width: 440)
     }
 
+    private static let row = 23.0
+
     private var choices: [Document.Stem] { document.song.map(document.audible(in:)) ?? [] }
-    private var usual: Set<String> { Set((document.song.map(document.voices(in:)) ?? []).map(\.id)) }
+    private var usual: Set<String> {
+        if let stem = document.stemToTranscribe { return [stem] }
+        return Set((document.song.map(document.voices(in:)) ?? []).map(\.id))
+    }
     private var listened: [Document.Stem] {
         let wanted = heard ?? usual
         return choices.filter { wanted.contains($0.id) }
@@ -317,7 +395,8 @@ struct LyricsSheet: View {
 
     private var note: String {
         let isVocal = choices.contains { ["vocals", "backing-vocals"].contains($0.type?.id) }
-        return (isVocal ? "" : "Splitting out the vocals first can help. ") + "It's done on this Mac."
+        return (isVocal ? "" : "Splitting out the vocals first can help. ")
+            + "All lyrics are transcribed locally on this device."
             + (document.lyrics.isEmpty ? "" : " The lyrics that are there are replaced.")
     }
 }
@@ -332,10 +411,10 @@ struct TranscribingBar: View {
             if let problem = transcribing.problem {
                 Label(problem, systemImage: "exclamationmark.triangle")
             } else if let progress = transcribing.progress {
-                Text("Finding the lyrics of \(transcribing.name)\(waiting)").foregroundStyle(.secondary)
+                Text("Transcribing the lyrics of \(transcribing.name)\(waiting)").foregroundStyle(.secondary)
                 ProgressView(value: progress).frame(maxWidth: 260)
             } else {
-                Text("Fetching the language, just this once").foregroundStyle(.secondary)
+                Text("Downloading the language, just this once").foregroundStyle(.secondary)
                 ProgressView().controlSize(.small)
             }
             Spacer(minLength: 8)

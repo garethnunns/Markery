@@ -13,11 +13,6 @@ public struct Fades: Hashable, Sendable {
         (self.fadeIn, self.fadeOut, self.isLinear) = (fadeIn, fadeOut, isLinear)
     }
 
-    /// What a lane, a marker or a section says.
-    public init(_ item: Item) {
-        self.init(fadeIn: item[.fadeIn], fadeOut: item[.fadeOut], isLinear: item[.linear])
-    }
-
     /// A marker's own, and its lane's for what it doesn't say.
     public func over(_ lane: Fades) -> Fades {
         Fades(
@@ -27,13 +22,95 @@ public struct Fades: Hashable, Sendable {
     public var isNone: Bool { (fadeIn ?? Ticks(0)) == Ticks(0) && (fadeOut ?? Ticks(0)) == Ticks(0) }
 
     public func setting(_ change: Change) -> Change {
-        change.setting(.fadeIn, fadeIn).setting(.fadeOut, fadeOut).setting(.linear, isLinear)
+        OwnFades(self).setting(change)
     }
 
     /// How far along something is, eased or not.
     public static func eased(_ place: Double, isLinear: Bool) -> Double {
         let place = min(max(0, place), 1)
         return isLinear ? place : place * place * (3 - 2 * place)
+    }
+}
+
+/// How long a fade is: so many beats, whatever the tempo, or a time.
+public enum FadeLength: Hashable, Sendable {
+    case beats(Double)
+    case time(Ticks)
+
+    public var isBeats: Bool { if case .beats = self { true } else { false } }
+
+    /// What a song with no beat grid is taken to be at.
+    public static let usualTempo = 120.0
+
+    public func time(at bpm: Double?) -> Ticks {
+        switch self {
+        case .beats(let count): Ticks(seconds: count * 60 / (bpm ?? Self.usualTempo))
+        case .time(let time): time
+        }
+    }
+
+    public func beats(at bpm: Double?) -> Double {
+        switch self {
+        case .beats(let count): count
+        case .time(let time): time.seconds * (bpm ?? Self.usualTempo) / 60
+        }
+    }
+}
+
+extension FadeLength: FieldValue {
+    public init?(field: Value) {
+        if let time = Ticks(field: field) {
+            self = .time(time)
+        } else if case .object(let parts) = field, let count = parts["beats"].flatMap(Double.init(field:)),
+            count.isFinite, count >= 0
+        {
+            self = .beats(count)
+        } else {
+            return nil
+        }
+    }
+    public var field: Value {
+        switch self {
+        case .beats(let count): .object(["beats": .double(count)])
+        case .time(let time): time.field
+        }
+    }
+}
+
+/// What a lane, a marker or a section says its fades are. How long they take
+/// depends on the tempo where they are.
+public struct OwnFades: Hashable, Sendable {
+    public var fadeIn: FadeLength?
+    public var fadeOut: FadeLength?
+    public var isLinear: Bool?
+
+    public init(fadeIn: FadeLength? = nil, fadeOut: FadeLength? = nil, isLinear: Bool? = nil) {
+        (self.fadeIn, self.fadeOut, self.isLinear) = (fadeIn, fadeOut, isLinear)
+    }
+
+    public init(_ item: Item) {
+        self.init(fadeIn: item[.fadeIn], fadeOut: item[.fadeOut], isLinear: item[.linear])
+    }
+
+    /// In seconds, whatever the tempo.
+    public init(_ fades: Fades) {
+        self.init(
+            fadeIn: fades.fadeIn.map(FadeLength.time), fadeOut: fades.fadeOut.map(FadeLength.time),
+            isLinear: fades.isLinear)
+    }
+
+    /// A marker's own, and its lane's for what it doesn't say.
+    public func over(_ lane: OwnFades) -> OwnFades {
+        OwnFades(
+            fadeIn: fadeIn ?? lane.fadeIn, fadeOut: fadeOut ?? lane.fadeOut, isLinear: isLinear ?? lane.isLinear)
+    }
+
+    public func at(_ bpm: Double?) -> Fades {
+        Fades(fadeIn: fadeIn?.time(at: bpm), fadeOut: fadeOut?.time(at: bpm), isLinear: isLinear)
+    }
+
+    public func setting(_ change: Change) -> Change {
+        change.setting(.fadeIn, fadeIn).setting(.fadeOut, fadeOut).setting(.linear, isLinear)
     }
 }
 

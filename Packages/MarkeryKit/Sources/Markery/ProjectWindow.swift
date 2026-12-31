@@ -147,6 +147,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     }
     @objc func saveLayout(_ sender: Any?) { project.savesLayout = true }
     @objc func followPlayhead(_ sender: Any?) { project.followsPlayhead.toggle() }
+    @objc func toggleEmptyLanes(_ sender: Any?) { project.showsEmptyLanes.toggle() }
     @objc func toggleLoop(_ sender: Any?) { project.toggleLoop() }
     @objc func tapTempo(_ sender: Any?) { project.tap() }
     @objc func splitStem(_ sender: Any?) { project.splitAsked = project.stemToSplit }
@@ -162,12 +163,15 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     }
     @objc func showCues(_ sender: Any?) { project.exchange = .cues }
     @objc func newLane(_ sender: Any?) { project.addLane() }
+    @objc func newStack(_ sender: Any?) { project.addStack() }
+    @objc func repeatMarkers(_ sender: Any?) { project.repeatChosen() }
     @objc func zoomIn(_ sender: Any?) { project.view.zoom(2) }
     @objc func zoomOut(_ sender: Any?) { project.view.zoom(0.5) }
     @objc func zoomToFit(_ sender: Any?) { project.view.fit() }
     @objc func expandSoloed(_ sender: Any?) { project.expandsSoloed.toggle() }
     @objc func colourWaveforms(_ sender: Any?) { project.isColoured.toggle() }
 
+    @objc func newTrack(_ sender: Any?) { project.addTrack() }
     @objc func importFiles(_ sender: Any?) { choose("Import") { [project] in project.offer($0) } }
 
     private func choose(_ prompt: String, then: @escaping ([URL]) -> Void) {
@@ -211,7 +215,8 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             return project.snaps
         case #selector(splitStem(_:)): return project.stemToSplit != nil
         case #selector(findTempo(_:)): return project.canFind
-        case #selector(newLane(_:)): return project.canEdit
+        case #selector(newLane(_:)), #selector(newStack(_:)): return project.canEdit
+        case #selector(repeatMarkers(_:)): return project.canRepeat
         case #selector(addToLane(_:)):
             let lane = project.lanes.indices.contains(item.tag) ? project.lanes[item.tag] : nil
             item.title = lane?.name ?? "Lane \(item.tag + 1)"
@@ -233,7 +238,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             item.title = project.layout.shows(.markers) ? "Hide Marker List" : "Show Marker List"
             return project.song != nil
         case #selector(toggleSongs(_:)):
-            item.title = project.layout.shows(.songs) ? "Hide Songs" : "Show Songs"
+            item.title = project.layout.shows(.songs) ? "Hide Tracks" : "Show Tracks"
             return true
         case #selector(toggleVideo(_:)):
             item.title = project.layout.shows(.video) ? "Hide Video" : "Show Video"
@@ -245,7 +250,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         case #selector(lineUp(_:)): return project.canLineUp
         case #selector(goBetween(_:)):
             let name = project.otherSide
-            item.title = name.map { "Go to \($0)" } ?? "Go Between Show and Song"
+            item.title = name.map { "Go to \($0)" } ?? "Go Between Show Record and Track"
             return name != nil
         case #selector(switchVersion(_:)): return project.versions.count > 1
         case #selector(addVersion(_:)):
@@ -257,6 +262,9 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             let named = Layouts.shared.all.first { $0.name == item.title }
             item.state = named?.layout == project.layout ? .on : .off
             return named != nil
+        case #selector(toggleEmptyLanes(_:)):
+            item.title = project.showsEmptyLanes ? "Hide Empty Lanes" : "Show Empty Lanes"
+            return project.song != nil
         case #selector(followPlayhead(_:)):
             item.state = project.followsPlayhead ? .on : .off
             return true
@@ -266,11 +274,13 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         case #selector(colourWaveforms(_:)):
             item.state = project.isColoured ? .on : .off
             return true
-        case #selector(exportReaper(_:)), #selector(exportPremiere(_:)), #selector(exportAfterEffects(_:)):
+        case #selector(exportReaper(_:)), #selector(exportStems(_:)), #selector(exportPremiere(_:)),
+            #selector(exportAfterEffects(_:)):
             return project.song != nil
         case #selector(exportTable(_:)), #selector(sendToGrandMA3(_:)):
-            return !project.markers.isEmpty || !project.sections.isEmpty
-        case #selector(importFiles(_:)), #selector(importFromReaper(_:)), #selector(importFromGrandMA3(_:)):
+            return !project.markers.isEmpty || !project.sections.isEmpty || !project.lyrics.isEmpty
+        case #selector(newTrack(_:)), #selector(importFiles(_:)), #selector(importFromReaper(_:)),
+            #selector(importFromGrandMA3(_:)), #selector(importFromProject(_:)):
             return project.canEdit && !project.isImporting && project.plan == nil
         default: return true
         }

@@ -27,12 +27,18 @@ import SwiftUI
     /// Where the line is, and what it means.
     private(set) var landing: (y: Double, indent: Double, target: Target)?
     @ObservationIgnored var places: [Row: ClosedRange<Double>] = [:]
+    /// Which view said so. One that's gone may have been replaced already.
+    @ObservationIgnored fileprivate var tellers: [Row: UUID] = [:]
+    /// Where the rows that scroll can be seen, under Main.
+    @ObservationIgnored var seen: ClosedRange<Double>?
     @ObservationIgnored weak var finder: NSView?
     @ObservationIgnored private var pointer = 0.0
     @ObservationIgnored private var timer: Timer?
 
     func drag(_ row: Row, to y: Double, in document: Document) {
-        if case .stem(let id) = row, document.timecode.contains(where: { $0.id == id }) { return }
+        if case .stem(let id) = row, document.stems.contains(where: { $0.id == id && ($0.isTimecode || $0.isMain) }) {
+            return
+        }
         guard document.canEdit, !document.isImporting else { return }
         moving = row
         pointer = y
@@ -57,24 +63,32 @@ import SwiftUI
 
     private func land(in document: Document) {
         guard let moving else { return }
-        let all = Self.targets(for: moving, in: document, places)
+        let mains = Set(document.stems.filter(\.isMain).map(\.id))
+        let all = Self.targets(for: moving, in: document, places).filter { place in
+            // what has scrolled out of sight could be behind Main
+            if case .lane(.stem(let id), _) = place.target, mains.contains(id) { return true }
+            return seen?.contains(place.y) ?? true
+        }
         landing = all.min { abs($0.y - pointer) < abs($1.y - pointer) }
     }
 
     /// Near the top or bottom, the rows scroll along under the pointer.
     private func scroll(in document: Document) {
-        guard let view = finder?.enclosingScrollView, let whole = view.documentView else { return }
-        let seen = view.contentView.bounds
-        let y = whole.isFlipped ? pointer : whole.bounds.height - pointer
+        // the rows' places follow a moment after they've scrolled
+        defer { land(in: document) }
+        guard let view = finder?.enclosingScrollView, let whole = view.documentView, let seen else { return }
+        // over Main, it's going there
+        if seen.lowerBound > 0, pointer < seen.lowerBound { return }
         let edge = 36.0
-        let over = y < seen.minY + edge ? y - seen.minY - edge : max(0, y - seen.maxY + edge)
-        let last = max(0, whole.bounds.height - seen.height)
-        let to = min(max(0, seen.minY + min(max(-edge, over), edge) * 0.4), last)
-        guard over != 0, abs(to - seen.minY) > 0.1 else { return }
-        view.contentView.setBoundsOrigin(NSPoint(x: seen.minX, y: to))
+        let over =
+            pointer < seen.lowerBound + edge
+            ? pointer - seen.lowerBound - edge : max(0, pointer - seen.upperBound + edge)
+        let now = view.contentView.bounds
+        let last = max(0, whole.bounds.height - now.height)
+        let to = min(max(0, now.minY + min(max(-edge, over), edge) * 0.4), last)
+        guard over != 0, abs(to - now.minY) > 0.1 else { return }
+        view.contentView.setBoundsOrigin(NSPoint(x: now.minX, y: to))
         view.reflectScrolledClipView(view.contentView)
-        pointer += (to - seen.minY) * (whole.isFlipped ? 1 : -1)
-        land(in: document)
     }
 
     /// All the places something could go, and how far down each is.
@@ -123,7 +137,7 @@ import SwiftUI
                 if let end { found.append((end, 16, .drum(before: nil))) }
                 return found
             }
-            for group in rows {
+            for group in rows where !group.isMain {
                 if let y = places[name(group)]?.lowerBound { found.append((y, 0, .row(before: name(group)))) }
             }
             found.append((bottom, 0, .row(before: nil)))
@@ -225,6 +239,7 @@ extension View {
 private struct Arranged: ViewModifier {
     let row: Arranger.Row
     let arranger: Arranger
+    @State private var id = UUID()
 
     func body(content: Content) -> some View {
         content
@@ -234,8 +249,12 @@ private struct Arranged: ViewModifier {
                 return frame.minY...max(frame.minY, frame.maxY)
             } action: {
                 arranger.places[row] = $0
+                arranger.tellers[row] = id
             }
-            .onDisappear { arranger.places[row] = nil }
+            .onDisappear {
+                guard arranger.tellers[row] == id else { return }
+                (arranger.places[row], arranger.tellers[row]) = (nil, nil)
+            }
     }
 }
 

@@ -1,4 +1,6 @@
+import AppKit
 import MarkeryModel
+import SwiftUI
 import Testing
 
 @testable import Markery
@@ -44,5 +46,38 @@ import Testing
         document.add(two.song, to: document.lists[0])
         #expect(document.loose.isEmpty && names(0) == ["One", "Three", "Two"] && document.song?.id == two.song.id)
         #expect(document.addList() != nil && document.lists.last?[.name] == "List 1")
+    }
+}
+
+/// By the table's own double-click, as a made-up one from the mouse goes nowhere.
+@MainActor @Test func aTrackIsRenamedByDoubleClickingIt() async throws {
+    try await withSong { document in
+        let host = NSHostingView(rootView: SongList(document: document))
+        let window = NSWindow(
+            contentRect: NSRect(x: -5_000, y: 0, width: 260, height: 400), styleMask: [], backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil }
+        for _ in 0..<20 { try await Task.sleep(for: .milliseconds(20)) }
+        @MainActor func parts(of view: NSView) -> [NSView] { [view] + view.subviews.flatMap(parts(of:)) }
+        let table = try #require(parts(of: host).compactMap { $0 as? NSTableView }.first)
+        let row = table.numberOfRows - 1
+        let clicked: @convention(block) (AnyObject) -> Int = { _ in row }
+        class_replaceMethod(
+            type(of: table), #selector(getter: NSTableView.clickedRow), imp_implementationWithBlock(clicked), "q@:")
+        table.selectRowIndexes([row], byExtendingSelection: false)
+        window.makeFirstResponder(table)
+        table.sendAction(table.doubleAction, to: table.target)
+        for _ in 0..<100 where !(window.firstResponder is NSTextView) {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let editor = try #require(window.firstResponder as? NSTextView, "what's typed goes to its name")
+        #expect(editor.string == document.song?[.name])
+        editor.selectAll(nil)
+        editor.insertText("Renamed", replacementRange: editor.selectedRange())
+        editor.insertNewline(nil)
+        for _ in 0..<50 where document.song?[.name] != "Renamed" { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(document.song?[.name] == "Renamed")
     }
 }

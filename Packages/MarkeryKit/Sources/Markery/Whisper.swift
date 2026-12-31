@@ -86,7 +86,7 @@ import Synchronization
                     switch error {
                     case is Damaged: "What arrived isn't right, so it wasn't kept. Try again."
                     case let error as URLError where error.code == .notConnectedToInternet: "This Mac isn't online."
-                    default: "It couldn't be fetched: \(error.localizedDescription)"
+                    default: "It couldn't be downloaded: \(error.localizedDescription)"
                     }
             }
         }
@@ -135,22 +135,51 @@ extension Transcriber {
     static func whisper(_ tool: URL, model: URL) -> Transcriber {
         Transcriber(
             languages: { codes.map(Locale.init(identifier:)) },
-            work: { sound, language, progress in
+            work: { sound, language, progress, soFar in
                 guard let known = code(for: language) else { throw Problem.language }
                 let folder = FileManager.default.temporaryDirectory.appending(path: "Markery \(UUID().uuidString)")
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 defer { try? FileManager.default.removeItem(at: folder) }
-                let (input, output) = (folder.appending(path: "in.wav"), folder.appending(path: "out"))
-                try write(sound, to: input)
+                // Given it all at once, it takes a phrase that's repeated for one
+                // it has written already, and skips to where that ends.
+                let pieces = Lyrics.pieces(of: sound, rate: rate)
+                guard !pieces.isEmpty else { return [] }
+                let files = pieces.indices.map { folder.appending(path: "\($0)") }
+                for (piece, file) in zip(pieces, files) {
+                    try write(Array(sound[piece]), to: file.appendingPathExtension("wav"))
+                }
+                let heard = Mutex((pieces: 0, words: [HeardWord]()))
                 // a line for each word, timed by which sounds the model was looking at
                 try await run(
                     tool,
                     [
-                        "-m", model.path, "-f", input.path, "-l", known, "-ml", "1", "-sow", "-dtw", "large.v3.turbo",
-                        "-nfa", "-pp", "-ojf", "-of", output.path,
-                    ], progress)
-                return try words(in: Data(contentsOf: output.appendingPathExtension("json")))
+                        "-m", model.path, "-l", known, "-ml", "1", "-sow", "-dtw", "large.v3.turbo", "-nfa", "-ojf",
+                    ] + files.flatMap { ["-f", $0.appendingPathExtension("wav").path, "-of", $0.path] },
+                ) { count in
+                    progress(min(1, Double(count) / Double(pieces.count)))
+                    // it says so before it writes one, so the last may not be there yet
+                    let all = heard.withLock { heard in
+                        while heard.pieces < min(count, pieces.count) - 1,
+                            let more = try? words(of: pieces[heard.pieces], in: files[heard.pieces])
+                        {
+                            heard.words += more
+                            heard.pieces += 1
+                        }
+                        return heard.words
+                    }
+                    if !all.isEmpty { soFar(all) }
+                }
+                return try zip(pieces, files).flatMap { try words(of: $0, in: $1) }
             })
+    }
+
+    /// Where they are in the song.
+    private static func words(of piece: Range<Int>, in file: URL) throws -> [HeardWord] {
+        let from = Double(piece.lowerBound) / Double(rate)
+        let to = Double(piece.upperBound) / Double(rate)
+        return try words(in: Data(contentsOf: file.appendingPathExtension("json"))).map {
+            HeardWord($0.text, min(to, max(from, from + $0.start)), min(to, max(from, from + $0.end)))
+        }
     }
 
     /// What Whisper calls a language. Two have changed names since.
@@ -209,9 +238,9 @@ extension Transcriber {
         ).write(from: buffer)
     }
 
-    private static func run(_ tool: URL, _ arguments: [String], _ progress: @escaping @Sendable (Double?) -> Void)
-        async throws
-    {
+    private static func run(
+        _ tool: URL, _ arguments: [String], _ reached: @escaping @Sendable (_ pieces: Int) -> Void
+    ) async throws {
         let process = Process()
         process.executableURL = tool
         process.arguments = arguments
@@ -219,23 +248,36 @@ extension Transcriber {
         process.standardInput = FileHandle.nullDevice
         let said = Pipe()
         process.standardError = said
+        let heard = Mutex("")
+        // once it has stopped, and all it said has been read
+        let over = DispatchGroup()
+        over.enter()
+        over.enter()
         said.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
-            if data.isEmpty { handle.readabilityHandler = nil }
-            if let last = String(decoding: data, as: UTF8.self).matches(of: /progress = *(\d+)%/).last,
-                let percent = Double(last.1)
-            {
-                progress(percent / 100)
+            guard !data.isEmpty else {
+                handle.readabilityHandler = nil
+                return over.leave()
             }
+            let done = heard.withLock { heard in
+                heard += String(decoding: data, as: UTF8.self)
+                let count = heard.matches(of: /saving output to/).count
+                return count
+            }
+            if done > 0 { reached(done) }
         }
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
-                process.terminationHandler = {
-                    if $0.terminationStatus == 0 { done.resume() } else { done.resume(throwing: Failed()) }
-                }
+                process.terminationHandler = { _ in over.leave() }
                 do { try process.run() } catch {
                     process.terminationHandler = nil
+                    said.fileHandleForReading.readabilityHandler = nil
+                    over.leave()
+                    over.leave()
                     return done.resume(throwing: error)
+                }
+                over.notify(queue: .global()) {
+                    if process.terminationStatus == 0 { done.resume() } else { done.resume(throwing: Failed()) }
                 }
                 if Task.isCancelled { process.terminate() }
             }
@@ -258,23 +300,23 @@ struct LyricFinderRows: View {
 
     var body: some View {
         if finders.choices.count > 1 {
-            Picker("Found by", selection: $finders.finder) {
+            Picker("Transcribed by", selection: $finders.finder) {
                 ForEach(finders.choices, id: \.self) { Text($0.name).tag($0) }
             }
         }
         if finders.finder == .whisper, finders.choices.contains(.whisper) {
             HStack {
                 if let fetched = finders.fetched {
-                    ProgressView(value: fetched) { Text("Fetching Whisper") }
+                    ProgressView(value: fetched) { Text("Downloading Whisper") }
                     Button("Cancel") { finders.cancelFetching() }
                 } else if finders.hasModel {
                     Text("Whisper is on this Mac, and works offline.").foregroundStyle(.secondary)
                     Spacer()
-                    Button("Delete") { finders.removeModel() }.help("Frees 574 MB. You can fetch it again.")
+                    Button("Delete") { finders.removeModel() }.help("Frees 574 MB. You can download it again.")
                 } else {
-                    Text("Whisper has to be fetched once.").foregroundStyle(.secondary)
+                    Text("Whisper has to be downloaded once.").foregroundStyle(.secondary)
                     Spacer()
-                    Button("Fetch 574 MB") { finders.fetch() }
+                    Button("Download 574 MB") { finders.fetch() }
                 }
             }
             .controlSize(.small)
@@ -312,11 +354,11 @@ struct LyricLanguageRows: View {
         }
         if !isReady {
             HStack {
-                Text(hasFailed ? "It couldn't be fetched. Is this Mac online?" : "It has to be fetched once.")
+                Text(hasFailed ? "It couldn't be downloaded. Is this Mac online?" : "It has to be downloaded once.")
                     .foregroundStyle(.secondary)
                 Spacer()
                 if isFetching { ProgressView().controlSize(.small) }
-                Button("Fetch") {
+                Button("Download") {
                     isFetching = true
                     let chosen = Locale(identifier: language)
                     Task {

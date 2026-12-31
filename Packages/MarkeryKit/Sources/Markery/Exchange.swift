@@ -1,4 +1,5 @@
 import AppKit
+import MarkeryEngine
 import MarkeryFormats
 import MarkeryModel
 import UniformTypeIdentifiers
@@ -60,7 +61,7 @@ extension Document {
         var paths: [URL: String] = [:]
         for stem in sheet.stems where stem.isInProject && paths[stem.url] == nil {
             try FileManager.default.createDirectory(at: there, withIntermediateDirectories: true)
-            let plain = stem.name.map { "/:\\\"".contains($0) || $0.isNewline ? "-" : String($0) }.joined()
+            let plain = Self.fileName(stem.name)
             var name = "\(plain).\(stem.url.pathExtension)"
             var count = 1
             // One that's there already may be this song's from the last time,
@@ -84,6 +85,52 @@ extension Document {
         return paths
     }
 
+    /// Without what a file's name can't have in it.
+    private static func fileName(_ name: String) -> String {
+        name.map { "/:\\\"".contains($0) || $0.isNewline ? "-" : String($0) }.joined()
+    }
+
+    /// Writes a file for each stem's sound, in a new folder in this one. They
+    /// all start where the song does, so they line up in any other program.
+    func exportStems(in place: URL) async throws -> URL {
+        let plain = Self.fileName((song?[.name] ?? "Track") + " Stems")
+        let names = [plain] + (2...999).map { "\(plain) \($0)" }
+        let folder = names.lazy.map { place.appending(path: $0) }
+            .first { !FileManager.default.fileExists(atPath: $0.path) }!
+        var used: Set<String> = []
+        var files: [(part: MediaPart, to: URL)] = []
+        var missing: [String] = []
+        for stem in stems where !stem.isVideo {
+            guard let part = stem.part else {
+                missing.append(stem.name)
+                continue
+            }
+            let plain = Self.fileName(stem.name)
+            let name = ([plain] + (2...999).map { "\(plain) \($0)" }).first { !used.contains($0.lowercased()) }!
+            used.insert(name.lowercased())
+            files.append((part, folder.appending(path: "\(name).wav")))
+        }
+        guard !files.isEmpty else { throw FormatError.unreadable("This track has no audio to export.") }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        do {
+            try await withThrowingTaskGroup(of: Void.self) { group in
+                for (place, file) in files.enumerated() {
+                    if place >= 4 { try await group.next() }
+                    group.addTask { try file.part.write(to: file.to) }
+                }
+                try await group.waitForAll()
+            }
+        } catch {
+            // it was made here, and half of them would look like all of them
+            try? FileManager.default.removeItem(at: folder)
+            throw error
+        }
+        if !missing.isEmpty {
+            self.error = "The rest were exported, but these couldn't be found: \(missing.formatted(.list(type: .and)))."
+        }
+        return folder
+    }
+
     func exportTable(to url: URL, _ style: TimeStyle) throws {
         guard let sheet else { return }
         let isTabbed = url.pathExtension.lowercased() == "tsv"
@@ -97,7 +144,7 @@ extension ProjectWindow {
     private func save(_ type: String, _ accessory: NSView? = nil, _ write: @escaping (URL) async throws -> Void) {
         guard let window, let song = project.song else { return }
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "\(song[.name] ?? "Song").\(type)"
+        panel.nameFieldStringValue = "\(song[.name] ?? "Track").\(type)"
         panel.allowedContentTypes = [UTType(filenameExtension: type) ?? .data]
         panel.prompt = "Export"
         panel.accessoryView = accessory
@@ -112,6 +159,26 @@ extension ProjectWindow {
     }
 
     @objc func exportReaper(_ sender: Any?) { save("rpp") { [project] in try project.exportReaper(to: $0) } }
+
+    @objc func exportStems(_ sender: Any?) {
+        guard let window, project.song != nil else { return }
+        let panel = NSOpenPanel()
+        (panel.canChooseFiles, panel.canChooseDirectories, panel.canCreateDirectories) = (false, true, true)
+        panel.message = "Choose where to put the folder of stems."
+        panel.prompt = "Export"
+        panel.beginSheetModal(for: window) { [project] answer in
+            guard answer == .OK, let url = panel.url else { return }
+            Task {
+                do {
+                    NSWorkspace.shared.activateFileViewerSelecting([try await project.exportStems(in: url)])
+                } catch FormatError.unreadable(let why) {
+                    project.error = why
+                } catch {
+                    project.error = "They couldn't be exported. \(error.localizedDescription)"
+                }
+            }
+        }
+    }
 
     @objc func exportTable(_ sender: Any?) {
         let styles: [(String, TimeStyle)] = [
@@ -135,4 +202,5 @@ extension ProjectWindow {
     @objc func importFromReaper(_ sender: Any?) { project.exchange = .reaper }
     @objc func importFromGrandMA3(_ sender: Any?) { project.exchange = .fromGrandMA3 }
     @objc func sendToGrandMA3(_ sender: Any?) { project.exchange = .grandMA3 }
+    @objc func addGrandMA3Macros(_ sender: Any?) { project.exchange = .grandMA3Macros }
 }

@@ -169,7 +169,6 @@ private func play(
         settings.sendsArtNet = true
         settings.address = "127.0.0.1"
         settings.artNetPort = port
-        let sources = Set((0..<MIDIGetNumberOfSources()).map(MIDIGetSource))
         settings.sendsMTC = true
         sender.use(settings)
         // no MIDI on a computer without the Mac's MIDI server, as some that run
@@ -181,7 +180,7 @@ private func play(
         hearing.sync { heard.reserveCapacity(1_000) }
         var client = MIDIClientRef()
         var input = MIDIPortRef()
-        let source = (0..<MIDIGetNumberOfSources()).map(MIDIGetSource).first { !sources.contains($0) }
+        let source = sender.midiSource
         if let source {
             MIDIClientCreateWithBlock("Markery test" as CFString, &client, nil)
             MIDIInputPortCreateWithProtocol(client, "in" as CFString, ._1_0, &input) { list, _ in

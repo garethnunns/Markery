@@ -81,7 +81,7 @@ final class PlayheadView: NSView {
         let isPlaying = transport.isPlaying && transport.scrub == nil
         let passed = passing.move(to: position, isPlaying: isPlaying, loop: transport.loop)
         guard !passed.isEmpty, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
-        let markers = document.markers.filter { marker in
+        let markers = document.played.filter { marker in
             passed.contains { $0.contains(marker.time.seconds) }
         }
         guard !markers.isEmpty else { return }

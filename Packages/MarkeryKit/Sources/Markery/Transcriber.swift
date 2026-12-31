@@ -7,8 +7,10 @@ import Speech
 /// something it needs first.
 struct Transcriber: Sendable {
     typealias Work =
-        @Sendable (_ sound: [Float], _ language: Locale, _ progress: @escaping @Sendable (Double?) -> Void) async throws
-        -> [HeardWord]
+        @Sendable (
+            _ sound: [Float], _ language: Locale, _ progress: @escaping @Sendable (Double?) -> Void,
+            _ soFar: @escaping @Sendable ([HeardWord]) -> Void
+        ) async throws -> [HeardWord]
 
     enum Problem: Error {
         case language
@@ -26,7 +28,8 @@ struct Transcriber: Sendable {
     /// macOS's own, which came with version 26.
     static let apple: Transcriber? = {
         guard #available(macOS 26, *), SpeechTranscriber.isAvailable else { return nil }
-        var apple = Transcriber(languages: { await SpeechTranscriber.supportedLocales }) { sound, language, progress in
+        var apple = Transcriber(languages: { await SpeechTranscriber.supportedLocales }) {
+            sound, language, progress, soFar in
             guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: language) else {
                 throw Problem.language
             }
@@ -60,6 +63,7 @@ struct Transcriber: Sendable {
                         }
                     }
                     progress(min(1, result.range.end.seconds / max(length, 0.001)))
+                    soFar(words)
                 }
                 return words
             }()

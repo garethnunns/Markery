@@ -48,12 +48,18 @@ import UniformTypeIdentifiers
         var isVideo: Bool { media?.isVideo == true && !isTimecode }
         /// It has a row of its own, above the music.
         var isTimecode: Bool { type?.id == StemType.timecode.id }
+        /// It could be all of the music, rather than a part of it.
+        var isWhole: Bool { StemType.isWhole(type?.id) }
+        var isMain: Bool { type?.id == StemType.main.id }
         /// Soloing it unmutes it, for as long as it's soloed.
         var isMuted: Bool { track[.muted] == true && (isTimecode || !isSolo) }
         var isSolo: Bool { track[.solo] == true }
         var gain: Double { track[.gain] ?? 1 }
-        /// The first of its pair of outputs, from 0.
-        var output: Int { max(0, (track[.output].flatMap(Int.init) ?? 1) - 1) }
+        /// How much louder its file is made first, to match others.
+        var trim: Double { clip?[.trim] ?? 1 }
+        /// The first of its own pair of outputs, from 0, on what Main plays on.
+        /// Nil goes where its type does.
+        var output: Int? { track[.output].flatMap(Int.init).map { max(0, $0 - 1) } }
     }
 
     let url: URL
@@ -81,6 +87,10 @@ import UniformTypeIdentifiers
     /// time.
     private(set) var lanes: [Lane] = []
     private(set) var markers: [Marker] = []
+    private(set) var patterns = Patterns([], TempoMap())
+    /// The other times round of the markers in patterns.
+    private(set) var repeats: [Marker] = []
+    @ObservationIgnored var dragged: Dragged? { didSet { workOutRepeats() } }
     var chosenMarkers: Set<String> = [] {
         didSet { if !chosenMarkers.isEmpty { (chosenSection, chosenTempo) = (nil, nil) } }
     }
@@ -130,12 +140,18 @@ import UniformTypeIdentifiers
     private(set) var notes: [Note] = []
     var chosenNote: String?
     /// The lyrics, in order of time.
-    private(set) var lyrics: [Lyric] = []
+    var lyrics: [Lyric] = []
     var chosenLyric: String?
     /// One whose words are to be typed, in the panel.
     var lyricToEdit: String?
     /// Asking how to find them.
-    var asksForLyrics = false
+    var asksForLyrics = false { didSet { if !asksForLyrics { stemToTranscribe = nil } } }
+    /// The one stem to listen to, if it was asked for from that.
+    private(set) var stemToTranscribe: String?
+    func askForLyrics(from stem: Stem) {
+        stemToTranscribe = stem.id
+        asksForLyrics = true
+    }
     /// Nil if this Mac has no way to find them.
     var transcriber: Transcriber? {
         get { ownTranscriber ?? LyricFinders.shared.transcriber }
@@ -166,7 +182,17 @@ import UniformTypeIdentifiers
     var lastLoop: Range<Double>?
     /// The lane new markers go in.
     var chosenLane: String?
-    private(set) var hiddenLanes: Set<String> = []
+    /// Lanes that have had something in since this song was opened, or that were
+    /// made or shown, so that one doesn't go as its last marker does.
+    private var keptLanes: Set<String> = []
+    /// Whether lanes with nothing in for this song are shown.
+    var showsEmptyLanes = UserDefaults.standard.bool(forKey: "showsEmptyLanes") {
+        didSet {
+            UserDefaults.standard.set(showsEmptyLanes, forKey: "showsEmptyLanes")
+            if !showsEmptyLanes { keptLanes = Set(markers.map(\.lane)) }
+            chooseShownLane()
+        }
+    }
     /// A lane that has just been made, for its name to be typed.
     var laneToName: String?
 
@@ -177,6 +203,7 @@ import UniformTypeIdentifiers
     private(set) var isScanning = false
     var plan: ImportPlan?
     private(set) var unreadable: [URL] = []
+    private(set) var isNormalising = false
     /// How many files are done, while an import is happening.
     private(set) var imported: Int?
 
@@ -185,10 +212,12 @@ import UniformTypeIdentifiers
     @ObservationIgnored private nonisolated(unsafe) let file: ProjectFile
     /// What's being sent or read, to another program.
     enum Exchange: String, Identifiable {
-        case reaper, grandMA3, fromGrandMA3, cues, premiere, afterEffects
+        case reaper, grandMA3, grandMA3Macros, fromGrandMA3, cues, premiere, afterEffects, project
         var id: String { rawValue }
     }
     var exchange: Exchange?
+    /// The project that's being taken from.
+    @ObservationIgnored var other: ProjectFile?
     /// What's been heard in the song, before it's used.
     var finding: Finding?
     /// A stem that's being split, whichever song is chosen.
@@ -277,6 +306,12 @@ import UniformTypeIdentifiers
 
     func remove(_ item: Item) { edit("Remove \(item[.name] ?? "")", [.remove(item.id)]) }
 
+    func duplicate(_ stem: Stem) {
+        guard canEdit, let made = project.duplicating(track: stem.id) else { return }
+        edit("Duplicate \(stem.name)", made.changes)
+        if let new = stems.first(where: { $0.id == made.id }) { choose(new) }
+    }
+
     func move(_ from: IndexSet, to place: Int, in list: Item) {
         var rows = rows(in: list)
         let moved = Set(from.map { rows[$0].id })
@@ -290,14 +325,14 @@ import UniformTypeIdentifiers
             last = Order.between(last, next)
             changes.append(Change(row.id).setting(.order, last))
         }
-        edit(moved.count == 1 ? "Move \(rows[first].song[.name] ?? "")" : "Move \(moved.count) songs", changes)
+        edit(moved.count == 1 ? "Move \(rows[first].song[.name] ?? "")" : "Move \(moved.count) tracks", changes)
     }
 
     // MARK: Stems
 
     /// How long the song is, in seconds, going by what's been read of it.
     var length: Double {
-        max(transport.length, stems.map(\.end).max() ?? 0)
+        max(transport.length, stems.map(\.end).max() ?? silence(in: song))
     }
 
     func set<T: FieldValue>(_ field: Field<T>, _ value: T?, of stem: Stem, _ label: String) {
@@ -306,6 +341,54 @@ import UniformTypeIdentifiers
 
     func set<T: FieldValue>(_ field: Field<T>, _ value: T?, of stems: [Stem], _ label: String) {
         edit("\(label) \(Self.name(stems))", stems.map { Change($0.id).setting(field, value) })
+    }
+
+    /// Where a stem goes if it hasn't outputs of its own.
+    func usualOutput(of stem: Stem) -> String {
+        guard let route = Routes.shared.route(for: stem.type?.id) else { return stem.isTimecode ? "Not sent" : "Main" }
+        let device = transport.device(for: route)
+        let numbers =
+            device.map { Outputs.shared.title(route.pair, of: $0) } ?? "\(route.pair * 2 + 1)-\(route.pair * 2 + 2)"
+        return route.device.map { "\($0) \(numbers)" } ?? numbers
+    }
+
+    nonisolated static let trims = -60.0...40.0
+
+    /// `trims` are by stem, in the order they're in.
+    func setTrim(_ trims: [Double], of stems: [Stem], _ label: String = "Change trim of") {
+        let changes = zip(stems, trims).compactMap { stem, trim in
+            stem.clip.map { Change($0.id).setting(.trim, abs(trim - 1) < 0.0005 ? nil : trim) }
+        }
+        guard !changes.isEmpty, zip(stems, trims).contains(where: { abs($0.trim - $1) >= 0.0005 }) else { return }
+        edit("\(label) \(Self.name(stems))", changes)
+    }
+
+    func canNormalise(_ stems: [Stem]) -> Bool {
+        canEdit && !isNormalising && stems.contains { $0.url != nil && !$0.isTimecode }
+    }
+
+    /// Trims each so that its loudest moment is as loud as a file can hold.
+    func normalise(_ stems: [Stem]) {
+        guard canNormalise(stems) else { return }
+        isNormalising = true
+        let parts = stems.compactMap { stem in stem.isTimecode ? nil : stem.part.map { (stem.id, $0) } }
+        Task {
+            let peaks = await Task.detached(priority: .userInitiated) {
+                parts.map { (id: $0.0, peak: try? $0.1.peak()) }
+            }.value
+            isNormalising = false
+            // as they are now: one may have been removed, or be another version
+            let now = peaks.compactMap { found in
+                self.stems.first { $0.id == found.id }.flatMap { stem in
+                    found.peak.flatMap { $0 > 0.0001 ? (stem, 1 / Double($0)) : nil }
+                }
+            }
+            guard !now.isEmpty else {
+                error = "There's nothing to hear in \(Self.name(stems)), so it can't be normalised."
+                return
+            }
+            setTrim(now.map(\.1), of: now.map(\.0), "Normalise")
+        }
     }
 
     private static func name(_ stems: [Stem]) -> String {
@@ -362,6 +445,7 @@ import UniformTypeIdentifiers
             case .drums: "drums"
             }
         }
+        var isMain: Bool { if case .stem(let stem) = self { stem.isMain } else { false } }
         var stems: [Stem] {
             switch self {
             case .stem(let stem): [stem]
@@ -406,15 +490,32 @@ import UniformTypeIdentifiers
         }
     }
 
+    var triedFades: TriedFades?
+    /// How tall the stems are, from 0 to 1 with the usual height half way.
+    var stemSize = UserDefaults.standard.object(forKey: "stemSize") as? Double ?? 0.5 {
+        didSet { UserDefaults.standard.set(stemSize, forKey: "stemSize") }
+    }
+    /// As tall as one that's collapsed at the least, and three times the usual
+    /// at the most.
+    var stemHeight: Double {
+        let (least, usual) = (30.0, 76.0)
+        let far = stemSize * 2 - 1
+        return (usual * pow(far < 0 ? usual / least : 3, far)).rounded()
+    }
+    /// Too short for a fader, so they're laid out as collapsed ones are.
+    var areStemsShort: Bool { stemHeight < 58 }
+
+    func isSmall(_ place: LanePlace) -> Bool { areStemsShort || isCollapsed(place) }
+
     func isCollapsed(_ place: LanePlace) -> Bool {
         if case .stem(let id) = place { collapsedStems.contains(id) } else { false }
     }
 
     var timecode: [Stem] { stems.filter(\.isTimecode) }
 
-    /// All but the timecode.
+    /// All but the timecode, with Main first as it stays put above the rest.
     var stemRows: [StemGroup] {
-        let stems = stems.filter { !$0.isTimecode }
+        let stems = stems.filter(\.isMain) + stems.filter { !$0.isTimecode && !$0.isMain }
         let place = { (stem: Stem) in stem.type.flatMap { StemType.kit.firstIndex(of: $0.id) } }
         let kit = stems.enumerated().filter { place($0.element) != nil }
             .sorted { (place($0.element)!, $0.offset) < (place($1.element)!, $1.offset) }.map(\.element)
@@ -445,7 +546,7 @@ import UniformTypeIdentifiers
 
     func place(of lane: Lane, below: String?) -> LanePlace {
         if below == "untyped" {
-            return stems.first { !$0.isTimecode && $0.type == nil }.map { .stem($0.id) } ?? .top
+            return stems.first { !$0.isTimecode && $0.isWhole }.map { .stem($0.id) } ?? .top
         }
         let named = below.flatMap(Self.stemName)
         if let named, let stem = stem(called: named) {
@@ -476,21 +577,25 @@ import UniformTypeIdentifiers
         lanes.filter { !hiddenLanes.contains($0.id) && self.place(of: $0) == place }
     }
 
-    /// Lanes that other songs use and this one doesn't, as it was when it was
-    /// opened. A song with no markers yet shows them all, ready to use.
-    private func hideUnusedLanes() {
-        hiddenLanes = []
-        guard !markers.isEmpty, let song else { return }
-        let here = Set(markers.map(\.lane))
-        let elsewhere = Set(project.all(.marker).filter { $0[.song] != song.id }.compactMap { $0[.lane] })
-        hiddenLanes = elsewhere.subtracting(here)
-        if let chosen = chosenLane, hiddenLanes.contains(chosen) {
-            chosenLane = lanes.first { !hiddenLanes.contains($0.id) }?.id
+    /// Those with nothing in for this song, unless they've been asked for.
+    var hiddenLanes: Set<String> { showsEmptyLanes ? [] : Set(lanes.map(\.id)).subtracting(keptLanes) }
+
+    /// With none to be seen it stays as it was, for a new song's first marker.
+    private func chooseShownLane() {
+        let hidden = hiddenLanes
+        if let chosen = chosenLane, !hidden.contains(chosen), lanes.contains(where: { $0.id == chosen }) { return }
+        if let shown = lanes.first(where: { !hidden.contains($0.id) }) {
+            chosenLane = shown.id
+        } else if !lanes.contains(where: { $0.id == chosenLane }) {
+            chosenLane = lanes.first?.id
         }
     }
 
+    /// Its lane is shown from now on, until another song is.
+    func keep(_ lane: String) { keptLanes.insert(lane) }
+
     func show(_ lane: Lane) {
-        hiddenLanes.remove(lane.id)
+        keep(lane.id)
         chosenLane = lane.id
     }
 
@@ -503,6 +608,15 @@ import UniformTypeIdentifiers
     @ObservationIgnored let lineViews = NSHashTable<LaneLinesView>.weakObjects()
     /// What flashes as the playhead passes a marker: these are `Flashing`.
     @ObservationIgnored let flashing = NSHashTable<AnyObject>.weakObjects()
+
+    /// The stem the lyrics go under, if there's one of only the vocals.
+    var sung: Stem? { stems.first { $0.type?.id == "vocals" && !$0.isVideo } }
+
+    func unsolo() {
+        let soloed = stems.filter(\.isSolo)
+        guard !soloed.isEmpty else { return }
+        edit("Unsolo \(Self.name(soloed))", soloed.map { Change($0.id).setting(.solo, nil) })
+    }
 
     /// Mutes or solos some stems together, or undoes that if they all are.
     func toggle(_ field: Field<Bool>, of stems: [Stem], as name: String, _ on: String, _ off: String) {
@@ -520,7 +634,7 @@ import UniformTypeIdentifiers
     func setType(_ type: StemType?, of stems: [Stem]) {
         var changes = stems.map { Change($0.id).setting(.stemType, type?.id) }
         if let type, project[type.id] == nil { changes.append(type.change) }
-        edit("Change type of \(Self.name(stems))", changes)
+        edit("Change stem of \(Self.name(stems))", changes)
     }
 
     /// Whether waveforms are coloured by what's low, middle and high, rather
@@ -592,6 +706,7 @@ import UniformTypeIdentifiers
         if isAnother {
             shown = song?.id
             chosenMarkers = []
+            keptLanes = []
             chosenStems = []
             soloedBefore = []
             (versionHeard, versionBefore) = (nil, nil)
@@ -617,9 +732,18 @@ import UniformTypeIdentifiers
         if !gone.isEmpty { chosenStems.subtract(gone) }
         // first, or the timeline is as long as the last song
         transport.start = startTimecode
-        transport.load(stems, song: song?.id)
+        transport.load(stems, song: song?.id, silence: silence(in: song))
         readMarkers(of: song)
-        if isAnother { hideUnusedLanes() }
+    }
+
+    /// How long a track with no audio is: room for all that's in it, in whole
+    /// minutes so that it seldom changes.
+    private func silence(in song: Item?) -> Double {
+        guard let song else { return 0 }
+        let last =
+            [Kind.marker, .section, .note, .tempo, .lyric, .pattern].flatMap { project.all($0, of: .song, song.id) }
+            .map { max(($0[.time]?.seconds ?? 0) + ($0[.length]?.seconds ?? 0), $0[.end]?.seconds ?? 0) }.max() ?? 0
+        return max(300, ((last + 30) / 60).rounded(.up) * 60)
     }
 
     private func readSections(of song: Item?) {
@@ -637,13 +761,41 @@ import UniformTypeIdentifiers
         notes = project.all(.note, of: .song, song.id).map(Note.init).sorted {
             ($0.time ?? Ticks(-1), $0.id) < ($1.time ?? Ticks(-1), $1.id)
         }
-        lyrics = project.all(.lyric, of: .song, song.id).compactMap(Lyric.init).sorted {
-            ($0.time, $0.id) < ($1.time, $1.id)
-        }
+        readLyrics()
         if let chosen = chosenSection, !sections.contains(where: { $0.id == chosen }) { chosenSection = nil }
     }
 
+    private func workOutRepeats() {
+        let found = song.map { project.all(.pattern, of: .song, $0.id).compactMap(Pattern.init) } ?? []
+        if found.isEmpty, patterns.all.isEmpty, dragged?.pattern == nil { return }
+        let known = Set(lanes.map(\.id))
+        patterns = Patterns(
+            found.filter { known.contains($0.lane) }.map { dragged?.pattern?.id == $0.id ? dragged!.pattern! : $0 }
+                // one that's only being made
+                + [dragged?.pattern].compactMap { $0 }.filter { $0.id.isEmpty },
+            tempo)
+        let originals = Dictionary(markers.map { ($0.id, $0) }) { first, _ in first }
+        repeats = patterns.repeats(
+            of: markers.map { marker in
+                let isDragged = dragged?.markers.contains(marker.id) == true
+                let length = isDragged ? dragged?.length : nil
+                return (
+                    marker.id, marker.lane, isDragged ? marker.time + dragged!.by : marker.time,
+                    length ?? Ticks(seconds: marker.length)
+                )
+            }
+        ).compactMap { hit in
+            originals[hit.marker].map {
+                var marker = Marker($0.item, lane: $0.lane, time: hit.time, length: hit.length)
+                marker.isRepeat = true
+                return marker
+            }
+        }
+    }
+
     private func readMarkers(of song: Item?) {
+        let map = TempoMap(song.map { project.all(.tempo, of: .song, $0.id).compactMap(Tempo.init) } ?? [])
+        if map != tempo { tempo = map }
         let colours = project.laneColours
         lanes = project.all(.lane).sorted(by: .order).map { Lane(item: $0, colour: colours[$0.id] ?? Colours.plain) }
         let known = Set(lanes.map(\.id))
@@ -653,19 +805,19 @@ import UniformTypeIdentifiers
                     // One whose lane hasn't synced yet waits for it, and one
                     // whose lane was removed went with it.
                     guard let time = item[.time], let lane = item[.lane], known.contains(lane) else { return nil }
-                    return Marker(item, lane: lane, time: time)
+                    return Marker(item, lane: lane, time: time, length: project.length(of: item, at: time, map))
                 }.sorted { ($0.time, $0.id) < ($1.time, $1.id) }
             } ?? []
         chosenMarkers.formIntersection(markers.map(\.id))
-        if !hiddenLanes.isEmpty { hiddenLanes.subtract(markers.map(\.lane)) }
-        if chosenLane.map(known.contains) != true { chosenLane = lanes.first?.id }
-        let map = TempoMap(song.map { project.all(.tempo, of: .song, $0.id).compactMap(Tempo.init) } ?? [])
-        if map != tempo { tempo = map }
+        let used = Set(markers.map(\.lane))
+        if !used.isSubset(of: keptLanes) { keptLanes.formUnion(used) }
+        chooseShownLane()
+        workOutRepeats()
         if let chosen = chosenTempo, !tempo.points.contains(where: { $0.id == chosen }) { chosenTempo = nil }
         readSections(of: song)
         transport.cues = timedCues
         // Room to see one that's past the end of the audio.
-        let last = max(markers.last?.time.seconds ?? 0, sections.last?.time.seconds ?? 0)
+        let last = max(played.last?.time.seconds ?? 0, sections.last?.time.seconds ?? 0)
         view.length = last > length ? last + 1 : length
     }
 
@@ -738,7 +890,7 @@ import UniformTypeIdentifiers
         case .readOnly: "This project was made with a newer Markery, so it can't be changed here."
         case .cannotBeWritten: "The change couldn't be saved."
         case .mediaIsMissing: "The file couldn't be found."
-        case .noSuchSong: "The song has been removed."
+        case .noSuchSong: "The track has been removed."
         case nil: error.localizedDescription
         }
     }
@@ -753,6 +905,7 @@ import UniformTypeIdentifiers
             if looking == nil { error = Self.say(ProjectError.readOnly) }
             return
         }
+        if let other = urls.first(where: Self.isProject) { return offer(project: other) }
         let sheets = urls.filter { Self.isSheet($0) }
         guard sheets.isEmpty else { return offer(sheets: sheets, to: song) }
         isScanning = true
@@ -770,8 +923,44 @@ import UniformTypeIdentifiers
                 match(&plan.songs[0], asVersion: asVersion)
             }
             unreadable = scan.unreadable
+            plan.fillStarts(in: project)
+            plan.normalises = Self.normalisesImports
             self.plan = plan
         }
+    }
+
+    /// As it was the last time.
+    private static var normalisesImports: Bool {
+        get { UserDefaults.standard.bool(forKey: "normalisesImports") }
+        set { UserDefaults.standard.set(newValue, forKey: "normalisesImports") }
+    }
+
+    /// Gives all of a song's stems the one trim, so they keep their balance.
+    nonisolated private static func normalised(_ plan: ImportPlan) async throws -> ImportPlan {
+        var plan = plan
+        try await withThrowingTaskGroup(of: (Int, Float).self) { group in
+            for (place, song) in plan.songs.enumerated() {
+                group.addTask {
+                    let peaks = try song.heard.map { stems -> Float in
+                        do {
+                            return try MediaPart.peak(of: stems.map { ($0.part, Float($0.gain * ($0.trim ?? 1))) })
+                        } catch is AudioError {
+                            return 0  // the import says so, if it matters there
+                        }
+                    }
+                    return (place, peaks.max() ?? 0)
+                }
+            }
+            for try await (place, peak) in group where peak > 0.0001 {
+                let trim = min(1 / Double(peak), pow(10, trims.upperBound / 20))
+                for stem in plan.songs[place].stems.indices
+                where plan.songs[place].stems[stem].stemType != StemType.timecode.id {
+                    let now = (plan.songs[place].stems[stem].trim ?? 1) * trim
+                    plan.songs[place].stems[stem].trim = abs(now - 1) < 0.0005 ? nil : now
+                }
+            }
+        }
+        return plan
     }
 
     /// Finds what each stem is a new version of, and whether they all are.
@@ -782,6 +971,12 @@ import UniformTypeIdentifiers
         planned.version = planned.existing.flatMap { song in
             isVersion && planned.sheet == nil ? .init(name: project.nextVersion(of: song)) : nil
         }
+    }
+
+    /// The same, when another song is chosen for it in the sheet.
+    func rematch(_ planned: inout ImportPlan.Song) {
+        match(&planned)
+        planned.start = plan?.start(of: planned, own: planned.existing.flatMap { project[$0] }) ?? ""
     }
 
     /// Looks for the audio of what's been read from another program, then shows
@@ -806,14 +1001,17 @@ import UniformTypeIdentifiers
                     ).songs
             }
             isScanning = false
+            plan.fillStarts(in: project)
             self.plan = plan
         }
     }
 
     /// `then` is given what it added, or nil if it couldn't.
-    func performImport(then: @escaping @MainActor (Edit?) -> Void = { _ in }) {
+    /// What's asked for from outside isn't remembered for the next.
+    func performImport(isRemote: Bool = false, then: @escaping @MainActor (Edit?) -> Void = { _ in }) {
         guard let plan, !isImporting else { return then(nil) }
         let before = Set(project.all(.song).map(\.id))
+        if !isRemote { Self.normalisesImports = plan.normalises }
         perform(plan) { [self] edit in
             self.plan = nil
             defer { then(edit) }
@@ -845,6 +1043,20 @@ import UniformTypeIdentifiers
 
     /// Does an import, then says what it added, or nil if it couldn't.
     func perform(_ plan: ImportPlan, then: @escaping @MainActor (Edit?) -> Void) {
+        importing(
+            { file, list, progress in
+                let ready = plan.normalises ? try await Self.normalised(plan) : plan
+                return try file.perform(ready, into: list, progress: progress)
+            }, then: then)
+    }
+
+    /// Has something added away from the main thread, with the project to
+    /// itself. `work` is given the list new tracks go in, and says how many
+    /// files are done.
+    func importing(
+        _ work: @escaping @Sendable (ProjectFile, String?, @Sendable (Int) throws -> Void) async throws -> Edit?,
+        then: @escaping @MainActor (Edit?) -> Void
+    ) {
         guard !isImporting else { return }
         imported = 0
         let list = currentList?.id
@@ -853,13 +1065,14 @@ import UniformTypeIdentifiers
             nonisolated(unsafe) let file = file
             let finished = { @MainActor @Sendable (done: Int) in if self.imported != nil { self.imported = done } }
             let work = Task.detached { () -> Result<Edit?, Error> in
-                Result {
+                do {
                     try file.introduce(as: person)
-                    return try file.perform(plan, into: list) { done in
+                    let edit = try await work(file, list) { done in
                         try Task.checkCancellation()
                         Task { await finished(done) }
                     }
-                }
+                    return .success(edit)
+                } catch { return .failure(error) }
             }
             let result = await work.cancellable()
             imported = nil

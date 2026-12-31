@@ -32,6 +32,13 @@ struct Note: Identifiable {
 
 /// Sections, loops and notes, and the changes to them.
 extension Document {
+    /// Whether going from one place to another gets to the start of a section,
+    /// or back over it.
+    func isSectionStart(between last: Double, and place: Double) -> Bool {
+        let (from, to) = (min(last, place), max(last, place))
+        return sections.contains { from < $0.time.seconds && $0.time.seconds <= to }
+    }
+
     // MARK: Sections
 
     func section(at seconds: Double) -> SongSection? { sections.last { $0.time.seconds <= seconds + 0.0005 } }
@@ -62,7 +69,7 @@ extension Document {
 
     func change(
         _ section: SongSection, name: String? = nil, number: String? = nil, colour: String? = nil, sends: String? = nil,
-        fades: Fades? = nil, time: Ticks? = nil
+        fades: OwnFades? = nil, time: Ticks? = nil
     ) {
         var change = Change(section.id)
         if let name { change = change.setting(.name, name.trimmingCharacters(in: .whitespacesAndNewlines)) }

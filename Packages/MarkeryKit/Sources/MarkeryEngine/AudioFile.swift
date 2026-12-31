@@ -1,3 +1,4 @@
+import Accelerate
 import AudioToolbox
 import Foundation
 import MarkeryModel
@@ -181,5 +182,39 @@ final class AudioFile {
             }
         }
         if picked.count == 1 || picked[0] == picked[1] { right.update(from: left, count: frames) }
+    }
+}
+
+extension MediaPart {
+    /// How loud its loudest moment is: 1 is as loud as a file of whole numbers
+    /// can hold.
+    public func peak() throws -> Float { try Self.peak(of: [(self, 1)]) }
+
+    /// The same for several played together, each at its own level.
+    public static func peak(of parts: [(part: MediaPart, gain: Float)]) throws -> Float {
+        let rate = try parts.map { try AudioFile.about($0.part.url).rate }.max() ?? 0
+        let files = try parts.map { (file: try AudioFile($0.part, sampleRate: Int(rate)), gain: $0.gain) }
+        let end = files.map(\.file.length).max() ?? 0
+        let size = 65_536
+        let silence = [Float](repeating: 0, count: size)
+        var (left, right) = (silence, silence)
+        var (peak, position) = (Float(0), Int64(0))
+        while position < end {
+            try Task.checkCancellation()
+            let frames = Int(min(Int64(size), end - position))
+            var (allLeft, allRight) = (silence, silence)
+            for (file, gain) in files where position < file.length {
+                try left.withUnsafeMutableBufferPointer { left in
+                    try right.withUnsafeMutableBufferPointer { right in
+                        try file.read(at: position, frames: frames, left: left.baseAddress!, right: right.baseAddress!)
+                    }
+                }
+                vDSP.add(multiplication: (left, gain), allLeft, result: &allLeft)
+                vDSP.add(multiplication: (right, gain), allRight, result: &allRight)
+            }
+            peak = max(peak, vDSP.maximumMagnitude(allLeft[..<frames]), vDSP.maximumMagnitude(allRight[..<frames]))
+            position += Int64(frames)
+        }
+        return peak
     }
 }

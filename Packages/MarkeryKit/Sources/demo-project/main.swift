@@ -1,14 +1,16 @@
 // Makes a project to try Markery with. All of it is made up here, the music
 // included, so it can be given to anybody.
 //   scripts/swift run -c release demo-project ~/Documents/"Markery Demo.markery"
+// With --show after it, there's a recording of a show in it too.
 import AVFAudio
 import Foundation
 import MarkeryEngine
 import MarkeryEngineCore
 import MarkeryModel
 
-guard CommandLine.arguments.count == 2 else {
-    print("Say where to put it: demo-project \"Markery Demo.markery\"")
+let hasShow = CommandLine.arguments.last == "--show"
+guard CommandLine.arguments.count == (hasShow ? 3 : 2) else {
+    print("Say where to put it: demo-project \"Markery Demo.markery\" [--show]")
     exit(2)
 }
 let place = URL(filePath: CommandLine.arguments[1])
@@ -58,6 +60,9 @@ func write(_ samples: [Float], _ name: String) throws {
     try file.write(from: buffer)
 }
 
+/// The stems of each track, for the show record.
+nonisolated(unsafe) var made: [String: [String: [Float]]] = [:]
+
 func write(_ voices: [Voice], seconds: Double, _ name: String) throws {
     var samples = [Float](repeating: 0, count: Int(seconds * Double(rate)))
     for voice in voices {
@@ -69,7 +74,11 @@ func write(_ voices: [Voice], seconds: Double, _ name: String) throws {
             samples[first + i] += Float(voice.sound(time) * voice.level * edge)
         }
     }
-    try write(samples.map { tanh($0) * 0.8 }, name)
+    let sound = samples.map { tanh($0) * 0.8 }
+    // "01 Paper Lanterns/Paper Lanterns - Kick"
+    let words = name.components(separatedBy: "/")[1].components(separatedBy: " - ")
+    made[words[0], default: [:]][words[1]] = sound
+    try write(sound, name)
 }
 
 /// LTC as Markery's own engine makes it.
@@ -346,6 +355,17 @@ for song in [lanterns, harbour] {
     }
 }
 _ = try file.perform("Mark up the demo", changes)
+if hasShow {
+    let part = { (song: Song) in
+        ShowRecord.Part(
+            name: song.name, start: song.start, length: song.length,
+            stems: made[song.name] ?? [:])
+    }
+    let show = ShowRecord([part(harbour), part(lanterns)])
+    let recording = folder.appending(path: "Recording")
+    try await show.write(to: recording)
+    try await show.add(to: file, from: recording, list: list)
+}
 file.close()
-print("\(place.path): \(file.project.all(.song).count) songs, \(file.project.all(.marker).count) markers")
+print("\(place.path): \(file.project.all(.song).count) tracks, \(file.project.all(.marker).count) markers")
 try? FileManager.default.removeItem(at: folder)

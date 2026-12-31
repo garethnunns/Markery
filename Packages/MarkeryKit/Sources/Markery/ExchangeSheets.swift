@@ -76,7 +76,7 @@ struct FromGrandMA3Sheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Import from grandMA3").font(.title2.bold())
             Text(
-                "Each timecode is a song, with a lane for each sequence it fires. Needs the [MAson](https://github.com/garethnunns/MAson) plugin running in grandMA3, and changes nothing there."
+                "Each timecode is a track, with a lane for each sequence it fires. Needs the [MAson](https://github.com/garethnunns/MAson) plugin running in grandMA3, and changes nothing there."
             )
             .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
@@ -162,6 +162,7 @@ struct GrandMA3Sheet: View {
     @AppStorage("grandMA3Address") private var address = "127.0.0.1"
     @AppStorage("grandMA3Slot") private var slot = 1
     @AppStorage("grandMA3Sections") private var sendsSections = true
+    @AppStorage("grandMA3Lyrics") private var sendsLyrics = true
     /// How each lane goes, by its id. It's for this Mac.
     @State private var styles = UserDefaults.standard.dictionary(forKey: "grandMA3Lanes") as? [String: String] ?? [:]
     @State private var plan: GrandMA3.Plan?
@@ -177,7 +178,9 @@ struct GrandMA3Sheet: View {
     }
 
     private func style(_ lane: Lane) -> String {
-        styles[lane.id] ?? (StemType.kit.contains(lane.item[.stemType] ?? "") ? "hits" : "cues")
+        // apart, as it may have been a marker lane when it was chosen
+        if lane.isStack { return styles[lane.id + " stack"] ?? "stack" }
+        return styles[lane.id] ?? (StemType.kit.contains(lane.item[.stemType] ?? "") ? "hits" : "cues")
     }
 
     private var chosen: [String: GrandMA3.Style] {
@@ -200,8 +203,11 @@ struct GrandMA3Sheet: View {
                 }
                 if !document.sections.isEmpty {
                     Section("Sections") {
-                        Toggle("Make them the song's cue list", isOn: $sendsSections)
+                        Toggle("Make them the track's cue list", isOn: $sendsSections)
                     }
+                }
+                if !document.lyrics.isEmpty {
+                    Section("Lyrics") { Toggle("Make each line a cue, in a sequence of their own", isOn: $sendsLyrics) }
                 }
                 Section("Lanes") {
                     ForEach(lanes) { lane in
@@ -209,12 +215,13 @@ struct GrandMA3Sheet: View {
                             selection: Binding(
                                 get: { style(lane) },
                                 set: {
-                                    styles[lane.id] = $0
+                                    styles[lane.isStack ? lane.id + " stack" : lane.id] = $0
                                     UserDefaults.standard.set(styles, forKey: "grandMA3Lanes")
                                 })
                         ) {
+                            if lane.isStack { Text("Hits and offs").tag("stack") }
                             Text("A cue for each marker").tag("cues")
-                            Text("One cue, for all songs").tag("hits")
+                            Text("One cue, for all tracks").tag("hits")
                             Text("Leave out").tag("none")
                         } label: {
                             Label {
@@ -224,7 +231,7 @@ struct GrandMA3Sheet: View {
                             }
                         }
                     }
-                    if lanes.isEmpty { Text("This song has no markers.").foregroundStyle(.secondary) }
+                    if lanes.isEmpty { Text("This track has no markers.").foregroundStyle(.secondary) }
                 }
                 Section("What it will do") {
                     if let problem {
@@ -252,7 +259,7 @@ struct GrandMA3Sheet: View {
             .padding(20)
         }
         .frame(width: 520, height: 600)
-        .task(id: "\(address) \(slot) \(sendsSections) \(chosen.sorted { $0.key < $1.key })") {
+        .task(id: "\(address) \(slot) \(sendsSections) \(sendsLyrics) \(chosen.sorted { $0.key < $1.key })") {
             try? await Task.sleep(for: .milliseconds(400))
             await look()
         }
@@ -270,7 +277,8 @@ struct GrandMA3Sheet: View {
                 problem = "Turn on Create, Update and Delete in MAson's window in grandMA3."
                 return
             }
-            let made = try await desk.plan(sheet, sections: sendsSections, styles: chosen, slot: slot)
+            let made = try await desk.plan(
+                sheet, sections: sendsSections, lyrics: sendsLyrics, styles: chosen, slot: slot)
             guard !Task.isCancelled else { return }
             plan = made
         } catch { if !Task.isCancelled { problem = error.localizedDescription } }
@@ -285,10 +293,12 @@ struct GrandMA3Sheet: View {
             do {
                 let desk = try GrandMA3(address: address)
                 // Somebody may have changed something since it was looked up.
-                let now = try await desk.plan(sheet, sections: sendsSections, styles: chosen, slot: slot)
+                let now = try await desk.plan(
+                    sheet, sections: sendsSections, lyrics: sendsLyrics, styles: chosen, slot: slot)
                 try await desk.send(now) { done in await MainActor.run { progress = done } }
                 isDone = true
-                plan = try await desk.plan(sheet, sections: sendsSections, styles: chosen, slot: slot)
+                plan = try await desk.plan(
+                    sheet, sections: sendsSections, lyrics: sendsLyrics, styles: chosen, slot: slot)
             } catch { if !Task.isCancelled { problem = error.localizedDescription } }
         }
     }
@@ -299,7 +309,7 @@ struct GrandMA3Sheet: View {
             plan.number.map { "Change timecode \($0), \(plan.timecode)" } ?? "Add a timecode, \(plan.timecode)"
         ]
         if plan.oldEvents > 0 {
-            lines.append("Replace the \(count(plan.oldEvents, "event")) in its tracks for these lanes")
+            lines.append("Replace the \(count(plan.oldEvents, "event")) that these lanes fire in it")
         }
         for track in plan.tracks {
             let events = count(track.events.count, "event")
@@ -313,7 +323,7 @@ struct GrandMA3Sheet: View {
                     "Add a sequence, \(track.sequence): \(count(track.newCues.count, "cue")) and \(events)")
             }
         }
-        if !plan.sections.isEmpty { lines.append("Put \(count(plan.sections.count, "section")) in its marker track") }
+        if !plan.sections.isEmpty { lines.append("Put \(count(plan.sections.count, "section")) in its Marker track") }
         return lines.map { $0 + "." }
     }
 }

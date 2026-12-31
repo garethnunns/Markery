@@ -27,7 +27,12 @@ public struct StemType: Hashable, Sendable {
     public static let timecode = StemType(
         "timecode", "TC", "clock", ["tc", "ltc", "smpte", "timecode", "time code"])
 
+    /// All of the music in one file. It's never guessed from a name alone, as
+    /// "Main Vox" isn't one: see `isMain`.
+    public static let main = StemType("main", "Main", "waveform.circle", [])
+
     public static let all = [
+        main,
         StemType(
             "drums", "Drums", "square.grid.2x2",
             ["drums", "drum", "drm", "drms", "kit", "beat", "beats"]),
@@ -92,6 +97,15 @@ public struct StemType: Hashable, Sendable {
         }
         return best?.type
     }
+
+    /// Whether a file that's no instrument is called what a whole mix is.
+    static func isMain(_ name: String) -> Bool {
+        !Set(words(in: name)).isDisjoint(with: ["main", "mix", "mixdown", "master", "mastered", "premaster", "lr"])
+    }
+
+    /// Whether it's all of the music, as far as is known. Older projects have
+    /// no type for one that is.
+    public static func isWhole(_ type: String?) -> Bool { type == nil || type == main.id }
 
     /// "03_LeadVox-L" is 03, lead, vox, l.
     static func words(in name: String) -> [String] {

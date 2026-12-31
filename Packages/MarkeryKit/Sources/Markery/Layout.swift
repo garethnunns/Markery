@@ -6,7 +6,7 @@ enum Panel: String, Codable, CaseIterable {
 
     var name: String {
         switch self {
-        case .songs: "Songs"
+        case .songs: "Tracks"
         case .markers: "Markers"
         case .notes: "Notes"
         case .stem: "Stem Details"

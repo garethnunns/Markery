@@ -36,6 +36,8 @@ public struct SongSheet: Hashable, Sendable {
         /// The stem type it follows.
         public var stemType: String?
         public var fades = Fades()
+        /// Its markers are hits that go on and off.
+        public var isStack = false
         public var markers: [Marker]
 
         public init(name: String, colour: String? = nil, stemType: String? = nil, markers: [Marker] = []) {
@@ -59,6 +61,14 @@ public struct SongSheet: Hashable, Sendable {
 
         /// Its number, then its name.
         public var label: String { [number, name].filter { !$0.isEmpty }.joined(separator: " ") }
+    }
+
+    public struct Lyric: Hashable, Sendable {
+        public var text: String
+        public var time: Ticks
+        public var end: Ticks
+
+        public init(_ text: String, time: Ticks, end: Ticks) { (self.text, self.time, self.end) = (text, time, end) }
     }
 
     public struct Stem: Hashable, Sendable {
@@ -111,6 +121,8 @@ public struct SongSheet: Hashable, Sendable {
     public var tempo: [Tempo] = []
     public var sections: [Section] = []
     public var lanes: [Lane] = []
+    /// A line at a time.
+    public var lyrics: [Lyric] = []
     public var stems: [Stem] = []
     /// What couldn't be read, in sentences.
     public var notices: [String] = []
@@ -159,7 +171,8 @@ extension SongSheet {
         self.rate = rate
         start = Timecode(saved: song[.startTimecode] ?? "", rate: rate).time
         self.length = length
-        tempo = TempoMap(project.all(.tempo, of: .song, song.id).compactMap(Tempo.init)).points
+        let grid = TempoMap(project.all(.tempo, of: .song, song.id).compactMap(Tempo.init))
+        tempo = grid.points
         let starts = project.all(.section, of: .song, song.id).filter { $0[.time] != nil }.sorted(by: .time)
         let numbers = CueNumber.fill(starts.map { $0[.number] ?? "" })
         sections = starts.enumerated().map { place, section in
@@ -167,24 +180,37 @@ extension SongSheet {
             let next = place + 1 < starts.count ? starts[place + 1][.time]! : max(length, time)
             var made = Section(
                 number: numbers[place], name: section[.name] ?? "", colour: section[.colour], time: time, end: next)
-            made.fadeIn = section[.fadeIn]
+            made.fadeIn = section[.fadeIn]?.time(at: grid.bpm(at: time.seconds))
             return made
         }
-        let markers = Dictionary(grouping: project.all(.marker, of: .song, song.id)) { $0[.lane] ?? "" }
+        // the repeats of patterns are as good as any others
+        let markers = Dictionary(grouping: project.played(in: song.id)) { $0.marker[.lane] ?? "" }
         let colours = project.laneColours
         lanes = project.all(.lane).sorted(by: .order).map { lane in
+            let own = OwnFades(lane)
+            let usual = own.at(grid.bpm(at: 0))
             var made = Lane(
                 name: lane[.name] ?? "Untitled",
                 colour: colours[lane.id], stemType: lane[.stemType],
-                markers: (markers[lane.id] ?? []).filter { $0[.time] != nil }.sorted(by: .time).map {
+                markers: (markers[lane.id] ?? []).sorted { ($0.time, $0.marker.id) < ($1.time, $1.marker.id) }.map {
+                    item, time, length in
                     var marker = Marker(
-                        number: $0[.number] ?? "", name: $0[.name] ?? "", note: $0[.note] ?? "", colour: $0[.colour],
-                        time: $0[.time]!, length: $0[.length])
-                    marker.fades = Fades($0)
+                        number: item[.number] ?? "", name: item[.name] ?? "", note: item[.note] ?? "",
+                        colour: item[.colour], time: time, length: length)
+                    // where the tempo has changed, the lane's beats take another time
+                    let bpm = grid.bpm(at: marker.time.seconds)
+                    let whole = OwnFades(item).over(own).at(bpm)
+                    marker.fades = OwnFades(item).at(bpm)
+                    if whole.fadeIn != usual.fadeIn { marker.fades.fadeIn = whole.fadeIn }
+                    if whole.fadeOut != usual.fadeOut { marker.fades.fadeOut = whole.fadeOut }
                     return marker
                 })
-            (made.id, made.fades) = (lane.id, Fades(lane))
+            (made.id, made.fades, made.isStack) = (lane.id, usual, lane[.isStack] == true)
             return made
+        }
+        lyrics = project.all(.lyric, of: .song, song.id).filter { $0[.time] != nil }.sorted(by: .time).compactMap {
+            guard let text = $0[.text], !text.isEmpty, let time = $0[.time] else { return nil }
+            return Lyric(text, time: time, end: time + ($0[.length] ?? Ticks(0)))
         }
         let clips = Dictionary(
             project.all(.clip, of: .version, version ?? song[.version] ?? "").map { ($0[.track] ?? "", $0) }
@@ -203,8 +229,9 @@ extension SongSheet {
             (stem.mediaStart, stem.time) = (part.start, part.time)
             stem.length = part.end(of: media[.length] ?? Ticks(0)) - part.time
             (stem.fileChannels, stem.side) = (part.channels, track[.side])
-            stem.gain = track[.gain] ?? 1
-            stem.isMuted = track[.muted] == true
+            stem.gain = (track[.gain] ?? 1) * (clip[.trim] ?? 1)
+            // nobody wants to hear timecode
+            stem.isMuted = track[.muted] == true || track[.stemType] == StemType.timecode.id
             stem.isSolo = track[.solo] == true
             return stem
         }
@@ -220,7 +247,7 @@ extension SongSheet {
         }
     }
 
-    public enum Part: CaseIterable, Sendable { case markers, sections, tempo, start }
+    public enum Part: CaseIterable, Sendable { case markers, sections, tempo, lyrics, start }
 
     /// Which there's anything of.
     public var parts: Set<Part> {
@@ -230,6 +257,7 @@ extension SongSheet {
                 case .markers: markerCount > 0
                 case .sections: !sections.isEmpty
                 case .tempo: !tempo.isEmpty
+                case .lyrics: !lyrics.isEmpty
                 case .start: start != nil
                 }
             })
@@ -288,6 +316,7 @@ extension SongSheet {
                         ? Colours.lanes[(project.all(.lane).count + made.count) % Colours.lanes.count].1 : nil
                     let new = lane.fades.setting(Change(new: .lane)).setting(.name, lane.name).setting(.order, last)
                         .setting(.stemType, type).setting(.colour, type == nil ? lane.colour ?? colour : nil)
+                        .setting(.isStack, lane.isStack ? true : nil)
                     changes.append(new)
                     made[lane.name.lowercased()] = new.id
                     id = new.id
@@ -319,7 +348,7 @@ extension SongSheet {
                 changes.append(
                     Change(new: .section).setting(.song, song).setting(.time, time).setting(.name, section.name)
                         .setting(.number, section.number.isEmpty ? nil : section.number)
-                        .setting(.fadeIn, section.fadeIn)
+                        .setting(.fadeIn, section.fadeIn.map(FadeLength.time))
                         .setting(.colour, section.colour ?? Colours.lanes[place % Colours.lanes.count].1))
             }
         }
@@ -331,6 +360,29 @@ extension SongSheet {
                 changes.append(point.setting(Change(new: .tempo).setting(.song, song)))
             }
         }
+        if parts.contains(.lyrics) {
+            let there = project.all(.lyric, of: .song, song)
+            if replacing { changes += there.map { .remove($0.id) } }
+            for line in lyrics {
+                let time = line.time + shift
+                guard time >= Ticks(0), replacing || !there.contains(where: { near($0[.time] ?? Ticks(-1), time) })
+                else { continue }
+                changes.append(
+                    Change(new: .lyric).setting(.song, song).setting(.time, time).setting(.length, line.end - line.time)
+                        .setting(.text, line.text))
+            }
+        }
         return changes
+    }
+
+    /// The lines with ends to be shown by: long enough to see, and gone when
+    /// the next one comes.
+    public var shownLyrics: [Lyric] {
+        lyrics.enumerated().map { place, line in
+            let next = place + 1 < lyrics.count ? lyrics[place + 1].time : nil
+            var line = line
+            line.end = min(max(line.end, line.time + Ticks(seconds: 0.2)), next ?? line.end + Ticks(seconds: 1))
+            return line
+        }.filter { $0.end > $0.time }
     }
 }

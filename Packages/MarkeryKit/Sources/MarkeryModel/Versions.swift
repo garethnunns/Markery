@@ -18,7 +18,7 @@ extension ImportPlan.Song {
     /// one of its name, or its type if there's only one.
     public mutating func match(in project: Project) {
         for place in stems.indices { stems[place].replaces = nil }
-        guard let existing else { return }
+        guard let existing else { return nameMain(isAlone: true) }
         var left = project.all(.track, of: .song, existing).sorted(by: .order)
         let clips = project.versions(of: existing).flatMap { project.all(.clip, of: .version, $0.id) }
         let videos = Set(
@@ -42,10 +42,11 @@ extension ImportPlan.Song {
         // a whole mix is named after the song, and whatever's been done to it
         for isVideo in [false, true] {
             let plain = stems.indices.filter {
-                stems[$0].stemType == nil && stems[$0].replaces == nil && stems[$0].file.isVideo == isVideo
+                StemType.isWhole(stems[$0].stemType) && stems[$0].replaces == nil && stems[$0].file.isVideo == isVideo
             }
-            if plain.count == 1 { take(plain[0]) { $0[.stemType] == nil } }
+            if plain.count == 1 { take(plain[0]) { StemType.isWhole($0[.stemType]) } }
         }
+        nameMain(isAlone: left.allSatisfy { $0[.stemType] == StemType.timecode.id || videos.contains($0.id) })
     }
 
     /// Whether it looks like a new version, rather than more stems: the song

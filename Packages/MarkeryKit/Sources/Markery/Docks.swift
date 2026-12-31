@@ -222,7 +222,7 @@ struct PanelContent: View {
         }
     }
 
-    private var none: some View { Text("No song chosen").foregroundStyle(.secondary) }
+    private var none: some View { Text("No track chosen").foregroundStyle(.secondary) }
 }
 
 /// Told as a panel's title is dragged, and when it's let go.

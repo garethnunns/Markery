@@ -5,6 +5,8 @@ import Foundation
 public struct AudioDevice: Identifiable, Hashable, Sendable {
     public let id: AudioDeviceID
     public let name: String
+    /// The same when it's plugged in again.
+    let uid: String
     public let outputs: Int
     public let inputs: Int
     public let sampleRate: Int
@@ -20,7 +22,8 @@ public struct AudioDevice: Identifiable, Hashable, Sendable {
         guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return [] }
         var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
         guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &ids) == noErr else { return [] }
-        return ids.compactMap(AudioDevice.init)
+        // one of Markery's own is only for while it plays
+        return ids.compactMap(AudioDevice.init(id:)).filter { !$0.uid.hasPrefix(JoinedDevice.prefix) }
     }
 
     /// The one chosen in System Settings.
@@ -31,6 +34,11 @@ public struct AudioDevice: Identifiable, Hashable, Sendable {
         let system = AudioObjectID(kAudioObjectSystemObject)
         guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &id) == noErr else { return nil }
         return AudioDevice(id: id)
+    }
+
+    public init(id: AudioDeviceID, name: String, outputs: Int, inputs: Int = 0, sampleRate: Int = 48_000) {
+        (self.id, self.name, uid) = (id, name, name)
+        (self.outputs, self.inputs, self.sampleRate) = (outputs, inputs, sampleRate)
     }
 
     init?(id: AudioDeviceID) {
@@ -44,8 +52,14 @@ public struct AudioDevice: Identifiable, Hashable, Sendable {
         address = Self.address(kAudioDevicePropertyNominalSampleRate)
         guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &rate) == noErr else { return nil }
 
+        var uid: Unmanaged<CFString>?
+        size = UInt32(MemoryLayout.size(ofValue: uid))
+        address = Self.address(kAudioDevicePropertyDeviceUID)
+        guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &uid) == noErr, let uid else { return nil }
+
         self.id = id
         self.name = name.takeRetainedValue() as String
+        self.uid = uid.takeRetainedValue() as String
         outputs = Self.channels(of: id, kAudioObjectPropertyScopeOutput)
         inputs = Self.channels(of: id, kAudioObjectPropertyScopeInput)
         self.sampleRate = Int(rate)

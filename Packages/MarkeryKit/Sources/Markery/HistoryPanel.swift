@@ -129,17 +129,18 @@ struct EditDetails {
 
     /// What's left out is told by the rest: a stem's file is added with it.
     private static let nouns: [Kind: String] = [
-        .project: "project", .list: "list", .item: "place in a list", .song: "song", .version: "version",
+        .project: "project", .list: "list", .item: "place in a list", .song: "track", .version: "version",
         .track: "stem", .stemType: "stem type", .lane: "lane", .marker: "marker", .section: "section",
-        .tempo: "tempo", .note: "note", .lyric: "line",
+        .tempo: "tempo", .note: "note", .lyric: "line", .pattern: "pattern",
     ]
     private static let fields: [String: String] = [
         "name": "name", "artist": "artist", "key": "key", "order": "moved", "below": "moved", "colour": "colour",
         "text": "words", "note": "note", "number": "number", "startTimecode": "start", "output": "output",
-        "sends": "cue", "song": "song", "lane": "lane", "stemType": "type", "version": "version", "time": "time",
+        "sends": "cue", "song": "track", "lane": "lane", "stemType": "type", "version": "version", "time": "time",
         "length": "length", "bpm": "tempo", "beats": "beats", "unit": "beat", "ramp": "ramp", "gain": "level",
+        "trim": "trim",
         "muted": "mute", "solo": "solo", "done": "done", "frameRate": "frame rate",
-        "fadeIn": "fade in", "fadeOut": "fade out", "linear": "linear",
+        "fadeIn": "fade in", "fadeOut": "fade out", "linear": "linear", "stack": "cue stack", "end": "end",
     ]
 
     private static func name(of item: Item, in project: Project) -> String {
@@ -148,12 +149,21 @@ struct EditDetails {
         return name.count > 40 ? "\(name.prefix(40))…" : name
     }
 
+    private static func fade(_ length: FadeLength) -> String {
+        let style = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2))
+        return switch length {
+        case .beats(let count): "\(count.formatted(style)) \(count == 1 ? "beat" : "beats")"
+        case .time(let time): "\(time.seconds.formatted(style)) s"
+        }
+    }
+
     private static func text(_ field: String, of item: Item, in project: Project) -> String? {
         switch field {
         case "time": item[.time].map { clock($0.seconds, places: 1) }
         case "length": item[.length].map { clock($0.seconds, places: 1) }
         case "bpm": item[.bpm].map { $0.formatted(.number.precision(.fractionLength(0...2))) }
         case "gain": Fader.text(item[.gain] ?? 1) + " dB"
+        case "trim": Fader.text(item[.trim] ?? 1) + " dB"
         case "beats": item[.beats].map(String.init)
         case "unit": item[.unit].map(String.init)
         case "muted": item[.muted] == true ? "on" : "off"
@@ -161,8 +171,8 @@ struct EditDetails {
         case "done": item[.done] == true ? "on" : "off"
         case "ramp": item[.ramp] == true ? "on" : "off"
         case "linear": item[.linear] == true ? "on" : "off"
-        case "fadeIn": item[.fadeIn].map { "\($0.seconds.formatted(.number.precision(.fractionLength(0...2)))) s" }
-        case "fadeOut": item[.fadeOut].map { "\($0.seconds.formatted(.number.precision(.fractionLength(0...2)))) s" }
+        case "fadeIn": item[.fadeIn].map(fade)
+        case "fadeOut": item[.fadeOut].map(fade)
         case "frameRate": item[.frameRate].map { "\($0)" }
         case "lane": item[.lane].flatMap { project[$0]?[.name] }
         case "stemType": item[.stemType].flatMap { project[$0]?[.name] }
@@ -219,7 +229,7 @@ struct HistoryPanel: View {
         VStack(spacing: 0) {
             HStack {
                 TextField("Search", text: $search).textFieldStyle(.roundedBorder)
-                Toggle("This Song", isOn: $isOnlySong).toggleStyle(.button).disabled(document.song == nil)
+                Toggle("This Track", isOn: $isOnlySong).toggleStyle(.button).disabled(document.song == nil)
             }
             .controlSize(.small).padding(8)
             Divider()
@@ -285,7 +295,7 @@ private struct HistoryRow: View {
         .accessibilityAddTraits(isHere ? .isSelected : [])
         .contextMenu {
             Button("Go Back to This") { document.goBack(to: past.edit, onlySong: false) }.disabled(isNow)
-            Button("Go Back for This Song Only") { document.goBack(to: past.edit, onlySong: true) }
+            Button("Go Back for This Track Only") { document.goBack(to: past.edit, onlySong: true) }
                 .disabled(isNow || document.song == nil)
             Button(past.isOff ? "Redo" : "Undo") { document.undo(past) }
         }
@@ -312,7 +322,7 @@ private struct HistoryDetails: View {
             .frame(maxHeight: 130).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button(past.isOff ? "Redo" : "Undo") { document.undo(past) }.help("Leaves what's been done since")
-                Button("Go Back for This Song Only") { document.goBack(to: edit, onlySong: true) }
+                Button("Go Back for This Track Only") { document.goBack(to: edit, onlySong: true) }
                     .disabled(document.song == nil)
             }
             .controlSize(.small)

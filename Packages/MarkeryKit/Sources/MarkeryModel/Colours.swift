@@ -34,6 +34,7 @@ public enum Colours {
 
     /// What new stem types start as. A project keeps its own, to change.
     static let stems = [
+        "main": "#3E8BFF",
         "drums": "#E5484D", "kick": "#F2555A", "snare": "#F76B15", "clap": "#FF8B3E", "toms": "#FFA057",
         "hihat": "#FFC53D",
         "crash": "#F5E147", "percussion": "#BFA94A", "bass": "#8E4EC6", "guitar": "#30A46C", "keys": "#12A594",

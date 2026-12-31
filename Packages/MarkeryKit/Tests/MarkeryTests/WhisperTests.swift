@@ -79,41 +79,69 @@ private func segment(_ text: String, _ from: Int, _ times: [Int]) -> String {
         let script = """
             #!/bin/sh
             while [ $# -gt 0 ]; do
-                case $1 in -of) out=$2 ;; -f) in=$2 ;; -l) language=$2 ;; esac
+                case $1 in
+                    -l) language=$2 ;;
+                    -f) in=$2 ;;
+                    -of)
+                        out=$2
+                        [ "$(head -c 4 "$in")" = RIFF ] && [ "$language" = en ] || exit 3
+                        \(last)
+                        echo "output_json: saving output to" >&2
+                        ;;
+                esac
                 shift
             done
-            echo "whisper_print_progress_callback: progress =  48%" >&2
-            [ "$(head -c 4 "$in")" = RIFF ] && [ "$language" = en ] || exit 3
-            \(last)
             """
         try Data(script.utf8).write(to: tool)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
         return tool
     }
-    let sound = [Float](repeating: 0.1, count: 16_000)
+    // two phrases, too far apart to be one piece
+    let phrase = [Float](repeating: 0.1, count: 32_000)
+    let sound = phrase + [Float](repeating: 0, count: 80_000) + phrase
     let english = Locale(identifier: "en_GB")
     let model = URL(filePath: "/dev/null")
 
     let working = try tool(
         "echo '{\"transcription\": [\(segment(" Hello", 0, [117]))]}' | tr -d '\\001' > \"$out.json\"")
+    let (soFar, early) = AsyncStream.makeStream(of: Int.self)
     let (progress, tell) = AsyncStream.makeStream(of: Double?.self)
-    let words = try await Transcriber.whisper(working, model: model).work(sound, english) { tell.yield($0) }
+    let words = try await Transcriber.whisper(working, model: model).work(sound, english) {
+        tell.yield($0)
+    } _: {
+        early.yield($0.count)
+    }
     tell.finish()
-    #expect(words.map(\.text) == ["Hello"])
-    #expect(words.allSatisfy { abs($0.start - 1) < 0.001 && abs($0.end - 2.5) < 0.001 })
+    early.finish()
+    var first: Int?
+    for await count in soFar where first == nil { first = count }
+    #expect(first == 1, "what's in one piece, before the next")
+    #expect(words.map(\.text) == ["Hello", "Hello"])
+    #expect(words.map { ($0.start * 10).rounded() } == [10, 78], "where its piece is in the song")
+    #expect(words.map { ($0.end * 10).rounded() } == [22, 90], "no later than its piece")
     var said: [Double?] = []
     for await one in progress { said.append(one) }
-    #expect(said == [0.48])
+    #expect(said.last == 1)
 
     let broken = try Transcriber.whisper(tool("exit 1"), model: model)
-    await #expect(throws: (any Error).self) { try await broken.work(sound, english) { _ in } }
+    await #expect(throws: (any Error).self) {
+        try await broken.work(sound, english) { _ in
+        } _: { _ in
+        }
+    }
     await #expect(throws: Transcriber.Problem.language) {
-        try await broken.work(sound, Locale(identifier: "tlh")) { _ in }
+        try await broken.work(sound, Locale(identifier: "tlh")) { _ in
+        } _: { _ in
+        }
     }
     // stopped when it's cancelled
     let slow = try Transcriber.whisper(tool("exec sleep 30"), model: model)
     let began = ContinuousClock.now
-    let work = Task { try await slow.work(sound, english) { _ in } }
+    let work = Task {
+        try await slow.work(sound, english) { _ in
+        } _: { _ in
+        }
+    }
     try await Task.sleep(for: .milliseconds(300))
     work.cancel()
     await #expect(throws: (any Error).self) { try await work.value }

@@ -115,7 +115,6 @@ extension ThisMacsMIDI {
         #expect(sender.cueProblem == nil)
         defer { sender.use(.init()) }
 
-        let sources = Set((0..<MIDIGetNumberOfSources()).map(MIDIGetSource))
         settings.sendsMIDICues = true
         sender.use(settings)
         nonisolated(unsafe) var heard: [UInt32] = []
@@ -123,7 +122,7 @@ extension ThisMacsMIDI {
         hearing.sync { heard.reserveCapacity(100) }
         var client = MIDIClientRef()
         var input = MIDIPortRef()
-        let source = (0..<MIDIGetNumberOfSources()).map(MIDIGetSource).first { !sources.contains($0) }
+        let source = sender.cueSource
         if let source {
             MIDIClientCreateWithBlock("Markery test" as CFString, &client, nil)
             MIDIInputPortCreateWithProtocol(client, "in" as CFString, ._1_0, &input) { list, _ in

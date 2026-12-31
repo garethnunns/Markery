@@ -13,8 +13,9 @@ final class RegionView: SeekingView {
     private var text = ""
     private var colour = Colours.plain
     private var range = 0.0..<0.0
-    /// Nearly black, or white in a light window, for a waveform with colours of its own.
-    private var isDark = false
+    /// Only a tint over the window, for a waveform with colours of its own. A
+    /// darker shade of a grey stem is as good as black.
+    private var isTinted = false
 
     override init(_ document: Document) {
         super.init(document)
@@ -29,8 +30,8 @@ final class RegionView: SeekingView {
         layer?.addSublayer(body)
     }
 
-    func show(_ text: String, colour: String, range: Range<Double>, isDark: Bool) {
-        (self.text, self.colour, self.range, self.isDark) = (text, colour, range, isDark)
+    func show(_ text: String, colour: String, range: Range<Double>, isTinted: Bool) {
+        (self.text, self.colour, self.range, self.isTinted) = (text, colour, range, isTinted)
         refresh()
     }
 
@@ -56,8 +57,10 @@ final class RegionView: SeekingView {
         guard !body.isHidden else { return }
         body.frame = CGRect(x: start, y: 1, width: max(2, end - start), height: bounds.height - 2)
         let isLight = isLight
-        body.backgroundColor = .hex(
-            isLight ? Colours.pale(colour, isDark ? 0.06 : 0.18) : Colours.shade(colour, isDark ? 0.1 : 0.32))
+        body.backgroundColor =
+            isTinted
+            ? CGColor.hex(colour).copy(alpha: 0.14)
+            : .hex(isLight ? Colours.pale(colour, 0.18) : Colours.shade(colour, 0.32))
         body.borderColor = CGColor.hex(colour).copy(alpha: isLight ? 0.55 : 0.8)
         let hasTitle = !text.isEmpty
         title.isHidden = !hasTitle
@@ -84,11 +87,11 @@ struct Region: View {
 
     var body: some View {
         let view = document.view
-        let isDark = document.isColoured
+        let isTinted = document.isColoured
         Part(place: [view.start, view.perPoint, view.length]) {
             RegionView(document)
         } update: {
-            $0.show(name, colour: colour, range: range, isDark: isDark)
+            $0.show(name, colour: colour, range: range, isTinted: isTinted)
         }
     }
 }

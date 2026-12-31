@@ -19,6 +19,9 @@ public struct GrandMA3: Sendable {
         case cues
         /// One cue fired by each marker, in a sequence all songs share: a kick.
         case hits
+        /// A cue for each different hit, and one after it that releases what's
+        /// in it: a cue stack.
+        case stack
     }
 
     /// What will be sent for a lane.
@@ -29,6 +32,9 @@ public struct GrandMA3: Sendable {
             /// In seconds, if Markery has them. If not, what's there is left.
             public var inFade: Double?
             public var outFade: Double?
+            /// Lets go of what the cues before it left on, or nil to leave that
+            /// as it is.
+            public var releases: Bool?
         }
         public struct Event: Equatable, Sendable {
             public var time: Double
@@ -71,6 +77,7 @@ public struct GrandMA3: Sendable {
 
     public struct Failure: LocalizedError, Equatable {
         public var errorDescription: String?
+        public init(errorDescription: String?) { self.errorDescription = errorDescription }
     }
 
     private let base: URL
@@ -98,7 +105,10 @@ public struct GrandMA3: Sendable {
     /// selected one.
     ///
     /// `sections` makes the sections a sequence too, named after the song.
-    public func plan(_ sheet: SongSheet, sections: Bool, styles: [String: Style], slot: Int) async throws -> Plan {
+    /// `lyrics` makes them one of their own, with a cue for each line.
+    public func plan(
+        _ sheet: SongSheet, sections: Bool, lyrics: Bool = false, styles: [String: Style], slot: Int
+    ) async throws -> Plan {
         let name = Self.tidy(sheet.name)
         async let info = about()
         async let timecodes: Timecodes = get("timecodes")
@@ -111,7 +121,7 @@ public struct GrandMA3: Sendable {
             name: name, offsetSeconds: sheet.start?.seconds ?? 0, slot: slot,
             durationSeconds: sheet.length.seconds, frameReadout: Self.readout(sheet.rate))
         plan.sections = sheet.sections
-        for var track in Self.tracks(sheet, sections: sections, styles: styles) {
+        for var track in Self.tracks(sheet, sections: sections, lyrics: lyrics, styles: styles) {
             if let sequence = known.first(where: { $0.name == track.sequence }) {
                 track.number = sequence.no
                 let own: Sequence = try await get("sequences/\(sequence.no)")
@@ -123,6 +133,7 @@ public struct GrandMA3: Sendable {
                     guard let there = cues[Self.key(cue.number)] else { return false }
                     return (there.name ?? "") != cue.name || isOther(cue.inFade, there.inFade)
                         || isOther(cue.outFade, there.outFade)
+                        || cue.releases.map { $0 != (there.release ?? false) } ?? false
                 }
                 track.newCues.removeAll { cues[Self.key($0.number)] != nil }
                 let old = there?.tracks?.first { $0.target?.no == sequence.no }
@@ -135,7 +146,9 @@ public struct GrandMA3: Sendable {
     }
 
     /// The sections, and the lanes that have a style, with their cues and events.
-    static func tracks(_ sheet: SongSheet, sections: Bool, styles: [String: Style]) -> [Track] {
+    static func tracks(
+        _ sheet: SongSheet, sections: Bool, lyrics: Bool = false, styles: [String: Style]
+    ) -> [Track] {
         var master: [Track] = []
         if sections, !sheet.sections.isEmpty {
             let own = sheet.sections.map { CueNumber.read($0.number) == nil ? "" : $0.number }
@@ -146,13 +159,23 @@ public struct GrandMA3: Sendable {
             }
             master = [track(of: .init(name: "Sections", markers: markers), .cues, sequence: tidy(sheet.name))]
         }
-        return master
-            + sheet.lanes.compactMap { lane in
-                guard let style = styles[lane.name], !lane.markers.isEmpty else { return nil }
-                let name = style == .hits ? lane.name : "\(sheet.name) \(lane.name)"
-                return track(of: lane, style, sequence: tidy(name))
-            }
+        let lanes = sheet.lanes.compactMap { lane -> Track? in
+            guard let style = styles[lane.name], !lane.markers.isEmpty else { return nil }
+            let name = style == .hits ? lane.name : "\(sheet.name) \(lane.name)"
+            return track(of: lane, style, sequence: tidy(name))
+        }
+        var sung: [Track] = []
+        if lyrics, !sheet.lyrics.isEmpty {
+            // a lane can be called that too
+            var name = lyricsSequence(of: sheet.name)
+            if lanes.contains(where: { $0.sequence.lowercased() == name.lowercased() }) { name += " Sung" }
+            let lines = sheet.lyrics.map { SongSheet.Marker(name: $0.text, time: $0.time) }
+            sung = [track(of: .init(name: SongSheet.lyricsName, markers: lines), .cues, sequence: name)]
+        }
+        return master + lanes + sung
     }
+
+    static func lyricsSequence(of song: String) -> String { tidy("\(song) \(SongSheet.lyricsName)") }
 
     private static func track(of lane: SongSheet.Lane, _ style: Style, sequence: String) -> Track {
         let markers = lane.markers.sorted { $0.time < $1.time }
@@ -163,15 +186,74 @@ public struct GrandMA3: Sendable {
             track.events = markers.map { .init(time: $0.time.seconds, cue: 1) }
         case .cues:
             for (marker, number) in zip(markers, numbers(for: markers.map(\.number))) {
-                let name = marker.name.isEmpty ? "Cue \(key(number))" : tidy(marker.name)
+                let own = tidy(marker.name)
+                let name = own.isEmpty ? "Cue \(key(number))" : own
                 // the same number twice is the same cue, fired again
                 if !track.newCues.contains(where: { $0.number == number }) {
                     track.newCues.append(cue(number, name, marker.fades.over(lane.fades)))
                 }
                 track.events.append(.init(time: marker.time.seconds, cue: number))
             }
+        case .stack: stack(markers, of: lane, in: &track)
         }
         return track
+    }
+
+    /// The cue that turns a hit off is numbered after it: 1.5 for 1.
+    private static func stack(_ hits: [SongSheet.Marker], of lane: SongSheet.Lane, in track: inout Track) {
+        // the same number is the same cue, and so are ones that look the same.
+        // Fades in beats aren't quite the same length each time if the tempo
+        // drifts, and that isn't worth another cue.
+        func near(_ a: Ticks?, _ b: Ticks?) -> Bool {
+            let (a, b) = (a?.seconds ?? 0, b?.seconds ?? 0)
+            return abs(a - b) <= max(0.02, max(a, b) * 0.15)
+        }
+        func isSame(_ a: SongSheet.Marker, _ b: SongSheet.Marker) -> Bool {
+            let (one, other) = (CueNumber.read(a.number), CueNumber.read(b.number))
+            if one != nil || other != nil { return one == other }
+            let (up, down) = (a.fades.over(lane.fades), b.fades.over(lane.fades))
+            return tidy(a.name) == tidy(b.name) && near(up.fadeIn, down.fadeIn) && near(up.fadeOut, down.fadeOut)
+        }
+        var firsts: [Int] = []
+        var kinds: [Int] = []
+        for (place, hit) in hits.enumerated() {
+            if let kind = firsts.firstIndex(where: { isSame(hits[$0], hit) }) {
+                kinds.append(kind)
+            } else {
+                kinds.append(firsts.count)
+                firsts.append(place)
+            }
+        }
+        let numbers = numbers(for: firsts.map { hits[$0].number })
+        let taken = numbers.sorted()
+        var offs: [Double] = []
+        for (first, number) in zip(firsts, numbers) {
+            let hit = hits[first]
+            let next = taken.first { $0 > number } ?? .infinity
+            let gap = [0.5, 0.25, 0.1, 0.05, 0.01].first { number + $0 < next - 0.0005 } ?? 0.001
+            let off = ((number + gap) * 1_000).rounded() / 1_000
+            offs.append(off)
+            let name = [tidy(hit.name), tidy(lane.name)].first { !$0.isEmpty } ?? "Cue \(key(number))"
+            let fades = hit.fades.over(lane.fades)
+            var on = cue(number, name, fades)
+            // one straight after another takes over from it
+            on.releases = firsts.count > 1 ? true : nil
+            track.newCues.append(on)
+            // what's released goes over the out fade of the cue that does it
+            var out = cue(off, "Off", Fades(fadeOut: fades.fadeOut))
+            out.releases = true
+            track.newCues.append(out)
+        }
+        for (place, hit) in hits.enumerated() {
+            let kind = kinds[place]
+            track.events.append(.init(time: hit.time.seconds, cue: numbers[kind]))
+            guard let length = hit.length else { continue }
+            let end = hit.time + max(length, Ticks(seconds: 0.01))
+            // still up when the next one comes
+            if place + 1 < hits.count, hits[place + 1].time <= end + Ticks(seconds: 0.005) { continue }
+            track.events.append(.init(time: end.seconds, cue: offs[kind]))
+        }
+        track.newCues.sort { $0.number < $1.number }
     }
 
     private static func cue(_ number: Double, _ name: String, _ fades: Fades) -> Track.Cue {
@@ -202,9 +284,11 @@ public struct GrandMA3: Sendable {
         }
     }
 
-    /// As grandMA3 keeps a name: it loses double quotes.
+    /// As grandMA3 keeps a name, or one sent before wouldn't be found again: it
+    /// ends at a double quote, and leaves out some of the rest.
     static func tidy(_ name: String) -> String {
-        String(name.map { $0 == "\"" ? "'" : $0.isNewline ? " " : $0 }).trimmingCharacters(in: .whitespaces)
+        String(name.filter { !"$&*,.;?\\^{|}~".contains($0) }.map { $0 == "\"" ? "'" : $0.isNewline ? " " : $0 })
+            .trimmingCharacters(in: .whitespaces)
     }
 
     /// 5, or 5.25: a number as it's written.
@@ -227,22 +311,27 @@ public struct GrandMA3: Sendable {
         for (done, track) in plan.tracks.enumerated() {
             await progress(Double(done + 1) / steps)
             let cues = track.newCues.map {
-                NewCue(number: $0.number, name: $0.name, inFade: $0.inFade, outFade: $0.outFade)
+                NewCue(
+                    number: $0.number, name: $0.name, inFade: $0.inFade, outFade: $0.outFade, release: $0.releases)
             }
             let sequence: Int
             if let number = track.number {
                 sequence = number
                 if !cues.isEmpty {
-                    let _: Ignored = try await send("POST", "sequences/\(number)/cues", ["cues": cues])
+                    let made: Made = try await send("POST", "sequences/\(number)/cues", ["cues": cues])
+                    try made.check(cues)
                 }
                 for cue in track.changed {
-                    let _: Ignored = try await send(
+                    let made: Sequence.Cue = try await send(
                         "PATCH", "sequences/\(number)/cues/\(Self.key(cue.number))",
-                        CueChange(name: cue.name, inFade: cue.inFade, outFade: cue.outFade))
+                        CueChange(
+                            name: cue.name, inFade: cue.inFade, outFade: cue.outFade, release: cue.releases))
+                    if cue.releases == true, made.release == nil { throw Self.isOld }
                 }
             } else {
-                let new: Numbered = try await send("POST", "sequences", NewSequence(name: track.sequence, cues: cues))
-                sequence = new.no
+                let new: Made = try await send("POST", "sequences", NewSequence(name: track.sequence, cues: cues))
+                try new.check(cues)
+                sequence = new.no ?? 0
             }
             let key: String
             if let old = track.key {
@@ -299,6 +388,8 @@ public struct GrandMA3: Sendable {
             var name: String?
             var inFade: Double?
             var outFade: Double?
+            /// Not there before MAson 0.9.0.
+            var release: Bool?
             var key: String { number.map(GrandMA3.key) ?? "" }
         }
         var no: Int
@@ -306,19 +397,35 @@ public struct GrandMA3: Sendable {
         var cues: [Cue]?
     }
     private struct Numbered: Decodable { var no: Int }
+    /// A sequence, or cues that were added to one.
+    private struct Made: Decodable {
+        var no: Int?
+        var cues: [Sequence.Cue]?
+
+        /// An older MAson adds a cue without its release, and says nothing.
+        func check(_ sent: [NewCue]) throws {
+            if sent.contains(where: { $0.release == true }), cues?.contains(where: { $0.release != nil }) != true {
+                throw GrandMA3.isOld
+            }
+        }
+    }
+    private static let isOld = Failure(
+        errorDescription: "Cue stacks need a newer version of MAson in grandMA3: 0.9.0 or later.")
     private struct NewTrack: Decodable { var key: String }
-    private struct Ignored: Decodable { init(from decoder: Decoder) {} }
-    private struct Nothing: Encodable {}
+    struct Ignored: Decodable { init(from decoder: Decoder) {} }
+    struct Nothing: Encodable {}
     private struct NewCue: Encodable {
         var number: Double
         var name: String
         var inFade: Double?
         var outFade: Double?
+        var release: Bool?
     }
     private struct CueChange: Encodable {
         var name: String
         var inFade: Double?
         var outFade: Double?
+        var release: Bool?
     }
     private struct NewSequence: Encodable {
         var name: String
@@ -337,7 +444,7 @@ public struct GrandMA3: Sendable {
 
     func get<T: Decodable>(_ path: String) async throws -> T { try await send("GET", path, Nothing?.none) }
 
-    private func send<T: Decodable, B: Encodable>(_ method: String, _ path: String, _ body: B?) async throws -> T {
+    func send<T: Decodable, B: Encodable>(_ method: String, _ path: String, _ body: B?) async throws -> T {
         var request = URLRequest(url: base.appending(path: path))
         request.httpMethod = method
         if let body {
@@ -354,6 +461,9 @@ public struct GrandMA3: Sendable {
                     "Nothing answers at \(base.host() ?? ""):\(base.port ?? 0). Is MAson running in grandMA3?")
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status != 405 else {
+            throw Failure(errorDescription: "This needs a newer version of MAson in grandMA3: 0.8.0 or later.")
+        }
         guard (200..<300).contains(status) else {
             let said = (try? JSONDecoder().decode(Problem.self, from: data))?.error
             throw Failure(errorDescription: said ?? "MAson said no (\(status)).")

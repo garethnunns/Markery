@@ -24,6 +24,9 @@ struct StemPanel: View {
                     .controlSize(.small)
                     colour(of: stems)
                     Level(document: document, stems: stems)
+                    if stems.contains(where: { !$0.isTimecode && $0.clip != nil }) {
+                        Trim(document: document, stems: stems.filter { !$0.isTimecode && $0.clip != nil })
+                    }
                     outputs(of: stems)
                     side(of: stems)
                 }
@@ -35,7 +38,7 @@ struct StemPanel: View {
                                 .disabled(!document.canSplit(stems[0]))
                         }
                     }
-                    Section("In the Song") { StemPlace(document: document, stem: stems[0]).id(stems[0].id) }
+                    Section("In the Track") { StemPlace(document: document, stem: stems[0]).id(stems[0].id) }
                         .disabled(!document.canEdit)
                     file(of: stems[0])
                 }
@@ -52,7 +55,7 @@ struct StemPanel: View {
     private func type(of stems: [Document.Stem]) -> some View {
         let now: String? = shared(stems.map { $0.type?.id ?? "" })
         return Picker(
-            "Type",
+            "Stem",
             selection: Binding<String?>(
                 get: { now },
                 set: { chosen in document.setType(document.stemTypes.first { $0.id == chosen }, of: stems) })
@@ -82,7 +85,7 @@ struct StemPanel: View {
                 }
             }
             if !types.isEmpty {
-                Text("For \(types.formatted(.list(type: .and))) in all songs").font(.caption)
+                Text("For \(types.formatted(.list(type: .and))) in all tracks").font(.caption)
                     .foregroundStyle(.secondary)
             }
         }
@@ -90,21 +93,25 @@ struct StemPanel: View {
 
     private func outputs(of stems: [Document.Stem]) -> some View {
         let there = max(2, document.transport.device?.outputs ?? 2)
-        let now: Int? = shared(stems.map(\.output))
+        // -1 is wherever its type goes
+        let now: Int? = shared(stems.map { $0.output ?? -1 })
+        let usual = Set(stems.map(document.usualOutput))
         return Picker(
             "Output",
             selection: Binding<Int?>(
                 get: { now },
                 set: { first in
                     guard let first else { return }
-                    document.set(.output, first == 0 ? nil : String(first + 1), of: stems, "Change output of")
+                    document.set(.output, first < 0 ? nil : String(first + 1), of: stems, "Change output of")
                 })
         ) {
             if now == nil { Text("Mixed").tag(Int?.none) }
+            Text(usual.count == 1 ? usual.first! : "Where they usually go").tag(Int?.some(-1))
+            Divider()
             ForEach(Array(stride(from: 0, to: there, by: 2)), id: \.self) { first in
                 Text(Outputs.shared.title(first / 2, of: document.transport.device)).tag(Int?.some(first))
             }
-            if let now, now >= there || now % 2 != 0 {
+            if let now, now >= 0, now >= there || now % 2 != 0 {
                 Text("\(now + 1)-\(now + 2)\(now >= there ? " (not connected)" : "")").tag(Int?.some(now))
             }
         }
@@ -174,7 +181,7 @@ private struct StemPlace: View {
 
     var body: some View {
         TextField("Starts at", text: $draft).focused($isFocused)
-            .help("Where its file starts. Put a minus for before the song does.")
+            .help("Where its file starts. Put a minus for before the track does.")
             .onSubmit { isFocused = false }
             .onChange(of: isFocused) { if !isFocused { finish() } }
             .onChange(of: place, initial: true) { draft = Self.text(place) }
@@ -228,6 +235,42 @@ private struct NameField: View {
         if draft != stem.name { document.rename(stem.track, to: draft) }
         // one that's empty isn't used
         if draft.trimmingCharacters(in: .whitespaces).isEmpty { draft = stem.name }
+    }
+}
+
+/// How much louder the files are made, before their levels.
+private struct Trim: View {
+    let document: Document
+    let stems: [Document.Stem]
+    @State private var draft = ""
+    @FocusState private var isFocused: Bool
+
+    private var now: String {
+        let trims = Set(stems.map { Fader.text($0.trim) })
+        return trims.count == 1 ? trims.first! : ""
+    }
+
+    var body: some View {
+        LabeledContent("Trim") {
+            TextField("Trim", text: $draft, prompt: Text("Mixed")).labelsHidden().focused($isFocused)
+                .multilineTextAlignment(.trailing).monospacedDigit().frame(width: 60)
+                .onSubmit { isFocused = false }
+                .onChange(of: isFocused) { if !isFocused { finish() } }
+                .onChange(of: now, initial: true) { draft = now }
+            Text("dB")
+            Button("Normalise") { document.normalise(stems) }.disabled(!document.canNormalise(stems))
+                .help("Set the loudest moment to 0 dB")
+        }
+    }
+
+    private func finish() {
+        let text = draft.replacing("dB", with: "").trimmingCharacters(in: .whitespaces)
+        if draft != now, let trim = try? Double(text, format: .number.locale(Locale(identifier: "en"))) {
+            let range = Document.trims
+            let gain = pow(10, min(max(trim, range.lowerBound), range.upperBound) / 20)
+            document.setTrim(stems.map { _ in gain }, of: stems)
+        }
+        draft = now
     }
 }
 

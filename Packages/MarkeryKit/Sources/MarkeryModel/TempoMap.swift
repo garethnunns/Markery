@@ -275,6 +275,27 @@ public struct TempoMap: Equatable, Sendable {
         return other.points[there].time + Ticks(seconds: other.segments[there].time(quarters))
     }
 
+    /// How many quarter notes in a moment is, from the first tempo. With no grid
+    /// they're at the usual tempo, from the start of the song.
+    public func quarters(at seconds: Double) -> Double {
+        guard !isEmpty else { return seconds * FadeLength.usualTempo / 60 }
+        let now = index(at: seconds)
+        return segments[..<now].reduce(0) { $0 + $1.quarters($1.length) }
+            + segments[now].quarters(seconds - segments[now].start)
+    }
+
+    /// The moment that many quarter notes in.
+    public func seconds(atQuarter quarters: Double) -> Double {
+        guard !isEmpty else { return quarters * 60 / FadeLength.usualTempo }
+        var left = quarters
+        for now in segments.dropLast() {
+            let whole = now.quarters(now.length)
+            if left < whole { return now.start + now.time(left) }
+            left -= whole
+        }
+        return segments.last!.start + segments.last!.time(left)
+    }
+
     /// Whether something was put on a beat, or a quarter of one.
     public func isOnBeat(_ time: Ticks) -> Bool {
         nearest(to: time.seconds, .beats(4)).map { abs($0.seconds - time.seconds) < 0.002 } ?? false

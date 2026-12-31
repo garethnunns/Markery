@@ -337,9 +337,12 @@ private func marker(_ id: String, _ time: Int64) -> Change {
     #expect(markers.map { $0[.time] } == [Ticks(0), Ticks(7_408_800_000)])
     #expect(file.project.all(.lane).first?[.sends] == "osc /cue/{number}/start")
     #expect(markers.map { $0[.sends] } == ["note 1 60 127", nil])
-    let fades = Fades(try #require(file.project.all(.lane).first))
-    #expect(fades == Fades(fadeIn: Ticks(seconds: 0.1), fadeOut: Ticks(seconds: 0.5), isLinear: true))
-    #expect(Fades(markers[0]).over(fades) == Fades(fadeIn: Ticks(seconds: 0.1), fadeOut: Ticks(0), isLinear: false))
+    let fades = OwnFades(try #require(file.project.all(.lane).first))
+    #expect(fades.at(nil) == Fades(fadeIn: Ticks(seconds: 0.1), fadeOut: Ticks(seconds: 0.5), isLinear: true))
+    #expect(
+        OwnFades(markers[0]).over(fades).at(nil)
+            == Fades(fadeIn: Ticks(seconds: 0.1), fadeOut: Ticks(0), isLinear: false))
+    #expect(OwnFades(markers[1]) == OwnFades(fadeOut: .beats(0.5)))
     let lyric = file.project.all(.lyric, of: .song, song.id).first
     #expect(lyric?[.text] == "Paper lanterns" && lyric?[.words] == [Ticks(0), Ticks(seconds: 1)])
     // a newer Markery's field and kind are kept
@@ -354,7 +357,7 @@ private func marker(_ id: String, _ time: Int64) -> Change {
     #expect(
         file.project.shift(from: version.id, to: show) == Ticks(seconds: 110) && section[.time] == Ticks(seconds: 110))
     let clip = try #require(file.project.all(.clip, of: .version, version.id).first)
-    #expect(clip[.fileChannels] == [3] && file.project.end(of: clip) == Ticks(seconds: 200))
+    #expect(clip[.fileChannels] == [3] && clip[.trim] == 0.5 && file.project.end(of: clip) == Ticks(seconds: 200))
     try file.perform("Move", [Change(markers[1].id).setting(.time, Ticks(1))])
     #expect(contents(try bench.open("ben").project) == contents(file.project))
 }

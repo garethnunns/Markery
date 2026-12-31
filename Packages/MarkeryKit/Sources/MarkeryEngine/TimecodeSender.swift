@@ -53,6 +53,11 @@ public final class TimecodeSender: Sendable {
     /// The same for cues.
     public var cueProblem: String? { state.withLock { $0.cueProblem } }
 
+    /// What other apps hear these from. For the tests, as another Markery can be
+    /// making its own at the same moment.
+    var midiSource: MIDIEndpointRef? { state.withLock { $0.midi?.source } }
+    var cueSource: MIDIEndpointRef? { state.withLock { $0.cueMIDI?.source } }
+
     public func use(_ settings: Settings) {
         let starts = state.withLock { s in
             guard settings != s.settings else { return false }
@@ -226,7 +231,7 @@ extension Player {
 /// but the destinations is only set as it's made.
 private final class MIDIOutput: @unchecked Sendable {
     private var client = MIDIClientRef()
-    private var source = MIDIEndpointRef()
+    private(set) var source = MIDIEndpointRef()
     private var port = MIDIPortRef()
     private let destinations = Mutex<[MIDIEndpointRef]>([])
     private var watch: MIDISetup.Watch?

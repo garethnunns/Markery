@@ -36,7 +36,7 @@ struct NotesPanel: View {
                         Text(document.noteTime.map { "At \(clock($0, places: 1))" } ?? "At the playhead")
                             .monospacedDigit()
                     }
-                    .help("Otherwise it's for the whole song")
+                    .help("Otherwise it's for the whole track")
                     Spacer()
                     Button("Add", action: add).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
@@ -77,8 +77,10 @@ private struct NoteRow: View {
                 }
                 if isEditing {
                     TextField("Note", text: $draft, axis: .vertical).focused($isFocused)
-                        .onAppear {
-                            draft = note.text
+                        .onAppear { draft = note.text }
+                        // as for a `Name`
+                        .task {
+                            try? await Task.sleep(for: .milliseconds(50))
                             isFocused = true
                         }
                         .onSubmit(finish)

@@ -1,6 +1,6 @@
 # Markery
 
-A Mac app for marking up music for live shows: songs and stems on a beat grid, marked up, with timecode out and exports to consoles, media servers and edits. Native Swift, open source (AGPL-3.0), private on GitHub until 0.1. README.md says what it is, CONTRIBUTING.md how it's put together, docs/requirements.md all it's meant to do and what's been decided, docs/roadmap.md the order, .claude/next.md where it has got to, and .claude/LEARNINGS.md what macOS, Core Audio and other programs have surprised us with: add to it whenever they do.
+A Mac app for marking up music for live shows: tracks and stems on a beat grid, marked up, with timecode out and exports to consoles, media servers and edits. Native Swift, open source (AGPL-3.0), public on GitHub. README.md says what it is, CONTRIBUTING.md how it's put together, docs/requirements.md all it's meant to do and what's been decided, docs/roadmap.md the order, .claude/next.md where it has got to, and .claude/LEARNINGS.md what macOS, Core Audio and other programs have surprised us with: add to it whenever they do.
 
 ## At the start of a session
 
@@ -24,7 +24,8 @@ Run `/pull` in full before anything else, unless it has already been run this se
 - A new dependency has to be compatible with the AGPL and earn its place. So does a model: its weights' licence is checked, not only its code's.
 - `scripts/verify` passes before a commit. A change to the engine is also played with `scripts/swift run -c release playback-soak --minutes 1`, and for 30 minutes before a release.
 - Until 1.0.0 the file format can change, but a project somebody has made still opens.
-- While the repository is private, work goes straight to `main`. Once it's public, on a branch, merged once it's tested.
+- Work goes on a branch, merged once GitHub's checks pass.
+- In the app and its docs, a **track** is one piece of music and its whole timeline, and the files in it are its **stems**. A recording of a whole show is a **show record**. The code and the file format are older than that: there, a track is a `song` and a stem is a `track`.
 - Once the app has been installed during a session (`/install`), install it again after each change that follows, as soon as the checks pass, without being asked.
 - A release needs `docs/release-notes/<version>.md`.
 - Commit messages are short, to the point and witty if possible, with all the detail in the body; one that changes the version has it in its subject (`Fonts all the way down; 0.2.0`). Commit messages never carry a `Co-Authored-By` line, or any other attribution to Claude, and neither do pull requests, their comments or reviews: no "Generated with Claude Code".

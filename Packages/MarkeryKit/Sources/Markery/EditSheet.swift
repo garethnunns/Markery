@@ -12,16 +12,19 @@ enum Editor: String {
     var type: String { self == .premiere ? "xml" : "jsx" }
     var how: String {
         self == .premiere
-            ? "Makes a file to import in Premiere, with the song as a sequence and the sections on it. Each lane has a track, with its markers on a clear clip that fades as they do."
-            : "Makes a script to run in After Effects, with File > Scripts > Run Script File. It adds a comp, with a null for each lane that has its markers and a slider that follows its fades. Run a newer one and it changes what's there."
+            ? "Makes a file to import in Premiere, with the track as a sequence and the sections on it. Each lane has a video track, with its markers on a clear clip that fades as they do. Lyrics are in a subtitle file beside it, to import as captions."
+            : "Makes a script to run in After Effects, with File > Scripts > Run Script File. It adds a comp, with a null for each lane that has its markers and a slider that follows its fades, and a text layer for the lyrics. Run a newer one and it changes what's there."
     }
 }
 
 extension Document {
     /// Writes the song for a video editor. Audio that's kept in this project
     /// goes in a folder beside it.
-    func export(to url: URL, for editor: Editor, sections: Bool, lanes: Set<String>, media: Bool) async throws {
+    func export(to url: URL, for editor: Editor, sections: Bool, lanes: Set<String>, lyrics: Bool, media: Bool)
+        async throws
+    {
         guard var sheet else { return }
+        if !lyrics { sheet.lyrics = [] }
         // a sheet's lanes are in the same order, and names can be the same
         sheet.lanes = zip(self.lanes, sheet.lanes).filter { lanes.contains($0.0.id) }.map(\.1)
         let paths = media ? try copyAudio(of: sheet, beside: url) : [:]
@@ -38,6 +41,12 @@ extension Document {
         }
         let text = editor == .premiere ? sheet.premiere(settings) : try sheet.afterEffects(settings)
         try Data(text.utf8).write(to: url, options: .atomic)
+        // a sequence can't have captions in it
+        if editor == .premiere, !sheet.lyrics.isEmpty {
+            let name = url.deletingPathExtension().lastPathComponent + " Lyrics.srt"
+            try Data(sheet.subtitles.utf8).write(
+                to: url.deletingLastPathComponent().appending(path: name), options: .atomic)
+        }
     }
 
     /// A clear picture, in the folder that audio goes in.
@@ -74,6 +83,7 @@ struct EditSheet: View {
     let editor: Editor
     let save: (_ write: @escaping (URL) async throws -> Void) -> Void
     @AppStorage("editSections") private var hasSections = true
+    @AppStorage("editLyrics") private var hasLyrics = true
     @AppStorage("editMedia") private var hasMedia = true
     /// The lanes to leave out. It's for this Mac.
     @State private var without = Set(UserDefaults.standard.stringArray(forKey: "editWithout") ?? [])
@@ -90,6 +100,7 @@ struct EditSheet: View {
                 Section {
                     Toggle("Audio and video", isOn: $hasMedia)
                     if !document.sections.isEmpty { Toggle("Sections", isOn: $hasSections) }
+                    if document.sheet?.lyrics.isEmpty == false { Toggle("Lyrics", isOn: $hasLyrics) }
                 } footer: {
                     Text(editor.how).foregroundStyle(.secondary)
                 }
@@ -128,12 +139,16 @@ struct EditSheet: View {
 
     private func export() {
         let chosen = Set(lanes.map(\.id)).subtracting(without)
-        let (sections, media, editor, document) = (hasSections, hasMedia, editor, document)
+        let (sections, lyrics, media) = (hasSections, hasLyrics, hasMedia)
+        let (editor, document) = (editor, document)
         document.exchange = nil
         Task {
             // one sheet has to go before the next can come
             try? await Task.sleep(for: .milliseconds(400))
-            save { try await document.export(to: $0, for: editor, sections: sections, lanes: chosen, media: media) }
+            save {
+                try await document.export(
+                    to: $0, for: editor, sections: sections, lanes: chosen, lyrics: lyrics, media: media)
+            }
         }
     }
 }

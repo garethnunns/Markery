@@ -62,7 +62,7 @@ import Testing
         #expect(names() == ["Three", "Two", "One"])
         document.move([1, 2], to: 0, in: list)
         #expect(names() == ["Two", "One", "Three"])
-        #expect(document.undoLabel == "Move 2 songs")
+        #expect(document.undoLabel == "Move 2 tracks")
         document.undo()
         document.undo()
         #expect(names() == ["One", "Three", "Two"])
@@ -276,7 +276,7 @@ import Testing
         #expect(try stem("Kick").colour == "#3E8BFF" && stem("Bass").colour != "#3E8BFF")
         #expect(document.lanes.first { $0.id == lane }?.colour == "#3E8BFF")
         document.setType(nil, of: document.stems)
-        #expect(document.undoLabel == "Change type of 2 stems")
+        #expect(document.undoLabel == "Change stem of 2 stems")
         document.setColour("#E93D82", of: [try stem("Kick")])
         #expect(try stem("Kick").colour == "#E93D82" && stem("Bass").colour == Colours.plain)
 
@@ -378,7 +378,7 @@ private let pretendSplit: Markery.Document.Splitter = { _, parts, folder, progre
         try await wait { document.splitting != nil }
         #expect(document.stems.map(\.name) == ["Two", "Kick", "Hihat"])
         #expect(document.stems.map(\.isMuted) == [true, false, false])
-        #expect(document.stems.map { $0.type?.id } == [nil, "kick", "hihat"])
+        #expect(document.stems.map { $0.type?.id } == ["main", "kick", "hihat"])
         #expect(abs(document.stems[1].gain - 0.625) < 0.001)
         #expect(!FileManager.default.fileExists(atPath: folder.path))
         let made = try AVAudioFile(forReading: try #require(document.stems[1].url))
@@ -423,6 +423,94 @@ private let pretendSplit: Markery.Document.Splitter = { _, parts, folder, progre
                 #expect(stems.count > 5 && !stems.contains { $0.name == "Guitar" })
                 #expect(stems.map(\.isMuted) == [false] + stems.dropFirst().map { _ in true })
             }
+        }
+    }
+}
+
+@MainActor @Test func anEmptyTrackCanBeMarkedUp() async throws {
+    try await withDocument { document, songs in
+        document.addTrack()
+        document.addTrack()
+        #expect(document.song?[.name] == "Track 2" && document.rows(in: document.lists[0]).count == 2)
+        #expect(document.undoLabel == "Add track" && document.length == 300 && document.stems.isEmpty)
+        try await wait { document.transport.isLoading }
+        // a computer with no output has nothing to play it on
+        if document.transport.device != nil {
+            #expect(document.transport.length == 300 && document.transport.problem == nil)
+            document.transport.seek(to: 100)
+            document.transport.play()
+            #expect(document.transport.isPlaying && document.transport.position >= 100)
+            document.transport.pause()
+        }
+        document.addLane()
+        document.addMarker(at: 299)
+        #expect(document.length == 360, "room for what's in it")
+
+        // and then the audio comes
+        document.offer([songs.appending(path: "Two.wav")], to: document.song)
+        try await wait { document.isScanning }
+        document.performImport()
+        try await wait { document.isImporting || document.transport.isLoading }
+        #expect(document.stems.count == 1 && document.length < 300 && document.markers.count == 1)
+        #expect(document.project.all(.song).count == 2 && document.versions.count == 1)
+    }
+}
+
+@MainActor @Test func aFileIsTrimmedToItsPeak() async throws {
+    try await withDocument { document, songs in
+        let url = songs.appending(path: "Quiet.wav")
+        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 24_000)!
+        buffer.frameLength = 24_000
+        // one side is louder, below the line
+        buffer.floatChannelData![1][23_000] = -0.25
+        try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
+        document.offer([url])
+        try await wait { document.isScanning }
+        document.performImport()
+        try await wait { document.isImporting }
+        document.normalise(document.stems)
+        #expect(!document.canNormalise(document.stems), "one at a time")
+        try await wait { document.isNormalising }
+        let stem = try #require(document.stems.first)
+        #expect(abs(stem.trim - 4) < 0.001 && stem.gain == 1 && document.undoLabel == "Normalise Quiet")
+        document.setTrim([1], of: [stem])
+        #expect(document.stems.first?.clip?[.trim] == nil && document.undoLabel == "Change trim of Quiet")
+
+        document.offer([songs.appending(path: "Two.wav")])
+        try await wait { document.isScanning }
+        document.performImport()
+        try await wait { document.isImporting }
+        document.normalise(document.stems)
+        try await wait { document.isNormalising }
+        #expect(document.error?.hasPrefix("There's nothing to hear in Two") == true)
+    }
+}
+
+@MainActor @Test func aTrackIsNormalisedAsItsImported() async throws {
+    try await withDocument { document, songs in
+        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
+        // the first two are loudest at the same moment, and the mix is of other music
+        for (name, level) in [
+            ("Song/Kick", Float(0.25)), ("Song/Bass", 0.15), ("Mixed/Kick", 0.25), ("Mixed/Main", 0.5),
+        ] {
+            let url = songs.appending(path: "New/\(name).wav")
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 96_000)!
+            buffer.frameLength = 96_000
+            buffer.floatChannelData![0][90_000] = level
+            try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
+        }
+        for (name, wanted) in [("Song", 2.5), ("Mixed", 2)] {
+            document.offer([songs.appending(path: "New/\(name)")])
+            try await wait { document.isScanning }
+            document.plan?.normalises = true
+            if document.plan?.songs.count != 1 { document.plan?.join() }
+            document.performImport(isRemote: true)
+            try await wait { document.isImporting }
+            #expect(document.error == nil && document.stems.count == 2)
+            #expect(document.stems.allSatisfy { abs($0.trim - wanted) < 0.001 }, "\(document.stems.map(\.trim))")
         }
     }
 }

@@ -25,6 +25,8 @@ Measured with `timeline-spike`: 16 waveforms and 2,000 markers, 1600 by 860 poin
 - Keep the old zoom's tiles on screen, stretched, until the new ones are all ready, and draw the next zoom as it comes near. Swapping at once left 5% of tiles blank.
 - Use the same layers again rather than adding and removing them, and give tiles on screen priority over those nearby.
 
+- Several interfaces play as one through a private aggregate device. It's made in about 20 ms, its outputs come in the order the devices were given, and each device keeps its own sample rate, with macOS converting for the ones that aren't the clock's. Two pairs played for 0.7 minutes with nothing dropped, one of them at 44.1 and 48 kHz. A private one is still listed to the app that made it, so `AudioDevice.all` leaves ours out.
+
 ## The app
 
 - `NSWindow` answers `undo:` and `redo:` itself, though no header says so, and it comes before the window's controller and delegate. The menu's Undo never reached the project until `PlayingWindow` took them over. Tests of a menu item send its action from a view, up the responder chain, rather than calling what it ends in.
@@ -42,6 +44,8 @@ Measured with `timeline-spike`: 16 waveforms and 2,000 markers, 1600 by 860 poin
 
 - A `Canvas` in a `TimelineView` isn't drawn again when only what its closure works out has changed: the playhead stood still until it was paused. It's an `NSView` with a display link now.
 - Text that changes in the toolbar, as a SwiftUI view, lays out the toolbar and the window each time. A clock 30 times a second took over a whole core, and 5% as an `NSView` that's always the same size. Measure with `getrusage`, and `sample` to see where it goes.
+
+- A text field that appears in a SwiftUI `List` doesn't get the keyboard if `@FocusState` is set in its `onAppear`: the list keeps it, and as the field has no border it looks as if nothing happened. Set a moment later, it does.
 
 ## Swift
 
@@ -63,11 +67,13 @@ Measured on 23 of Gareth's own Reaper projects, against the tempos and markers i
 
 ## Models for splitting stems
 
+- After the models have finished, making a FLAC of each stem and looking through it takes about 1.5 s for four minutes: 16 s for 11 of them one after another, which looked stuck at 100%. Four at once takes 4.6 s, and it has its own share of the bar.
 Read from their own pages on 29 December 2026. Copies elsewhere are often labelled MIT when the original isn't.
 
 - A FLAC of fewer than 4,608 samples, written with `AVAudioFile`, can't be opened again.
 - With 8-bit weights it's 192 MB for 14 stems, or 96 MB zipped, and each stem is 33 to 43 dB above the difference from 16-bit. Stems a song hasn't got came out at least 51 dB under the song, and real ones no more than 33 dB under, so the line is at 40. Stems peak at up to 1.17, so they're turned down to fit 24-bit FLAC, and their level is turned up to match.
 - MVSEP's 53-stem model runs in Core ML (`../markery-stems`): on an M1 Max with 32 GB the GPU does 10 seconds of song in 0.65 s, and about 0.02 s more for each stem, with a peak of 1 GB. A minute into 14 stems, each piece overlapping half the next, took 13 s. The trunk is 51 MB and each stem 24 MB, in 16-bit, and within -58 dB of the original.
+- Splitting sits at 0% for about 10 seconds as it starts: 1 to 2 s to load the models, then 8.5 s on the first piece while the GPU gets each ready. It's the same each time, so the app says it's getting ready.
 - The same model in PyTorch on the Mac's GPU took 38 GB of memory, swapping, and 38 s for 10 seconds of song. Don't run it like that: Core ML, or the CPU for a few seconds of sound.
 - A click on a view that has no use for the keys doesn't take them from a text field, so `PlayingWindow` does.
 - Demucs: the code is MIT, but its author says the licence of the weights "is not clear" and that they can't grant one. The six-stem one (guitar and piano) is probably non-commercial. The MIT tag on their Hugging Face page has been taken off. Not to be shipped.
@@ -103,10 +109,14 @@ Worked out from Reaper 7.73's own files, and by opening ours in it:
 - `MARKER <id> <time> <name> <is region> <colour> 1 B "" 0 <lane>`: the lane is the tenth word after `MARKER`. A region is two lines, the second with its end and no name. `RULERLANE`'s flag 4 is where new regions go and 8 where new markers go.
 - Marker colours are `0x1RRGGBB` and a track's `PEAKCOL` is `0x1BBGGRR`.
 - A name goes in whichever of `"`, `'` and `` ` `` it doesn't have in it. With all three, Reaper changes the backticks.
+- An item with no source is an empty one, and shows its `<NOTES` lines, each starting with `|`.
 - A Reaper started with its own `-cfgfile` still loads the plugins in `/Library/Application Support/REAPER`, and macOS asks about the ones it doesn't trust.
 
 ## grandMA3, through MAson
 
+- An off cue that's empty leaves the hit before it up, unless its `Release` is on. Then it goes over the off cue's own out fade: neither its in fade nor the hit's fades count.
+- A name loses its `$ & * , . ; ? \ ^ { | } ~`, and ends at a `"`, without saying: cues, sequences and timecodes alike. What's looked for by name has to be written the same way (`GrandMA3.tidy`), or a track with a comma in its name is added again each time it's sent.
+- A macro sends OSC with `SendOSC "Markery" "/markery/play,i,1"`: the line's name works as well as its number, and without a type and value it answers OK and sends nothing. The line needs `SendCommand` on. While grandMA3's own network interface has no link it answers `Failed`, even to 127.0.0.1. MAson's LEARNINGS.md has the rest.
 MAson's own `.claude/LEARNINGS.md` has grandMA3's quirks. What Markery has needed of it:
 
 - 0.5.0 can't add an event to a timecode track with no events yet, or rename a cue. The version after it can, and takes a sequence with its cues (`POST /sequences`), a timecode with its offset and slot (`POST /timecodes`), and a track's events as a list, so a song is about four requests: 200 cues took 0.25 s and 500 events 0.5 s on onPC 2.5.1.1.
@@ -124,9 +134,14 @@ MAson's own `.claude/LEARNINGS.md` has grandMA3's quirks. What Markery has neede
 ## Whisper (whisper.cpp 1.9.6)
 
 - Its usual settings do best. `-mc 0 -sns`, often suggested to stop it repeating itself, lost the last 40 seconds of a song.
+- Given a whole song, it takes a phrase that's repeated for one it has written, then skips ahead or writes a pile of words at one moment. On a clear vocal with a looped hook that lost a third of the singing, and on another more than 80%. In pieces of about 8 seconds, cut at the silences, 85 to 87% of the same two was covered, for 1.4 to 4 times the time. On three more, 37% became 80%, 71% became 93%, and 94% stayed at 93%. A whole mix went from 47 to 73%. Pieces of 20 seconds were no better than the whole, and 4 took twice as long as 8.
 - With `-dtw`, its word times come about 0.17 s after the voice on split vocals, so that's taken off.
 - A letter that isn't in English can be split across two tokens, so what it writes isn't always proper UTF-8 and has to be mended before it's read as JSON.
 - Turbo took 4 to 9 seconds for a minute of song, where Apple's took 1.4.
+
+## The screen off or locked
+
+- `NSAnimationContext` animations don't move on, so an animated scroll stays where it was. Go straight there when the window's `occlusionState` hasn't got `.visible`, which also covers a test's window that's never shown.
 
 ## Mouse events in tests
 
@@ -147,6 +162,7 @@ MAson's own `.claude/LEARNINGS.md` has grandMA3's quirks. What Markery has neede
 
 ## GitHub's compiler
 
+- It's an older Swift than this Mac's Xcode, and refuses a local named after a function that's called where it's worked out (`let words = … words(of:)`). The command line tools' Swift here is the same version (6.3.3), so it can stand in: a crash there is a crash on GitHub. It has no SwiftUI macros, so write `@Entry` out by hand first, in a worktree, then run `DEVELOPER_DIR=/Library/Developer/CommandLineTools scripts/swift build -c release -Xswiftc -external-plugin-path -Xswiftc "$P/lib/swift/host/plugins#$P/bin/swift-plugin-server"`, with `P` Xcode's `Platforms/MacOSX.platform/Developer/usr`.
 - It's slower than this Mac's, and gives up on long expressions that are fine here, one file at a time. To find them all at once, build into a folder of its own with `-Xswiftc -Xfrontend -Xswiftc -warn-long-expression-type-checking=100`, and split up what's slowest.
 
 ## Premiere and After Effects
@@ -161,5 +177,7 @@ Found in 2027 (27.0.1).
 - A new comp in After Effects at 29.97 doesn't count in drop frame until `comp.dropFrame` is set. `timeToCurrentFormat` ignores that setting; `displayStartFrame` shows what's right.
 - After Effects rounds a comp's length down to a whole frame.
 - Premiere's import takes colours and opacity keyframes for a still, and neither for a colour matte (`generatoritem`). Clips with the same file share one item, and its markers, unless each has its own `masterclipid` and file id. Keyframes come in linear, however they're written.
+- A new text layer in After Effects has the look that was used last, so a script sets its size and colour. `keyValue` gives a text key with its look, so changing `text` and setting it again keeps how somebody styled it.
+- Premiere imports an `.srt` with `importFiles`, as captions. Its sequence XML has no way to hold any.
 - After Effects keeps what `MarkerValue.setParameters` is given, and a layer's or comp's `comment`, so a script can tell what it made before.
 - `setTemporalEaseAtKey` turns a key to Bézier, so set how it interpolates after that.

@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # the release runs them too
+  workflow_call:
 permissions:
   contents: read
 # a newer push makes the last one's checks pointless, and Mac runners are dear

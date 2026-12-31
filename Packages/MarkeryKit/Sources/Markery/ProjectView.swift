@@ -40,7 +40,9 @@ struct ProjectView: View {
             switch $0 {
             case .reaper: ReaperSheet(document: document)
             case .grandMA3: GrandMA3Sheet(document: document)
+            case .grandMA3Macros: GrandMA3MacrosSheet(document: document)
             case .fromGrandMA3: FromGrandMA3Sheet(document: document)
+            case .project: if let other = document.other { ProjectImportSheet(document: document, other: other) }
             case .cues: CueSheet(document: document)
             case .premiere: EditSheet(document: document, editor: .premiere) { export(.premiere, $0) }
             case .afterEffects: EditSheet(document: document, editor: .afterEffects) { export(.afterEffects, $0) }
@@ -61,14 +63,15 @@ struct ProjectView: View {
             SongView(document: document, song: song)
         } else if document.project.all(.song).isEmpty {
             ContentUnavailableView {
-                Label("Drop Songs or Stems Here", systemImage: "waveform.badge.plus")
+                Label("Drop Tracks or Stems Here", systemImage: "waveform.badge.plus")
             } description: {
-                Text("A folder of stems is one song.")
+                Text("A folder of stems is one track.")
             } actions: {
                 Button("Choose Files…", action: chooseFiles).disabled(!document.canEdit)
+                Button("New Track") { document.addTrack() }.disabled(!document.canEdit)
             }
         } else {
-            ContentUnavailableView("No Song Chosen", systemImage: "music.note")
+            ContentUnavailableView("No Track Chosen", systemImage: "music.note")
         }
     }
 
@@ -82,8 +85,9 @@ struct ProjectView: View {
         if let problem = document.transport.problem { Notice(text: problem) }
         if let problem = TimecodeOut.shared.problem { Notice(text: problem) }
         if let problem = TimecodeOut.shared.cueProblem { Notice(text: problem) }
-        if let output = TimecodeOut.shared.ltcOutput, let device = document.transport.device, output >= device.outputs {
-            Notice(text: "\(device.name) has no output \(output + 1), so there's no LTC.")
+        if let problem = document.transport.ltcProblem { Notice(text: problem) }
+        ForEach(document.transport.lost, id: \.stem) { lost in
+            Notice(text: "\(lost.stem) goes to \(lost.device), which isn't connected or hasn't got those outputs.")
         }
     }
 
@@ -107,8 +111,8 @@ struct ProjectView: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         let transport = document.transport
         ToolbarItem(placement: .navigation) {
-            Toggle("Songs", systemImage: Panel.songs.icon, isOn: shows(.songs)).help(
-                "The songs and lists", as: #selector(ProjectWindow.toggleSongs(_:)))
+            Toggle("Tracks", systemImage: Panel.songs.icon, isOn: shows(.songs)).help(
+                "The tracks and lists", as: #selector(ProjectWindow.toggleSongs(_:)))
         }
         ToolbarItemGroup(placement: .principal) {
             Button("Go to Start", systemImage: "backward.end.fill") { transport.seek(to: 0) }.help(
@@ -145,11 +149,14 @@ struct ProjectView: View {
                     TimecodePanel(document: document, out: .shared)
                 }
         }
+        ToolbarItem(placement: .primaryAction) { MainLevel() }
         ToolbarItem(placement: .primaryAction) {
             Button(transport.device?.name ?? transport.chosen ?? "Output", systemImage: "hifispeaker.fill") {
                 showsOutputs.toggle()
             }
-            .popover(isPresented: $showsOutputs, arrowEdge: .bottom) { OutputPanel(transport: transport) }
+            .popover(isPresented: $showsOutputs, arrowEdge: .bottom) {
+                OutputPanel(transport: transport, types: document.stemTypes)
+            }
             .help("Where the sound goes, with its delay and EQ")
         }
         ToolbarItem(placement: .primaryAction) {
@@ -177,11 +184,11 @@ struct ProjectView: View {
             Toggle("Markers", systemImage: "list.bullet", isOn: shows(.markers)).help(
                 "All the markers and sections", as: #selector(ProjectWindow.toggleMarkers(_:)))
             Toggle("Notes", systemImage: "note.text", isOn: shows(.notes)).help(
-                "This song's notes", as: #selector(ProjectWindow.toggleNotes(_:)))
+                "This track's notes", as: #selector(ProjectWindow.toggleNotes(_:)))
             Toggle("Lyrics", systemImage: Panel.lyrics.icon, isOn: shows(.lyrics)).help(
-                "This song's lyrics", as: #selector(ProjectWindow.toggleLyrics(_:)))
+                "This track's lyrics", as: #selector(ProjectWindow.toggleLyrics(_:)))
             Toggle("Stem Details", systemImage: "slider.horizontal.3", isOn: shows(.stem))
-                .help("Type, colour and file of the stems you've chosen", as: #selector(ProjectWindow.toggleStem(_:)))
+                .help("Colour, level and file of the stems you've chosen", as: #selector(ProjectWindow.toggleStem(_:)))
             Menu {
                 ForEach([Panel.video, .versions, .history], id: \.self) { panel in
                     Toggle(panel.name, systemImage: panel.icon, isOn: shows(panel))
@@ -210,7 +217,7 @@ struct ProjectView: View {
                     .help(document.isLiningUp ? "Lining up the recordings" : "Looking through the files")
             } else {
                 Button("Import", systemImage: "plus", action: chooseFiles).help(
-                    "Add songs or stems", as: #selector(ProjectWindow.importFiles(_:))
+                    "Add tracks or stems", as: #selector(ProjectWindow.importFiles(_:))
                 )
                 .disabled(!document.canEdit)
             }

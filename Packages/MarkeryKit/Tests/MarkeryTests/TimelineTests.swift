@@ -196,12 +196,21 @@ import Testing
         #expect(names() == ["Cues", "Lane 2"])
 
         document.selection = ids[1]
-        #expect(names() == ["Cues", "Lane 2"], "a song with no markers has them all, ready to use")
+        #expect(names().isEmpty && document.lanes.count == 2, "nothing in them yet")
+        document.addMarker(at: 0.1)
+        #expect(names() == ["Lane 2"], "the lane that was chosen, not a new one")
+        document.removeMarkers()
+        #expect(document.markers.isEmpty && names() == ["Lane 2"], "it doesn't go as its last marker does")
         document.addMarker(at: 0.1, in: document.lanes[0].id)
-        #expect(names() == ["Cues", "Lane 2"], "none goes while it's being worked on")
         document.selection = ids[0]
         document.selection = ids[1]
-        #expect(names() == ["Cues"] && document.lanes.count == 2)
+        #expect(names() == ["Cues"] && document.chosenLane == document.lanes[0].id)
+        let was = document.showsEmptyLanes
+        defer { document.showsEmptyLanes = was }
+        document.showsEmptyLanes = true
+        #expect(names() == ["Cues", "Lane 2"])
+        document.showsEmptyLanes = false
+        #expect(names() == ["Cues"])
         document.show(document.lanes[1])
         #expect(names() == ["Cues", "Lane 2"])
         document.selection = ids[0]

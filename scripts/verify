@@ -5,7 +5,12 @@ cd "$(dirname "$0")/.." || exit 1
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
 
-lint() { xcrun swift-format lint --strict --recursive --configuration .swift-format Packages/MarkeryKit; }
+lint() {
+    xcrun swift-format lint --strict --recursive --configuration .swift-format Packages/MarkeryKit || return 1
+    # GitHub's Swift crashes on these (.claude/LEARNINGS.md)
+    ! grep -rnE '(Binding\(.*|^ *)set: [A-Za-z_.]+\)' --include='*.swift' Packages/MarkeryKit/Sources |
+        sed 's/$/  error: give the Binding a closure, set: { name($0) }/' | grep .
+}
 tests() { scripts/swift test; }
 address() { scripts/swift test -c release -Xswiftc -enable-testing --scratch-path .build-address --sanitize address; }
 threads() { scripts/swift test -c release -Xswiftc -enable-testing --scratch-path .build-thread --sanitize thread; }

@@ -50,3 +50,30 @@ import Testing
         #expect(NSImage(systemSymbolName: icon, accessibilityDescription: nil) != nil, "\(icon)")
     }
 }
+
+@MainActor @Test func aNewSongShowsNoEmptyLanes() async throws {
+    try await withDocument { document, songs in
+        document.offer([songs.appending(path: "One")])
+        try await wait { document.isScanning }
+        document.performImport()
+        try await wait { document.isImporting }
+        let types = ["kick", "snare"].map { id in StemType.all.first { $0.id == id }! }
+        let made = types.compactMap { document.addLane(following: $0) }
+        let own = try #require(document.addLane())
+        #expect(document.hiddenLanes.isEmpty, "made here")
+
+        // another track has none of them until they're used or asked for
+        document.offer([songs.appending(path: "Two.wav")])
+        try await wait { document.isScanning }
+        #expect(document.plan?.songs[0].stems.map(\.stemType) == ["main"])
+        document.performImport()
+        try await wait { document.isImporting }
+        #expect(document.stems.map(\.name) == ["Two"] && document.hiddenLanes == Set(made + [own]))
+        document.show(try #require(document.lanes.first { $0.id == own }))
+        #expect(document.hiddenLanes == Set(made) && document.chosenLane == own)
+
+        document.toggle(.solo, of: document.stems, as: "Two", "Solo", "Unsolo")
+        document.unsolo()
+        #expect(!document.stems.contains(where: \.isSolo) && document.undoLabel == "Unsolo Two")
+    }
+}

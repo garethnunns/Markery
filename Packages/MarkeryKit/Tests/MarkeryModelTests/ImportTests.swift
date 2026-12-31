@@ -48,7 +48,7 @@ func stemTypesFromNames(name: String, type: String?) {
         })
     #expect(plan.songs.map(\.name) == ["Paper Lanterns"])
     #expect(plan.songs[0].stems.map(\.name) == ["Bass", "Kick", "Lead Vox", "LTC", "Mix"])
-    #expect(plan.songs[0].stems.map(\.stemType) == ["bass", "kick", "vocals", "timecode", nil])
+    #expect(plan.songs[0].stems.map(\.stemType) == ["bass", "kick", "vocals", "timecode", "main"])
 }
 
 @Test func aFolderOfSongsIsASongEach() {
@@ -82,13 +82,13 @@ func stemTypesFromNames(name: String, type: String?) {
     #expect(show.project.all(.song).isEmpty && show.undoLabel == "Add list")
 
     let edit = try #require(try show.perform(plan, into: list.id))
-    #expect(edit.label == "Import 3 songs")
+    #expect(edit.label == "Import 3 tracks")
     let songs = show.project.all(.item, of: .list, list.id).sorted(by: .order).map { show.project[$0[.song]!]! }
     #expect(songs.map { $0[.name] } == ["One", "Show", "Two"])
     let tracks = show.project.all(.track, of: .song, songs[0].id).sorted(by: .order)
     #expect(tracks.map { $0[.name] } == ["Kick", "TC"])
-    #expect(tracks.map { $0[.muted] } == [nil, true])
-    #expect(show.project.all(.stemType).sorted(by: .order).map { $0[.name] } == ["Kick", "TC"])
+    #expect(tracks.map { $0[.muted] } == [nil, nil])
+    #expect(show.project.all(.stemType).sorted(by: .order).map { $0[.name] } == ["Main", "Kick", "TC"])
     let clip = try #require(show.project.all(.clip, of: .track, tracks[0].id).first)
     #expect(clip[.version] == songs[0][.version])
     let kick = try #require(show.project[clip[.media]!])
@@ -115,6 +115,41 @@ func stemTypesFromNames(name: String, type: String?) {
     #expect(show.project.all(.song).count == 3)
 }
 
+@Test func startsAreFilledIn() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "markery-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let files = try ["One", "Two", "Three"].map { name in
+        let url = folder.appending(path: "\(name).wav")
+        try Data(name.utf8).write(to: url)
+        let hour = Timecode("01:00:00:10", rate: .fps30)!.time
+        return MediaFile(
+            url: url, isVideo: false, length: Ticks(seconds: 5), sampleRate: 48_000, channels: 1,
+            start: name == "One" ? .init(time: hour, rate: .fps30, source: .ltc) : nil)
+    }
+    let show = try ProjectFile.create(
+        at: folder.appending(path: "Show.markery"), name: "Show", person: "ann",
+        memory: folder.appending(path: "memory"))
+    var plan = ImportPlan(files: files)
+    plan.fillStarts(in: show.project)
+    #expect(plan.songs.map(\.name) == ["One", "Three", "Two"] && plan.songs.map(\.start) == ["01:00:00:10", "", ""])
+    #expect(plan.timecode("01:00") == nil)
+    plan.songs[1].start = " 03:00:00:29 "
+    try show.perform(plan)
+    let starts = show.project.all(.song).sorted(by: .name).map { $0[.startTimecode] }
+    #expect(starts == ["01:00:00:10", "03:00:00:29", nil])
+    #expect(show.project.all(.project).first?[.frameRate] == .fps30)
+    #expect(Set(show.project.all(.track).map { $0[.stemType] }) == ["main"])
+
+    // a stem for a song that has a mix isn't another, and its start stays
+    var more = ImportPlan(files: [files[2]])
+    more.songs[0].existing = show.project.all(.song).first { $0[.name] == "One" }?.id
+    more.songs[0].stems[0].name = "Strings"
+    more.songs[0].match(in: show.project)
+    more.fillStarts(in: show.project)
+    #expect(more.songs[0].start == "01:00:00:10")
+}
+
 @Test func aPlanCanBeJoinedAndSplit() {
     var plan = ImportPlan(files: ["Lanterns Kick", "Lanterns Strings", "Lanterns Mix"].map { file("/Show/\($0).wav") })
     #expect(plan.songs.count == 3)
@@ -122,7 +157,7 @@ func stemTypesFromNames(name: String, type: String?) {
     plan.join()
     #expect(plan.songs.map(\.name) == ["Lanterns Kick"])
     #expect(plan.songs[0].stems.map(\.name) == ["Kick", "Mix", "Strings"])
-    #expect(plan.songs[0].stems.map(\.stemType) == ["kick", nil, nil])
+    #expect(plan.songs[0].stems.map(\.stemType) == ["kick", "main", nil])
     #expect(plan.songs[0].stems.map(\.copies) == [false, true, true])
     plan.split(plan.songs[0].id)
     #expect(plan.songs.map(\.name) == ["Lanterns Kick", "Lanterns Mix", "Lanterns Strings"])

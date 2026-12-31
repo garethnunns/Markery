@@ -26,7 +26,7 @@ extension Document {
                 message(section.item[.sends], shared)?.ready(number: section.number, name: section.name)
                     .map { TimedCue(seconds: section.time.seconds, message: $0) }
             }
-            + markers.compactMap { marker in
+            + played.compactMap { marker in
                 message(marker.item[.sends], lanes[marker.lane]?.item[.sends])?
                     .ready(number: marker.item[.number], name: marker.name)
                     .map { TimedCue(seconds: marker.time.seconds, length: marker.length, message: $0) }
@@ -112,7 +112,7 @@ struct CueEditor: View {
                 if let test {
                     Spacer(minLength: 0)
                     Button("Send Now", action: test.send).controlSize(.small).disabled(!test.canSend)
-                        .help("Try it, as the first one in this song")
+                        .help("Try it, as the first one in this track")
                 }
             }
             .labelsHidden().textFieldStyle(.roundedBorder).multilineTextAlignment(.leading)
@@ -192,7 +192,7 @@ struct CueSheet: View {
                         }
                     }
                 } header: {
-                    Text("What's sent, in all songs")
+                    Text("What's sent, in all tracks")
                 } footer: {
                     Text(
                         "Sent as the playhead reaches each one. {number} is its cue number, and {name} its name. Edit a marker or section to have it send something else."

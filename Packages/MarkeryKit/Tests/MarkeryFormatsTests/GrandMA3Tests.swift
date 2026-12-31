@@ -26,6 +26,73 @@ import Testing
     #expect(tracks[2].newCues == [.init(number: 1, name: "Kick")])
 }
 
+/// Two hits, going round, with a gap after the first.
+private func stacked() -> SongSheet {
+    var sheet = SongSheet(name: "Song")
+    sheet.length = Ticks(seconds: 20)
+    func hit(_ name: String, _ time: Double, _ length: Double, fade: Double = 0.2) -> SongSheet.Marker {
+        var hit = SongSheet.Marker(name: name, time: Ticks(seconds: time), length: Ticks(seconds: length))
+        hit.fades.fadeOut = Ticks(seconds: fade)
+        return hit
+    }
+    var lane = SongSheet.Lane(
+        name: "Bass",
+        markers: [
+            hit("", 1, 0.5), hit("High", 2, 1), hit("", 3, 0.5, fade: 0.21), hit("High", 4, 0.5),
+        ])
+    lane.isStack = true
+    sheet.lanes = [lane]
+    return sheet
+}
+
+@Test func stacksAreHitsAndOffs() throws {
+    let track = try #require(GrandMA3.tracks(stacked(), sections: false, styles: ["Bass": .stack]).first)
+    #expect(track.sequence == "Song Bass")
+    #expect(track.newCues.map(\.number) == [1, 1.5, 2, 2.5])
+    #expect(track.newCues.map(\.name) == ["Bass", "Off", "High", "Off"])
+    #expect(track.newCues.allSatisfy { $0.releases == true })
+    // released over the off cue's own out fade
+    #expect(track.newCues[1].outFade == 0.2 && track.newCues[1].inFade == nil)
+    // the second lasts until the third, which takes over
+    #expect(track.events.map(\.cue) == [1, 1.5, 2, 1, 1.5, 2, 2.5])
+    #expect(track.events.map(\.time) == [1, 1.5, 2, 3, 3.5, 4, 4.5])
+
+    var one = stacked()
+    one.lanes[0].markers.removeAll { !$0.name.isEmpty }
+    let kick = try #require(GrandMA3.tracks(one, sections: false, styles: ["Bass": .stack]).first)
+    #expect(kick.newCues.map(\.releases) == [nil, true])
+
+    // numbers of their own, close together
+    var numbered = stacked()
+    numbered.lanes[0].markers[0].number = "7"
+    numbered.lanes[0].markers[1].number = "7.2"
+    let own = try #require(GrandMA3.tracks(numbered, sections: false, styles: ["Bass": .stack]).first)
+    #expect(own.newCues.map(\.number).prefix(4) == [7, 7.1, 7.2, 7.7])
+    #expect(Set(own.newCues.map(\.number)).count == own.newCues.count)
+}
+
+@Test func lyricsHaveASequence() {
+    var sheet = sample()
+    sheet.lyrics = sung
+    #expect(GrandMA3.tracks(sheet, sections: false, styles: [:]).isEmpty, "only if they're wanted")
+    let track = GrandMA3.tracks(sheet, sections: false, lyrics: true, styles: [:])[0]
+    #expect(track.sequence == "Paper Lanterns Lyrics" && track.events.map(\.time) == [12, 15, 16.5])
+    #expect(track.newCues.map(\.name) == ["Paper 'lanterns' rising", "> oh oh", "Café high"])
+    #expect(track.newCues.map(\.number) == [1, 2, 3])
+    sheet.lanes[0].name = "Lyrics"
+    let both = GrandMA3.tracks(sheet, sections: false, lyrics: true, styles: ["Lyrics": .cues])
+    #expect(both.map(\.sequence) == ["Paper Lanterns Lyrics", "Paper Lanterns Lyrics Sung"])
+}
+
+@Test func namesAreAsGrandMA3KeepsThem() {
+    #expect(GrandMA3.tidy("Me, You & \"us\"?\n(Live)") == "Me You  'us' (Live)" && GrandMA3.tidy(" ... ") == "")
+    let lane = SongSheet.Lane(
+        name: "Q", markers: [.init(name: "?!", time: Ticks(0)), .init(name: "...", time: Ticks(9))])
+    var sheet = SongSheet(name: "One")
+    sheet.lanes = [lane]
+    #expect(GrandMA3.tracks(sheet, sections: false, styles: ["Q": .cues])[0].newCues.map(\.name) == ["!", "Cue 2"])
+}
+
 @Test func cuesHaveFades() {
     var sheet = sample()
     sheet.sections[1].fadeIn = Ticks(seconds: 2)
@@ -115,7 +182,8 @@ import Testing
 @Test(.enabled(if: ProcessInfo.processInfo.environment["MASON"] != nil)) func aSongGoesToGrandMA3() async throws {
     let address = ProcessInfo.processInfo.environment["MASON"]!
     let desk = try GrandMA3(address: address)
-    let mark = "Markery test \(Int(Date().timeIntervalSince1970))"
+    let mark = "Markery, test \(Int(Date().timeIntervalSince1970))"
+    let kept = GrandMA3.tidy(mark)
     var sheet = sample()
     sheet.name = mark
     sheet.lanes[0].fades = Fades(fadeIn: Ticks(seconds: 0.5), fadeOut: Ticks(seconds: 1.5))
@@ -123,6 +191,7 @@ import Testing
     sheet.lanes.append(
         .init(name: hits, markers: (0..<1_200).map { .init(name: "", time: Ticks(seconds: Double($0) * 0.05)) }))
     let styles: [String: GrandMA3.Style] = ["Lighting": .cues, hits: .hits]
+    sheet.lyrics = sung
 
     func call(_ method: String, _ path: String) async throws -> [String: Any] {
         var request = URLRequest(
@@ -132,7 +201,7 @@ import Testing
         return try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
     }
 
-    let first = try await desk.plan(sheet, sections: true, styles: styles, slot: 1)
+    let first = try await desk.plan(sheet, sections: true, lyrics: true, styles: styles, slot: 1)
     #expect(first.number == nil && first.tracks.allSatisfy { $0.number == nil && $0.key == nil })
     let clock = ContinuousClock()
     print("sent in \(try await clock.measure { try await desk.send(first) })")
@@ -141,24 +210,24 @@ import Testing
     sheet.lanes[0].markers[0].name = "Blackout"
     sheet.lanes[0].markers[2].number = "4"
     sheet.lanes[0].markers[1].fades.fadeIn = Ticks(seconds: 2)
-    let second = try await desk.plan(sheet, sections: true, styles: styles, slot: 1)
+    let second = try await desk.plan(sheet, sections: true, lyrics: true, styles: styles, slot: 1)
     let number = try #require(second.number)
     let sequences = second.tracks.compactMap(\.number)
     print("timecode \(number), sequences \(sequences)")
-    #expect(second.oldEvents == 1_205 && sequences.count == 3 && second.tracks.allSatisfy { $0.key != nil })
+    #expect(second.oldEvents == 1_208 && sequences.count == 4 && second.tracks.allSatisfy { $0.key != nil })
     #expect(second.tracks[1].changed.map(\.number) == [1, 2] && second.tracks[1].changed.map(\.inFade) == [0.5, 2])
     #expect(second.tracks[1].newCues.map(\.number) == [4])
     print("sent again in \(try await clock.measure { try await desk.send(second) })")
 
     let timecode = try await call("GET", "timecodes/\(number)")
-    #expect(timecode["offsetSeconds"] as? Double == 3_600 && timecode["name"] as? String == mark)
+    #expect(timecode["offsetSeconds"] as? Double == 3_600 && timecode["name"] as? String == kept)
     let events =
         try await call("GET", "timecodes/\(number)/tracks/\(second.tracks[1].key!)/events")["events"]
         as? [[String: Any]]
     #expect(events?.compactMap { $0["timeSeconds"] as? Double }.map { ($0 * 100).rounded() } == [50, 300, 1_100])
     #expect(events?.compactMap { ($0["cue"] as? [String: Any])?["name"] as? String }.first == "Blackout")
-    let third = try await desk.plan(sheet, sections: true, styles: styles, slot: 1)
-    #expect(third.oldEvents == 1_205 && third.tracks.allSatisfy { $0.newCues.isEmpty && $0.changed.isEmpty })
+    let third = try await desk.plan(sheet, sections: true, lyrics: true, styles: styles, slot: 1)
+    #expect(third.oldEvents == 1_208 && third.tracks.allSatisfy { $0.newCues.isEmpty && $0.changed.isEmpty })
     let cues = try await call("GET", "sequences/\(second.tracks[1].number!)")["cues"] as? [[String: Any]]
     #expect(cues?.compactMap { $0["inFade"] as? Double }.prefix(2) == [0.5, 2])
     #expect(cues?.compactMap { $0["outFade"] as? Double }.prefix(2) == [1.5, 1.5])
@@ -167,20 +236,140 @@ import Testing
     #expect(markers?.compactMap { $0["durationSeconds"] as? Double } == [11, 49])
 
     // and back again
-    #expect(try await desk.timecodes().contains { $0.no == number && $0.name == mark })
+    #expect(try await desk.timecodes().contains { $0.no == number && $0.name == kept })
     let back = try await desk.read(number)
     #expect(back.start?.seconds == 3_600 && back.sections.map(\.name) == ["Intro", "Verse 1"])
     #expect(back.lanes.map(\.name) == ["Lighting", "Kick"] && back.lanes[1].markers.count == 1_200)
     #expect(back.lanes[0].markers.map(\.name).first == "Blackout")
+    #expect(back.lyrics.map(\.text) == ["Paper 'lanterns' rising", "> oh oh", "Café high"])
+    #expect(back.lyrics.map(\.time.seconds) == [12, 15, 16.5])
     #expect(back.lanes[0].markers.map(\.fades.fadeIn?.seconds) == [0.5, 2, 0.5])
 
     for path in ["Timecodes/\(number)"] + sequences.sorted(by: >).map({ "Sequences/\($0)" }) {
         let there = try await call("GET", "show/DataPools/1/\(path)")
-        guard (there["name"] as? String)?.hasPrefix(mark) == true else {
+        guard (there["name"] as? String)?.hasPrefix(kept) == true else {
             Issue.record("\(path) isn't what this made")
             continue
         }
         _ = try await call("DELETE", "show/DataPools/1/\(path)")
     }
-    #expect(try await desk.plan(sheet, sections: true, styles: styles, slot: 1).number == nil)
+    #expect(try await desk.plan(sheet, sections: true, lyrics: true, styles: styles, slot: 1).number == nil)
+}
+
+private let some = ["play", "pause", "track/next"].map {
+    GrandMA3.Macro(name: "Markery \($0)", address: "/markery/\($0)")
+}
+private func existing(_ macro: GrandMA3.Macro) -> GrandMA3.Existing {
+    .init(name: macro.name, commands: [macro.command])
+}
+
+@Test func macrosGoWhereTheresRoom() {
+    let other = GrandMA3.Existing(name: "House lights", commands: ["Go+ Sequence 1"])
+    #expect(some[0].command == "SendOSC \"Markery\" \"/markery/play,i,1\"")
+    #expect(GrandMA3.plan(some, from: nil, there: [:]).new == [1: some[0], 2: some[1], 3: some[2]])
+    // the gap at 2 and 3 is too small
+    #expect(GrandMA3.plan(some, from: nil, there: [1: other, 4: other]).start == 5)
+
+    let blocked = GrandMA3.plan(some, from: 3, there: [1: other, 4: other])
+    #expect(blocked.taken == [4: "House lights"] && !blocked.isDone, "nobody's macro is replaced")
+}
+
+@Test func macrosAreAddedOnce() {
+    var there = Dictionary(uniqueKeysWithValues: some.enumerated().map { ($0 + 20, existing($1)) })
+    #expect(GrandMA3.plan(some, from: nil, there: there).isDone && GrandMA3.plan(some, from: 20, there: there).isDone)
+    #expect(GrandMA3.plan(some, from: nil, there: there).start == 20)
+
+    // renamed at the console is fine, and one that's gone comes back
+    there[20]?.name = "GO"
+    there[21] = nil
+    let again = GrandMA3.plan(some, from: nil, there: there)
+    #expect(again.start == 20 && again.new == [21: some[1]] && again.old.isEmpty && again.taken.isEmpty)
+
+    // moved along one, two do something else now
+    let moved = GrandMA3.plan(some, from: 22, there: there)
+    #expect(moved.old == [22: some[0]] && moved.new == [23: some[1], 24: some[2]] && moved.taken.isEmpty)
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["MASON"] != nil)) func aStackGoesToGrandMA3() async throws {
+    let desk = try GrandMA3(address: ProcessInfo.processInfo.environment["MASON"]!)
+    var sheet = stacked()
+    sheet.name = "Markery test stack \(Int(Date().timeIntervalSince1970))"
+    let styles: [String: GrandMA3.Style] = ["Bass": .stack]
+    var failure: (any Error)?
+    do {
+        try await desk.send(desk.plan(sheet, sections: false, styles: styles, slot: 1))
+        let again = try await desk.plan(sheet, sections: false, styles: styles, slot: 1)
+        #expect(again.tracks[0].newCues.isEmpty && again.tracks[0].changed.isEmpty, "nothing has changed")
+        let back = try await desk.read(try #require(again.number))
+        #expect(back.lanes.map(\.name) == ["Bass"] && back.lanes[0].isStack)
+        #expect(back.lanes[0].markers.map(\.name) == ["", "High", "", "High"])
+        // the second was cut off by the third
+        #expect(back.lanes[0].markers.map(\.length?.seconds) == [0.5, nil, 0.5, 0.5])
+    } catch { failure = error }
+    let left = try? await desk.plan(sheet, sections: false, styles: styles, slot: 1)
+    for path in [left?.number.map { "Timecodes/\($0)" }, left?.tracks.first?.number.map { "Sequences/\($0)" }] {
+        guard let path else { continue }
+        let _: GrandMA3.Ignored = try await desk.send(
+            "DELETE", "show/DataPools/1/\(path)", GrandMA3.Nothing?.none)
+    }
+    if let failure { throw failure }
+}
+
+@Test func ownAddressIsOnTheWay() {
+    #expect(GrandMA3.ownAddress(towards: "127.0.0.1:8089") == "127.0.0.1")
+}
+
+/// Adds macros and a line, runs one, hears it, and takes them away again.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["MASON"] != nil)) func macrosGoToGrandMA3() async throws {
+    let desk = try GrandMA3(address: ProcessInfo.processInfo.environment["MASON"]!)
+    struct Lines: Decodable {
+        struct Line: Decodable {
+            var no: Int
+            var name: String?
+        }
+        var lines: [Line]
+    }
+    let before: Lines = try await desk.get("inout/osc")
+    try #require(!before.lines.contains { $0.name == "Markery" }, "there's a real one here")
+
+    let to = GrandMA3.Destination(host: "127.0.0.1", port: 18_643)
+    let plan = try await desk.plan(some, from: 9_200, to: to)
+    #expect(plan.new.count == 3 && plan.line == .add && plan.taken.isEmpty)
+    let ear = socket(AF_INET, SOCK_DGRAM, 0)
+    defer { close(ear) }
+    var own = sockaddr_in()
+    (own.sin_family, own.sin_port) = (sa_family_t(AF_INET), in_port_t(18_643).bigEndian)
+    var wait = timeval(tv_sec: 3, tv_usec: 0)
+    setsockopt(ear, SOL_SOCKET, SO_RCVTIMEO, &wait, socklen_t(MemoryLayout<timeval>.size))
+    let isBound = withUnsafePointer(to: &own) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+            bind(ear, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0
+        }
+    }
+    #expect(isBound)
+
+    var failure: (any Error)?
+    do {
+        try await desk.send(plan)
+        #expect(try await desk.plan(some, from: nil, to: to).isDone, "and again does nothing")
+        let _: GrandMA3.Ignored = try await desk.send("POST", "macros/9202/go", GrandMA3.Nothing?.none)
+        var bytes = [UInt8](repeating: 0, count: 200)
+        let count = recv(ear, &bytes, bytes.count, 0)
+        #expect(
+            count > 0 && String(decoding: bytes.prefix(max(0, count)), as: UTF8.self).hasPrefix("/markery/track/next"))
+        // a change of port, and one that does something else
+        let moved = try await desk.plan(some, from: 9_201, to: .init(host: "127.0.0.1", port: 18_644))
+        #expect(moved.old.count == 2 && moved.new.count == 1)
+        try await desk.send(moved)
+        #expect(try await desk.plan(some, from: 9_201, to: moved.destination).isDone)
+    } catch { failure = error }
+    for no in 9_200...9_203 {
+        let _: GrandMA3.Ignored? = try? await desk.send(
+            "DELETE", "show/DataPools/1/Macros/\(no)", GrandMA3.Nothing?.none)
+    }
+    let after: Lines = try await desk.get("inout/osc")
+    for line in after.lines where line.name == "Markery" {
+        let _: GrandMA3.Ignored = try await desk.send("DELETE", "inout/osc/\(line.no)", GrandMA3.Nothing?.none)
+    }
+    if let failure { throw failure }
 }

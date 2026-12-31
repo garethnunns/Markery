@@ -52,9 +52,13 @@ extension GrandMA3 {
             var number: Double?
             var inFade: Double?
             var outFade: Double?
+            var name: String?
+            var release: Bool?
         }
         var cues: [Cue]?
     }
+
+    private static let longestLine = Ticks(seconds: 5)
 
     public func timecodes() async throws -> [Listed] {
         struct All: Decodable { var timecodes: [ReadTimecode] }
@@ -104,6 +108,9 @@ extension GrandMA3 {
         let fade = { (seconds: Double?) in seconds.flatMap { $0 > 0 ? Ticks(seconds: $0) : nil } }
         var marked: [SongSheet.Section] = []
         var others = 0
+        // what `tracks` calls theirs, and if there's a lane called that too
+        let names = [" Sung", ""].map { lyricsSequence(of: name) + $0 }
+        let sung = names.first { name in timecode.tracks?.contains { $0.target?.name == name } == true }
         for track in timecode.tracks ?? [] {
             guard let all = events[track.key]?.events.filter({ $0.timeSeconds != nil }), !all.isEmpty else { continue }
             let sorted = all.sorted { $0.timeSeconds! < $1.timeSeconds! }
@@ -119,13 +126,17 @@ extension GrandMA3 {
                 continue
             }
             let cues = sequences[no]?.cues ?? []
-            let isHit = cues.count(where: { ($0.number ?? 0) > 0 }) == 1
+            let isLyrics = target.name == sung
+            // those that only turn off what's before them, as `stack` makes
+            let offs = Set(cues.dropFirst().filter { $0.release == true && $0.name == "Off" }.compactMap(\.number))
+            let isHit = !isLyrics && cues.count(where: { ($0.number ?? 0) > 0 }) - offs.count == 1
             var lane = SongSheet.Lane(name: target.name ?? track.name ?? "Sequence \(no)")
+            lane.isStack = !offs.isEmpty
             var markers: [SongSheet.Marker] = []
             for event in sorted {
                 let time = Ticks(seconds: event.timeSeconds!)
                 // the end of what's on, rather than something of its own
-                if event.token == "Off" {
+                if event.token == "Off" || event.cue?.number.map(offs.contains) == true {
                     if let last = markers.indices.last, markers[last].length == nil {
                         markers[last].length = time - markers[last].time
                     }
@@ -144,6 +155,11 @@ extension GrandMA3 {
                 markers.append(marker)
             }
             guard !markers.isEmpty else { continue }
+            if lane.isStack {
+                // its name, if nobody gave it one
+                let own = " " + tidy(lane.name)
+                for place in markers.indices where own.hasSuffix(" " + markers[place].name) { markers[place].name = "" }
+            }
             if isHit, let cue = cues.first(where: { ($0.number ?? 0) > 0 }) {
                 lane.fades = Fades(fadeIn: fade(cue.inFade), fadeOut: fade(cue.outFade))
             }
@@ -157,6 +173,14 @@ extension GrandMA3 {
                     }
                 continue
             }
+            // which only say when they start
+            if isLyrics {
+                let ends = markers.dropFirst().map(\.time) + [markers.last!.time + longestLine]
+                sheet.lyrics = zip(markers, ends).map {
+                    .init($0.name, time: $0.time, end: min($1, $0.time + ($0.length ?? longestLine)))
+                }
+                continue
+            }
             // as Markery names one it sends
             if lane.name.lowercased().hasPrefix(name.lowercased() + " ") {
                 lane.name = String(lane.name.dropFirst(name.count + 1))
@@ -168,8 +192,8 @@ extension GrandMA3 {
         if others > 0 {
             sheet.notices.append(
                 others == 1
-                    ? "A track that doesn't fire a sequence was left out."
-                    : "\(others) tracks that don't fire a sequence were left out.")
+                    ? "A timecode track that doesn't fire a sequence was left out."
+                    : "\(others) timecode tracks that don't fire a sequence were left out.")
         }
         return sheet
     }

@@ -76,7 +76,11 @@ extension Project {
             $0[.track].flatMap { self[$0] }?.isRemoved == false && $0[.media].flatMap { self[$0] } != nil
         }.sorted { place($0) < place($1) }
         let isVideo = { (clip: Item) in clip[.media].flatMap { self[$0] }?.isVideo == true }
-        let markers = [Kind.marker, .note].flatMap { all($0, of: .song, show.id) }
+        // a pattern can go on past the end of a song, so its repeats are markers
+        // of their own
+        let markers =
+            played(in: show.id).map { ($0.marker, $0.time) }
+            + all(.note, of: .song, show.id).compactMap { note in note[.time].map { (note, $0) } }
         let there = all(.section, of: .song, show.id)
 
         // after the show, if it's in the list
@@ -151,12 +155,12 @@ extension Project {
                     Change(new: .clip).setting(.track, id).setting(.version, version).setting(.media, clip[.media])
                         .setting(.time, from - part.start)
                         .setting(.mediaStart, (clip[.mediaStart] ?? Ticks(0)) + from - begins)
-                        .setting(.length, to - from).setting(.fileChannels, clip[.fileChannels]))
+                        .setting(.length, to - from).setting(.fileChannels, clip[.fileChannels])
+                        .setting(.trim, clip[.trim]))
             }
 
             if takesMarkers, section?[.version] == nil {
-                for marker in markers {
-                    guard let time = marker[.time], time >= part.start, time < part.end else { continue }
+                for (marker, time) in markers where time >= part.start && time < part.end {
                     var copy: [String: Value] = [:]
                     for (name, field) in marker.fields where name != "removed" { copy[name] = field.value }
                     changes.append(

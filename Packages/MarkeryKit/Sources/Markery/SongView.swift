@@ -8,17 +8,24 @@ struct SongView: View {
     let document: Document
     let song: Item
     static let headerWidth = 250.0
+    /// How tall the rows can be, and Main's with its lanes.
+    @State private var room = 0.0
+    @State private var mainHeight: Double?
 
     var body: some View {
         VStack(spacing: 0) {
-            Ruler(document: document)
-                .frame(height: 24)
-                .onGeometryChange(for: Double.self) {
-                    $0.size.width
-                } action: {
-                    document.view.resize($0)
-                }
-                .padding(.leading, Self.headerWidth)
+            HStack(spacing: 0) {
+                // its place is kept while there's nothing in it
+                HStack { SoloSign(document: document) }.padding(.horizontal, 10)
+                    .frame(width: Self.headerWidth, alignment: .trailing)
+                Ruler(document: document)
+                    .onGeometryChange(for: Double.self) {
+                        $0.size.width
+                    } action: {
+                        document.view.resize($0)
+                    }
+            }
+            .frame(height: 24)
             HStack(spacing: 0) {
                 TempoHeader(document: document).padding(.horizontal, 10).frame(width: Self.headerWidth)
                 TempoStrip(document: document)
@@ -38,50 +45,57 @@ struct SongView: View {
                 Sections(document: document)
             }
             .frame(height: SectionsView.height)
-            if !document.lyrics.isEmpty {
-                HStack(spacing: 0) {
-                    Text("Lyrics").foregroundStyle(.secondary).padding(.horizontal, 10)
-                        .frame(width: Self.headerWidth, alignment: .leading)
-                    LyricsStrip(document: document)
-                }
-                .frame(height: LyricsView.height)
-            }
+            if !document.lyrics.isEmpty, document.sung == nil { lyrics() }
             Divider()
-            ScrollView {
-                VStack(spacing: 0) {
-                    ForEach(document.timecode) { stem in
-                        StemRow(document: document, stem: stem)
-                        Divider()
-                    }
-                    LaneRows(document: document, place: .top)
-                    addLane
-                    Divider()
-                    if document.stems.isEmpty {
-                        ContentUnavailableView(
-                            "No Stems", systemImage: "waveform",
-                            description: Text("Drop audio here to add it to this song.")
-                        )
-                        .frame(minHeight: 260)
-                    }
-                    ForEach(document.stemRows) { row in
-                        switch row {
-                        case .stem(let stem):
-                            stemRow(stem)
-                        case .drums(let stems):
-                            DrumsRow(document: document, stems: stems)
-                            LaneRows(document: document, place: .drums, indent: 26)
+            VStack(spacing: 0) {
+                mains
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(document.timecode) { stem in
+                            StemRow(document: document, stem: stem)
                             Divider()
-                            if !document.foldsDrums {
-                                ForEach(stems) { stem in
-                                    stemRow(stem, isInGroup: true)
+                        }
+                        LaneRows(document: document, place: .top)
+                        addLane
+                        Divider()
+                        if document.stems.isEmpty {
+                            ContentUnavailableView(
+                                "No Stems", systemImage: "waveform",
+                                description: Text("Drop audio here to add it to this track.")
+                            )
+                            .frame(minHeight: 260)
+                        }
+                        ForEach(document.stemRows.filter { !$0.isMain }) { row in
+                            switch row {
+                            case .stem(let stem):
+                                stemRow(stem)
+                            case .drums(let stems):
+                                DrumsRow(document: document, stems: stems)
+                                LaneRows(document: document, place: .drums, indent: 26)
+                                Divider()
+                                if !document.foldsDrums {
+                                    ForEach(stems) { stem in
+                                        stemRow(stem, isInGroup: true)
+                                    }
                                 }
                             }
                         }
                     }
+                    .background { ScrollFinder(arranger: document.arranger) }
                 }
-                .background { ScrollFinder(arranger: document.arranger) }
-                .overlay(alignment: .top) { ArrangerLine(arranger: document.arranger) }
-                .coordinateSpace(.named(ArrangerLine.space))
+                .onGeometryChange(for: ClosedRange<Double>.self) {
+                    let frame = $0.frame(in: .named(ArrangerLine.space))
+                    return frame.minY...max(frame.minY, frame.maxY)
+                } action: {
+                    document.arranger.seen = $0
+                }
+            }
+            .overlay(alignment: .top) { ArrangerLine(arranger: document.arranger) }
+            .coordinateSpace(.named(ArrangerLine.space))
+            .onGeometryChange(for: Double.self) {
+                $0.size.height
+            } action: {
+                room = $0
             }
             .overlay { Grid(document: document).padding(.leading, Self.headerWidth) }
             Divider()
@@ -98,7 +112,11 @@ struct SongView: View {
                 Divider()
             }
             HStack(spacing: 0) {
-                ZoomSlider(view: document.view).padding(.horizontal, 10).frame(width: Self.headerWidth)
+                HStack(spacing: 6) {
+                    ZoomSlider(view: document.view)
+                    HeightButton(document: document)
+                }
+                .padding(.horizontal, 10).frame(width: Self.headerWidth)
                 ScrollBar(view: document.view)
             }
             .frame(height: 24)
@@ -110,18 +128,39 @@ struct SongView: View {
         }
     }
 
+    /// Main and its lanes stay at the top as the rest scrolls, in half the room
+    /// at most.
+    @ViewBuilder private var mains: some View {
+        let mains = document.stemRows.filter(\.isMain).flatMap(\.stems)
+        if !mains.isEmpty {
+            ScrollView {
+                VStack(spacing: 0) { ForEach(mains) { stemRow($0) } }
+                    .onGeometryChange(for: Double.self) {
+                        $0.size.height
+                    } action: {
+                        mainHeight = $0
+                    }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: min(mainHeight ?? document.stemHeight, max(StemRow.usual, room / 2)))
+        }
+    }
+
     private var addLane: some View {
         HStack(spacing: 0) {
             Menu {
                 Button("New Lane") { document.addLane() }
+                Button("New Cue Stack") { document.addStack() }
                 Divider()
                 ForEach(document.stemTypes.filter { $0 != .timecode }, id: \.id) { type in
                     Button(type.name, stem: type.icon) { document.addLane(following: type) }
                 }
                 let hidden = document.lanes.filter { document.hiddenLanes.contains($0.id) }
                 if !hidden.isEmpty {
-                    Section("From Other Songs") {
+                    Section("Empty Lanes") {
                         ForEach(hidden) { lane in Button(lane.name) { document.show(lane) } }
+                        Divider()
+                        Button("Show All") { document.showsEmptyLanes = true }
                     }
                 }
             } label: {
@@ -134,8 +173,11 @@ struct SongView: View {
             .disabled(!document.canEdit)
             Seeker(document: document)
                 .overlay(alignment: .leading) {
-                    if document.lanes.isEmpty {
-                        Text("Press M to add a marker at the playhead.").font(.callout).foregroundStyle(.secondary)
+                    if document.lanes.count == document.hiddenLanes.count {
+                        let lane = document.lanes.first { $0.id == document.chosenLane }
+                        Text("Press M to add a marker\(lane.map { " to \($0.name)" } ?? "") at the playhead.").font(
+                            .callout
+                        ).foregroundStyle(.secondary)
                             .padding(.leading, 10).allowsHitTesting(false)
                     }
                 }
@@ -144,11 +186,47 @@ struct SongView: View {
         .arranged(.add, in: document)
     }
 
+    private func lyrics(indent: Double = 10) -> some View {
+        HStack(spacing: 0) {
+            Text("Lyrics").foregroundStyle(.secondary).padding(.leading, indent).padding(.trailing, 10)
+                .frame(width: Self.headerWidth, alignment: .leading)
+            LyricsStrip(document: document)
+        }
+        .frame(height: LyricsView.height)
+    }
+
     /// A stem, and the lanes that go with it.
     @ViewBuilder private func stemRow(_ stem: Document.Stem, isInGroup: Bool = false) -> some View {
         StemRow(document: document, stem: stem, isInGroup: isInGroup)
+        if !document.lyrics.isEmpty, document.sung?.id == stem.id { lyrics(indent: 26) }
         LaneRows(document: document, place: .stem(stem.id), indent: isInGroup ? 42 : 26)
         Divider()
+    }
+}
+
+/// Says what's soloed, wherever the stems are scrolled to.
+private struct SoloSign: View {
+    let document: Document
+
+    var body: some View {
+        let soloed = document.stems.filter(\.isSolo)
+        if !soloed.isEmpty {
+            Button {
+                document.unsolo()
+            } label: {
+                HStack(spacing: 4) {
+                    Text("Solo: \(soloed.count == 1 ? soloed[0].name : "\(soloed.count) stems")")
+                        .lineLimit(1).truncationMode(.tail)
+                    Image(systemName: "xmark").font(.caption2.bold())
+                }
+                .font(.caption.bold()).padding(.horizontal, 7).frame(height: 18)
+                .foregroundStyle(Color(hex: Colours.onLit))
+                .background(Color(hex: Colours.solo), in: .rect(cornerRadius: 4))
+            }
+            .buttonStyle(.plain).disabled(!document.canEdit)
+            .help(soloed.count == 1 ? "Turn the solo off" : soloed.map(\.name).formatted(.list(type: .and)))
+            .accessibilityHint("Turns solo off")
+        }
     }
 }
 
@@ -189,9 +267,9 @@ private struct ZoomSlider: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Button("Show All of the Song", systemImage: "arrow.left.and.right.square") { view.fit() }
+            Button("Zoom to Fit", systemImage: "arrow.left.and.right.square") { view.fit() }
                 .labelStyle(.iconOnly).buttonStyle(.borderless).disabled(!view.isZoomed)
-                .help("Show all of the song", as: #selector(ProjectWindow.zoomToFit(_:)))
+                .help("Zoom to fit", as: #selector(ProjectWindow.zoomToFit(_:)))
             Button("Zoom Out", systemImage: "minus.magnifyingglass") { view.zoom(0.5) }
                 .labelStyle(.iconOnly).buttonStyle(.borderless).disabled(!view.isZoomed)
                 .help("Zoom out", as: #selector(ProjectWindow.zoomOut(_:)))
@@ -201,6 +279,35 @@ private struct ZoomSlider: View {
                 .labelStyle(.iconOnly).buttonStyle(.borderless).disabled(view.depth >= 1)
                 .help("Zoom in", as: #selector(ProjectWindow.zoomIn(_:)))
         }
+    }
+}
+
+/// How tall the stems are, to see more of them or more of each.
+private struct HeightButton: View {
+    @Bindable var document: Document
+    @State private var isOpen = false
+
+    var body: some View {
+        Button("Stem Height", systemImage: "arrow.up.and.down.square") { isOpen = true }
+            .labelStyle(.iconOnly).buttonStyle(.borderless).help("Make the stems taller or shorter")
+            .popover(isPresented: $isOpen, arrowEdge: .top) {
+                VStack(spacing: 2) {
+                    Slider(value: Binding(get: { document.stemSize }, set: { set($0) }), in: 0...1) {
+                        Text("Stem height")
+                    }
+                    .labelsHidden()
+                    Rectangle().fill(.secondary).frame(width: 1, height: 5).accessibilityHidden(true)
+                }
+                .frame(width: 180).padding(12)
+            }
+    }
+
+    /// It catches on the usual height, half way.
+    private func set(_ size: Double) {
+        let size = abs(size - 0.5) < 0.04 ? 0.5 : size
+        guard size != document.stemSize else { return }
+        if size == 0.5 { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
+        document.stemSize = size
     }
 }
 
@@ -274,19 +381,20 @@ private struct DrumsRow: View {
                 if document.foldsDrums {
                     let drums = Colours.stem("drums") ?? Colours.plain
                     let length = stems.map(\.end).max() ?? 0
-                    Region(document: document, name: "Drums", colour: drums, range: 0..<length)
+                    let title = document.areStemsShort ? 0 : RegionView.titleHeight
+                    Region(document: document, name: title > 0 ? "Drums" : "", colour: drums, range: 0..<length)
                     ForEach(stems) { stem in
                         if stem.media != nil { StemWave(document: document, stem: stem).opacity(0.75) }
                     }
-                    .padding(.top, RegionView.titleHeight)
-                    LaneLines(document: document, place: .drums).padding(.top, RegionView.titleHeight)
+                    .padding(.top, title)
+                    LaneLines(document: document, place: .drums).padding(.top, title)
                 } else {
                     Seeker(document: document)
                 }
             }
             .frame(maxWidth: .infinity)
         }
-        .frame(height: document.foldsDrums ? StemRow.height : 30)
+        .frame(height: document.foldsDrums ? document.stemHeight : 30)
         .arranged(.drums, in: document)
         .contextMenu {
             Button("Markers from Transients…") {
@@ -318,13 +426,15 @@ private struct StemRow: View {
     let document: Document
     let stem: Document.Stem
     var isInGroup = false
-    static let height = 76.0
+    static let usual = 76.0
     @State private var isRenaming = false
     /// Where the fader is, while it's being moved.
     @State private var moving: Double?
 
     private var colour: Color { Color(hex: stem.colour) }
     private var isCollapsed: Bool { document.collapsedStems.contains(stem.id) }
+    /// All on one line.
+    private var isShort: Bool { isCollapsed || document.areStemsShort }
     private var isChosen: Bool { document.chosenStems.contains(stem.id) }
 
     var body: some View {
@@ -338,7 +448,7 @@ private struct StemRow: View {
                 .arranges(.stem(stem.id), in: document)
             waveform.frame(maxWidth: .infinity)
         }
-        .frame(height: stem.isTimecode ? 32 : isCollapsed ? 30 : Self.height)
+        .frame(height: stem.isTimecode ? 32 : isCollapsed ? 30 : document.stemHeight)
         .arranged(.stem(stem.id), in: document)
         .contextMenu { menu }
     }
@@ -354,7 +464,7 @@ private struct StemRow: View {
             Name(text: stem.name, isEditing: $isRenaming) { document.rename(stem.track, to: $0) }
             Spacer(minLength: 4)
             fader.frame(width: 70).help("\(Fader.text(moving.map(Fader.gain) ?? stem.gain)) dB")
-            if outputs > 2 || stem.output > 0 { outputMenu }
+            outputMenu
             mute
         }
         .disabled(!document.canEdit)
@@ -409,7 +519,7 @@ private struct StemRow: View {
                     }
                 }
             }
-            if !isCollapsed {
+            if !isShort {
                 HStack(spacing: 6) {
                     fader
                     Text(Fader.text(moving.map(Fader.gain) ?? stem.gain))
@@ -418,7 +528,9 @@ private struct StemRow: View {
                         )
                         .onTapGesture(count: 2) { document.set(.gain, nil, of: stem, "Reset level of") }
                         .help("Double-click for 0 dB")
-                    if outputs > 2 || stem.output > 0 { outputMenu }
+                    if outputs > 2 || stem.output != nil || Routes.shared.route(for: stem.type?.id) != nil {
+                        outputMenu
+                    }
                 }
             }
         }
@@ -428,11 +540,13 @@ private struct StemRow: View {
     private var outputs: Int { document.transport.device?.outputs ?? 0 }
 
     private var outputMenu: some View {
-        let isThere = stem.output < outputs
-        return Menu("\(stem.output + 1)-\(stem.output + 2)") {
+        let isThere = stem.output.map { $0 < outputs } ?? true
+        return Menu(stem.output.map { "\($0 + 1)-\($0 + 2)" } ?? document.usualOutput(of: stem)) {
+            Button(document.usualOutput(of: stem)) { document.set(.output, nil, of: stem, "Change output of") }
+            Divider()
             ForEach(Array(stride(from: 0, to: outputs, by: 2)), id: \.self) { first in
                 Button(Outputs.shared.title(first / 2, of: document.transport.device)) {
-                    document.set(.output, first == 0 ? nil : String(first + 1), of: stem, "Change output of")
+                    document.set(.output, String(first + 1), of: stem, "Change output of")
                 }
             }
         }
@@ -442,7 +556,7 @@ private struct StemRow: View {
     }
 
     /// The file's name, along the top of its waveform.
-    private var hasTitle: Bool { !stem.isTimecode && !isCollapsed }
+    private var hasTitle: Bool { !stem.isTimecode && !isShort }
 
     @ViewBuilder private var waveform: some View {
         ZStack {
@@ -479,7 +593,7 @@ private struct StemRow: View {
             if !isChosen { document.choose(stem) }
             document.layout.show(.stem)
         }
-        Menu("Type") {
+        Menu("Stem") {
             Button("None") { document.setType(nil, of: [stem]) }
             Divider()
             ForEach(document.stemTypes, id: \.id) { type in
@@ -503,6 +617,12 @@ private struct StemRow: View {
             }
             .disabled(!document.canFind || stem.url == nil)
             Button("Split into Stems…") { document.splitAsked = stem }.disabled(!document.canSplit(stem))
+            if !stem.isVideo {
+                Button("Transcribe Lyrics…") { document.askForLyrics(from: stem) }
+                    .disabled(!document.canAskForLyrics || stem.url == nil)
+            }
+            Button("Normalise") { document.normalise([stem]) }.disabled(!document.canNormalise([stem]))
+            Button("Duplicate Stem") { document.duplicate(stem) }.disabled(!document.canEdit)
         }
         if let url = stem.url, stem.media?[.sha256] == nil {
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }

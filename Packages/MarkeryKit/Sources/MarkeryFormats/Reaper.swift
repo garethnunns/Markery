@@ -353,6 +353,17 @@ extension SongSheet {
             let step = Int(track.first("ISBUS")?.number(2) ?? 0)
             if step > 0 { folders.append((isMuted, isSolo)) } else { folders.removeLast(min(-step, folders.count)) }
             guard !items.isEmpty else { continue }
+            if track.first("NAME")?.word(1) == Self.lyricsName, items.allSatisfy({ $0.first("SOURCE") == nil }) {
+                lyrics += items.compactMap { item in
+                    let text = (item.first("NOTES")?.inside ?? []).map { $0.word(1) }.joined(separator: " ")
+                        .trimmingCharacters(in: .whitespaces)
+                    let time = Ticks(seconds: item.first("POSITION")?.number(1) ?? 0)
+                    let length = Ticks(seconds: max(0, item.first("LENGTH")?.number(1) ?? 0))
+                    return text.isEmpty ? nil : Lyric(text, time: time, end: time + length)
+                }
+                lyrics.sort { $0.time < $1.time }
+                continue
+            }
             let sources = items.compactMap { $0.first("SOURCE") }
             guard items.count == 1, let path = sources.first?.first("FILE")?.word(1), !path.isEmpty,
                 items[0].first("PLAYRATE").map({ $0.number(1) == 1 }) ?? true
@@ -406,11 +417,11 @@ extension SongSheet {
         leftOut += found.count - stems.count
         if leftOut > 0 {
             notices.append(
-                "\(leftOut) track\(leftOut == 1 ? " is" : "s are") left out, as \(leftOut == 1 ? "it isn't" : "they aren't") one file played once. Render \(leftOut == 1 ? "it" : "them") as stems to bring \(leftOut == 1 ? "it" : "them") in."
+                "\(leftOut) Reaper track\(leftOut == 1 ? " is" : "s are") left out, as \(leftOut == 1 ? "it isn't" : "they aren't") one file played once. Render \(leftOut == 1 ? "it" : "them") as stems to bring \(leftOut == 1 ? "it" : "them") in."
             )
         }
         if missing > 0 {
-            notices.append("\(missing) track\(missing == 1 ? "'s file" : "s' files") can't be found.")
+            notices.append("\(missing) Reaper track\(missing == 1 ? "'s file" : "s' files") can't be found.")
         }
         return origin
     }
@@ -435,6 +446,11 @@ extension SongSheet {
             sections[place].end = sections[place].end - by
         }
         for place in tempo.indices { tempo[place].time = tempo[place].time - by }
+        lyrics.removeAll { $0.end <= by }
+        for place in lyrics.indices {
+            lyrics[place].time = max(Ticks(0), lyrics[place].time - by)
+            lyrics[place].end = lyrics[place].end - by
+        }
         if lost > 0 {
             notices.append("\(lost) marker\(lost == 1 ? " is" : "s are") before the start of the audio, so left out.")
         }
@@ -530,6 +546,22 @@ extension SongSheet {
                 taken.insert(free)
                 line(free, marker.time, marker.label, isRegion: false, marker.colour ?? lane.colour, lane: place)
             }
+        }
+
+        if !lyrics.isEmpty {
+            // items with nothing in them show their notes
+            lines.append("  <TRACK")
+            add("  NAME \(Self.lyricsName)")
+            for line in shownLyrics {
+                lines.append("    <ITEM")
+                add("    POSITION \(seconds(line.time))")
+                add("    LENGTH \(seconds(line.end - line.time))")
+                add("    LOOP 0")
+                lines.append("      <NOTES")
+                add("      |\(String(line.text.map { $0.isNewline ? " " : $0 }))")
+                lines += ["      >", "    >"]
+            }
+            lines.append("  >")
         }
 
         for stem in stems {

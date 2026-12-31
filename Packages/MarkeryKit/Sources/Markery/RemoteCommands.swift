@@ -59,15 +59,15 @@ import MarkeryRemote
 
     /// The one that's named, by its id or its name, or the one on screen.
     func song(in document: Document) throws -> Item {
-        guard let wanted: String = try get("song") else {
-            guard let song = document.song else { throw WebProblem(409, "No song is chosen.") }
+        guard let wanted: String = try get("track") else {
+            guard let song = document.song else { throw WebProblem(409, "No track is chosen.") }
             return song
         }
         if let song = document.song(of: wanted), song.kind == .song { return song }
         let named = document.project.all(.song).filter { $0[.name] == wanted }
-        guard let song = named.first else { throw WebProblem(404, "There's no song called \(wanted).") }
+        guard let song = named.first else { throw WebProblem(404, "There's no track called \(wanted).") }
         guard named.count == 1 else {
-            throw WebProblem(409, "There are \(named.count) songs called \(wanted): use an id.")
+            throw WebProblem(409, "There are \(named.count) tracks called \(wanted): use an id.")
         }
         return song
     }
@@ -222,11 +222,11 @@ struct RemoteCommand: Sendable {
 // MARK: What there is
 
 extension RemoteCommand {
-    private static let song = Parameter("song", .text, "A song's id or name. The one on screen if left out.")
+    private static let song = Parameter("track", .text, "A track's id or name. The one on screen if left out.")
     private static let id = Parameter("id", .text, "Its id.", isNeeded: true)
     private static let ids = Parameter("ids", .texts, "The ids of those to remove.", isNeeded: true)
     private static let place = [
-        Parameter("time", .number, "Seconds from the start of the song."),
+        Parameter("time", .number, "Seconds from the start of the track."),
         Parameter("timecode", .text, "The timecode it's at, such as 01:00:10:12, instead of time."),
     ]
     private static let sends = Parameter(
@@ -240,17 +240,27 @@ extension RemoteCommand {
             Parameter("note", .text, "A note about it."), Parameter("length", .number, "How long it is, in seconds."),
             Parameter("colour", .text, "Its colour, as #RRGGBB. Its lane's if left out."),
             Parameter("fadeIn", .number, "How long it takes to fade in, in seconds. Its lane's if left out."),
+            Parameter("fadeInBeats", .number, "The same in beats, to go with the tempo."),
             Parameter("fadeOut", .number, "How long it takes to fade out, in seconds. Its lane's if left out."),
+            Parameter("fadeOutBeats", .number, "The same in beats."),
             Parameter(
                 "linear", .bool, "Whether it fades at one speed, rather than eased. As its lane does if left out."),
             sends,
+        ]
+    private static let patternFields =
+        place + [
+            Parameter("lane", .text, "A lane's id or name. It's made a cue stack if it isn't one."),
+            Parameter("length", .number, "How long one time round is, in seconds. The markers in it are what repeats."),
+            Parameter("end", .number, "Where it stops, in seconds from the start of the track."),
+            Parameter("plays", .text, "The id of a pattern to play again from here, instead of a length."),
         ]
     private static let sectionFields =
         place + [
             Parameter("name", .text, "Its name, such as Verse."),
             Parameter("number", .text, "Its cue number. The next one if left out."),
             Parameter("colour", .text, "Its colour, as #RRGGBB."),
-            Parameter("fadeIn", .number, "How long it takes to fade in, in seconds."), sends,
+            Parameter("fadeIn", .number, "How long it takes to fade in, in seconds."),
+            Parameter("fadeInBeats", .number, "The same in beats, to go with the tempo."), sends,
         ]
     private static let noteFields =
         place + [
@@ -272,19 +282,19 @@ extension RemoteCommand {
             ])
         },
         RemoteCommand(
-            "get_project", "GET", "/project", .read, "A project's lists, songs and marker lanes.",
+            "get_project", "GET", "/project", .read, "A project's lists, tracks and marker lanes.",
             [Parameter("project", .text, "An open project's id or name. The one in front if left out.")],
             hasProject: false
         ) { .value(try $0.document.remoteValue) },
         RemoteCommand(
-            "get_song", "GET", "/song", .read,
-            "A song's stems, sections, tempo, key, notes and lyrics. Its markers are asked for separately.", [song]
+            "get_track", "GET", "/track", .read,
+            "A track's stems, sections, tempo, key, notes and lyrics. Its markers are asked for separately.", [song]
         ) { call in
             let document = try call.document
             return .value(document.remoteValue(of: try call.song(in: document)))
         },
         RemoteCommand(
-            "get_markers", "GET", "/markers", .read, "A song's markers, in order of time.",
+            "get_markers", "GET", "/markers", .read, "A track's markers, in order of time.",
             [
                 song, Parameter("lane", .text, "Only those in this lane, by its id or name."),
                 Parameter("from", .number, "Only those from here on, in seconds."),
@@ -325,9 +335,9 @@ extension RemoteCommand {
         },
         RemoteCommand(
             "set_playback", "POST", "/playback", .control,
-            "Plays, pauses, goes somewhere, or loops part of the song. They can be done together.",
+            "Plays, pauses, goes somewhere, or loops part of the track. They can be done together.",
             [
-                Parameter("song", .text, "A song to change to first, by its id or name."),
+                Parameter("track", .text, "A track to change to first, by its id or name."),
                 Parameter("playing", .bool, "True to play, false to pause."),
                 Parameter("time", .number, "Goes here, in seconds."),
                 Parameter("timecode", .text, "Goes to this timecode, instead of time."),
@@ -337,8 +347,8 @@ extension RemoteCommand {
             ]
         ) { call in
             let document = try call.document
-            if call.arguments["song"] != nil { document.choose(song: try call.song(in: document)) }
-            guard let song = document.song else { throw WebProblem(409, "No song is chosen.") }
+            if call.arguments["track"] != nil { document.choose(song: try call.song(in: document)) }
+            guard let song = document.song else { throw WebProblem(409, "No track is chosen.") }
             for _ in 0..<500 where document.transport.isLoading { try await Task.sleep(for: .milliseconds(20)) }
             if try call.get("loop") == false { document.transport.loop = nil }
             if let start: Double = try call.get("loopStart") {
@@ -354,8 +364,34 @@ extension RemoteCommand {
         },
         RemoteCommand(
             "get_outputs", "GET", "/outputs", .read,
-            "The pairs of outputs of the device it plays on, and how each is set up."
+            "Main's level, where other stems go, and how each pair of outputs is set up."
         ) { .value(try $0.document.transport.remoteOutputs) },
+        RemoteCommand(
+            "set_volume", "POST", "/volume", .control, "Sets Main's level, or mutes it, whatever it's playing on.",
+            [
+                Parameter("gain", .number, "1 is as mixed, 0.5 is half, and 0 to 2 is all there is."),
+                Parameter("db", .number, "The same in dB, up to 6, instead of gain."),
+                Parameter("muted", .bool, "Whether it's silent."),
+            ]
+        ) { call in
+            let routes = Routes.shared
+            let transport = try call.document.transport
+            let most = Fader.gain(at: 1)
+            var level: Double?
+            if let gain: Double = try call.get("gain") {
+                guard (0...2).contains(gain) else { throw WebProblem(400, "gain is from 0 to 2.") }
+                level = min(gain, most)
+            }
+            if let db: Double = try call.get("db") {
+                guard level == nil else { throw WebProblem(400, "Say gain or db, not both.") }
+                guard db <= 6 else { throw WebProblem(400, "db is 6 at most.") }
+                level = min(pow(10, db / 20), most)
+            }
+            let isMuted: Bool? = try call.get("muted")
+            if let level { routes.level = level }
+            if let isMuted { routes.isMuted = isMuted }
+            return .value(transport.remoteOutputs)
+        },
         RemoteCommand(
             "get_commands", "GET", "/commands", .read,
             "What's in the Markers, View and Playback menus, for run_command."
@@ -384,10 +420,29 @@ extension RemoteCommand {
 
         // Changing
         RemoteCommand(
+            "set_route", "POST", "/routes", .change,
+            "Sends a type of stem, such as Timecode, to its own outputs instead of Main's. It's for this Mac, and all projects.",
+            [
+                Parameter(
+                    "stem", .text, "The type of stem, by its id or name. Main is where Main itself plays.",
+                    isNeeded: true),
+                Parameter("device", .text, "The name of a device. Without it, it's the one Main plays on."),
+                Parameter("output", .number, "The first of its pair, counted from 1: 1, 3, 5."),
+                Parameter("gain", .number, "Its level: 1 is as mixed, 0.5 is half."),
+                Parameter("muted", .bool, "Whether it's silent."),
+                Parameter("remove", .bool, "True to send it to Main again."),
+            ]
+        ) { call in
+            let document = try call.document
+            try document.setRoute(from: call)
+            return .value(document.transport.remoteOutputs)
+        },
+        RemoteCommand(
             "set_output", "POST", "/outputs", .change,
             "Sets up a pair of outputs, on this Mac. What's left out stays as it is.",
             [
                 Parameter("output", .number, "The first of the pair, counted from 1: 1, 3, 5.", isNeeded: true),
+                Parameter("device", .text, "The name of its device. Without it, it's the one Main plays on."),
                 Parameter("name", .text, "What it's called, such as PA."),
                 Parameter("gain", .number, "Its level: 1 is as mixed, 0.5 is half."),
                 Parameter("muted", .bool, "Whether it's silent."),
@@ -420,7 +475,7 @@ extension RemoteCommand {
             return .value(document.remoteSummary)
         },
         RemoteCommand(
-            "add_markers", "POST", "/markers", .change, "Adds markers to a song, as one step to undo.",
+            "add_markers", "POST", "/markers", .change, "Adds markers to a track, as one step to undo.",
             [song, Parameter("markers", .objects(markerFields), "The markers to add.", isNeeded: true)]
         ) { try $0.add(.marker, "markers") },
         RemoteCommand(
@@ -431,7 +486,34 @@ extension RemoteCommand {
             try $0.remove(.marker)
         },
         RemoteCommand(
-            "add_sections", "POST", "/sections", .change, "Adds sections to a song. Each lasts until the next.",
+            "get_patterns", "GET", "/patterns", .read,
+            "A track's patterns: the stretches of its cue stacks that repeat, in order of time.", [song]
+        ) { call in
+            let document = try call.document
+            let song = try call.song(in: document)
+            let found = document.project.all(.pattern, of: .song, song.id).sorted(by: .time)
+            return .value(["patterns": .array(found.map { document.remoteValue(of: $0, in: song) })])
+        },
+        RemoteCommand(
+            "add_patterns", "POST", "/patterns", .change,
+            "Repeats the markers in a stretch of a lane, as far as end. Changing them changes the repeats.",
+            [
+                song,
+                Parameter(
+                    "patterns", .objects(added(patternFields, needs: "lane", "end")), "The patterns to add.",
+                    isNeeded: true),
+            ]
+        ) { try $0.add(.pattern, "patterns") },
+        RemoteCommand(
+            "change_patterns", "PATCH", "/patterns", .change, "Changes patterns. What's left out stays as it is.",
+            [Parameter("patterns", .objects([id] + patternFields), "What to change, each with its id.", isNeeded: true)]
+        ) { try $0.change(.pattern, "patterns") },
+        RemoteCommand(
+            "remove_patterns", "DELETE", "/patterns", .change,
+            "Removes patterns, and any that play them again. Their markers stay.", [ids]
+        ) { try $0.remove(.pattern) },
+        RemoteCommand(
+            "add_sections", "POST", "/sections", .change, "Adds sections to a track. Each lasts until the next.",
             [song, Parameter("sections", .objects(sectionFields), "The sections to add.", isNeeded: true)]
         ) { try $0.add(.section, "sections") },
         RemoteCommand(
@@ -443,7 +525,7 @@ extension RemoteCommand {
         },
         RemoteCommand(
             "add_notes", "POST", "/notes", .change,
-            "Adds notes to a song. One with no time or timecode is about all of it.",
+            "Adds notes to a track. One with no time or timecode is about all of it.",
             [song, Parameter("notes", .objects(added(noteFields, needs: "text")), "The notes to add.", isNeeded: true)]
         ) { try $0.add(.note, "notes") },
         RemoteCommand(
@@ -453,13 +535,13 @@ extension RemoteCommand {
         RemoteCommand("remove_notes", "DELETE", "/notes", .change, "Removes notes.", [ids]) { try $0.remove(.note) },
         RemoteCommand(
             "set_tempo", "PUT", "/tempo", .change,
-            "Replaces a song's beat grid. The first point is the start of bar 1.",
+            "Replaces a track's beat grid. The first point is the start of bar 1.",
             [
                 song,
                 Parameter(
                     "points",
                     .objects([
-                        Parameter("time", .number, "Seconds from the start of the song.", isNeeded: true),
+                        Parameter("time", .number, "Seconds from the start of the track.", isNeeded: true),
                         Parameter("bpm", .number, "Quarter notes a minute, from 10 to 999.", isNeeded: true),
                         Parameter("beats", .number, "Beats in a bar, if the time signature changes here."),
                         Parameter("unit", .number, "What a beat is: 4 for quarter notes, 8 for eighths."),
@@ -468,17 +550,18 @@ extension RemoteCommand {
             ]
         ) { try $0.setTempo() },
         RemoteCommand(
-            "change_song", "PATCH", "/song", .change, "Changes a song's name, key or the timecode it starts at.",
+            "change_track", "PATCH", "/track", .change, "Changes a track's name, key or the timecode it starts at.",
             [
                 song, Parameter("name", .text, "Its name."), Parameter("key", .text, "Its key, such as C or F#m."),
                 Parameter("startTimecode", .text, "The timecode it starts at, such as 01:00:00:00."),
             ]
         ) { try $0.changeSong() },
         RemoteCommand(
-            "change_stem", "PATCH", "/stems/{id}", .change, "Changes a stem's name, level, mute or solo.",
+            "change_stem", "PATCH", "/stems/{id}", .change, "Changes a stem's name, level, trim, mute or solo.",
             [
                 id, Parameter("name", .text, "Its name."),
                 Parameter("gain", .number, "Its level: 1 is as recorded, 0.5 is half."),
+                Parameter("trim", .number, "How much louder its file is made first, in dB."),
                 Parameter("muted", .bool, "Whether it's muted."), Parameter("solo", .bool, "Whether it's soloed."),
             ]
         ) { call in
@@ -492,12 +575,32 @@ extension RemoteCommand {
             }
             if let muted: Bool = try call.get("muted") { change = change.setting(.muted, muted ? true : nil) }
             if let solo: Bool = try call.get("solo") { change = change.setting(.solo, solo ? true : nil) }
-            try document.remoteEdit("Change \(stem.name)", [change])
+            var changes = [change]
+            if let trim: Double = try call.get("trim") {
+                guard Document.trims.contains(trim) else { throw WebProblem(400, "trim is from -60 to 40 dB.") }
+                guard let clip = document.stems(of: song).first(where: { $0.id == stem.id })?.clip else {
+                    throw WebProblem(409, "\(stem.name) has no file in this version.")
+                }
+                changes.append(Change(clip.id).setting(.trim, trim == 0 ? nil : pow(10, trim / 20)))
+            }
+            try document.remoteEdit("Change \(stem.name)", changes.filter { !$0.fields.isEmpty })
+            return .value(document.remoteValue(of: song))
+        },
+        RemoteCommand(
+            "duplicate_stem", "POST", "/stems/{id}/duplicate", .change,
+            "Adds another stem just like this one, after it. Its markers stay with the first.", [id]
+        ) { call in
+            let document = try call.document
+            let (stem, song) = try call.stem(in: document)
+            guard !stem.isTimecode, let made = document.project.duplicating(track: stem.id) else {
+                throw WebProblem(409, "\(stem.name) can't be duplicated.")
+            }
+            try document.remoteEdit("Duplicate \(stem.name)", made.changes)
             return .value(document.remoteValue(of: song))
         },
         RemoteCommand(
             "split_stem", "POST", "/stems/{id}/split", .change,
-            "Starts splitting a stem into the ones inside it. They're added, muted, when it's done: ask for the song to see how it's getting on.",
+            "Starts splitting a stem into the ones inside it. They're added, muted, when it's done: ask for the track to see how it's getting on.",
             [id]
         ) { call in
             let document = try call.document
@@ -511,27 +614,27 @@ extension RemoteCommand {
             return .value(["splitting": .string(stem.name)])
         },
         RemoteCommand(
-            "find_lyrics", "POST", "/lyrics", .change,
-            "Starts writing down what's sung, in place of any lyrics the song has. With text, those words are only timed. Ask for the song to see how it's getting on.",
+            "transcribe_lyrics", "POST", "/lyrics", .change,
+            "Starts writing down what's sung, in place of any lyrics the track has. With text, those words are only timed. Ask for the track to see how it's getting on.",
             [
-                Parameter("song", .text, "A song's id or name. The one on screen if left out."),
+                Parameter("track", .text, "A track's id or name. The one on screen if left out."),
                 Parameter("text", .text, "The lyrics, a line at a time, if they're known."),
                 Parameter("language", .text, "What they're in, such as en-GB. The last one used if left out."),
                 Parameter(
                     "stems", .texts,
-                    "The stems to listen to, by their ids. The vocals if left out, or the whole song if it has none."),
+                    "The stems to listen to, by their ids. The vocals if left out, or the whole track if it has none."),
             ]
         ) { call in
             let document = try call.document
             let song = try call.song(in: document)
             guard document.transcriber != nil else {
-                throw WebProblem(409, "Whisper has to be fetched first, in Markery's settings.")
+                throw WebProblem(409, "Whisper has to be downloaded first, in Markery's settings.")
             }
             guard !document.voices(in: song).isEmpty else {
-                throw WebProblem(409, "The song has nothing to listen to.")
+                throw WebProblem(409, "The track has nothing to listen to.")
             }
             guard document.transcribing == nil else {
-                throw WebProblem(409, "It's busy with the lyrics of another song.")
+                throw WebProblem(409, "It's busy with the lyrics of another track.")
             }
             if let language: String = try call.get("language") {
                 Document.lyricLanguage = Locale(identifier: language)
@@ -541,26 +644,26 @@ extension RemoteCommand {
                 let all = document.audible(in: song)
                 stems = try call.strings("stems").map { id in
                     guard let stem = all.first(where: { $0.id == id }) else {
-                        throw WebProblem(404, "The song has no stem \(id) to listen to.")
+                        throw WebProblem(404, "The track has no stem \(id) to listen to.")
                     }
                     return stem
                 }
                 if stems?.isEmpty == true { throw WebProblem(400, "stems has none in it.") }
             }
             document.transcribe(song, try call.get("text"), from: stems, isAutomatic: false)
-            return .value(["finding": .string(song[.name] ?? "")])
+            return .value(["transcribing": .string(song[.name] ?? "")])
         },
         RemoteCommand(
-            "add_list", "POST", "/lists", .change, "Adds a list to a project, with songs in it if they're given.",
+            "add_list", "POST", "/lists", .change, "Adds a list to a project, with tracks in it if they're given.",
             [
                 Parameter("name", .text, "Its name.", isNeeded: true),
-                Parameter("songs", .texts, "The songs to put in it, in order, by their ids or names."),
+                Parameter("tracks", .texts, "The tracks to put in it, in order, by their ids or names."),
             ]
         ) { call in
             let document = try call.document
-            let songs = call.arguments["songs"] == nil ? [] : try call.strings("songs")
+            let songs = call.arguments["tracks"] == nil ? [] : try call.strings("tracks")
             let items = try songs.map { wanted in
-                try RemoteCall(host: call.host, arguments: ["song": .string(wanted)]).song(in: document)
+                try RemoteCall(host: call.host, arguments: ["track": .string(wanted)]).song(in: document)
             }
             document.addList(try call.need("name"), with: items)
             try document.throwError()
@@ -568,12 +671,13 @@ extension RemoteCommand {
         },
         RemoteCommand(
             "import_files", "POST", "/import", .change,
-            "Imports audio, or folders of it. Files named after instruments in one folder are one song's stems.",
+            "Imports audio, or folders of it. Files named after instruments in one folder are one track's stems.",
             [
                 Parameter("paths", .texts, "The full paths of files and folders.", isNeeded: true),
-                Parameter("song", .text, "A song to add them to as stems, by its id or name."),
-                Parameter("split", .bool, "Whether to split whole songs into stems once they're in."),
+                Parameter("track", .text, "A track to add them to as stems, by its id or name."),
+                Parameter("split", .bool, "Whether to split whole tracks into stems once they're in."),
                 Parameter("lyrics", .bool, "Whether to write down their lyrics too."),
+                Parameter("normalise", .bool, "Whether to trim each track so its loudest moment is at 0 dB."),
             ]
         ) { try await $0.importFiles() },
         RemoteCommand("undo", "POST", "/undo", .change, "Undoes the last change made on this Mac.") { call in
@@ -619,6 +723,7 @@ extension RemoteCall {
                     change = change.setting(.colour, Colours.lanes[number % Colours.lanes.count].1)
                 }
             }
+            if kind == .pattern { change = try document.checked(change, &lanes) }
             changes.append(change)
         }
         let numbers = kind == .section ? SongSheet.keepNumbers(of: there) : []
@@ -637,7 +742,7 @@ extension RemoteCall {
             guard case .string(let id)? = fields["id"] else { throw WebProblem(400, "Each needs its id.") }
             let item = try document.item(id, kind)
             guard let song = item[.song].flatMap({ document.project[$0] }) else {
-                throw WebProblem(404, "Its song has gone.")
+                throw WebProblem(404, "Its track has gone.")
             }
             changes.append((try document.fill(Change(id), kind, fields, song, &lanes), song))
         }
@@ -657,6 +762,11 @@ extension RemoteCall {
                 numbers += SongSheet.keepNumbers(of: document.project.all(.section, of: .song, song).sorted(by: .time))
             }
             numbers.removeAll { ids.contains($0.id) }
+        }
+        if kind == .pattern {
+            numbers = document.project.all(.pattern).filter {
+                $0[.pattern].map(ids.contains) == true && !ids.contains($0.id)
+            }.map { .remove($0.id) }
         }
         let what = ids.count == 1 ? kind.rawValue : "\(ids.count) \(kind.rawValue)s"
         try document.remoteEdit("Delete \(what)", numbers + ids.map { .remove($0) })
@@ -706,7 +816,7 @@ extension RemoteCall {
             }
             change = change.setting(.startTimecode, start.description)
         }
-        try document.remoteEdit("Change \(song[.name] ?? "song")", [change])
+        try document.remoteEdit("Change \(song[.name] ?? "track")", [change])
         return .value(document.remoteValue(of: document.project[song.id] ?? song))
     }
 
@@ -719,16 +829,17 @@ extension RemoteCall {
         guard document.plan == nil, !document.isScanning else {
             throw WebProblem(409, "An import is already being looked over in Markery.")
         }
-        let into = arguments["song"] == nil ? nil : try song(in: document)
+        let into = arguments["track"] == nil ? nil : try song(in: document)
         let splits = try get("split") ?? false
         let transcribes = try get("lyrics") ?? false
         let edit = try await document.importNow(
-            paths.map { URL(filePath: $0) }, to: into, splits: splits, transcribes: transcribes)
+            paths.map { URL(filePath: $0) }, to: into, splits: splits, transcribes: transcribes,
+            normalises: try get("normalise") ?? false)
         let songs =
             edit.set.filter { $0.fields["kind"] == .string(Kind.song.rawValue) }.map(\.id)
             + (into.map { [$0.id] } ?? [])
         return .value([
-            "songs": .array(songs.compactMap { document.project[$0] }.map(document.remoteValue(of:)))
+            "tracks": .array(songs.compactMap { document.project[$0] }.map(document.remoteValue(of:)))
         ])
     }
 }
@@ -776,7 +887,7 @@ extension Document {
                 throw WebProblem(400, "\(text) isn't a timecode at this project's frame rate.")
             }
             let time = timecode.time - startTimecode(of: song).time
-            guard time >= Ticks(0) else { throw WebProblem(400, "\(text) is before the song starts.") }
+            guard time >= Ticks(0) else { throw WebProblem(400, "\(text) is before the track starts.") }
             return time
         }
         guard let value = fields["time"], value != .null else { return nil }
@@ -788,6 +899,23 @@ extension Document {
 
     /// Puts what was sent into a change. Lanes that aren't there are made, one
     /// for each name.
+    /// A pattern that can be one, in a lane that's a cue stack by the end.
+    fileprivate func checked(_ change: Change, _ made: inout [String: Change]) throws -> Change {
+        let text = { (name: String) in change.fields[name].flatMap { String(field: $0) } }
+        let time = { (name: String) in change.fields[name].flatMap { Ticks(field: $0) } ?? Ticks(0) }
+        guard let lane = text("lane") else { throw WebProblem(400, "Each needs a lane.") }
+        if text("pattern") == nil, time("length") < Pattern.shortest {
+            throw WebProblem(400, "Each needs a length, or another to play.")
+        }
+        guard time("end") > time("time") else { throw WebProblem(400, "end is after the time it starts.") }
+        if let new = made.first(where: { $0.value.id == lane }) {
+            made[new.key] = new.value.setting(.isStack, true)
+        } else if lanes.first(where: { $0.id == lane })?.isStack == false {
+            made[lane] = Change(lane).setting(.isStack, true)
+        }
+        return change
+    }
+
     fileprivate func fill(
         _ change: Change, _ kind: Kind, _ fields: [String: Value], _ song: Item, _ made: inout [String: Change]
     ) throws -> Change {
@@ -817,7 +945,22 @@ extension Document {
                 guard let seconds = Double(field: value), (0...3600).contains(seconds) else {
                     throw WebProblem(400, "\(name) is seconds, from 0 to 3600.")
                 }
-                change = change.setting(name == "fadeIn" ? .fadeIn : .fadeOut, Ticks(seconds: seconds))
+                change = change.setting(name == "fadeIn" ? .fadeIn : .fadeOut, .time(Ticks(seconds: seconds)))
+            case ("fadeInBeats", _) where value != .null, ("fadeOutBeats", _) where value != .null:
+                guard let count = Double(field: value), (0...3600).contains(count) else {
+                    throw WebProblem(400, "\(name) is a number of beats, from 0 to 3600.")
+                }
+                change = change.setting(name == "fadeInBeats" ? .fadeIn : .fadeOut, .beats(count))
+            case ("end", _):
+                guard let seconds = Double(field: value), (0..<86_400).contains(seconds) else {
+                    throw WebProblem(400, "end is seconds from the start of the track.")
+                }
+                change = change.setting(.end, Ticks(seconds: seconds))
+            case ("plays", .string(let id)):
+                guard try item(id, .pattern)[.pattern] == nil else {
+                    throw WebProblem(400, "\(id) plays another itself. Give the id of that one.")
+                }
+                change = change.setting(.pattern, id)
             case ("linear", .bool(let isLinear)): change = change.setting(.linear, isLinear)
             case ("colour", .string(let colour)):
                 guard colour.wholeMatch(of: /#[0-9A-Fa-f]{6}/) != nil else {
@@ -840,14 +983,18 @@ extension Document {
     }
 
     /// Imports as the sheet would if nothing in it was changed.
-    fileprivate func importNow(_ urls: [URL], to song: Item?, splits: Bool, transcribes: Bool) async throws -> Edit {
+    fileprivate func importNow(
+        _ urls: [URL], to song: Item?, splits: Bool, transcribes: Bool, normalises: Bool
+    ) async throws -> Edit {
         offer(urls, to: song)
         while isScanning { try await Task.sleep(for: .milliseconds(20)) }
         try throwError()
         guard plan != nil else { throw WebProblem(409, "There's nothing there to import.") }
         if splits { for place in plan!.songs.indices { plan!.songs[place].splits = true } }
         if transcribes { for place in plan!.songs.indices { plan!.songs[place].transcribes = true } }
-        let edit = await withCheckedContinuation { done in performImport { done.resume(returning: $0) } }
+        plan!.normalises = normalises
+        let edit = await withCheckedContinuation { done in performImport(isRemote: true) { done.resume(returning: $0) }
+        }
         try throwError()
         guard let edit else { throw WebProblem(409, "Nothing was imported.") }
         return edit
@@ -867,18 +1014,21 @@ extension Document {
                 lists.map { list in
                     [
                         "id": .string(list.id), "name": .string(list[.name] ?? ""),
-                        "songs": .array(rows(in: list).map { about($0.song) }),
+                        "tracks": .array(rows(in: list).map { about($0.song) }),
                     ]
-                }), "songsInNoList": .array(loose.map { about($0.song) }),
+                }), "tracksInNoList": .array(loose.map { about($0.song) }),
             "lanes": .array(
                 lanes.map {
                     .having([
                         "id": .string($0.id), "name": .string($0.name), "colour": .string($0.colour),
-                        "stemType": $0.item[.stemType]?.field, "sends": $0.item[.sends]?.field,
-                        "fadeIn": $0.item[.fadeIn].map { .seconds($0.seconds) },
-                        "fadeOut": $0.item[.fadeOut].map { .seconds($0.seconds) }, "linear": $0.item[.linear]?.field,
+                        "stemType": $0.item[.stemType]?.field, "isCueStack": .bool($0.isStack),
+                        "sends": $0.item[.sends]?.field,
+                        "fadeIn": $0.item.fade(.fadeIn, inBeats: false),
+                        "fadeInBeats": $0.item.fade(.fadeIn, inBeats: true),
+                        "fadeOut": $0.item.fade(.fadeOut, inBeats: false),
+                        "fadeOutBeats": $0.item.fade(.fadeOut, inBeats: true), "linear": $0.item[.linear]?.field,
                     ])
-                }), "song": song.map(about) ?? .null,
+                }), "track": song.map(about) ?? .null,
         ]
     }
 
@@ -891,7 +1041,8 @@ extension Document {
         let stemValues: [Value] = stems.map { stem in
             .having([
                 "id": .string(stem.id), "name": .string(stem.name), "type": stem.type.map { .string($0.id) },
-                "gain": .double(stem.gain), "muted": .bool(stem.isMuted), "solo": .bool(stem.isSolo),
+                "gain": .double(stem.gain), "trim": .double(20 * log10(stem.trim)), "muted": .bool(stem.isMuted),
+                "solo": .bool(stem.isSolo),
                 "file": stem.media?[.name]?.field, "isMissing": .bool(stem.url == nil),
             ])
         }
@@ -926,7 +1077,7 @@ extension Document {
             "id": .string(song.id), "name": .string(song[.name] ?? ""), "length": .seconds(length),
             "startTimecode": .string(startTimecode(of: song).description), "key": song[.key]?.field,
             "stems": .array(stemValues), "sections": .array(sectionValues), "tempo": .array(tempoValues),
-            "notes": values(.note), "lyrics": values(.lyric), "findingLyrics": finding,
+            "notes": values(.note), "lyrics": values(.lyric), "transcribingLyrics": finding,
             "markerCount": project.all(.marker, of: .song, song.id).count.field, "splitting": split,
         ])
     }
@@ -935,7 +1086,7 @@ extension Document {
         project[id].map { remoteValue(of: $0, in: song) }
     }
 
-    /// A marker, a section or a note.
+    /// A marker, a pattern, a section or a note.
     fileprivate func remoteValue(of item: Item, in song: Item) -> Value {
         // half a frame on, or one just short of a frame is said to be the one before
         let half = Ticks(frameRate.ticksPerFrame / 2)
@@ -944,10 +1095,12 @@ extension Document {
             "id": .string(item.id), "time": item[.time].map { .seconds($0.seconds) },
             "timecode": timecode.map { .string($0.description) }, "lane": item[.lane]?.field,
             "name": item[.name]?.field, "number": item[.number]?.field, "note": item[.note]?.field,
-            "length": item[.length].map { .seconds($0.seconds) }, "colour": item[.colour]?.field,
+            "length": item[.length].map { .seconds($0.seconds) }, "end": item[.end].map { .seconds($0.seconds) },
+            "plays": item[.pattern]?.field, "colour": item[.colour]?.field,
             "sends": item[.sends]?.field, "text": item[.text]?.field,
-            "fadeIn": item[.fadeIn].map { .seconds($0.seconds) },
-            "fadeOut": item[.fadeOut].map { .seconds($0.seconds) }, "linear": item[.linear]?.field,
+            "fadeIn": item.fade(.fadeIn, inBeats: false), "fadeInBeats": item.fade(.fadeIn, inBeats: true),
+            "fadeOut": item.fade(.fadeOut, inBeats: false), "fadeOutBeats": item.fade(.fadeOut, inBeats: true),
+            "linear": item[.linear]?.field,
             "done": item.kind == .note ? .bool(item[.done] == true) : nil,
         ])
     }
@@ -955,7 +1108,7 @@ extension Document {
     fileprivate var remotePlayback: Value {
         let at = Ticks(seconds: transport.position)
         return .having([
-            "song": song.map { ["id": .string($0.id), "name": .string($0[.name] ?? "")] },
+            "track": song.map { ["id": .string($0.id), "name": .string($0[.name] ?? "")] },
             "playing": .bool(transport.isPlaying), "time": .seconds(transport.position), "length": .seconds(length),
             "timecode": .string(Timecode(at: startTimecode.time + at, rate: frameRate).description),
             "loop": transport.loop.map { ["start": .seconds($0.lowerBound), "end": .seconds($0.upperBound)] },
@@ -1001,8 +1154,28 @@ extension RemoteHost {
 
 extension Transport {
     fileprivate var remoteOutputs: Value {
-        guard let device else { return ["outputs": []] }
-        let pairs: [Value] = device.pairs.map { pair in
+        let routes = Routes.shared
+        let stems: [Value] = routes.stems.sorted { $0.key < $1.key }.map { stem, route in
+            [
+                "stem": .string(stem), "device": .string(route.device ?? device?.name ?? ""),
+                "output": (route.pair * 2 + 1).field, "gain": .double(route.level), "muted": .bool(route.isMuted),
+                "isConnected": .bool(self.device(for: route) != nil),
+            ]
+        }
+        let main: Value = [
+            "output": ((device.map { routes.pair(on: $0.name) } ?? 0) * 2 + 1).field, "gain": .double(routes.level),
+            "db": .double(20 * log10(max(routes.level, 1e-6))), "muted": .bool(routes.isMuted),
+        ]
+        var all: [String: Value] = [
+            "main": main, "routes": .array(stems), "devices": .array(devices.map { .string($0.name) }),
+            "outputs": .array(device.map(remotePairs) ?? []),
+        ]
+        if let device { all["device"] = .string(device.name) }
+        return .object(all)
+    }
+
+    private func remotePairs(of device: AudioDevice) -> [Value] {
+        device.pairs.map { pair in
             let setup = Outputs.shared[device.name, pair]
             let bands: [Value] = setup.bands.map {
                 ["frequency": .double($0.frequency), "gain": .double($0.gain), "q": .double($0.q)]
@@ -1013,11 +1186,22 @@ extension Transport {
                 "alsoPlays": (setup.source.map { $0 * 2 + 1 } ?? 0).field, "eq": .array(bands),
             ]
         }
-        return ["device": .string(device.name), "outputs": .array(pairs)]
+    }
+
+    /// The one that's asked for, or Main's.
+    fileprivate func remoteDevice(_ call: RemoteCall) throws -> AudioDevice {
+        if let name: String = try call.get("device") {
+            guard let device = devices.first(where: { $0.name == name }) else {
+                throw WebProblem(404, "There's no device called \(name).")
+            }
+            return device
+        }
+        guard let device else { throw WebProblem(409, "There's nothing to play on.") }
+        return device
     }
 
     fileprivate func setOutput(from call: RemoteCall) throws {
-        guard let device else { throw WebProblem(409, "There's nothing to play on.") }
+        let device = try remoteDevice(call)
         func pair(_ output: Double) throws -> Int {
             guard let pair = device.pairs.first(where: { Double($0 * 2 + 1) == output }) else {
                 throw WebProblem(400, "\(device.name) has no pair of outputs starting at \(output.formatted()).")
@@ -1054,5 +1238,58 @@ extension Transport {
             setup.bands = bands
         }
         Outputs.shared[device.name, mine] = setup
+    }
+}
+
+extension Document {
+    fileprivate func setRoute(from call: RemoteCall) throws {
+        let routes = Routes.shared
+        let wanted: String = try call.need("stem")
+        guard
+            let type = stemTypes.first(where: {
+                $0.id == wanted || $0.name.localizedCaseInsensitiveCompare(wanted) == .orderedSame
+            })
+        else { throw WebProblem(404, "There's no type of stem called \(wanted).") }
+        if try call.get("remove") == true {
+            routes.stems[type.id] = nil
+            return
+        }
+        let device = try transport.remoteDevice(call)
+        let pair = try call.get("output", as: Double.self).map { output in
+            guard let pair = device.pairs.first(where: { Double($0 * 2 + 1) == output }) else {
+                throw WebProblem(400, "\(device.name) has no pair of outputs starting at \(output.formatted()).")
+            }
+            return pair
+        }
+        let gain: Double? = try call.get("gain")
+        if let gain, !(0...2).contains(gain) { throw WebProblem(400, "gain is from 0 to 2.") }
+        let isMuted: Bool? = try call.get("muted")
+        if type == .main {
+            guard device == transport.device else {
+                throw WebProblem(400, "Which device Main plays on is chosen in Markery.")
+            }
+            if let pair { routes.setPair(pair, on: device.name) }
+            if let gain { routes.level = min(gain, Fader.gain(at: 1)) }
+            if let isMuted { routes.isMuted = isMuted }
+            return
+        }
+        var route = routes.stems[type.id] ?? .init()
+        if call.arguments["device"] != nil { route.device = device == transport.device ? nil : device.name }
+        if let pair { route.pair = pair }
+        if let gain { route.level = gain }
+        if let isMuted { route.isMuted = isMuted }
+        routes.stems[type.id] = route
+    }
+}
+
+extension Item {
+    /// Whichever of the two it's kept in, as a fade in beats is a different time
+    /// in each track.
+    fileprivate func fade(_ field: Field<FadeLength>, inBeats: Bool) -> Value? {
+        switch self[field] {
+        case .beats(let count)? where inBeats: .double(count)
+        case .time(let time)? where !inBeats: .seconds(time.seconds)
+        default: nil
+        }
     }
 }

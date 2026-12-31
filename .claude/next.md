@@ -2,38 +2,45 @@
 
 What somebody carrying on needs that isn't in the code. `docs/requirements.md` is all that's wanted, and `docs/roadmap.md` the order. Keep this short and up to date: take things out once they're done.
 
-## Next, for 0.1
+## Next
 
-1. The release: signing, and a long soak. The help's pictures are of what `demo-project` makes, taken through remote control: take them again if the window changes much.
+1. Signing and notarising, once there's a Developer ID: `scripts/dmg`, then take the words about **Open Anyway** out of the README.
+2. The help's pictures are of what `demo-project` makes, with a bass cue stack added, taken through remote control: take them again if the window changes much.
 
 ## Only Gareth can do
 
-- Join the Apple Developer Program, before 0.1 is public: the DMG can't be notarised without it.
-- Say when the repository goes public.
+- Say whether hits and offs are how cue stacks should go to grandMA3: they're the usual way, but he wanted to look at it properly.
+- Join the Apple Developer Program: the DMG can't be signed or notarised without it.
 - Sample files from LiveEdit, CuePilot and CuePoints.
 
 `markery.app` is registered with Cloudflare, and the trademark check is done.
+
+To try a real show record without playing it, run `RECORDING=<folder> scripts/swift test --filter aRealShowIsLinedUp` in the package. It prints only counts and times, and leaves files that are still online alone.
 
 To test against grandMA3, run `GrandMA3Tests` with `MASON=127.0.0.1:8089`: it adds its own things to the show and deletes them.
 
 ## Not tried yet
 
-- Lyrics on a whole song (only a minute each of three), in another language, on macOS 15, or fetching a language or Whisper's model for the first time in the app
+- grandMA3's macros from a real console to a Mac: only onPC on the same one
+- Importing from a real project: only made-up ones
+- Lyrics on a whole track (only a minute each of three), in another language, on macOS 15, or downloading a language of Apple's for the first time in the app
 - MIDI and OSC cues into another program or a real MIDI device: only the tests have heard them.
-- The key it finds, against songs whose key is known
+- The key it finds, against tracks whose key is known
 - Remote control from an actual other computer: only this Mac, by its own network address
 - Control from a real MIDI controller, or OSC from another computer or tablet: only the tests have pressed anything
 - A long video, or one from a camera or phone
-- A real show record: lining up a camera with a desk's recording has only been tried with made-up ones, and so have files from a HyperDeck or OBS. A video with several audio tracks only has its first read.
+- A show record from another desk, a camera left running by hand, a HyperDeck or OBS. One real one is right: a desk's three files (92 minutes, one stopping early) and a video lined up by sound in 42 s, within 2 ms from start to end, and their timecode split into 19 tracks. A video with several audio tracks only has its first read.
 - Fades worked out from the sound, on real stems: only made-up ones, so what counts as holding or gone may need changing
 - Comparing real mixes: the tests only have made-up ones. It could be too quick to say something has changed, or too slow.
 - Panels in their own windows on a second screen, and dragging one out by hand
 - Control from a real console by sACN or Art-Net
 - EQ and delay on real speakers: only the tests have measured them
-- An interface with more than two outputs, and unplugging one while it plays
+- A real interface with more than two outputs, two real interfaces at once, and unplugging one while it plays: only virtual ones and the Mac's speakers have been joined
+- Main's level from a real MIDI fader or an OSC tablet
 - Our LTC into a console or Reaper, and reading LTC recorded off a real machine
 - Dragging files in from Finder by hand
-- Two hours of playback with the Mac sleeping part way, before 0.1
-- Following real LTC, MTC or Art-Net: only the tests and made-up timecode have been. A 30-minute soak had no dropouts (30 December 2026).
+- The downloaded app on a Mac that hasn't had Markery, and Whisper in it, as it's a program of its own that isn't signed either
+- The Mac sleeping part way through playback. Two hours awake had no dropouts: 16 made-up stems and LTC, muted, on a MacBook Pro's own speakers (30 December 2026).
+- Following real LTC, MTC or Art-Net: only the tests and made-up timecode have been.
 
 60 of Gareth's real Reaper projects were read without an error, up to 2,998 markers in 62 ms. Ask where they are: they're real shows, so only counts and errors come out of them.
