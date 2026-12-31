@@ -21,6 +21,7 @@ To test against grandMA3, run `GrandMA3Tests` with `MASON=127.0.0.1:8089`: it ad
 
 ## Not tried yet
 
+- The show view, waterfall, media window, lane templates, metronome and cue sheet by hand in the app: only the tests, and pictures drawn off screen. Nothing has been on real paper, and the metronome hasn't been on an output of its own.
 - grandMA3's macros from a real console to a Mac: only onPC on the same one
 - Importing from a real project: only made-up ones
 - Lyrics on a whole track (only a minute each of three), in another language, on macOS 15, or downloading a language of Apple's for the first time in the app

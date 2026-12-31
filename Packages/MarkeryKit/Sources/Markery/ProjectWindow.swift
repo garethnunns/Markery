@@ -84,6 +84,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             rootView: ProjectView(
                 document: project, chooseFiles: { [weak self] in self?.importFiles(nil) },
                 chooseVersion: { [weak self] in self?.addVersion(nil) },
+                savePages: { [weak self] data, name in self?.save(pages: data, as: name) },
                 export: { [weak self] editor, write in self?.save(for: editor, write) }))
         host.sceneBridgingOptions = [.toolbars, .title]
         // Its smallest size is set here: worked out from what's inside, the
@@ -328,7 +329,8 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         case #selector(colourWaveforms(_:)):
             item.state = project.isColoured ? .on : .off
             return true
-        case #selector(exportReaper(_:)), #selector(exportStems(_:)), #selector(exportPremiere(_:)),
+        case #selector(printCues(_:)), #selector(exportReaper(_:)), #selector(exportStems(_:)),
+            #selector(exportPremiere(_:)),
             #selector(exportAfterEffects(_:)):
             return project.song != nil
         case #selector(exportTable(_:)), #selector(sendToGrandMA3(_:)):

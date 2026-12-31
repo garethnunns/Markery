@@ -1,5 +1,6 @@
 import AppKit
 import MarkeryModel
+import PDFKit
 import Testing
 
 @testable import Markery
@@ -175,4 +176,42 @@ import Testing
     routes.metronome.bars = 2
     #expect(abs(transport.countIn(to: 4) - 4.02) < 1e-9)
     #expect(Routes(defaults).metronome.bars == 2)
+}
+
+@MainActor @Test func aCueSheetIsLaidOutOnPages() async throws {
+    try await withSong { document in
+        document.addSection(at: 0)
+        document.addMarker(at: 0.2)
+        let lane = document.lanes[0]
+        let song = try #require(document.song)
+        document.edit(
+            "Fill it",
+            [
+                Change(document.markers[0].id).setting(.name, "Blackout").setting(.number, "12").setting(
+                    .note, "On the \(String(repeating: "very ", count: 60))last hit")
+            ]
+                + (0..<90).map {
+                    Change(new: .marker).setting(.song, song.id).setting(.lane, lane.id).setting(
+                        .time, Ticks(seconds: 0.21 + Double($0) / 500)
+                    ).setting(.name, "Cue \($0)")
+                }
+                + [Change(new: .note).setting(.song, song.id).setting(.text, "Check the haze")])
+        document.addStack()
+        let lanes = LiveLanes(
+            "test", hasHits: false, defaults: try #require(UserDefaults(suiteName: "print-\(UUID())")))
+        let printed = document.printed([song], lanes: lanes, hasNotes: true)
+        let rows = printed.tracks[0].rows
+        // the note for the whole track, the section, then what's in it
+        #expect(rows.count == 93 && rows[0].kind == .note && rows[1].kind == .section && rows[2].number == "12")
+        #expect(rows[2].timecode == document.timecode(at: 0.2).description)
+        #expect(document.printed([song], lanes: lanes, hasNotes: false).tracks[0].rows.count == 92)
+
+        let pages = try #require(PDFDocument(data: printed.pdf(on: CGSize(width: 595, height: 842))))
+        #expect(pages.pageCount >= 2)
+        let text = (0..<pages.pageCount).compactMap { pages.page(at: $0)?.string }
+        #expect(
+            text[0].contains("Blackout") && text[0].contains("Check the haze")
+                && text[0].contains("1 of \(pages.pageCount)"))
+        #expect(text.last?.contains("Cue 89") == true && text.last?.contains("continued") == true)
+    }
 }

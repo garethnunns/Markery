@@ -7,6 +7,7 @@ struct ProjectView: View {
     @Bindable var document: Document
     let chooseFiles: () -> Void
     var chooseVersion: () -> Void = {}
+    var savePages: (Data, String) -> Void = { _, _ in }
     var export: (Editor, @escaping (URL) async throws -> Void) -> Void = { _, _ in }
     @State private var showsTimecode = false
     @State private var showsOutputs = false
@@ -35,6 +36,7 @@ struct ProjectView: View {
         .sheet(item: $document.splitAsked) { SplitSheet(document: document, stem: $0) }
         .sheet(isPresented: $document.splitsShow) { ShowSheet(document: document) }
         .sheet(isPresented: $document.asksForLyrics) { LyricsSheet(document: document) }
+        .sheet(isPresented: $document.prints) { PrintSheet(document: document, save: savePages) }
         .sheet(isPresented: $document.savesLanes) { SaveLanesSheet(document: document) }
         .sheet(isPresented: $document.savesLayout) { SaveLayoutSheet(document: document) }
         .sheet(item: $document.exchange) {

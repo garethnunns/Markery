@@ -170,6 +170,8 @@ import UniformTypeIdentifiers
     var savesLayout = false
     /// The same for a template of the lanes.
     var savesLanes = false
+    /// Asking what to print.
+    var prints = false
     /// Counts up to ask for the files of a new version.
     var asksForVersion = 0
     /// The same goes for this.

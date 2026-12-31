@@ -399,6 +399,12 @@ Files that are copied into the project are copied again into a folder beside the
 
 You can import one too. Add it to a track that's there already, or make a new one.
 
+## A cue sheet
+
+**File > Print Cue Sheet…** (⌘P) lays out the track's sections, cues and notes on paper, with their timecodes and bars, for anyone who doesn't have Markery. Choose which lanes are on it, and whether it's this track or all of the list. Each track starts a new page.
+
+**Save PDF…** makes a file of it to send.
+
 ## Video
 
 Drop a video on a track, or import one with its stems. It's linked where it is, unless you choose to copy it. **View > Show Video** shows it, in step with the playhead as you play, jump about or drag. The panel can have [a window of its own](#panels-and-layouts) on another screen. It starts where the track does, unless you change **Starts at** in **View > Show Stem Details**.
@@ -506,6 +512,7 @@ An assistant sees what it asks for, so think about whose music and show it is fi
 | File | Import | **⌘I** |
 | File | Reaper Project | **⇧⌘E** |
 | File | Send to grandMA3 | **⇧⌘G** |
+| File | Print Cue Sheet | **⌘P** |
 | File | Close | **⌘W** |
 | Markers | Add Marker | **M** |
 | Markers | Edit Marker | **⌘E** |
