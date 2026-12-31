@@ -1,6 +1,7 @@
 import AVFoundation
 import AppKit
 import MarkeryEngine
+import SwiftUI
 import Testing
 
 @testable import Markery
@@ -102,5 +103,61 @@ func writeVideo(_ url: URL, frames: Int, rate: Int32 = 25) async throws {
         try await wait { document.isScanning }
         #expect(document.plan?.songs[0].stems[0].replaces == nil && document.plan?.songs[0].version == nil)
         document.cancelImport()
+    }
+}
+
+@MainActor @Test func severalVideosAreShownAtOnce() async throws {
+    var shown = ShownVideos(try #require(UserDefaults(suiteName: "videos-\(UUID())")))
+    let all = ["a", "b", "c"]
+    #expect(shown.of(all) == all)
+    shown.toggle("b", of: all)
+    #expect(shown.of(all) == ["a", "c"] && shown.of(all + ["new"]) == ["a", "c", "new"])
+    shown.focus("c", of: all)
+    #expect(shown.of(all) == ["c"])
+    // the last one stays, and there's one if none of them are chosen
+    shown.toggle("c", of: all)
+    #expect(shown.of(all) == ["c"] && shown.of(["a", "b"]) == ["a"])
+    shown.focus("c", of: all)
+    #expect(shown.of(all) == all && shown.of([]).isEmpty)
+
+    // across a wide panel, down a tall one, and two by two in between
+    #expect(ShownVideos.columns(2, in: CGSize(width: 1600, height: 450)) == 2)
+    #expect(ShownVideos.columns(2, in: CGSize(width: 300, height: 600)) == 1)
+    #expect(ShownVideos.columns(4, in: CGSize(width: 1600, height: 900)) == 2)
+    #expect(ShownVideos.columns(1, in: .zero) == 1)
+
+    let layout = Layouts.shared.last
+    defer { Layouts.shared.last = layout }
+    try await withSong { document in
+        let folder = document.url.deletingLastPathComponent()
+        let videos = ["Content", "Previs"].map { folder.appending(path: "\($0).mov") }
+        for video in videos { try await writeVideo(video, frames: 25) }
+        document.offer(videos, to: document.song)
+        try await wait { document.isScanning }
+        document.performImport()
+        try await wait { document.isImporting || document.transport.isLoading }
+        #expect(document.stems.filter(\.isVideo).map(\.name) == ["Content", "Previs"])
+        let window = NSWindow(
+            contentRect: NSRect(x: -9000, y: 0, width: 800, height: 240), styleMask: [], backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: VideoPanel(document: document))
+        @MainActor func pictures(_ view: NSView?) -> [VideoView] {
+            view.map { ($0 as? VideoView).map { [$0] } ?? $0.subviews.flatMap(pictures) } ?? []
+        }
+        let end = ContinuousClock.now + .seconds(10)
+        try await wait {
+            let views = pictures(window.contentView)
+            return (views.count < 2 || !views.allSatisfy(\.picture.isReadyForDisplay)) && .now < end
+        }
+        let views = pictures(window.contentView)
+        #expect(views.count == 2 && Set(views.compactMap(\.follower.url)).count == 2)
+        #expect(views.allSatisfy { $0.bounds.width == 400 && $0.picture.isReadyForDisplay })
+        if let folder = ProcessInfo.processInfo.environment["PICTURES"], let view = window.contentView {
+            let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: rep)
+            try rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: folder + "/videos.png"))
+        }
+        window.contentView = nil
     }
 }

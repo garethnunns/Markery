@@ -413,6 +413,8 @@ You can import one too. Add it to a track that's there already, or make a new on
 
 Drop a video on a track, or import one with its stems. It's linked where it is, unless you choose to copy it. **View > Show Video** shows it, in step with the playhead as you play, jump about or drag. The panel can have [a window of its own](#panels-and-layouts) on another screen. It starts where the track does, unless you change **Starts at** in **View > Show Stem Details**.
 
+If the track has several, such as the content and a previs, they're side by side. Choose which from the menu above them, or double-click one to see only that, and again for all of them.
+
 Its sound is a stem like any other, so it has its own level and mute.
 
 ## New versions of a track

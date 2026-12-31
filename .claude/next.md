@@ -30,7 +30,7 @@ To test against grandMA3, run `GrandMA3Tests` with `MASON=127.0.0.1:8089`: it ad
 - The key it finds, against tracks whose key is known
 - Remote control from an actual other computer: only this Mac, by its own network address
 - Control from a real MIDI controller, or OSC from another computer or tablet: only the tests have pressed anything
-- A long video, or one from a camera or phone
+- A long video, or one from a camera or phone. Four made-up 1080p ones at once stayed within 15 ms of the track.
 - A show record from another desk, a camera left running by hand, a HyperDeck or OBS. One real one is right: a desk's three files (92 minutes, one stopping early) and a video lined up by sound in 42 s, within 2 ms from start to end, and their timecode split into 19 tracks. A video with several audio tracks only has its first read.
 - Fades worked out from the sound, on real stems: only made-up ones, so what counts as holding or gone may need changing
 - Comparing real mixes: the tests only have made-up ones. It could be too quick to say something has changed, or too slow.
