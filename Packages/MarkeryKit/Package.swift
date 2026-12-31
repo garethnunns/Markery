@@ -9,7 +9,9 @@ let package = Package(
     ],
     dependencies: [
         // ours too: splits songs into stems
-        .package(url: "https://github.com/garethnunns/markery-stems", exact: "0.1.0")
+        .package(url: "https://github.com/garethnunns/markery-stems", exact: "0.1.0"),
+        // MIT: finds and installs newer versions of the app
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.2"),
     ],
     targets: [
         .target(name: "MarkeryModel"),
@@ -29,8 +31,10 @@ let package = Package(
             name: "Markery",
             dependencies: [
                 "MarkeryAnalysis", "MarkeryEngine", "MarkeryFormats", "MarkeryModel", "MarkeryRemote",
-                .product(name: "MarkeryStems", package: "markery-stems"),
-            ]),
+                .product(name: "MarkeryStems", package: "markery-stems"), .product(name: "Sparkle", package: "Sparkle"),
+            ],
+            // where the app keeps Sparkle
+            linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]),
         .executableTarget(name: "playback-soak", dependencies: ["MarkeryEngine"]),
         .executableTarget(name: "timeline-spike"),
         .executableTarget(name: "demo-project", dependencies: ["MarkeryEngine", "MarkeryEngineCore", "MarkeryModel"]),

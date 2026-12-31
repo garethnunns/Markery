@@ -15,13 +15,26 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Packages/MarkeryKit/.build-release/release/Markery "$app/Contents/MacOS/"
 # a copy that shares the originals' space on the disk
 cp -Rc "$stems" "$app/Contents/Resources/Stems"
-mkdir "$app/Contents/Helpers" "$app/Contents/Resources/Help"
+mkdir "$app/Contents/Helpers" "$app/Contents/Resources/Help" "$app/Contents/Frameworks"
+sparkle=$app/Contents/Frameworks/Sparkle.framework
+cp -Rc Packages/MarkeryKit/.build-release/release/Sparkle.framework "$sparkle"
+# only for sandboxed apps, and for building with
+rm -rf "$sparkle"/XPCServices "$sparkle"/Headers "$sparkle"/PrivateHeaders "$sparkle"/Modules
+rm -rf "$sparkle"/Versions/B/XPCServices "$sparkle"/Versions/B/Headers "$sparkle"/Versions/B/PrivateHeaders \
+    "$sparkle"/Versions/B/Modules
+cp Packages/MarkeryKit/.build-release/checkouts/Sparkle/LICENSE "$app/Contents/Resources/Sparkle licence.txt"
 cp "$whisper/whisper-cli" "$app/Contents/Helpers/"
 cp "$whisper/Whisper licence.txt" "$app/Contents/Resources/"
 cp -R docs/help.md docs/images "$app/Contents/Resources/Help/"
 cp App/Info.plist "$app/Contents/"
+# what Sparkle compares: it has to go up with each release
+plutil -replace CFBundleVersion -string "$(plutil -extract CFBundleShortVersionString raw App/Info.plist)" \
+    "$app/Contents/Info.plist"
 xcrun actool App/Markery.icon --compile "$app/Contents/Resources" --app-icon Markery --platform macosx \
     --minimum-deployment-target 15.0 --output-partial-info-plist "$(mktemp)" --errors >/dev/null
 codesign --force --sign - "$app/Contents/Helpers/whisper-cli"
+codesign --force --sign - "$sparkle/Versions/B/Autoupdate"
+codesign --force --sign - "$sparkle/Versions/B/Updater.app"
+codesign --force --sign - "$sparkle"
 codesign --force --sign - "$app"
 echo "$app"

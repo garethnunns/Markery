@@ -304,6 +304,7 @@ struct GeneralSettings: View {
                 }
                 .pickerStyle(.segmented)
             }
+            UpdateSettings()
             Section {
                 Picker("Programs on this Mac can", selection: $remote.level) {
                     ForEach(RemoteLevel.allCases, id: \.self) { Text($0.name).tag($0) }

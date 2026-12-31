@@ -26,6 +26,8 @@ You'll need macOS 15 or later, on Apple silicon.
 2. Open Markery. It isn't signed by Apple yet, so macOS will stop it the first time: click **Done**.
 3. Go to **System Settings > Privacy & Security**, scroll down to where it mentions Markery, and click **Open Anyway**.
 
+After that it can update itself: choose **Markery > Check for Updates…**.
+
 ## Building it
 
 You'll need Xcode 26 or later. [CONTRIBUTING.md](CONTRIBUTING.md) explains how it's put together.
@@ -39,6 +41,6 @@ scripts/verify   # runs the checks
 
 [AGPL-3.0](LICENSE), held by Generative Noise. You can use it, change it and host it yourself. If you change it and offer it to others, including over a network, you have to share your changes under the same licence.
 
-Stems are split by [markery-stems](https://github.com/garethnunns/markery-stems), which can be used without Markery. It runs [MVSEP's 53-stem model](https://github.com/ZFTurbo/Music-Source-Separation-Training), by Roman Solovyev. Both are MIT, and their licences are in the app. Lyrics can be found by [Whisper](https://github.com/openai/whisper), run by [whisper.cpp](https://github.com/ggml-org/whisper.cpp): both are MIT, and the licence is in the app too.
+Stems are split by [markery-stems](https://github.com/garethnunns/markery-stems), which can be used without Markery. It runs [MVSEP's 53-stem model](https://github.com/ZFTurbo/Music-Source-Separation-Training), by Roman Solovyev. Both are MIT, and their licences are in the app. Lyrics can be found by [Whisper](https://github.com/openai/whisper), run by [whisper.cpp](https://github.com/ggml-org/whisper.cpp): both are MIT, and the licence is in the app too. Updates are found and installed by [Sparkle](https://sparkle-project.org), which is MIT.
 
 Markery can send over NDI® if it's already on your Mac. NDI's library isn't open source, and isn't part of Markery. NDI® is a registered trademark of Vizrt NDI AB: [ndi.video](https://ndi.video).

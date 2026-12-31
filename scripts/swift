@@ -7,6 +7,8 @@ set -e
 cd "$(dirname "$0")/../Packages/MarkeryKit"
 command=$1
 shift
+# or it stops to ask for a GitHub password, which nothing here needs
+case $command in build | test | run) set -- --disable-keychain "$@" ;; esac
 tools=/Library/Developer/CommandLineTools
 xcode=/Applications/Xcode.app/Contents/Developer
 if [ -z "$DEVELOPER_DIR" ] && [ "$(xcode-select -p)" = "$tools" ] && [ -d "$xcode" ]; then

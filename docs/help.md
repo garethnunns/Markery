@@ -15,6 +15,12 @@ Markery is for marking up tracks before a show. You import a track, set its beat
 
 Anything you do can be undone with **Edit > Undo**.
 
+### Updating Markery
+
+Choose **Markery > Check for Updates…**. It shows what's new, then downloads the update and opens Markery again. The first few times you open Markery it asks whether to look by itself, once a day. You can change that in **Markery > Settings…**.
+
+It never looks by itself while a track is playing or in show mode, and it doesn't install anything until you click to.
+
 ## Projects
 
 A project is one file on your Mac, ending in `.markery`. Changes are saved as you make them, so there's nothing to save yourself.
