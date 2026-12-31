@@ -110,6 +110,7 @@ private final class MenuBar: NSMenu {
                 item("Add Note", #selector(ProjectWindow.addNote(_:)), "n", []),
                 .separator(),
                 item("Find Tempo and Key", #selector(ProjectWindow.findTempo(_:))),
+                item("Find Sections", #selector(ProjectWindow.findSections(_:))),
                 item("Transcribe Lyrics…", #selector(ProjectWindow.findLyrics(_:))),
                 item("Tap Tempo", #selector(ProjectWindow.tapTempo(_:)), "t", []),
                 item("Set Tempo…", #selector(ProjectWindow.addTempo(_:)), "b", []),

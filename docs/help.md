@@ -284,6 +284,12 @@ Sections are the parts of a track: intro, verse, chorus. Press **S** to start on
 
 Drag where one starts to move it. Double-click it to change its name, cue number or time, or to add a note. When you send the track to grandMA3, the sections can be its cue list.
 
+**Markers > Find Sections** listens for where they start and works out what each one is. They're shown on the track before you use them, and **Fewer** and **More** change how many there are.
+
+- Set the tempo first, as sections start on a bar.
+- It goes by what comes in and drops out, drum fills, and chords and words that come round again. It does best with stems, and with the lyrics in. From one file with no lyrics it can't tell a verse from a chorus, so they're A, B and so on.
+- **Use** puts them in place of any sections that are there. Undo brings those back.
+
 ## Lyrics
 
 Markery can write down what's sung, with when. Choose **Markers > Transcribe Lyrics…**, right-click a stem to listen only to that, or tick **Transcribe the lyrics** when you import a track. It's all done on your Mac.

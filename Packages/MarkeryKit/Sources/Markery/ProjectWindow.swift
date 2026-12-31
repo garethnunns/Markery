@@ -187,6 +187,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func tapTempo(_ sender: Any?) { project.tap() }
     @objc func splitStem(_ sender: Any?) { project.splitAsked = project.stemToSplit }
     @objc func findTempo(_ sender: Any?) { project.findTempo() }
+    @objc func findSections(_ sender: Any?) { project.findSections() }
     @objc func addTempo(_ sender: Any?) { project.addTempo(at: project.transport.position) }
     @objc func snapMarkers(_ sender: Any?) { project.snapMarkersToGrid() }
     @objc func snapMarkersToBeats(_ sender: Any?) { project.snapMarkersToGrid(.beats(1)) }
@@ -253,7 +254,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             item.state = project.snapsTo(Document.SnapTarget.allCases[item.tag]) ? .on : .off
             return project.snaps
         case #selector(splitStem(_:)): return project.stemToSplit != nil
-        case #selector(findTempo(_:)): return project.canFind
+        case #selector(findTempo(_:)), #selector(findSections(_:)): return project.canFind
         case #selector(newLane(_:)), #selector(newStack(_:)), #selector(addLanes(_:)): return project.canEdit
         case #selector(saveLanes(_:)): return !project.lanes.isEmpty
         case #selector(repeatMarkers(_:)): return project.canRepeat
