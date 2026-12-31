@@ -444,7 +444,14 @@ private let pretendSplit: Markery.Document.Splitter = { _, parts, folder, progre
             #expect(document.transport.length == 300 && document.transport.problem == nil)
             document.transport.seek(to: 100)
             document.transport.play()
-            #expect(document.transport.isPlaying && document.transport.position >= 100)
+            #expect(document.transport.isPlaying)
+            // the first of it is heard a little after it's sent
+            var earliest = document.transport.position
+            for _ in 0..<200 {
+                try await Task.sleep(for: .milliseconds(1))
+                earliest = min(earliest, document.transport.position)
+            }
+            #expect(earliest >= 100)
             document.transport.pause()
         }
         document.addLane()
