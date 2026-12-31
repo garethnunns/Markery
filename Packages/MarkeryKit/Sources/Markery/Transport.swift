@@ -54,6 +54,7 @@ import Observation
     @ObservationIgnored private var playsWhenLoaded = false
     @ObservationIgnored private var stopped = 0
     @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private let meters = Meters()
 
     /// The timecode at the start of the track.
     @ObservationIgnored var start = Timecode(frame: 0, rate: .fps25) {
@@ -295,14 +296,26 @@ import Observation
     /// the stem's trim.
     func setGain(_ gain: Double, of stem: Document.Stem) {
         guard let channel = loaded.firstIndex(of: stem.id), let player else { return }
-        // Timecode carries on whatever is soloed.
-        let isAlone = stems.contains { $0.isSolo && !$0.isTimecode }
-        let isHeard = !stem.isMuted && (stem.isTimecode || stem.isSolo || !isAlone)
         let (output, level) = place(of: stem)
-        player.setGain(isHeard ? Float(gain * stem.trim * level) : 0, stem: channel)
+        player.setGain(Self.isHeard(stem, among: stems) ? Float(gain * stem.trim * level) : 0, stem: channel)
         // Not played at all if the device hasn't got the output, rather than
         // turning up somewhere it wasn't sent.
         player.setOutput(output, stem: channel)
+    }
+
+    /// Whether its mute and what's soloed let it through.
+    static func isHeard(_ stem: Document.Stem, among stems: [Document.Stem]) -> Bool {
+        // Timecode carries on whatever is soloed.
+        let isAlone = stems.contains { $0.isSolo && !$0.isTimecode }
+        return !stem.isMuted && (stem.isTimecode || stem.isSolo || !isAlone)
+    }
+
+    /// How loud a stem is now, before its trim and level.
+    func level(of stem: Document.Stem) -> Double {
+        meters.level(of: stem.id) {
+            guard let player else { return [:] }
+            return loaded.enumerated().reduce(into: [:]) { $0[$1.element] = Double(player.takePeak(stem: $1.offset)) }
+        }
     }
 
     /// Which of the rig's outputs a stem plays on, and what its level is

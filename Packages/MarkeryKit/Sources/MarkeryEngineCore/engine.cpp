@@ -29,6 +29,7 @@ struct Stem {
     std::atomic<float> gain{1};
     std::atomic<int> output{0};
     float current = 1;  // the audio thread's own, on its way to `gain`
+    std::atomic<float> peak{0};
 };
 
 /// LTC's settings travel as one number, so they always change together.
@@ -121,6 +122,9 @@ void MKEngine::mix(float *const *outputs, int at, int frames, const float *block
         const int output = stem.output.load(relaxed);
         const float *left = block + size_t(t) * 2 * MK_BLOCK_FRAMES + offset;
         const float *right = left + MK_BLOCK_FRAMES;
+        float peak = stem.peak.load(relaxed);
+        for (int i = 0; i < frames; i++) peak = std::max(peak, std::max(std::fabs(left[i]), std::fabs(right[i])));
+        stem.peak.store(peak, relaxed);
         if (output < 0 || (wanted == 0 && stem.current == 0)) {
             stem.current = wanted;
             continue;
@@ -306,6 +310,10 @@ MKStatus mk_status(MKEngine *e) {
 }
 
 float mk_take_peak(MKEngine *e) { return e->peak.exchange(0, relaxed); }
+
+float mk_take_stem_peak(MKEngine *e, int stem) {
+    return stem >= 0 && stem < e->stemCount ? e->stems[size_t(stem)].peak.exchange(0, relaxed) : 0;
+}
 
 void mk_render(MKEngine *e, float *const *outputs, int frames, uint64_t hostTime) {
     for (int o = 0; o < e->outputCount; o++) std::memset(outputs[o], 0, size_t(frames) * sizeof(float));
