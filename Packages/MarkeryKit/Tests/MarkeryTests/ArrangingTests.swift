@@ -227,6 +227,36 @@ import Testing
     }
 }
 
+@MainActor @Test func aStemCanBeDuplicated() async throws {
+    try await withSong { document in
+        let (first, was) = (document.stems[0], document.stems)
+        document.edit(
+            "Set up",
+            [
+                Change(first.id).setting(.gain, 0.5).setting(.output, "3"),
+                Change(try #require(first.clip).id).setting(.trim, 2).setting(.time, Ticks(seconds: 0.1)),
+            ])
+        document.duplicate(first)
+        #expect(document.undoLabel == "Duplicate \(first.name)" && document.stems.count == was.count + 1)
+        let new = document.stems[1]
+        #expect(new.name == first.name + " 2" && document.stems[0].id == first.id && document.chosenStems == [new.id])
+        #expect(new.gain == 0.5)
+        #expect(new.output == 2)
+        #expect(document.stems[0].output == 2)
+        #expect(new.start == 0.1 && new.clip?[.trim] == 2 && new.type?.id == first.type?.id)
+        #expect(new.clip?.id != document.stems[0].clip?.id && new.media?.id == first.media?.id && new.url == first.url)
+        // the first's own changes don't change the other
+        document.edit("Move", [Change(try #require(new.clip).id).setting(.time, Ticks(seconds: 0.3))])
+        #expect(document.stems[0].start == 0.1 && document.stems[1].start == 0.3)
+        document.duplicate(document.stems[1])
+        #expect(document.stems[2].name == first.name + " 3")
+        document.undo()
+        document.undo()
+        document.undo()
+        #expect(document.stems.map(\.id) == was.map(\.id))
+    }
+}
+
 @MainActor @Test func stemsCanBeTallerOrShorter() async throws {
     try await withSong { document in
         let was = document.stemSize

@@ -121,6 +121,9 @@ extension Value {
         let kick = try #require(song["stems"].list.first { $0["name"] == "Kick" })
         _ = try await remote("change_stem", ["id": kick["id"], "solo": true, "gain": 0.5])
         #expect(document.stems.first { $0.name == "Kick" }?.isSolo == true)
+        let doubled = try await remote("duplicate_stem", ["id": kick["id"]])
+        #expect(doubled["stems"].list.contains { $0["name"] == "Kick 2" })
+        document.undo()
 
         let playback = try await remote("set_playback", ["time": 0.25])
         #expect(playback["time"] == .double(0.25) && playback["timecode"] == "01:00:00:06")

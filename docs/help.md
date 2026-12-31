@@ -69,6 +69,7 @@ Each stem has a level, mute (**M**) and solo (**S**) beside its waveform.
 - While anything's soloed, it says so beside the ruler. Click that to turn it off.
 - Double-click a level to set it to 0 dB.
 - Right-click a stem and choose **Normalise** to bring its loudest moment up to 0 dB. That sets its **Trim**, in the stem's details, and leaves the level where it is. Set the trim yourself to match one track to another.
+- Right-click a stem and choose **Duplicate Stem** for another one just like it, such as to send it to other outputs or play it from a different place. Both play the same file, so it takes up no more space. Markers stay with the first.
 - Click the arrow to collapse a stem to one line. Option-click it for all of them. A collapsed stem opens out while it's soloed, unless **View > Expand Stems When Soloed** is off.
 - Click a stem's name to choose it, and Command-click or Shift-click for more. **View > Show Stem Details** has which stem they are, their colour, level, outputs and file.
 - Drag a stem by its name to move it up or down. A line shows where it will land.

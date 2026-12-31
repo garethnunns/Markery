@@ -620,6 +620,7 @@ private struct StemRow: View {
                     .disabled(!document.canAskForLyrics || stem.url == nil)
             }
             Button("Normalise") { document.normalise([stem]) }.disabled(!document.canNormalise([stem]))
+            Button("Duplicate Stem") { document.duplicate(stem) }.disabled(!document.canEdit)
         }
         if let url = stem.url, stem.media?[.sha256] == nil {
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }

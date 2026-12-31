@@ -70,6 +70,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | --- | --- |
 | Level, mute, solo and outputs for each stem. Option-click solos only that one, and again goes back. | Done |
 | Collapse a stem to one line, with a thin waveform and its lanes made smaller. Soloing it opens it out until it's unsoloed, which can be turned off. | Done |
+| Duplicate a stem, with its level, outputs and place, playing the same file | Done |
 | Choose one or more stems, and an inspector with their name, type, colour, level, output and file | Done |
 | Choose where Main plays, with one level and mute for it that's always in view | Done, in the toolbar, and by MIDI, OSC, HTTP and MCP |
 | Send types of stem elsewhere, above all timecode, without setting up each track | Done, for this Mac: Timecode, Click and the rest each go with Main or to outputs of their own |

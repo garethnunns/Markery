@@ -587,6 +587,18 @@ extension RemoteCommand {
             return .value(document.remoteValue(of: song))
         },
         RemoteCommand(
+            "duplicate_stem", "POST", "/stems/{id}/duplicate", .change,
+            "Adds another stem just like this one, after it. Its markers stay with the first.", [id]
+        ) { call in
+            let document = try call.document
+            let (stem, song) = try call.stem(in: document)
+            guard !stem.isTimecode, let made = document.project.duplicating(track: stem.id) else {
+                throw WebProblem(409, "\(stem.name) can't be duplicated.")
+            }
+            try document.remoteEdit("Duplicate \(stem.name)", made.changes)
+            return .value(document.remoteValue(of: song))
+        },
+        RemoteCommand(
             "split_stem", "POST", "/stems/{id}/split", .change,
             "Starts splitting a stem into the ones inside it. They're added, muted, when it's done: ask for the track to see how it's getting on.",
             [id]

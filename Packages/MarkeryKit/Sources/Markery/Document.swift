@@ -306,6 +306,12 @@ import UniformTypeIdentifiers
 
     func remove(_ item: Item) { edit("Remove \(item[.name] ?? "")", [.remove(item.id)]) }
 
+    func duplicate(_ stem: Stem) {
+        guard canEdit, let made = project.duplicating(track: stem.id) else { return }
+        edit("Duplicate \(stem.name)", made.changes)
+        if let new = stems.first(where: { $0.id == made.id }) { choose(new) }
+    }
+
     func move(_ from: IndexSet, to place: Int, in list: Item) {
         var rows = rows(in: list)
         let moved = Set(from.map { rows[$0].id })
