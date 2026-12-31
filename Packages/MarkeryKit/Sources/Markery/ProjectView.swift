@@ -78,6 +78,13 @@ struct ProjectView: View {
     @ViewBuilder private var notices: some View {
         if let edit = document.looking {
             PastBar(document: document, edit: edit)
+        } else if document.isLocked {
+            HStack {
+                Label("Show mode: nothing can be changed.", systemImage: "lock.fill")
+                Spacer()
+                Button("Turn Off") { document.lock(false) }.controlSize(.small)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 5).background(.quaternary)
         } else if !document.canEdit {
             Notice(text: Document.say(ProjectError.readOnly))
         }
@@ -159,7 +166,13 @@ struct ProjectView: View {
             }
             .help("Where the sound goes, with its delay and EQ")
         }
-        ToolbarItem(placement: .primaryAction) {
+        ToolbarItemGroup(placement: .primaryAction) {
+            Toggle(
+                "Show Mode", systemImage: document.isLocked ? "lock.fill" : "lock.open",
+                isOn: Binding(get: { document.isLocked }, set: { document.lock($0) })
+            )
+            .disabled(!document.canLock)
+            .help("Stop anything being changed during a show", as: #selector(ProjectWindow.toggleShowMode(_:)))
             Toggle("Follow Playhead", systemImage: "arrow.right.to.line", isOn: $document.followsPlayhead)
                 .help("Scroll along with the playhead", as: #selector(ProjectWindow.followPlayhead(_:)))
         }
@@ -190,13 +203,13 @@ struct ProjectView: View {
             Toggle("Stem Details", systemImage: "slider.horizontal.3", isOn: shows(.stem))
                 .help("Colour, level and file of the stems you've chosen", as: #selector(ProjectWindow.toggleStem(_:)))
             Menu {
-                ForEach([Panel.video, .versions, .history], id: \.self) { panel in
+                ForEach([Panel.show, .waterfall, .video, .versions, .history], id: \.self) { panel in
                     Toggle(panel.name, systemImage: panel.icon, isOn: shows(panel))
                 }
             } label: {
                 Label("More Panels", systemImage: "ellipsis.rectangle")
             }
-            .menuIndicator(.hidden).help("Video, versions and the history")
+            .menuIndicator(.hidden).help("Show view, waterfall, video, versions and history")
             Menu {
                 ForEach(Layouts.shared.all, id: \.name) { named in
                     Toggle(

@@ -111,11 +111,19 @@ To loop any part, hold Shift and drag along the ruler. Drag the ends of a loop t
 
 ### Panels and layouts
 
-The tracks, marker list, notes, lyrics, stem details, versions and history are panels. Open and close them from the toolbar. Drag one by its heading to the left, right or bottom, or use the **⋯** menu in its heading.
+The tracks, marker list, notes, lyrics, stem details, versions, history, show view and waterfall are panels. Open and close them from the toolbar. Drag one by its heading to the left, right or bottom, or use the **⋯** menu in its heading.
 
 For another screen, drag a panel right out of the window, or choose **Move to Its Own Window** in its menu. The menus and shortcuts work there too. Closing that window closes the panel, and it comes back in the same place. If the screen it was on isn't plugged in, it opens on one that is.
 
 **View > Layouts** has some to choose from. **Save Layout…** in the same menu keeps the one you have now, with any windows of their own.
+
+### On a show
+
+**View > Open Show View** shows the track, its timecode, the section and what's next, with a countdown to it. The bigger the panel, the bigger it's drawn, so give it a window of its own on another screen and make that full screen. Cue stacks and drums aren't counted down to unless you choose them, from the button in its corner.
+
+**View > Show Waterfall** has what's coming moving down to a red line, which is now. The sections and each lane have a column. Scroll or pinch to see more or less of it at once.
+
+**Playback > Show Mode** (⌃⌘L) stops anything in the project being changed, by you, a controller or another program. It still plays, goes where you click, and sends timecode and cues, and Main's level and the outputs can still be changed. It's only for this Mac, and stays on until you turn it off. It can't be turned on part way through an import, splitting stems or transcribing.
 
 ## The beat grid
 
@@ -503,11 +511,14 @@ An assistant sees what it asks for, so think about whose music and show it is fi
 | View | Show Lyrics | **⌥⌘L** |
 | View | Show Stem Details | **⌥⌘I** |
 | View | Show Video | **⌥⌘V** |
+| View | Open Show View | **⌥⌘P** |
+| View | Show Waterfall | **⌃⌘W** |
 | View | Show Versions | **⌃⌘V** |
 | View | Show History | **⌃⌘H** |
 | Playback | Play | **Space** |
 | Playback | Go to Start | **Return** |
 | Playback | Loop | **L** |
+| Playback | Show Mode | **⌃⌘L** |
 | Playback | Switch Version | **V** |
 | Playback | Go Between Show Record and Track | **G** |
 | Help | Markery Help | **⌘?** |

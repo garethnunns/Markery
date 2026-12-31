@@ -131,6 +131,8 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func findLyrics(_ sender: Any?) { project.asksForLyrics = true }
     @objc func toggleNotes(_ sender: Any?) { project.layout.toggle(.notes) }
     @objc func toggleStem(_ sender: Any?) { project.layout.toggle(.stem) }
+    @objc func toggleShowView(_ sender: Any?) { project.layout.toggle(.show) }
+    @objc func toggleWaterfall(_ sender: Any?) { project.layout.toggle(.waterfall) }
     @objc func toggleVideo(_ sender: Any?) { project.layout.toggle(.video) }
     @objc func toggleVersions(_ sender: Any?) { project.layout.toggle(.versions) }
     @objc func switchVersion(_ sender: Any?) { project.switchVersion() }
@@ -148,6 +150,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func saveLayout(_ sender: Any?) { project.savesLayout = true }
     @objc func followPlayhead(_ sender: Any?) { project.followsPlayhead.toggle() }
     @objc func toggleEmptyLanes(_ sender: Any?) { project.showsEmptyLanes.toggle() }
+    @objc func toggleShowMode(_ sender: Any?) { project.lock(!project.isLocked) }
     @objc func toggleLoop(_ sender: Any?) { project.toggleLoop() }
     @objc func tapTempo(_ sender: Any?) { project.tap() }
     @objc func splitStem(_ sender: Any?) { project.splitAsked = project.stemToSplit }
@@ -224,6 +227,9 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         case #selector(toggleLoop(_:)):
             item.state = project.transport.loop == nil ? .off : .on
             return project.song != nil
+        case #selector(toggleShowMode(_:)):
+            item.state = project.isLocked ? .on : .off
+            return project.canLock
         case #selector(toggleNotes(_:)):
             item.title = project.layout.shows(.notes) ? "Hide Notes" : "Show Notes"
             return project.song != nil
@@ -242,6 +248,12 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             return true
         case #selector(toggleVideo(_:)):
             item.title = project.layout.shows(.video) ? "Hide Video" : "Show Video"
+            return project.song != nil
+        case #selector(toggleShowView(_:)):
+            item.title = project.layout.shows(.show) ? "Hide Show View" : "Open Show View"
+            return project.song != nil
+        case #selector(toggleWaterfall(_:)):
+            item.title = project.layout.shows(.waterfall) ? "Hide Waterfall" : "Show Waterfall"
             return project.song != nil
         case #selector(toggleVersions(_:)):
             item.title = project.layout.shows(.versions) ? "Hide Versions" : "Show Versions"

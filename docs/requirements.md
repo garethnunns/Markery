@@ -90,9 +90,9 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | --- | --- |
 | Panels to arrange as wanted, with layouts to save and recall | Done: the panels go to the left, right or bottom, or to windows of their own |
 | More than one screen | Done: a panel can have a window of its own on any screen, and layouts keep where it is. Not tried by hand on a second screen. |
-| A show view: a panel with the track, the section, the next cue and a countdown to it, readable from across a room. It goes in a layout like any other, on a second screen, and over NDI once that's done. | Next |
-| A waterfall view, as CuePilot has: what's coming moves towards a line that marks now | Next |
-| Show mode, as QLab has: a lock that stops anything in the project being changed, while it still plays, moves around and sends timecode and cues | Next |
+| A show view: a panel with the track, the section, the next cue and a countdown to it, readable from across a room. It goes in a layout like any other, on a second screen, and over NDI once that's done. | Done, but for NDI. It leaves out cue stacks and drums unless they're chosen. |
+| A waterfall view, as CuePilot has: what's coming moves towards a line that marks now | Done, with a column for each lane |
+| Show mode, as QLab has: a lock that stops anything in the project being changed, while it still plays, moves around and sends timecode and cues | Done, for this Mac: others with the project open can still change it |
 | A media window, opened from the menu bar, listing all of the project's media, where each file is, and which are missing or still online. Linked files can be collected into the project from it, one or all, to hand it over. | Next |
 | NDI output, for other computers and screens on the network to show, with what's on it arranged and saved as the window's layouts are | Wanted, with no version yet. NDI's own library isn't open source, so whether it can be used beside the AGPL has to be checked first. |
 | Control it by REST, from the same Mac or other computers | Done: [remote control](api.md). Other computers are let in separately, and a password is optional: with one, playback can stay open while changes need it. |
