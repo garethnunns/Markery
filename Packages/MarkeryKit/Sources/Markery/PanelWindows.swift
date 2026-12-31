@@ -28,11 +28,6 @@ final class PanelWindow: PlayingWindow {
     }
 
     override var canBecomeMain: Bool { false }
-
-    override func supplementalTarget(forAction action: Selector, sender: Any?) -> Any? {
-        if let project, project.responds(to: action) { return project }
-        return super.supplementalTarget(forAction: action, sender: sender)
-    }
 }
 
 /// Keeps a project's panel windows as its layout says.

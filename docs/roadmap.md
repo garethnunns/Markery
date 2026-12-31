@@ -21,6 +21,7 @@ What's being built, in order. Plans change: this is the current one. [Requiremen
 | --- | --- |
 | **Signing** | So that macOS opens it without asking. It needs an Apple Developer account. |
 | **0.2 Show control** | Following timecode, MIDI and OSC cues, control by MIDI and OSC, EQ and delay for each output, more [remote control](api.md) (HTTP, MCP, sACN and Art-Net), and more than one screen: all done |
+| **0.2, more of it** | A show view and a waterfall view, show mode, a media window that collects linked files, a metronome, printed cue sheets and lane templates: all done. NDI is next. |
 | **0.3 Analysis, on your Mac** | Lyrics, splitting stems, transients to markers, BPM and key are done already. |
 | **0.4 Video and versions** | Video, comparing versions of a track, browsing history, Premiere, After Effects, and recordings of whole shows shared by their tracks: all done. Several videos side by side is next. |
 | **0.5 Live links** | Reaper, grandMA3, Disguise and Pixera, and importing from more places. Reading timecodes from grandMA3 is done. |

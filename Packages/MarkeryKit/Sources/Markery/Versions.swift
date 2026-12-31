@@ -89,7 +89,7 @@ extension Document {
                 }
             }
         }
-        let saves = canEdit
+        let saves = canKeep
         comparing.isWorking = true
         comparing.work = Task {
             let work = Task.detached(priority: .userInitiated) { () -> VersionComparison? in

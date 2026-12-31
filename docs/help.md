@@ -23,6 +23,14 @@ You can keep a project in Dropbox, Google Drive or on a shared drive, and more t
 
 Audio is copied into the project when you import it, and video is linked to where it is. You can choose for each file. If a linked file goes missing, the stem says so, and nothing is removed.
 
+### Media
+
+**Window > Media** (⇧⌘M) lists all the files the project plays: which tracks they're in, their sizes, and whether they're in the project, linked, not downloaded yet, or missing.
+
+To give somebody the whole project, or take it to another Mac, click **Copy All In…** to copy the linked files into it. Right-click a file to copy only that one, or to show it in Finder.
+
+If files have moved, click **Look in a Folder…** and choose somewhere they might be: it looks in the folders inside too. For one file, right-click it and choose **Find File…**. Only the same file will do. One that has changed is a [new version](#new-versions-of-a-track).
+
 ## Tracks and lists
 
 A track is one piece of music and its timeline. What plays in it are its stems: the main mix, the instruments, or a video.
@@ -111,11 +119,19 @@ To loop any part, hold Shift and drag along the ruler. Drag the ends of a loop t
 
 ### Panels and layouts
 
-The tracks, marker list, notes, lyrics, stem details, versions and history are panels. Open and close them from the toolbar. Drag one by its heading to the left, right or bottom, or use the **⋯** menu in its heading.
+The tracks, marker list, notes, lyrics, stem details, versions, history, show view and waterfall are panels. Open and close them from the toolbar. Drag one by its heading to the left, right or bottom, or use the **⋯** menu in its heading.
 
 For another screen, drag a panel right out of the window, or choose **Move to Its Own Window** in its menu. The menus and shortcuts work there too. Closing that window closes the panel, and it comes back in the same place. If the screen it was on isn't plugged in, it opens on one that is.
 
 **View > Layouts** has some to choose from. **Save Layout…** in the same menu keeps the one you have now, with any windows of their own.
+
+### On a show
+
+**View > Open Show View** shows the track, its timecode, the section and what's next, with a countdown to it. The bigger the panel, the bigger it's drawn, so give it a window of its own on another screen and make that full screen. Cue stacks and drums aren't counted down to unless you choose them, from the button in its corner.
+
+**View > Show Waterfall** has what's coming moving down to a red line, which is now. The sections and each lane have a column. Scroll or pinch to see more or less of it at once.
+
+**Playback > Show Mode** (⌃⌘L) stops anything in the project being changed, by you, a controller or another program. It still plays, goes where you click, and sends timecode and cues, and Main's level and the outputs can still be changed. It's only for this Mac, and stays on until you turn it off. It can't be turned on part way through an import, splitting stems or transcribing.
 
 ## The beat grid
 
@@ -136,6 +152,14 @@ Double-click the tempo row to add a change, and double-click one to edit it. **R
 Drag a tempo to move it. To stretch the grid instead, hold Option and drag a beat to where it should be.
 
 If markers are on the grid already, **Move what's on the grid** takes them with it.
+
+### Metronome
+
+Press **C** to hear a click on each beat, higher at the start of a bar. **⇧C** counts in a bar before the track plays. Both are in the output button's panel too, with their level, the outputs they go to, and a count-in of two bars.
+
+The count-in goes by the bars before the playhead, so the track comes in on the next beat. The playhead waits, and timecode and cues start when the track does. There's none when Markery is following timecode, or goes round a loop.
+
+They need a beat grid. In a track with none, nothing clicks and it plays straight away.
 
 ### Snapping
 
@@ -159,6 +183,12 @@ A track only shows the lanes it has markers in. The others are in the **Add Lane
 
 Drag a lane by its name to move it, among the others or under any stem. That links it in the same way.
 
+### Lane templates
+
+If you start most projects with the same lanes, choose **Markers > Lane Templates > Save Lanes as a Template…** in one that has them. It keeps their names, colours, fades, stems, and MIDI and OSC cues, and leaves the markers out.
+
+After that you can choose one as you make a project, or add it to one you have from the same menu. A lane the project already has stays as it is.
+
 ### Fades
 
 A marker can fade in and out: a snare's flash, and how long it takes to go.
@@ -168,6 +198,7 @@ A marker can fade in and out: a snare's flash, and how long it takes to go.
 - The markers on the timeline change as you type. A marker with nothing typed has its lane's.
 - Fades are eased at both ends. Choose **Linear** for one speed all the way.
 - The shape is drawn on the timeline. Click a marker and drag the dots at the ends of its fades to change them. They snap as markers do.
+- Drag anything in a lane to the edge of the timeline, and the timeline moves along.
 
 It comes up from the marker, stays up for the marker's length, then goes. If the next marker comes first, that one takes over. A section can fade in too: double-click it.
 
@@ -181,6 +212,7 @@ A lane holds either markers or a cue stack. A cue stack is for things that go on
 
 Once it repeats, there's a button at its end to do the same: click it for once more, or drag it to make the pattern longer or shorter. You can press **R** instead of clicking **Repeat**.
 
+- To fade a hit, click it and drag the dots at its top corners: the left one for how it comes up, and the right one for how long it takes to go. If you've chosen several, they all change. Right-click it and choose **Use Its Fades for the Lane** to have the rest the same.
 - The first time round is the one you edit, and the paler repeats follow it. Dragging a hit in a repeat moves the same hit in all of them, and one you add to a repeat goes in them all.
 - Drag a pattern by the bar along its top to move it.
 
@@ -367,6 +399,12 @@ Files that are copied into the project are copied again into a folder beside the
 
 You can import one too. Add it to a track that's there already, or make a new one.
 
+## A cue sheet
+
+**File > Print Cue Sheet…** (⌘P) lays out the track's sections, cues and notes on paper, with their timecodes and bars, for anyone who doesn't have Markery. Choose which lanes are on it, and whether it's this track or all of the list. Each track starts a new page.
+
+**Save PDF…** makes a file of it to send.
+
 ## Video
 
 Drop a video on a track, or import one with its stems. It's linked where it is, unless you choose to copy it. **View > Show Video** shows it, in step with the playhead as you play, jump about or drag. The panel can have [a window of its own](#panels-and-layouts) on another screen. It starts where the track does, unless you change **Starts at** in **View > Show Stem Details**.
@@ -474,6 +512,7 @@ An assistant sees what it asks for, so think about whose music and show it is fi
 | File | Import | **⌘I** |
 | File | Reaper Project | **⇧⌘E** |
 | File | Send to grandMA3 | **⇧⌘G** |
+| File | Print Cue Sheet | **⌘P** |
 | File | Close | **⌘W** |
 | Markers | Add Marker | **M** |
 | Markers | Edit Marker | **⌘E** |
@@ -501,11 +540,16 @@ An assistant sees what it asks for, so think about whose music and show it is fi
 | View | Show Lyrics | **⌥⌘L** |
 | View | Show Stem Details | **⌥⌘I** |
 | View | Show Video | **⌥⌘V** |
+| View | Open Show View | **⌥⌘P** |
+| View | Show Waterfall | **⌃⌘W** |
 | View | Show Versions | **⌃⌘V** |
 | View | Show History | **⌃⌘H** |
 | Playback | Play | **Space** |
 | Playback | Go to Start | **Return** |
 | Playback | Loop | **L** |
+| Playback | Metronome | **C** |
+| Playback | Count In | **⇧C** |
+| Playback | Show Mode | **⌃⌘L** |
 | Playback | Switch Version | **V** |
 | Playback | Go Between Show Record and Track | **G** |
 | Help | Markery Help | **⌘?** |

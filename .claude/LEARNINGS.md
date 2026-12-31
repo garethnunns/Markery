@@ -43,6 +43,7 @@ Measured with `timeline-spike`: 16 waveforms and 2,000 markers, 1600 by 860 poin
 - SwiftUI has a `Section` and a `TimelineView` of its own, so ours are `SongSection` and `TimelinePart`.
 
 - A `Canvas` in a `TimelineView` isn't drawn again when only what its closure works out has changed: the playhead stood still until it was paused. It's an `NSView` with a display link now.
+- A SwiftUI `.toolbar` takes ten items at most. The eleventh is "extra argument in call", nowhere near the item: put two in a `ToolbarItemGroup`.
 - Text that changes in the toolbar, as a SwiftUI view, lays out the toolbar and the window each time. A clock 30 times a second took over a whole core, and 5% as an `NSView` that's always the same size. Measure with `getrusage`, and `sample` to see where it goes.
 
 - A text field that appears in a SwiftUI `List` doesn't get the keyboard if `@FocusState` is set in its `onAppear`: the list keeps it, and as the field has no border it looks as if nothing happened. Set a moment later, it does.

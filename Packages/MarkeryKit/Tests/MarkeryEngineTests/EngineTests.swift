@@ -1,3 +1,4 @@
+import CoreAudio
 import Foundation
 import MarkeryEngineCore
 import Testing
@@ -188,4 +189,51 @@ private func render(_ player: Player, frames: Int) async throws -> [Float] {
         try await Task.sleep(for: .milliseconds(5))
     }
     return heard
+}
+
+@Test func theTimelineWaitsForACountIn() {
+    let bench = Bench(ring: 8)
+    mk_set_ltc(bench.engine, 1, 1, 0, 0.5)
+    let block = mk_begin_block(bench.engine)!
+    for i in 0..<1024 { block[i] = 0.5 }
+    mk_commit_wait(bench.engine, 4_800, 300, 0)
+    for at in [4_800, 5_312] { bench.feed(at: Int64(at)) { _, _ in 0.25 } }
+    mk_set_playing(bench.engine, true)
+    var out = bench.render(256)
+    // it's heard, and it isn't playing yet
+    #expect(out[0][255] == 0.5 && out[1].allSatisfy { $0 == 0 })
+    #expect(!mk_status(bench.engine).playing && mk_status(bench.engine).position == 4_800)
+    out = bench.render(256)
+    let status = mk_status(bench.engine)
+    #expect(status.playing && status.position == 4_800)
+    // it starts 44 samples in, and says when that is
+    #expect(abs(Double(status.hostTime) / AudioGetHostClockFrequency() - 44.0 / 48_000) < 1e-6)
+    #expect(out[1][..<44].allSatisfy { $0 == 0 } && out[1][44...].contains { $0 != 0 })
+    _ = bench.render(256)
+    #expect(mk_status(bench.engine).position == 4_800 + 212)
+}
+
+@Test func theMetronomeCountsInAndGoesRound() async throws {
+    let url = try makeStem(seconds: 1)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let player = try Player(stems: [url], sampleRate: 48_000, outputs: 2, readAhead: 0.2)
+    defer { player.close() }
+    player.setGain(0, track: 0)
+    // four to a second, and a bar before the song too
+    player.setClicks((-4..<4).map { .init(position: Int64($0) * 12_000, isBar: $0 % 4 == 0) })
+    player.setMetronome(gain: 0.5, lead: 1, output: 0)
+    player.setLoop(0..<24_000)
+    player.seek(to: 0, lead: 48_480)
+    player.play()
+    let heard = try await render(player, frames: 110_000)
+    var starts: [Int] = []
+    for (i, value) in heard.enumerated() where abs(value) > 0.01 && i - (starts.last ?? -5_000) > 4_000 {
+        starts.append(i)
+    }
+    // from the first, as there can be silence before the files are being read
+    let first = try #require(starts.first)
+    // they're quieter with the song, so are noticed a moment later
+    #expect(starts.count >= 9 && starts.enumerated().allSatisfy { abs($1 - first - $0 * 12_000) < 8 }, "\(starts)")
+    #expect(heard[..<(first + 47_000)].map(abs).max()! > 1.5 * heard[(first + 47_900)...].map(abs).max()!)
+    #expect(player.status.underruns == 0)
 }

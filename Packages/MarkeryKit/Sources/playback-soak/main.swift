@@ -59,6 +59,11 @@ let pairs = max(1, outputs / 2)
 for stem in 0..<stemCount { player.setOutput(stem % pairs * 2, track: stem) }
 player.setLTC(output: outputs - 1, start: Timecode("01:00:00:00", rate: .fps25)!)
 player.setLoop(0..<player.length)
+// the metronome too, at 120 bpm and with a bar before
+let beat = Int64(device.sampleRate / 2)
+player.setClicks((-4..<(player.length / beat)).map { .init(position: $0 * beat, isBar: $0 % 4 == 0) })
+player.setMetronome(gain: 0.5, lead: 0.5, output: 0)
+player.seek(to: 0, lead: 4 * beat)
 
 // Art-Net, to this Mac only, and MTC, to measure how close each frame is to
 // the sound it goes with.
@@ -75,7 +80,7 @@ try player.startOutput(on: joined?.device ?? device, muted: true)
 Thread.sleep(forTimeInterval: 0.5)
 player.play()
 print(
-    "\(stemCount) stems and LTC on \(joined?.device.name ?? device.name), \(outputs) outputs at \(device.sampleRate) Hz, muted"
+    "\(stemCount) stems, LTC and the metronome on \(joined?.device.name ?? device.name), \(outputs) outputs at \(device.sampleRate) Hz, muted"
 )
 
 for _ in 0..<load {

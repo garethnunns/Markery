@@ -28,6 +28,11 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
     private var drag: Drag?
     /// Pressed on nothing: a click moves the playhead, a drag chooses.
     private var pressed: NSPoint?
+    /// Where across a press was, and the last of its drag, to scroll by when it
+    /// gets to an edge.
+    private var dragPlace: Double?
+    private var lastDrag: NSEvent?
+    private var scrolling: Timer?
     private var tabs: [String: CGImage] = [:]
     /// Laying out text is most of the work of drawing it.
     private var lines: [String: (line: CTLine, width: Double)] = [:]
@@ -237,7 +242,11 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
         for (place, (marker, x, isChosen)) in shown.enumerated() {
             let colour = marker.colour ?? lane.colour
             var own = tried?.own(marker) ?? OwnFades(marker.item)
-            if case .fading(let held, let moved, _) = drag, held.id == marker.id { own = moved }
+            if case .fading(let held, let moved, let isIn) = drag,
+                held.id == marker.id || document.chosenMarkers.contains(marker.id)
+            {
+                own = own.setting(isIn ? moved.fadeIn : moved.fadeOut, isIn: isIn)
+            }
             let fades = own.over(usual).at(document.tempo.bpm(at: marker.time.seconds))
             // the next one takes over
             let end = place + 1 < shown.count ? shown[place + 1].x : .infinity
@@ -259,13 +268,22 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
                 context.setStrokeColor(NSColor.labelColor.cgColor)
                 context.setLineWidth(1.5)
                 context.stroke(area.insetBy(dx: 0.75, dy: 0.75))
-                if let handles = handles(of: marker, fades) {
-                    context.setFillColor(NSColor.labelColor.cgColor)
-                    for handle in [handles.in, handles.out].compactMap({ $0 }) {
-                        context.fillEllipse(
-                            in: CGRect(
-                                x: handle - 3, y: handle == handles.in ? area.minY - 1 : area.maxY - 5, width: 6,
-                                height: 6))
+                if let dots = dots(of: marker, fades) {
+                    for dot in [dots.in, dots.out].compactMap({ $0 }) {
+                        let dot = CGRect(x: dot.x - 3.5, y: top + dot.y - 3.5, width: 7, height: 7)
+                        context.setFillColor(NSColor.labelColor.cgColor)
+                        context.fillEllipse(in: dot)
+                        context.setStrokeColor(NSColor.windowBackgroundColor.cgColor)
+                        context.setLineWidth(1)
+                        context.strokeEllipse(in: dot)
+                    }
+                    if case .fading(let held, let moved, let isIn) = drag, held.id == marker.id,
+                        let length = isIn ? moved.fadeIn : moved.fadeOut, let dot = isIn ? dots.in : dots.out
+                    {
+                        context.setFillColor(NSColor.labelColor.cgColor)
+                        context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+                        context.textPosition = CGPoint(x: dot.x + 8, y: top + 21)
+                        CTLineDraw(line(Self.says(length)).line, context)
                     }
                 }
             }
@@ -370,6 +388,47 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
         }
     }
 
+    private static func says(_ length: FadeLength) -> String {
+        switch length {
+        case .beats(let count):
+            "\(count.formatted(.number.precision(.fractionLength(0...2)))) \(count == 1 ? "beat" : "beats")"
+        case .time(let time): "\(time.seconds.formatted(.number.precision(.fractionLength(0...2)))) s"
+        }
+    }
+
+    /// What a chosen hit's fades are dragged by, even before it has any: the
+    /// corners at its top, as on a clip in an audio editor. A fade out's own end
+    /// is at the bottom. Down is from the top of its lane.
+    func dots(of marker: Marker, _ fades: Fades) -> (in: NSPoint?, out: NSPoint)? {
+        guard !isSmall, !marker.isRepeat, document.canEdit, document.chosenMarkers.contains(marker.id) else {
+            return nil
+        }
+        let x = view.x(marker.time.seconds)
+        let high = stripHeight + 4
+        let rise = (fades.fadeIn?.seconds ?? 0) / view.perPoint
+        let end = view.x(self.end(of: marker, fades).seconds)
+        let hasOut = (fades.fadeOut?.seconds ?? 0) / view.perPoint > 4
+        // no room for both on a short one
+        let isIn = width(of: marker) > 16
+        return (
+            isIn ? NSPoint(x: x + max(3, rise), y: high) : nil,
+            NSPoint(x: hasOut ? end : end - 1, y: hasOut ? rowHeight - 7 : high)
+        )
+    }
+
+    /// Which of those is under a point. Lower down, the end of a hit is for how
+    /// long it's on.
+    private func dot(at point: NSPoint, in lane: Lane) -> (marker: Marker, isIn: Bool)? {
+        let y = point.y.truncatingRemainder(dividingBy: rowHeight)
+        let near = { (dot: NSPoint) in abs(dot.x - point.x) <= 6 && abs(dot.y - y) <= 6 }
+        for marker in document.markers where marker.lane == lane.id && document.chosenMarkers.contains(marker.id) {
+            guard let dots = dots(of: marker, document.fades(of: marker)) else { continue }
+            if near(dots.out) { return (marker, false) }
+            if let dot = dots.in, near(dot) { return (marker, true) }
+        }
+        return nil
+    }
+
     /// The pattern a point's in, in a cue stack.
     private func pattern(at point: NSPoint) -> Pattern? {
         guard let lane = lane(at: point), lane.isStack else { return nil }
@@ -414,6 +473,7 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
 
     /// Which handle is under a point.
     private func handle(at point: NSPoint) -> (marker: Marker, isIn: Bool)? {
+        if let lane = lane(at: point), lane.isStack { return dot(at: point, in: lane) }
         guard document.chosenMarkers.count == 1, let lane = lane(at: point),
             let marker = document.markers.first(where: { document.chosenMarkers.contains($0.id) && $0.lane == lane.id }
             ),
@@ -555,6 +615,7 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
         let point = convert(event.locationInWindow, from: nil)
+        dragPlace = point.x
         let adds = !event.modifierFlags.isDisjoint(with: [.shift, .command])
         if !adds, let (marker, isIn) = handle(at: point) {
             drag = .fading(marker, OwnFades(marker.item), isIn: isIn)
@@ -597,6 +658,61 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        dragged(event)
+        guard drag != nil, dragPlace != nil else { return stopScrolling() }
+        lastDrag = event
+        if edgeSpeed(event) == 0 { return stopScrolling() }
+        guard scrolling == nil else { return }
+        let timer = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.scrollAtEdge() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        scrolling = timer
+    }
+
+    /// How many points to scroll in each frame, faster the further past the edge
+    /// it is. It has to have been dragged that way, so pressing something near
+    /// the edge doesn't.
+    func edgeSpeed(_ event: NSEvent) -> Double {
+        guard let from = dragPlace else { return 0 }
+        let x = x(of: event)
+        let edge = 28.0
+        if x > bounds.width - edge, x > from { return min(24, (x - bounds.width + edge) / 4) }
+        if x < edge, x < from { return max(-24, (x - edge) / 4) }
+        return 0
+    }
+
+    /// One frame of it, with what's held staying under the pointer.
+    func scrollAtEdge() {
+        guard let event = lastDrag, drag != nil else { return stopScrolling() }
+        let was = view.start
+        view.scroll(edgeSpeed(event))
+        let by = (view.start - was) / view.perPoint
+        guard by != 0 else { return }
+        switch drag {
+        case .moving(var from, let held, let moved, let lane):
+            from.x -= by
+            drag = .moving(from: from, held: held, by: moved, lane: lane)
+        case .choosing(var from, let to, let before):
+            from.x -= by
+            drag = .choosing(from: from, to: to, before: before)
+        case .repeating(let pattern, var from, let isHandle):
+            from.x -= by
+            drag = .repeating(pattern, from: from, isHandle: isHandle)
+        case .sliding(var from, let pattern, let moved):
+            from.x -= by
+            drag = .sliding(from: from, pattern, by: moved)
+        default: break
+        }
+        dragged(event)
+    }
+
+    private func stopScrolling() {
+        scrolling?.invalidate()
+        scrolling = nil
+    }
+
+    private func dragged(_ event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         if let pressed, abs(point.x - pressed.x) + abs(point.y - pressed.y) > 3 {
             if let lane = lane(at: pressed), lane.isStack, !isSmall, document.canEdit,
@@ -674,8 +790,12 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
             if !event.modifierFlags.contains(.command) { time = document.snap(time, within: 6 * view.perPoint) }
             let whole = fades.over(document.ownFades(ofLane: marker.lane))
             if isIn {
-                fades.fadeIn = document.fadeLength(
-                    max(Ticks(0), time - marker.time), was: whole.fadeIn, at: marker.time)
+                var most = time - marker.time
+                // up by the time it goes off
+                if lanes.first(where: { $0.id == marker.lane })?.isStack == true {
+                    most = min(most, Ticks(seconds: marker.length))
+                }
+                fades.fadeIn = document.fadeLength(max(Ticks(0), most), was: whole.fadeIn, at: marker.time)
             } else {
                 var none = whole.at(document.tempo.bpm(at: marker.time.seconds))
                 none.fadeOut = nil
@@ -689,6 +809,8 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
     }
 
     override func mouseUp(with event: NSEvent) {
+        stopScrolling()
+        (lastDrag, dragPlace) = (nil, nil)
         if let pressed {
             if let lane = lane(at: pressed) { document.chosenLane = lane.id }
             document.transport.seek(to: min(max(0, view.seconds(pressed.x)), document.length))
@@ -696,7 +818,9 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
         if case .moving(_, _, let by, let lane) = drag, by != Ticks(0) || lane != nil {
             document.moveMarkers(by: by, to: lane)
         }
-        if case .fading(_, let fades, _) = drag { document.setFades(fades) }
+        if case .fading(let marker, let fades, let isIn) = drag, fades != OwnFades(marker.item) {
+            document.setFade(isIn ? fades.fadeIn : fades.fadeOut, isIn: isIn)
+        }
         let dragged = document.dragged
         let held = drag
         pressed = nil
@@ -785,6 +909,12 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
             NSMenuItem(title: "Delete", action: #selector(delete(_:)), keyEquivalent: ""),
         ]
         for item in menu.items { item.target = self }
+        if document.canEdit, OwnFades(document.original(marker).item) != OwnFades() {
+            menu.insertItem(
+                ActionItem("Use Its Fades for the Lane") { [document] in
+                    document.useFadesForLane(document.original(marker))
+                }, at: 2)
+        }
         if !patternItems.isEmpty {
             menu.items += [.separator()] + patternItems
         } else if document.canRepeat {

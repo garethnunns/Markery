@@ -218,6 +218,8 @@ struct PanelContent: View {
             }
         case .notes: if document.song != nil { NotesPanel(document: document) } else { none }
         case .lyrics: if document.song != nil { LyricsPanel(document: document) } else { none }
+        case .show: if document.song != nil { ShowPanel(document: document) } else { none }
+        case .waterfall: if document.song != nil { WaterfallPanel(document: document) } else { none }
         case .stem: if document.song != nil { StemPanel(document: document) } else { none }
         }
     }

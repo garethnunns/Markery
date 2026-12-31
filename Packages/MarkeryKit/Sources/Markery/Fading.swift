@@ -36,6 +36,30 @@ extension Document {
         edit("Change fades of \(lane.name)", [fades.setting(Change(lane.id))])
     }
 
+    /// One end's, for all the chosen markers. They keep the rest of their own.
+    func setFade(_ length: FadeLength?, isIn: Bool) {
+        let changed = markers.filter { chosenMarkers.contains($0.id) }.compactMap { marker -> Change? in
+            let was = OwnFades(marker.item)
+            let new = was.setting(length, isIn: isIn)
+            return new == was ? nil : new.setting(Change(marker.id))
+        }
+        guard !changed.isEmpty else { return }
+        edit(changed.count == 1 ? "Change fades" : "Change fades of \(changed.count) markers", changed)
+    }
+
+    /// Gives a lane one of its marker's fades, and the chosen ones go back to
+    /// having the lane's.
+    func useFadesForLane(_ marker: Marker) {
+        guard let lane = lanes.first(where: { $0.id == marker.lane }) else { return }
+        let fades = OwnFades(marker.item).over(OwnFades(lane.item))
+        let own = markers.filter {
+            $0.lane == lane.id && chosenMarkers.contains($0.id) && OwnFades($0.item) != OwnFades()
+        }
+        edit(
+            "Change fades of \(lane.name)",
+            [fades.setting(Change(lane.id))] + own.map { OwnFades().setting(Change($0.id)) })
+    }
+
     /// Those of the chosen markers.
     func setFades(_ fades: OwnFades) {
         let chosen = markers.filter { chosenMarkers.contains($0.id) && OwnFades($0.item) != fades }
@@ -43,6 +67,14 @@ extension Document {
         edit(
             chosen.count == 1 ? "Change fades" : "Change fades of \(chosen.count) markers",
             chosen.map { fades.setting(Change($0.id)) })
+    }
+}
+
+extension OwnFades {
+    func setting(_ length: FadeLength?, isIn: Bool) -> OwnFades {
+        var new = self
+        if isIn { new.fadeIn = length } else { new.fadeOut = length }
+        return new
     }
 }
 

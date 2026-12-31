@@ -59,6 +59,8 @@ private final class MenuBar: NSMenu {
                 item("Send to grandMA3…", #selector(ProjectWindow.sendToGrandMA3(_:)), "g", [.command, .shift]),
                 item("Add Macros to grandMA3…", #selector(ProjectWindow.addGrandMA3Macros(_:))),
                 .separator(),
+                item("Print Cue Sheet…", #selector(ProjectWindow.printCues(_:)), "p"),
+                .separator(),
                 item("Close", #selector(NSWindow.performClose(_:)), "w"),
             ])
         add(
@@ -80,6 +82,10 @@ private final class MenuBar: NSMenu {
             item.tag = place - 1
             return item
         }
+        let templates = item("Lane Templates", nil)
+        templates.submenu = NSMenu(title: "Lane Templates")
+        templates.submenu?.delegate = LaneTemplateMenu.shared
+        LaneTemplateMenu.shared.menuNeedsUpdate(templates.submenu!)
         add(
             "Markers", to: main,
             [
@@ -107,6 +113,7 @@ private final class MenuBar: NSMenu {
                 item("Repeat as a Pattern", #selector(ProjectWindow.repeatMarkers(_:)), "r", []),
                 item("New Lane", #selector(ProjectWindow.newLane(_:)), "l", [.command, .shift]),
                 item("New Cue Stack", #selector(ProjectWindow.newStack(_:))),
+                templates,
                 item("MIDI and OSC Cues…", #selector(ProjectWindow.showCues(_:))),
             ])
         let snapTo = item("Snap To", nil)
@@ -144,6 +151,8 @@ private final class MenuBar: NSMenu {
                 item("Show Lyrics", #selector(ProjectWindow.toggleLyrics(_:)), "l", [.command, .option]),
                 item("Show Stem Details", #selector(ProjectWindow.toggleStem(_:)), "i", [.command, .option]),
                 item("Show Video", #selector(ProjectWindow.toggleVideo(_:)), "v", [.command, .option]),
+                item("Open Show View", #selector(ProjectWindow.toggleShowView(_:)), "p", [.command, .option]),
+                item("Show Waterfall", #selector(ProjectWindow.toggleWaterfall(_:)), "w", [.command, .control]),
                 item("Show Versions", #selector(ProjectWindow.toggleVersions(_:)), "v", [.command, .control]),
                 item("Show History", #selector(ProjectWindow.toggleHistory(_:)), "h", [.command, .control]),
                 .separator(),
@@ -156,6 +165,9 @@ private final class MenuBar: NSMenu {
                 item("Play", #selector(ProjectWindow.playOrPause(_:)), " ", []),
                 item("Go to Start", #selector(ProjectWindow.goToStart(_:)), "\r", []),
                 item("Loop", #selector(ProjectWindow.toggleLoop(_:)), "l", []),
+                item("Metronome", #selector(ProjectWindow.toggleMetronome(_:)), "c", []),
+                item("Count In", #selector(ProjectWindow.toggleCountIn(_:)), "c", .shift),
+                item("Show Mode", #selector(ProjectWindow.toggleShowMode(_:)), "l", [.command, .control]),
                 .separator(),
                 item("Switch Version", #selector(ProjectWindow.switchVersion(_:)), "v", []),
                 item("Go Between Show Record and Track", #selector(ProjectWindow.goBetween(_:)), "g", []),
@@ -166,6 +178,7 @@ private final class MenuBar: NSMenu {
                 item("Minimise", #selector(NSWindow.performMiniaturize(_:)), "m"),
                 item("Zoom", #selector(NSWindow.performZoom(_:))),
                 item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
+                item("Media", #selector(ProjectWindow.showMedia(_:)), "m", [.command, .shift]),
                 .separator(),
                 item("Bring All to Front", #selector(NSApplication.arrangeInFront(_:))),
             ])
@@ -185,7 +198,7 @@ private final class MenuBar: NSMenu {
         return menu
     }
 
-    fileprivate static func item(
+    static func item(
         _ title: String, _ action: Selector?, _ key: String = "", _ modifiers: NSEvent.ModifierFlags = .command
     ) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: key)

@@ -2,6 +2,7 @@
 #include "ltc.hpp"
 #include "strip.hpp"
 
+#include <CoreAudio/HostTime.h>
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -21,6 +22,7 @@ struct Block {
     int frames;
     uint32_t generation;
     bool last;
+    bool waits;  // the timeline stays where it is
 };
 
 struct Track {
@@ -40,6 +42,7 @@ struct MKEngine {
     const int sampleRate, trackCount, outputCount;
     const uint32_t ringBlocks;
     const size_t blockSize;
+    const double ticksPerFrame;
     const float step;  // how far a gain can move in a sample: 0 to 1 in 5 ms
 
     std::vector<float> audio;
@@ -75,7 +78,7 @@ struct MKEngine {
 
     MKEngine(int rate, int tracks, int outputs, int ring)
         : sampleRate(rate), trackCount(tracks), outputCount(outputs), ringBlocks(uint32_t(ring)),
-          blockSize(size_t(tracks) * 2 * MK_BLOCK_FRAMES), step(1.0f / (0.005f * float(rate))),
+          blockSize(size_t(tracks) * 2 * MK_BLOCK_FRAMES), ticksPerFrame(AudioGetHostClockFrequency() / rate), step(1.0f / (0.005f * float(rate))),
           audio(blockSize * size_t(ring)), blocks(size_t(ring)), tracks(size_t(tracks)),
           strips(size_t(outputs + 1) / 2) {
         size_t length = 1;
@@ -216,7 +219,14 @@ float *mk_begin_block(MKEngine *e) {
 
 void mk_commit_block(MKEngine *e, int64_t position, int frames, uint32_t generation, bool last) {
     const uint32_t written = e->written.load(relaxed);
-    e->blocks[written % e->ringBlocks] = {position, std::clamp(frames, 0, int(MK_BLOCK_FRAMES)), generation, last};
+    e->blocks[written % e->ringBlocks] = {position, std::clamp(frames, 0, int(MK_BLOCK_FRAMES)), generation, last, false};
+    e->written.store(written + 1, release);
+}
+
+void mk_commit_wait(MKEngine *e, int64_t position, int frames, uint32_t generation) {
+    const uint32_t written = e->written.load(relaxed);
+    e->blocks[written % e->ringBlocks] = {
+        position, std::clamp(frames, 0, int(MK_BLOCK_FRAMES)), generation, false, true};
     e->written.store(written + 1, release);
 }
 
@@ -330,23 +340,23 @@ void mk_render(MKEngine *e, float *const *outputs, int frames, uint64_t hostTime
 
         const Block &block = e->blocks[read % e->ringBlocks];
         const int count = std::min(frames - done, block.frames - e->offset);
-        const int64_t position = block.position + e->offset;
+        const int64_t position = block.position + (block.waits ? 0 : e->offset);
         if (count > 0) {
             e->position = position;
-            if (!shown) {
-                // done is 0 here unless the first block was empty
-                e->show(hostTime, true);
+            if (!shown && !block.waits) {
+                // done is 0 here unless a count-in has just ended
+                e->show(hostTime + uint64_t(double(done) * e->ticksPerFrame), true);
                 shown = true;
             }
             e->mix(outputs, done, count, e->data(read), ltcOutput);
-            if (ltcOutput >= 0) {
+            if (ltcOutput >= 0 && !block.waits) {
                 float *out = outputs[ltcOutput] + done;
                 for (int i = 0; i < count; i++)
                     out[i] += ltcLevel * e->encoder.at(position + i, e->sampleRate, ltcRate, ltcStart);
             }
             done += count;
             e->offset += count;
-            e->position = position + count;
+            e->position = position + (block.waits ? 0 : count);
         }
         if (e->offset >= block.frames) {
             const bool last = block.last;

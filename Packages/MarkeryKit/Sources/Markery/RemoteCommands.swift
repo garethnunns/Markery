@@ -188,7 +188,8 @@ struct RemoteCommand: Sendable {
         var call = call
         call.allowed = allowed
         try Self.check(call.arguments, parameters)
-        if level == .change, let document = try? call.document {
+        if level == .change, name != "set_show_mode", let document = try? call.document {
+            guard !document.isLocked else { throw WebProblem(409, "It's in show mode, so nothing can be changed.") }
             guard document.canEdit else {
                 throw WebProblem(
                     409,
@@ -358,7 +359,7 @@ extension RemoteCommand {
             }
             if let time = try document.time(in: call.arguments, of: song) { document.transport.seek(to: time.seconds) }
             if let isPlaying: Bool = try call.get("playing") {
-                if isPlaying { document.transport.play() } else { document.transport.pause() }
+                if isPlaying { document.transport.play(countsIn: true) } else { document.transport.pause() }
             }
             return .value(document.remotePlayback)
         },
@@ -419,6 +420,17 @@ extension RemoteCommand {
         },
 
         // Changing
+        RemoteCommand(
+            "set_show_mode", "POST", "/show-mode", .change,
+            "Turns show mode on or off. While it's on nothing in the project can be changed, and it still plays.",
+            [Parameter("on", .bool, "Whether it's on.", isNeeded: true)]
+        ) { call in
+            let document = try call.document
+            let isOn: Bool = try call.need("on")
+            guard document.canLock else { throw WebProblem(409, "It's busy, or can't be changed anyway.") }
+            document.lock(isOn)
+            return .value(["showMode": .bool(document.isLocked)])
+        },
         RemoteCommand(
             "set_route", "POST", "/routes", .change,
             "Sends a type of stem, such as Timecode, to its own outputs instead of Main's. It's for this Mac, and all projects.",
@@ -1010,6 +1022,7 @@ extension Document {
         let about = { (song: Item) -> Value in ["id": .string(song.id), "name": .string(song[.name] ?? "")] }
         return [
             "id": .string(remoteID), "name": .string(name), "frameRate": frameRate.field, "canEdit": .bool(canEdit),
+            "showMode": .bool(isLocked),
             "lists": .array(
                 lists.map { list in
                     [

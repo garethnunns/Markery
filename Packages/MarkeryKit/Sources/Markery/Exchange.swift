@@ -141,10 +141,13 @@ extension Document {
 
 /// The panels that ask where a file goes.
 extension ProjectWindow {
-    private func save(_ type: String, _ accessory: NSView? = nil, _ write: @escaping (URL) async throws -> Void) {
+    private func save(
+        _ type: String, _ accessory: NSView? = nil, named name: String? = nil,
+        _ write: @escaping (URL) async throws -> Void
+    ) {
         guard let window, let song = project.song else { return }
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "\(song[.name] ?? "Track").\(type)"
+        panel.nameFieldStringValue = "\(name ?? song[.name] ?? "Track").\(type)"
         panel.allowedContentTypes = [UTType(filenameExtension: type) ?? .data]
         panel.prompt = "Export"
         panel.accessoryView = accessory
@@ -157,6 +160,9 @@ extension ProjectWindow {
             }
         }
     }
+
+    @objc func printCues(_ sender: Any?) { project.prints = true }
+    func save(pages: Data, as name: String) { save("pdf", named: name) { try pages.write(to: $0, options: .atomic) } }
 
     @objc func exportReaper(_ sender: Any?) { save("rpp") { [project] in try project.exportReaper(to: $0) } }
 

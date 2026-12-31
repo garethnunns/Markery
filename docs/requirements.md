@@ -35,6 +35,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | --- | --- |
 | Markers in lanes with colours. A lane linked to a stem sits under its waveform, and a stem can have several: a snare, and the fast one in a build. | Done |
 | Lanes with nothing in for a track are hidden, as not all tracks have everything. They can be shown one at a time, or all of them. | Done |
+| Lane templates: the usual lanes, with their colours, fades and stems, saved to start a new project with or add to one | Done, for this Mac. Their MIDI and OSC cues go with them. |
 | A marker with no name is listed under its lane's, in grey | Done |
 | Sections (Intro, Verse), numbered as the track's master cue list, to match the master stack in grandMA3 and the sections in Disguise | Done, and sent to grandMA3 as a sequence. Disguise is with the live links. |
 | Subsections (1.1) | Later. A section can have a number like 1.1 already. |
@@ -75,6 +76,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Choose one or more stems, and an inspector with their name, type, colour, level, output and file | Done |
 | Choose where Main plays, with one level and mute for it that's always in view | Done, in the toolbar, and by MIDI, OSC, HTTP and MCP |
 | Send types of stem elsewhere, above all timecode, without setting up each track | Done, for this Mac: Timecode, Click and the rest each go with Main or to outputs of their own |
+| A metronome from the beat grid, with a count-in, on outputs of its own | Done, for this Mac: with Main unless it's sent elsewhere |
 | Use several audio interfaces at once | Done, by joining them into one. Only tried with virtual ones and the Mac's speakers |
 | Set Main's level by sACN or Art-Net | Not done on purpose: a channel nobody has patched is at zero, which would silence it |
 | A router, perhaps of nodes, with EQ and delay for each output | Done, as a panel rather than nodes: a pair can also play what another does, with its own level, delay and four-band EQ |
@@ -88,6 +90,10 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | --- | --- |
 | Panels to arrange as wanted, with layouts to save and recall | Done: the panels go to the left, right or bottom, or to windows of their own |
 | More than one screen | Done: a panel can have a window of its own on any screen, and layouts keep where it is. Not tried by hand on a second screen. |
+| A show view: a panel with the track, the section, the next cue and a countdown to it, readable from across a room. It goes in a layout like any other, on a second screen, and over NDI once that's done. | Done, but for NDI. It leaves out cue stacks and drums unless they're chosen. |
+| A waterfall view: what's coming moves towards a line that marks now | Done, with a column for each lane |
+| Show mode: a lock that stops anything in the project being changed, while it still plays, moves around and sends timecode and cues | Done, for this Mac: others with the project open can still change it |
+| A media window, opened from the menu bar, listing all of the project's media, where each file is, and which are missing or still online. Linked files can be collected into the project from it, one or all, to hand it over. | Done, and files that have moved can be found again, if they're the same ones. Files that aren't used any more are listed, and can't be removed, as the history has them. |
 | NDI output, for other computers and screens on the network to show, with what's on it arranged and saved as the window's layouts are | Wanted, with no version yet. NDI's own library isn't open source, so whether it can be used beside the AGPL has to be checked first. |
 | Control it by REST, from the same Mac or other computers | Done: [remote control](api.md). Other computers are let in separately, and a password is optional: with one, playback can stay open while changes need it. |
 | Control it by MIDI and OSC | Done: playing, moving around and adding markers. MIDI buttons are learnt, and OSC has set addresses. Off until it's turned on, and OSC from the network is a choice of its own, as it has no password. |
@@ -108,6 +114,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Reaper | ✓ | ✓ | ✓ | `.RPP` both ways (tracks, tempo, markers and regions), and reading the markers of an open project through its web interface, are done. The rest of the link is 0.5. |
 | grandMA3 | ✓ | ✓ | ✓ | Sending tracks through [MAson](https://github.com/garethnunns/MAson) and reading its timecodes back as tracks are done. The live link is 0.5. |
 | Another Markery project | ✓ | | | Done: whole tracks, or their markers, sections, beat grid, lyrics or notes into a track that's there, or only lanes |
+| A cue sheet, printed or as a PDF | | ✓ | | Done: a track's sections, cues, timecodes and notes, or a whole list's, for people without Markery |
 | CSV and TSV | ✓ | ✓ | | Done, laid out as Reaper's |
 | Premiere, After Effects | | ✓ | | Done, and tried in Premiere and After Effects 2027 with made-up tracks. A lane is a null in After Effects, with a slider for expressions to follow, and a clear clip on its own video track in Premiere. Run again, After Effects' script changes what's there. The tests run After Effects' script against a stand-in, so a change to either is tried in the real one too. |
 | Any DAW, as stems | ✓ | ✓ | | Done: a WAV for each, all starting where the track does |
@@ -135,6 +142,7 @@ None has a version yet, but nothing built before then should rule them out.
 
 - Pioneer DJ control, with timecode that follows the players. Its speed changes as they play, stop and go backwards, which is why timecode is a position and a speed throughout.
 - Camera cutting for Blackmagic ATEM and Ross
+- Planning pyro: what fires, where and when, on the same timeline
 - Recording audio, video, MIDI and OSC as they come in
 - Streaming what comes in, locally or over the web, for review live or afterwards
 - Making the show records: recording a camera or capture card, the desk's audio and the timecode straight into the project
@@ -158,6 +166,7 @@ None has a version yet, but nothing built before then should rule them out.
 - **Lanes belong to the project**, markers to the track.
 - **The latest change wins**, field by field. The earlier one stays in the history.
 - **No Mac App Store**, as its terms sit badly with the AGPL: a notarised DMG from GitHub, updated with Sparkle.
+- **A set list doesn't run itself.** Playback stops at the end of a track, as going straight on to the next is rarely wanted.
 - **It all works offline.** Shows are often worked on without a connection, so what the app needs is in it, or can be downloaded ahead of time.
 - **Lyrics** are tried on real tracks with both Apple's own transcription and Whisper (through whisper.cpp, which Windows can use too). If Apple's is good enough it's the default. Whisper isn't in the app, for its size: it's offered the first time lyrics are tried, and in the settings to download before going offline. Its licences were checked at their source: the code and the weights are both MIT. On a minute each of three tracks, Apple's got about as many of the words as Whisper's large and turbo models, took 1 to 2 seconds rather than 3 to 17, and nothing had to be downloaded with the app. Neither made sense of a vocal that had been chopped into samples. So Apple's is the default. Whisper's own program (7.5 MB) is in the app, and only its model is downloaded: large turbo, 574 MB, from Hugging Face, at a fixed version and checked against its hash.
 - **Models** for splitting stems need their licences checked before they're used. MVSEP's own 53-stem model and SubRoformer are MIT, by their authors' own word, and no track is ever uploaded. How well they do guitar, keys and synths needs trying before it's promised.

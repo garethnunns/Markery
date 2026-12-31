@@ -63,6 +63,13 @@ public enum Colours {
         }
     }
 
+    /// Whether dark letters are easier to read on it than light ones.
+    public static func isPale(_ hex: String) -> Bool {
+        let value = Int(hex.dropFirst(), radix: 16) ?? 0x808080
+        let (red, green, blue) = (value >> 16 & 0xFF, value >> 8 & 0xFF, value & 0xFF)
+        return Double(red) * 0.299 + Double(green) * 0.587 + Double(blue) * 0.114 > 140
+    }
+
     private static func mix(_ hex: String, _ amount: Double, with other: Double) -> String {
         let value = Int(hex.dropFirst(), radix: 16) ?? 0x808080
         return [16, 8, 0].reduce("#") { text, shift in

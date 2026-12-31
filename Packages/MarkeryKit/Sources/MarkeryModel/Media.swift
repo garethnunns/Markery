@@ -75,6 +75,13 @@ extension ProjectFile {
         return Change(media.id, try copyMedia(file).fields.filter { $0.key == "sha256" })
     }
 
+    /// Links media to where its file has gone, if that's the same file: the
+    /// change that says so, or nil if it isn't.
+    public func relink(_ media: Item, to file: URL) throws -> Change? {
+        guard try Self.size(of: file) == media[.size], try Self.sample(of: file) == media[.sample] else { return nil }
+        return Change(media.id).setting(.path, path(to: file))
+    }
+
     /// Finds media at once, going by its size. A copy in the project comes
     /// before a link.
     public func find(_ media: Item) -> MediaState {
@@ -88,7 +95,7 @@ extension ProjectFile {
     }
 
     /// Where a link goes, whether or not there's anything there.
-    func linked(_ media: Item) -> URL? {
+    public func linked(_ media: Item) -> URL? {
         media[.path].map { URL(filePath: $0, relativeTo: folder).standardizedFileURL }
     }
 

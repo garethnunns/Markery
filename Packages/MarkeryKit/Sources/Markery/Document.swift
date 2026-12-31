@@ -163,8 +163,15 @@ import UniformTypeIdentifiers
     var lyricQueue: [String] = []
     /// The panels round the timeline. It's for this Mac, not the project.
     var layout = Layouts.shared.last { didSet { if layout != oldValue { Layouts.shared.last = layout } } }
+    /// Show mode: it plays, and nothing in it can be changed. It's for this Mac,
+    /// and stays on if the project's opened again.
+    private(set) var isLocked = false
     /// Asking what to call a layout.
     var savesLayout = false
+    /// The same for a template of the lanes.
+    var savesLanes = false
+    /// Asking what to print.
+    var prints = false
     /// Counts up to ask for the files of a new version.
     var asksForVersion = 0
     /// The same goes for this.
@@ -238,6 +245,7 @@ import UniformTypeIdentifiers
         project = file.project
         history = file.edits
         problems = file.problems
+        isLocked = Self.locked.contains(url.standardizedFileURL.path)
         selection = lists.lazy.flatMap { self.rows(in: $0) }.first?.id ?? loose.first?.id
         songChanged()
         view.follows = followsPlayhead
@@ -246,8 +254,31 @@ import UniformTypeIdentifiers
 
     var name: String { url.deletingPathExtension().lastPathComponent }
     /// Not while it's being shown as it was.
-    var canEdit: Bool { file.canEdit && looking == nil }
+    var canEdit: Bool { file.canEdit && looking == nil && !isLocked }
+    /// Waveforms and the like, which show mode doesn't stop as they change
+    /// nothing anyone made.
+    var canKeep: Bool { file.canEdit && looking == nil }
     var isImporting: Bool { imported != nil }
+
+    private static var locked: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: "showMode") ?? []) }
+        set { UserDefaults.standard.set(newValue.sorted(), forKey: "showMode") }
+    }
+
+    /// Not while something's being worked out that ends with a change.
+    var canLock: Bool {
+        isLocked
+            || (canEdit && !isImporting && !isScanning && plan == nil && !isLiningUp && !isNormalising
+                && splitting == nil && splitQueue.isEmpty && transcribing == nil && lyricQueue.isEmpty)
+    }
+
+    func lock(_ isOn: Bool) {
+        guard isOn != isLocked, canLock else { return }
+        if isOn { finishTapping(isPlaying: transport.isPlaying) }
+        isLocked = isOn
+        let path = url.standardizedFileURL.path
+        if isOn { Self.locked.insert(path) } else { Self.locked.remove(path) }
+    }
 
     func close() {
         (splitQueue, lyricQueue) = ([], [])
@@ -648,7 +679,7 @@ import UniformTypeIdentifiers
     func readPeaks(of stem: Stem) async {
         guard let media = stem.media, peaks[stem.source] == nil else { return }
         let saved = file.waveform(of: media, channels: stem.channels)
-        let read = try? await Peaks.read(stem.url, channels: stem.channels, saved: saved, saves: canEdit)
+        let read = try? await Peaks.read(stem.url, channels: stem.channels, saved: saved, saves: canKeep)
         if let read { peaks[stem.source] = read }
     }
 
@@ -678,6 +709,9 @@ import UniformTypeIdentifiers
     var splitsShow = false
     var isLiningUp = false
     func reloadSong() { songChanged() }
+    func state(of media: Item) -> ProjectFile.MediaState { file.find(media) }
+    func linked(_ media: Item) -> URL? { file.linked(media) }
+    func relinked(_ media: Item, to url: URL) throws -> Change? { try file.relink(media, to: url) }
     func url(of media: Item) -> URL? { if case .found(let url) = file.find(media) { url } else { nil } }
     func waveform(of media: Item, channels: [Int]?) -> URL? { file.waveform(of: media, channels: channels) }
 
@@ -796,6 +830,7 @@ import UniformTypeIdentifiers
     private func readMarkers(of song: Item?) {
         let map = TempoMap(song.map { project.all(.tempo, of: .song, $0.id).compactMap(Tempo.init) } ?? [])
         if map != tempo { tempo = map }
+        transport.tempo = map
         let colours = project.laneColours
         lanes = project.all(.lane).sorted(by: .order).map { Lane(item: $0, colour: colours[$0.id] ?? Colours.plain) }
         let known = Set(lanes.map(\.id))
@@ -823,8 +858,8 @@ import UniformTypeIdentifiers
 
     // MARK: Changes
 
-    var undoLabel: String? { isImporting || looking != nil ? nil : file.undoLabel }
-    var redoLabel: String? { isImporting || looking != nil ? nil : file.redoLabel }
+    var undoLabel: String? { isImporting || looking != nil || isLocked ? nil : file.undoLabel }
+    var redoLabel: String? { isImporting || looking != nil || isLocked ? nil : file.redoLabel }
 
     func undo() { change { _ = try file.undo() } }
     func redo() { change { _ = try file.redo() } }
@@ -838,6 +873,8 @@ import UniformTypeIdentifiers
 
     private func change(_ body: () throws -> Void) {
         guard !isImporting else { return }
+        // most of what changes things is greyed out, and nothing pops up in a show
+        guard !isLocked else { return NSSound.beep() }
         guard looking == nil else {
             error = "This is the project as it was. Go back to it, or return to now, to make changes."
             return
@@ -902,7 +939,7 @@ import UniformTypeIdentifiers
     func offer(_ urls: [URL], to song: Item? = nil, asVersion: Bool = false) {
         guard !isScanning, !isImporting, plan == nil, !urls.isEmpty else { return }
         guard canEdit else {
-            if looking == nil { error = Self.say(ProjectError.readOnly) }
+            if isLocked { NSSound.beep() } else if looking == nil { error = Self.say(ProjectError.readOnly) }
             return
         }
         if let other = urls.first(where: Self.isProject) { return offer(project: other) }
@@ -1057,7 +1094,7 @@ import UniformTypeIdentifiers
         _ work: @escaping @Sendable (ProjectFile, String?, @Sendable (Int) throws -> Void) async throws -> Edit?,
         then: @escaping @MainActor (Edit?) -> Void
     ) {
-        guard !isImporting else { return }
+        guard !isImporting, !isLocked else { return }
         imported = 0
         let list = currentList?.id
         let person = NSFullUserName()

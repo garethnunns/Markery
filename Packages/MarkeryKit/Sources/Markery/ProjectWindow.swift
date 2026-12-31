@@ -19,6 +19,12 @@ class PlayingWindow: NSWindow {
         if let typing { typing.redo() } else { project?.redo(sender) }
     }
 
+    /// The menus work the project from any of its windows.
+    override func supplementalTarget(forAction action: Selector, sender: Any?) -> Any? {
+        if let project, project.responds(to: action) { return project }
+        return super.supplementalTarget(forAction: action, sender: sender)
+    }
+
     private var typing: UndoManager? { firstResponder is NSText ? firstResponder?.undoManager : nil }
 
     override func validateMenuItem(_ item: NSMenuItem) -> Bool {
@@ -62,6 +68,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     private let closed: (ProjectWindow) -> Void
     private var timer: Timer?
     private(set) var panels: PanelWindows?
+    private var media: PlayingWindow?
 
     /// `showsPanels` is for tests, which put nothing on the screen.
     init(_ project: Document, showsPanels: Bool = true, closed: @escaping (ProjectWindow) -> Void) {
@@ -77,6 +84,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             rootView: ProjectView(
                 document: project, chooseFiles: { [weak self] in self?.importFiles(nil) },
                 chooseVersion: { [weak self] in self?.addVersion(nil) },
+                savePages: { [weak self] data, name in self?.save(pages: data, as: name) },
                 export: { [weak self] editor, write in self?.save(for: editor, write) }))
         host.sceneBridgingOptions = [.toolbars, .title]
         // Its smallest size is set here: worked out from what's inside, the
@@ -106,6 +114,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     func windowWillClose(_ notification: Notification) {
         timer?.invalidate()
         panels?.close()
+        media?.close()
         project.close()
         closed(self)
     }
@@ -127,10 +136,31 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func addNote(_ sender: Any?) { project.askForNote() }
     @objc func toggleSongs(_ sender: Any?) { project.layout.toggle(.songs) }
     @objc func toggleMarkers(_ sender: Any?) { project.layout.toggle(.markers) }
+    @objc func showMedia(_ sender: Any?) {
+        if media == nil {
+            let window = PlayingWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 760, height: 440),
+                styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+            let host = NSHostingController(rootView: MediaList(document: project))
+            host.sizingOptions = []
+            window.contentViewController = host
+            window.setContentSize(NSSize(width: 760, height: 440))
+            window.contentMinSize = NSSize(width: 520, height: 240)
+            window.title = "Media - \(project.name)"
+            window.isReleasedWhenClosed = false
+            window.project = self
+            window.playOrPause = { [weak project] in project?.playOrPauseSong() }
+            window.center()
+            media = window
+        }
+        media?.makeKeyAndOrderFront(nil)
+    }
     @objc func toggleLyrics(_ sender: Any?) { project.layout.toggle(.lyrics) }
     @objc func findLyrics(_ sender: Any?) { project.asksForLyrics = true }
     @objc func toggleNotes(_ sender: Any?) { project.layout.toggle(.notes) }
     @objc func toggleStem(_ sender: Any?) { project.layout.toggle(.stem) }
+    @objc func toggleShowView(_ sender: Any?) { project.layout.toggle(.show) }
+    @objc func toggleWaterfall(_ sender: Any?) { project.layout.toggle(.waterfall) }
     @objc func toggleVideo(_ sender: Any?) { project.layout.toggle(.video) }
     @objc func toggleVersions(_ sender: Any?) { project.layout.toggle(.versions) }
     @objc func switchVersion(_ sender: Any?) { project.switchVersion() }
@@ -148,6 +178,11 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func saveLayout(_ sender: Any?) { project.savesLayout = true }
     @objc func followPlayhead(_ sender: Any?) { project.followsPlayhead.toggle() }
     @objc func toggleEmptyLanes(_ sender: Any?) { project.showsEmptyLanes.toggle() }
+    @objc func toggleMetronome(_ sender: Any?) { Routes.shared.metronome.isOn.toggle() }
+    @objc func toggleCountIn(_ sender: Any?) {
+        Routes.shared.metronome.bars = Routes.shared.metronome.bars > 0 ? 0 : 1
+    }
+    @objc func toggleShowMode(_ sender: Any?) { project.lock(!project.isLocked) }
     @objc func toggleLoop(_ sender: Any?) { project.toggleLoop() }
     @objc func tapTempo(_ sender: Any?) { project.tap() }
     @objc func splitStem(_ sender: Any?) { project.splitAsked = project.stemToSplit }
@@ -164,6 +199,10 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func showCues(_ sender: Any?) { project.exchange = .cues }
     @objc func newLane(_ sender: Any?) { project.addLane() }
     @objc func newStack(_ sender: Any?) { project.addStack() }
+    @objc func addLanes(_ item: NSMenuItem) {
+        if let template = LaneTemplates.shared[item.title] { project.addLanes(template) }
+    }
+    @objc func saveLanes(_ sender: Any?) { project.savesLanes = true }
     @objc func repeatMarkers(_ sender: Any?) { project.repeatChosen() }
     @objc func zoomIn(_ sender: Any?) { project.view.zoom(2) }
     @objc func zoomOut(_ sender: Any?) { project.view.zoom(0.5) }
@@ -215,7 +254,8 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             return project.snaps
         case #selector(splitStem(_:)): return project.stemToSplit != nil
         case #selector(findTempo(_:)): return project.canFind
-        case #selector(newLane(_:)), #selector(newStack(_:)): return project.canEdit
+        case #selector(newLane(_:)), #selector(newStack(_:)), #selector(addLanes(_:)): return project.canEdit
+        case #selector(saveLanes(_:)): return !project.lanes.isEmpty
         case #selector(repeatMarkers(_:)): return project.canRepeat
         case #selector(addToLane(_:)):
             let lane = project.lanes.indices.contains(item.tag) ? project.lanes[item.tag] : nil
@@ -224,6 +264,15 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         case #selector(toggleLoop(_:)):
             item.state = project.transport.loop == nil ? .off : .on
             return project.song != nil
+        case #selector(toggleMetronome(_:)):
+            item.state = Routes.shared.metronome.isOn ? .on : .off
+            return true
+        case #selector(toggleCountIn(_:)):
+            item.state = Routes.shared.metronome.bars > 0 ? .on : .off
+            return true
+        case #selector(toggleShowMode(_:)):
+            item.state = project.isLocked ? .on : .off
+            return project.canLock
         case #selector(toggleNotes(_:)):
             item.title = project.layout.shows(.notes) ? "Hide Notes" : "Show Notes"
             return project.song != nil
@@ -242,6 +291,12 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             return true
         case #selector(toggleVideo(_:)):
             item.title = project.layout.shows(.video) ? "Hide Video" : "Show Video"
+            return project.song != nil
+        case #selector(toggleShowView(_:)):
+            item.title = project.layout.shows(.show) ? "Hide Show View" : "Open Show View"
+            return project.song != nil
+        case #selector(toggleWaterfall(_:)):
+            item.title = project.layout.shows(.waterfall) ? "Hide Waterfall" : "Show Waterfall"
             return project.song != nil
         case #selector(toggleVersions(_:)):
             item.title = project.layout.shows(.versions) ? "Hide Versions" : "Show Versions"
@@ -274,7 +329,8 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         case #selector(colourWaveforms(_:)):
             item.state = project.isColoured ? .on : .off
             return true
-        case #selector(exportReaper(_:)), #selector(exportStems(_:)), #selector(exportPremiere(_:)),
+        case #selector(printCues(_:)), #selector(exportReaper(_:)), #selector(exportStems(_:)),
+            #selector(exportPremiere(_:)),
             #selector(exportAfterEffects(_:)):
             return project.song != nil
         case #selector(exportTable(_:)), #selector(sendToGrandMA3(_:)):

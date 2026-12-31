@@ -58,6 +58,7 @@ Only what's allowed in the settings is offered. An assistant sees what it asks f
 | `POST /volume` | `set_volume` | Sets Main's level, or mutes it, whatever it's playing on. | `gain`, `db`, `muted` |
 | `GET /commands` | `get_commands` | What's in the Markers, View and Playback menus, for run_command. |  |
 | `POST /commands` | `run_command` | Does what a menu item does, in the project's window. | `name` |
+| `POST /show-mode` | `set_show_mode` | Turns show mode on or off. While it's on nothing in the project can be changed, and it still plays. | `on` |
 | `POST /routes` | `set_route` | Sends a type of stem, such as Timecode, to its own outputs instead of Main's. It's for this Mac, and all projects. | `stem`, `device`, `output`, `gain`, `muted`, `remove` |
 | `POST /outputs` | `set_output` | Sets up a pair of outputs, on this Mac. What's left out stays as it is. | `output`, `device`, `name`, `gain`, `muted`, `delay`, `alsoPlays`, `eq` |
 | `POST /projects` | `open_project` | Opens a project. | `path` |

@@ -7,6 +7,7 @@ struct ProjectView: View {
     @Bindable var document: Document
     let chooseFiles: () -> Void
     var chooseVersion: () -> Void = {}
+    var savePages: (Data, String) -> Void = { _, _ in }
     var export: (Editor, @escaping (URL) async throws -> Void) -> Void = { _, _ in }
     @State private var showsTimecode = false
     @State private var showsOutputs = false
@@ -35,6 +36,8 @@ struct ProjectView: View {
         .sheet(item: $document.splitAsked) { SplitSheet(document: document, stem: $0) }
         .sheet(isPresented: $document.splitsShow) { ShowSheet(document: document) }
         .sheet(isPresented: $document.asksForLyrics) { LyricsSheet(document: document) }
+        .sheet(isPresented: $document.prints) { PrintSheet(document: document, save: savePages) }
+        .sheet(isPresented: $document.savesLanes) { SaveLanesSheet(document: document) }
         .sheet(isPresented: $document.savesLayout) { SaveLayoutSheet(document: document) }
         .sheet(item: $document.exchange) {
             switch $0 {
@@ -78,6 +81,13 @@ struct ProjectView: View {
     @ViewBuilder private var notices: some View {
         if let edit = document.looking {
             PastBar(document: document, edit: edit)
+        } else if document.isLocked {
+            HStack {
+                Label("Show mode: nothing can be changed.", systemImage: "lock.fill")
+                Spacer()
+                Button("Turn Off") { document.lock(false) }.controlSize(.small)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 5).background(.quaternary)
         } else if !document.canEdit {
             Notice(text: Document.say(ProjectError.readOnly))
         }
@@ -159,7 +169,13 @@ struct ProjectView: View {
             }
             .help("Where the sound goes, with its delay and EQ")
         }
-        ToolbarItem(placement: .primaryAction) {
+        ToolbarItemGroup(placement: .primaryAction) {
+            Toggle(
+                "Show Mode", systemImage: document.isLocked ? "lock.fill" : "lock.open",
+                isOn: Binding(get: { document.isLocked }, set: { document.lock($0) })
+            )
+            .disabled(!document.canLock)
+            .help("Stop anything being changed during a show", as: #selector(ProjectWindow.toggleShowMode(_:)))
             Toggle("Follow Playhead", systemImage: "arrow.right.to.line", isOn: $document.followsPlayhead)
                 .help("Scroll along with the playhead", as: #selector(ProjectWindow.followPlayhead(_:)))
         }
@@ -190,13 +206,13 @@ struct ProjectView: View {
             Toggle("Stem Details", systemImage: "slider.horizontal.3", isOn: shows(.stem))
                 .help("Colour, level and file of the stems you've chosen", as: #selector(ProjectWindow.toggleStem(_:)))
             Menu {
-                ForEach([Panel.video, .versions, .history], id: \.self) { panel in
+                ForEach([Panel.show, .waterfall, .video, .versions, .history], id: \.self) { panel in
                     Toggle(panel.name, systemImage: panel.icon, isOn: shows(panel))
                 }
             } label: {
                 Label("More Panels", systemImage: "ellipsis.rectangle")
             }
-            .menuIndicator(.hidden).help("Video, versions and the history")
+            .menuIndicator(.hidden).help("Show view, waterfall, video, versions and history")
             Menu {
                 ForEach(Layouts.shared.all, id: \.name) { named in
                     Toggle(
