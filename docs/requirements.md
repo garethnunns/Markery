@@ -168,7 +168,7 @@ None has a version yet, but nothing built before then should rule them out.
 - Managing share links: only some tracks or lists, with a password
 - Limiting people to some tracks or lists
 - grandMA3's encoders and faders on a page laid out for it
-- Turning down Spotify, or whatever else is playing, when playback starts
+- Turning down other apps than Spotify and Music, such as a browser, when playback starts. Those two are done, by asking them to change their own volume. The rest would mean Markery listening to what they play, and asking to be allowed to.
 
 ## Decided
 

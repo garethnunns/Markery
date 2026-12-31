@@ -175,6 +175,12 @@ Drag a tempo to move it. To stretch the grid instead, hold Option and drag a bea
 
 If markers are on the grid already, **Move what's on the grid** takes them with it.
 
+### Turn other music down
+
+If you leave Spotify or Music playing while you work, Markery can turn it down while a track plays and back up when it stops. Turn that on in **Markery > Settings…**, under **General**, and choose how far down it goes. macOS asks you to allow it the first time.
+
+If you change the other app's volume while it's down, Markery leaves it where you put it.
+
 ### Metronome
 
 Press **C** to hear a click on each beat, higher at the start of a bar. **⇧C** counts in a bar before the track plays. Both are in the output button's panel too, with their level, the outputs they go to, and a count-in of two bars.

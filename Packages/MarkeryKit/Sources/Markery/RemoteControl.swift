@@ -304,6 +304,7 @@ struct GeneralSettings: View {
                 }
                 .pickerStyle(.segmented)
             }
+            OtherMusicSettings()
             UpdateSettings()
             Section {
                 Picker("Programs on this Mac can", selection: $remote.level) {
