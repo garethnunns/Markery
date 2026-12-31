@@ -6,7 +6,7 @@ import Testing
 @testable import Markery
 
 @MainActor @Test func fadesAreALanesOrAMarkers() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         document.addMarker(at: 0.1)
         document.addMarker(at: 0.3)
         let lane = document.lanes[0]
@@ -25,7 +25,7 @@ import Testing
 }
 
 @MainActor @Test func aFadeCanBeDragged() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         let snaps = document.snaps
         document.snaps = false
         defer { document.snaps = snaps }
@@ -62,14 +62,14 @@ import Testing
 }
 
 @MainActor @Test func aFadeInBeatsGoesWithTheTempo() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         document.addMarker(at: 0.1)
         document.setFades(OwnFades(fadeIn: .time(Ticks(seconds: 0.2)), fadeOut: .beats(0.5)), of: document.lanes[0])
         #expect(document.fades(of: document.markers[0]).fadeOut == Ticks(seconds: 0.25), "120 with no beat grid")
-        let song = document.song!.id
+        let track = document.track!.id
         for (bpm, seconds) in [(60.0, 0.5), (150, 0.2)] {
-            let there = document.project.all(.tempo, of: .song, song).first?.id
-            let point = there.map { Change($0) } ?? Change(new: .tempo).setting(.song, song).setting(.time, Ticks(0))
+            let there = document.project.all(.tempo, of: .track, track).first?.id
+            let point = there.map { Change($0) } ?? Change(new: .tempo).setting(.track, track).setting(.time, Ticks(0))
             document.edit("Tempo", [point.setting(.bpm, bpm)])
             #expect(document.tempo.bpm(at: 0) == bpm)
             let fades = document.fades(of: document.markers[0])
@@ -87,7 +87,8 @@ import Testing
 
         // later on, faster: the marker there says so in an export
         document.edit(
-            "Faster", [Change(new: .tempo).setting(.song, song).setting(.time, Ticks(seconds: 0.2)).setting(.bpm, 300)])
+            "Faster",
+            [Change(new: .tempo).setting(.track, track).setting(.time, Ticks(seconds: 0.2)).setting(.bpm, 300)])
         document.addMarker(at: 0.3)
         let sheet = try #require(document.sheet)
         #expect(sheet.lanes[0].fades.fadeOut == Ticks(seconds: 0.2))

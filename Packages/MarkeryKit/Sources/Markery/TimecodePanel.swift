@@ -2,7 +2,7 @@ import MarkeryEngine
 import MarkeryModel
 import SwiftUI
 
-/// The song's timecode, and where it's sent.
+/// The track's timecode, and where it's sent.
 struct TimecodePanel: View {
     let document: Document
     @Bindable var out: TimecodeOut
@@ -12,8 +12,8 @@ struct TimecodePanel: View {
 
     var body: some View {
         Form {
-            Section(document.song?[.name] ?? "Track") {
-                StartTimecode(document: document, song: document.song?.id).id(document.song?.id)
+            Section(document.track?[.name] ?? "Track") {
+                StartTimecode(document: document, track: document.track?.id).id(document.track?.id)
                 Picker(
                     "Frame rate, for all tracks",
                     selection: Binding(get: { document.frameRate }, set: { document.setFrameRate($0) })
@@ -21,7 +21,7 @@ struct TimecodePanel: View {
                     ForEach(TimecodeRate.allCases, id: \.self) { Text($0.name).tag($0) }
                 }
             }
-            .disabled(!document.canEdit || document.song == nil)
+            .disabled(!document.canEdit || document.track == nil)
 
             Section("Follow") {
                 Picker("Timecode from", selection: $incoming.kind) {
@@ -106,7 +106,7 @@ struct TimecodePanel: View {
 struct StartTimecode: View {
     let document: Document
     /// The track it was made for.
-    let song: String?
+    let track: String?
     @State private var start = ""
     @FocusState private var isTyping: Bool
 
@@ -129,7 +129,7 @@ struct StartTimecode: View {
 
     private func finish() {
         // by now another track may be on screen
-        guard document.song?.id == song, document.canEdit, start != document.startTimecode.description else { return }
+        guard document.track?.id == track, document.canEdit, start != document.startTimecode.description else { return }
         if !document.setStartTimecode(start) { start = document.startTimecode.description }
     }
 }

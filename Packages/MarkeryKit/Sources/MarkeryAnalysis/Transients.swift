@@ -8,7 +8,7 @@ public struct Transient: Equatable, Sendable {
     public var strength: Double
 }
 
-/// Where sounds start in a stem, or in a whole song.
+/// Where sounds start in a stem, or in a whole track.
 public struct Transients: Sendable {
     /// What to listen to. The kick is nearly all there is in the lows, so they
     /// find it in a whole kit.

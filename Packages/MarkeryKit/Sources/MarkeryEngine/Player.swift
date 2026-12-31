@@ -48,9 +48,9 @@ public final class Player: Sendable {
     private let state = Mutex(State())
     private let finished = DispatchSemaphore(value: 0)
     public let sampleRate: Int
-    /// The metronome's two tracks, after the stems': along with them, and the
+    /// The metronome's two sounds, after the stems: along with them, and the
     /// count-in. Nil if there's no room.
-    private let clickTrack: Int?
+    private let clickStem: Int?
     /// The longest stem, in samples.
     public let length: Int64
 
@@ -59,18 +59,18 @@ public final class Player: Sendable {
     public init(stems: [MediaPart], sampleRate: Int, outputs: Int, readAhead: Double = 2, least: Double = 0) throws {
         let files = try stems.map { try AudioFile($0, sampleRate: sampleRate) }
         let blocks = max(4, Int(readAhead * Double(sampleRate)) / Int(MK_BLOCK_FRAMES))
-        clickTrack = stems.count + 2 <= Int(MK_MAX_TRACKS) ? stems.count : nil
+        clickStem = stems.count + 2 <= Int(MK_MAX_STEMS) ? stems.count : nil
         guard
             let engine = mk_create(
-                Int32(sampleRate), Int32(max(1, stems.count + (clickTrack == nil ? 0 : 2))), Int32(outputs),
+                Int32(sampleRate), Int32(max(1, stems.count + (clickStem == nil ? 0 : 2))), Int32(outputs),
                 Int32(blocks))
         else { throw AudioError("Couldn't make an engine for \(stems.count) stems and \(outputs) outputs", 0) }
         self.engine = engine
         self.sampleRate = sampleRate
         length = max(files.map(\.length).max() ?? 0, Int64((least * Double(sampleRate)).rounded()))
 
-        for track in stride(from: clickTrack ?? 0, to: clickTrack.map { $0 + 2 } ?? 0, by: 1) {
-            mk_set_track_gain(engine, Int32(track), 0)
+        for stem in stride(from: clickStem ?? 0, to: clickStem.map { $0 + 2 } ?? 0, by: 1) {
+            mk_set_stem_gain(engine, Int32(stem), 0)
         }
 
         nonisolated(unsafe) let owned = files  // only the feeder's from here on
@@ -129,7 +129,7 @@ public final class Player: Sendable {
     public func seek(to position: Int64, lead: Int64 = 0) {
         state.withLock { s in
             s.jump = max(0, position)
-            s.lead = clickTrack == nil ? 0 : max(0, lead)
+            s.lead = clickStem == nil ? 0 : max(0, lead)
             s.generation = mk_flush(engine)
         }
     }
@@ -149,28 +149,28 @@ public final class Player: Sendable {
 
     // Mix
 
-    public func setGain(_ gain: Float, track: Int) { mk_set_track_gain(engine, Int32(track), gain) }
+    public func setGain(_ gain: Float, stem: Int) { mk_set_stem_gain(engine, Int32(stem), gain) }
 
     /// The first of a pair of outputs, from 0, or nil for none.
-    public func setOutput(_ output: Int?, track: Int) {
-        mk_set_track_output(engine, Int32(track), Int32(output ?? -1))
+    public func setOutput(_ output: Int?, stem: Int) {
+        mk_set_stem_output(engine, Int32(stem), Int32(output ?? -1))
     }
 
-    /// Where the metronome's beats are. A count-in before the start of the song
+    /// Where the metronome's beats are. A count-in before the start of the track
     /// has ones before 0.
     public func setClicks(_ clicks: [Click]) { state.withLock { $0.clicks = clicks } }
 
-    /// `gain` is for the beats along with the song, and `lead` for the
+    /// `gain` is for the beats along with the track, and `lead` for the
     /// count-in's.
     public func setMetronome(gain: Float, lead: Float, output: Int?) {
-        guard let clickTrack else { return }
-        for (track, gain) in [(clickTrack, gain), (clickTrack + 1, lead)] {
-            setGain(gain, track: track)
-            setOutput(output, track: track)
+        guard let clickStem else { return }
+        for (stem, gain) in [(clickStem, gain), (clickStem + 1, lead)] {
+            setGain(gain, stem: stem)
+            setOutput(output, stem: stem)
         }
     }
 
-    /// LTC on one output, with nothing else on it, counting from `start` at the song's beginning.
+    /// LTC on one output, with nothing else on it, counting from `start` at the track's beginning.
     public func setLTC(output: Int?, start: Timecode, level: Float = 0.5) {
         mk_set_ltc(engine, Int32(output ?? -1), Int32(start.rate.rawValue), Int32(start.frame), level)
     }
@@ -202,7 +202,7 @@ public final class Player: Sendable {
         let side = Int(MK_BLOCK_FRAMES)
         var position: Int64 = 0
         var ended = false
-        /// How much of the count-in is left, and of the fade into the song after it.
+        /// How much of the count-in is left, and of the fade into the track after it.
         var (lead, rise): (Int64, Int64) = (0, 0)
         let longestRise = Int64(sampleRate / 200)
         while true {
@@ -223,12 +223,12 @@ public final class Player: Sendable {
                 continue
             }
 
-            if lead > 0, let clickTrack {
+            if lead > 0, let clickStem {
                 let frames = min(Int64(side), lead)
-                memset(block, 0, (clickTrack + 2) * 2 * side * MemoryLayout<Float>.size)
+                memset(block, 0, (clickStem + 2) * 2 * side * MemoryLayout<Float>.size)
                 sounds.write(
                     clicks, at: position - lead, frames: Int(frames), before: position,
-                    to: block + (clickTrack + 1) * 2 * side)
+                    to: block + (clickStem + 1) * 2 * side)
                 mk_commit_wait(engine, position, Int32(frames), generation)
                 lead -= frames
                 continue
@@ -251,8 +251,8 @@ public final class Player: Sendable {
                     }
                     rise = max(0, rise - frames)
                 }
-                if let clickTrack {
-                    let place = block + clickTrack * 2 * side
+                if let clickStem {
+                    let place = block + clickStem * 2 * side
                     memset(place, 0, 4 * side * MemoryLayout<Float>.size)
                     sounds.write(clicks, at: position, frames: Int(frames), to: place)
                 }

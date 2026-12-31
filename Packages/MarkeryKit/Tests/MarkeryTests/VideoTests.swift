@@ -38,11 +38,11 @@ func writeVideo(_ url: URL, frames: Int, rate: Int32 = 25) async throws {
     #expect(writer.status == .completed)
 }
 
-@MainActor @Test(.enabled(if: AudioDevice.system() != nil)) func theVideoFollowsTheSong() async throws {
+@MainActor @Test(.enabled(if: AudioDevice.system() != nil)) func theVideoFollowsTheTrack() async throws {
     let layout = Layouts.shared.last
     defer { Layouts.shared.last = layout }
-    try await withDocument { document, songs in
-        let video = songs.appending(path: "Film.mov")
+    try await withDocument { document, tracks in
+        let video = tracks.appending(path: "Film.mov")
         try await writeVideo(video, frames: 250)
         document.offer([video])
         try await wait { document.isScanning }
@@ -99,9 +99,9 @@ func writeVideo(_ url: URL, frames: Int, rate: Int32 = 25) async throws {
         #expect(view.follower.url == nil, "and it's let go of")
 
         // a new mix isn't taken for a new video
-        document.offer([songs.appending(path: "Two.wav")], to: document.song)
+        document.offer([tracks.appending(path: "Two.wav")], to: document.track)
         try await wait { document.isScanning }
-        #expect(document.plan?.songs[0].stems[0].replaces == nil && document.plan?.songs[0].version == nil)
+        #expect(document.plan?.tracks[0].stems[0].replaces == nil && document.plan?.tracks[0].version == nil)
         document.cancelImport()
     }
 }
@@ -128,11 +128,11 @@ func writeVideo(_ url: URL, frames: Int, rate: Int32 = 25) async throws {
 
     let layout = Layouts.shared.last
     defer { Layouts.shared.last = layout }
-    try await withSong { document in
+    try await withTrack { document in
         let folder = document.url.deletingLastPathComponent()
         let videos = ["Content", "Previs"].map { folder.appending(path: "\($0).mov") }
         for video in videos { try await writeVideo(video, frames: 25) }
-        document.offer(videos, to: document.song)
+        document.offer(videos, to: document.track)
         try await wait { document.isScanning }
         document.performImport()
         try await wait { document.isImporting || document.transport.isLoading }

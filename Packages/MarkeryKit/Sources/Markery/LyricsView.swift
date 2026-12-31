@@ -2,7 +2,7 @@ import AppKit
 import MarkeryModel
 import SwiftUI
 
-/// The song's lyrics along the timeline, each word where it's sung once there's
+/// The track's lyrics along the timeline, each word where it's sung once there's
 /// room.
 final class LyricsView: TimelinePart {
     static let height = 22.0
@@ -199,7 +199,8 @@ struct LyricsPanel: View {
                         "They can be written down from the track, or timed if you have them.")
                 } actions: {
                     Button("Transcribe Lyrics…") { document.asksForLyrics = true }.disabled(!document.canAskForLyrics)
-                    Button("Add Line") { document.addLyric() }.disabled(!document.canEditLyrics || document.song == nil)
+                    Button("Add Line") { document.addLyric() }.disabled(
+                        !document.canEditLyrics || document.track == nil)
                 }
             } else {
                 ScrollViewReader { list in
@@ -373,10 +374,10 @@ struct LyricsSheet: View {
 
     private static let row = 23.0
 
-    private var choices: [Document.Stem] { document.song.map(document.audible(in:)) ?? [] }
+    private var choices: [Document.Stem] { document.track.map(document.audible(in:)) ?? [] }
     private var usual: Set<String> {
         if let stem = document.stemToTranscribe { return [stem] }
-        return Set((document.song.map(document.voices(in:)) ?? []).map(\.id))
+        return Set((document.track.map(document.voices(in:)) ?? []).map(\.id))
     }
     private var listened: [Document.Stem] {
         let wanted = heard ?? usual

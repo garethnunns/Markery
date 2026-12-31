@@ -16,13 +16,13 @@
 extern "C" {
 #endif
 
-enum { MK_BLOCK_FRAMES = 512, MK_MAX_TRACKS = 64, MK_MAX_OUTPUTS = 128, MK_BANDS = 4 };
+enum { MK_BLOCK_FRAMES = 512, MK_MAX_STEMS = 64, MK_MAX_OUTPUTS = 128, MK_BANDS = 4 };
 
 typedef struct MKEngine MKEngine;
 typedef struct MKOutput MKOutput;
 
 /// Tracks are stereo. `ringBlocks` is how far ahead the feeder can read.
-MKEngine *_Nullable mk_create(int sampleRate, int tracks, int outputs, int ringBlocks);
+MKEngine *_Nullable mk_create(int sampleRate, int stems, int outputs, int ringBlocks);
 /// Only once its output is closed and its feeder has stopped.
 void mk_destroy(MKEngine *_Nonnull engine);
 
@@ -43,9 +43,9 @@ void mk_commit_wait(MKEngine *_Nonnull engine, int64_t position, int frames, uin
 /// Returns the generation to commit the new ones with.
 uint32_t mk_flush(MKEngine *_Nonnull engine);
 void mk_set_playing(MKEngine *_Nonnull engine, bool playing);
-void mk_set_track_gain(MKEngine *_Nonnull engine, int track, float gain);
+void mk_set_stem_gain(MKEngine *_Nonnull engine, int stem, float gain);
 /// The first of the pair of outputs a track plays on, from 0, or -1 for none.
-void mk_set_track_output(MKEngine *_Nonnull engine, int track, int output);
+void mk_set_stem_output(MKEngine *_Nonnull engine, int stem, int output);
 /// LTC on one output (-1 for none), with nothing else on it: a track on that
 /// pair plays both its sides on the other. It counts so that the timeline's 0 is
 /// `startFrame`.

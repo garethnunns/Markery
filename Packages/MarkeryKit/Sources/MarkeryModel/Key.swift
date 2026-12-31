@@ -1,4 +1,4 @@
-/// The key a song is in.
+/// The key a track is in.
 public struct Key: Hashable, Sendable {
     /// From 0 for C, up to 11 for B.
     public let note: Int

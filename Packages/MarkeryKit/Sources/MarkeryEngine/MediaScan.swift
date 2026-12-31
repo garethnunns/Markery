@@ -54,7 +54,7 @@ public struct MediaScan: Sendable {
             url: url, isVideo: pictures?.isEmpty == false, length: Ticks(seconds: length.seconds),
             sampleRate: Int(format?.mSampleRate ?? 0), channels: Int(format?.mChannelsPerFrame ?? 0),
             timecode: timecode,
-            // a whole show starts and stops, and has all its songs' own
+            // a whole show starts and stops, and has all its tracks' own
             start: length.seconds >= 1_200
                 ? nil : await StartFinder.start(of: url, timecode: timecode, picture: asset))
     }

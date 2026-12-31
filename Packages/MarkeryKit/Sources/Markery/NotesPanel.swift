@@ -1,7 +1,7 @@
 import MarkeryModel
 import SwiftUI
 
-/// The song's notes, to tick off, and a place to write another.
+/// The track's notes, to tick off, and a place to write another.
 struct NotesPanel: View {
     let document: Document
     @State private var draft = ""

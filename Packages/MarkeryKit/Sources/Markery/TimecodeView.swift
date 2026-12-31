@@ -4,7 +4,7 @@ import MarkeryModel
 import SwiftUI
 
 /// Over a timecode stem's waveform: the timecode's offset, where it's first
-/// read and again wherever it stops or jumps. In a show, where songs have their
+/// read and again wherever it stops or jumps. In a show, where tracks have their
 /// own, it's what the timecode is there.
 final class TimecodeView: SeekingView, NSViewToolTipOwner {
     /// Nil until they've been read.
@@ -90,7 +90,7 @@ struct TimecodeOffsets: View {
         let runs = document.timecodeRuns(of: stem)
         let isShow =
             document.isShow
-            || document.song.map { document.project.show(of: document.version(of: $0)) != nil } == true
+            || document.track.map { document.project.show(of: document.version(of: $0)) != nil } == true
         Part(place: [view.start, view.perPoint, view.length]) {
             TimecodeView(document)
         } update: {

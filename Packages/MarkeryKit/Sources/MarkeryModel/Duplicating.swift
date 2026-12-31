@@ -3,19 +3,19 @@ import Foundation
 extension Project {
     /// What adds another stem just like this one, after it, in all the versions
     /// it's in. They play the same files, so nothing is copied on the disk.
-    public func duplicating(track: String) -> (id: String, changes: [Change])? {
-        guard let track = self[track], track.kind == .track, !track.isRemoved, let song = track[.song] else {
+    public func duplicating(stem: String) -> (id: String, changes: [Change])? {
+        guard let stem = self[stem], stem.kind == .stem, !stem.isRemoved, let track = stem[.track] else {
             return nil
         }
-        let others = all(.track, of: .song, song)
-        let order = track[.order] ?? ""
+        let others = all(.stem, of: .track, track)
+        let order = stem[.order] ?? ""
         let next = others.compactMap { $0[.order] }.filter { $0 > order }.min()
         let id = UUID().uuidString.lowercased()
-        let copy = Change(id, track.fields.mapValues(\.value))
-            .setting(.name, Self.next(after: track[.name] ?? "", in: others.compactMap { $0[.name] }))
-            .setting(.order, Order.between(track[.order], next))
-        let clips = all(.clip, of: .track, track.id).sorted { $0.id < $1.id }.map {
-            Change(UUID().uuidString.lowercased(), $0.fields.mapValues(\.value)).setting(.track, id)
+        let copy = Change(id, stem.fields.mapValues(\.value))
+            .setting(.name, Self.next(after: stem[.name] ?? "", in: others.compactMap { $0[.name] }))
+            .setting(.order, Order.between(stem[.order], next))
+        let clips = all(.clip, of: .stem, stem.id).sorted { $0.id < $1.id }.map {
+            Change(UUID().uuidString.lowercased(), $0.fields.mapValues(\.value)).setting(.stem, id)
         }
         return (id, [copy] + clips)
     }

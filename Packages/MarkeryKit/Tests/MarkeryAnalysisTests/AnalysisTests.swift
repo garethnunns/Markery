@@ -45,7 +45,7 @@ struct Band {
         }
     }
 
-    /// A song: a kick on the first beat, a snare on the backbeat, hats on the
+    /// A track: a kick on the first beat, a snare on the backbeat, hats on the
     /// halves, and a chord to each bar.
     mutating func play(_ beats: [Double], to bar: Int = 4, first: Int = 0, chords: [[Int]]) {
         for (number, beat) in beats.enumerated() {

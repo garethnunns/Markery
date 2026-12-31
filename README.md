@@ -9,7 +9,7 @@
 
 A Mac app for marking up music for live shows. Import the tracks and stems, set up the beat grid, add markers and cues, then send them to grandMA3, Reaper or a CSV file, with timecode to match.
 
-![A track with its stems, sections and markers](docs/images/song.png)
+![A track with its stems, sections and markers](docs/images/track.png)
 
 **[Download the latest version](https://github.com/garethnunns/markery/releases/latest)**. [The help](docs/help.md) says what it does and how, and [the roadmap](docs/roadmap.md) has what's coming.
 

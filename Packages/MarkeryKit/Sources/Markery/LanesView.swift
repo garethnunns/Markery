@@ -600,7 +600,7 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
         }
     }
 
-    /// They stay on their markers as the song scrolls.
+    /// They stay on their markers as the track scrolls.
     private func placeFlashes() { flashes.move { view.x($0.seconds) - 8 } }
 
     /// The nearest whose tab is under a point, or else whose name is.
@@ -1065,7 +1065,7 @@ struct LaneRows: View {
                             .frame(height: height)
                     }
                 }
-                .frame(width: SongView.headerWidth)
+                .frame(width: TrackView.headerWidth)
                 Lanes(document: document, place: place)
             }
             .frame(height: Double(lanes.count) * height)
@@ -1146,7 +1146,7 @@ struct LaneHeader: View {
                 Button("None") { document.unlink(lane) }
                     .disabled(lane.item[.stemType] == nil && [nil, "top"].contains(lane.item[.below]))
                 Divider()
-                // this song's own, and then types it has none of
+                // this track's own, and then types it has none of
                 let place = document.place(of: lane)
                 ForEach(document.stemRows.flatMap(\.stems)) { stem in
                     Toggle(

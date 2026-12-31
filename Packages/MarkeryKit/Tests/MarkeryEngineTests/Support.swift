@@ -8,17 +8,17 @@ import MarkeryEngineCore
 final class Bench {
     let engine: OpaquePointer
     let outputs: Int
-    let tracks: Int
+    let stems: Int
 
-    init(rate: Int = 48_000, tracks: Int = 1, outputs: Int = 2, ring: Int = 16) {
-        engine = mk_create(Int32(rate), Int32(tracks), Int32(outputs), Int32(ring))!
+    init(rate: Int = 48_000, stems: Int = 1, outputs: Int = 2, ring: Int = 16) {
+        engine = mk_create(Int32(rate), Int32(stems), Int32(outputs), Int32(ring))!
         self.outputs = outputs
-        self.tracks = tracks
+        self.stems = stems
     }
 
     deinit { mk_destroy(engine) }
 
-    /// Commits a block where each track's left is `value(track, position)`,
+    /// Commits a block where each stem's left is `value(stem, position)`,
     /// and its right the same, negative.
     @discardableResult
     func feed(
@@ -26,11 +26,11 @@ final class Bench {
         value: (Int, Int64) -> Float = { _, _ in 0 }
     ) -> Bool {
         guard let block = mk_begin_block(engine) else { return false }
-        for track in 0..<tracks {
+        for stem in 0..<stems {
             for i in 0..<frames {
-                let v = value(track, position + Int64(i))
-                block[track * 1024 + i] = v
-                block[track * 1024 + 512 + i] = -v
+                let v = value(stem, position + Int64(i))
+                block[stem * 1024 + i] = v
+                block[stem * 1024 + 512 + i] = -v
             }
         }
         mk_commit_block(engine, position, Int32(frames), generation, last)

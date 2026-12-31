@@ -1,8 +1,8 @@
 import MarkeryModel
 
-/// Something to send at a moment in a song.
+/// Something to send at a moment in a track.
 public struct TimedCue: Equatable, Sendable {
-    /// In the song.
+    /// In the track.
     public var seconds: Double
     /// How long a note is held.
     public var length: Double
@@ -15,7 +15,7 @@ public struct TimedCue: Equatable, Sendable {
     }
 }
 
-/// Which cues to send as a song plays. They go when the playhead gets to them,
+/// Which cues to send as a track plays. They go when the playhead gets to them,
 /// and not when it's moved past them.
 struct CueStream {
     enum Message: Equatable {
@@ -42,7 +42,7 @@ struct CueStream {
     /// at its next render, which would be late for a cue at the start.
     var loop: Range<Double>?
     private var run: Int?
-    /// How far through the song it has sent.
+    /// How far through the track it has sent.
     private var done: Double?
     /// When it was last playing.
     private var played = -Double.infinity

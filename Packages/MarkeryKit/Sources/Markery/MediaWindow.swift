@@ -50,10 +50,10 @@ extension Document {
     func mediaRows() -> [MediaRow] {
         var used: [String: Set<String>] = [:]
         for clip in project.all(.clip) {
-            guard let media = clip[.media], let track = clip[.track].flatMap({ project[$0] }), !track.isRemoved,
-                let song = track[.song].flatMap({ project[$0] }), !song.isRemoved
+            guard let media = clip[.media], let stem = clip[.stem].flatMap({ project[$0] }), !stem.isRemoved,
+                let track = stem[.track].flatMap({ project[$0] }), !track.isRemoved
             else { continue }
-            used[media, default: []].insert(song[.name] ?? "Untitled")
+            used[media, default: []].insert(track[.name] ?? "Untitled")
         }
         return project.all(.media).map { item in
             let (state, link) = (state(of: item), linked(item))

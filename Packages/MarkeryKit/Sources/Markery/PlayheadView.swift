@@ -42,7 +42,7 @@ final class PlayheadView: NSView {
         guard window != nil else { return }
         link = displayLink(target: self, selector: #selector(tick(_:)))
         // Drawing the timeline 120 times a second costs twice as much and looks
-        // the same at the speed of a song.
+        // the same at the speed of a track.
         link?.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
         link?.add(to: .main, forMode: .common)
         refresh()

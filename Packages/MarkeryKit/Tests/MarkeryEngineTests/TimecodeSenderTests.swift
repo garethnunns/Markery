@@ -49,7 +49,7 @@ private func play(
     return sent
 }
 
-@Test(arguments: TimecodeRate.allCases) func mtcAndArtNetFollowTheSong(rate: TimecodeRate) {
+@Test(arguments: TimecodeRate.allCases) func mtcAndArtNetFollowTheTrack(rate: TimecodeRate) {
     var stream = TimecodeStream()
     // over a minute, where drop frame drops
     stream.start = Timecode(hours: 23, minutes: 59, seconds: 57, frames: 0, rate: rate)
@@ -90,7 +90,7 @@ private func play(
         })
 }
 
-@Test func timecodeGoesAtTheSpeedOfTheSong() {
+@Test func timecodeGoesAtTheSpeedOfTheTrack() {
     var stream = TimecodeStream()
     let sent = play(&stream, for: 4, speed: 1.06) { $0 * 1.06 }
     let frames = sent.compactMap { if case .frame(let code) = $0.message { code.frame } else { nil } }

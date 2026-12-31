@@ -1,10 +1,10 @@
 import Foundation
 import UniformTypeIdentifiers
 
-/// A song as other programs' files can hold it: what's read from one before it
+/// A track as other programs' files can hold it: what's read from one before it
 /// goes in a project, and what's taken from a project to write one. Times are
-/// from the start of the song.
-public struct SongSheet: Hashable, Sendable {
+/// from the start of the track.
+public struct TrackSheet: Hashable, Sendable {
     public struct Marker: Hashable, Sendable {
         public var number = ""
         public var name: String
@@ -83,7 +83,7 @@ public struct SongSheet: Hashable, Sendable {
         public var channels = 2
         /// How much of its file is played.
         public var length = Ticks(0)
-        /// Where in the file it starts, and where in the song. Most are the
+        /// Where in the file it starts, and where in the track. Most are the
         /// whole of a file from the start.
         public var mediaStart = Ticks(0)
         public var time = Ticks(0)
@@ -97,7 +97,7 @@ public struct SongSheet: Hashable, Sendable {
         public var isMuted = false
         public var isSolo = false
 
-        /// Where in the song it ends.
+        /// Where in the track it ends.
         public var end: Ticks { time + length }
         /// The channels that are played: one, or a left and a right.
         public var picked: [Int] {
@@ -111,10 +111,10 @@ public struct SongSheet: Hashable, Sendable {
     /// In the project it's from.
     public var id = ""
     public var name: String
-    /// The timecode at the start of the song, as a time.
+    /// The timecode at the start of the track, as a time.
     public var start: Ticks?
     public var rate: TimecodeRate?
-    /// The times were timecode, so in a song that starts somewhere else they
+    /// The times were timecode, so in a track that starts somewhere else they
     /// move to stay at the same timecode.
     public var countsTimecode = false
     public var length = Ticks(0)
@@ -161,19 +161,19 @@ extension Project {
     }
 }
 
-extension SongSheet {
-    /// What's in a project's song. `find` says where a stem's file is, if it's
+extension TrackSheet {
+    /// What's in a project's track. `find` says where a stem's file is, if it's
     /// there. Its stems are from the version it's set to, or another.
-    public init(_ song: Item, version: String? = nil, in project: Project, length: Ticks, find: (Item) -> URL?) {
-        self.init(name: song[.name] ?? "Untitled")
-        id = song.id
+    public init(_ track: Item, version: String? = nil, in project: Project, length: Ticks, find: (Item) -> URL?) {
+        self.init(name: track[.name] ?? "Untitled")
+        id = track.id
         let rate = project.all(.project).first?[.frameRate] ?? .fps25
         self.rate = rate
-        start = Timecode(saved: song[.startTimecode] ?? "", rate: rate).time
+        start = Timecode(saved: track[.startTimecode] ?? "", rate: rate).time
         self.length = length
-        let grid = TempoMap(project.all(.tempo, of: .song, song.id).compactMap(Tempo.init))
+        let grid = TempoMap(project.all(.tempo, of: .track, track.id).compactMap(Tempo.init))
         tempo = grid.points
-        let starts = project.all(.section, of: .song, song.id).filter { $0[.time] != nil }.sorted(by: .time)
+        let starts = project.all(.section, of: .track, track.id).filter { $0[.time] != nil }.sorted(by: .time)
         let numbers = CueNumber.fill(starts.map { $0[.number] ?? "" })
         sections = starts.enumerated().map { place, section in
             let time = section[.time]!
@@ -184,7 +184,7 @@ extension SongSheet {
             return made
         }
         // the repeats of patterns are as good as any others
-        let markers = Dictionary(grouping: project.played(in: song.id)) { $0.marker[.lane] ?? "" }
+        let markers = Dictionary(grouping: project.played(in: track.id)) { $0.marker[.lane] ?? "" }
         let colours = project.laneColours
         lanes = project.all(.lane).sorted(by: .order).map { lane in
             let own = OwnFades(lane)
@@ -205,34 +205,34 @@ extension SongSheet {
                     if whole.fadeOut != usual.fadeOut { marker.fades.fadeOut = whole.fadeOut }
                     return marker
                 })
-            (made.id, made.fades, made.isStack) = (lane.id, usual, lane[.isStack] == true)
+            (made.id, made.fades, made.isStack) = (lane.id, usual, lane[.holds] == .hits)
             return made
         }
-        lyrics = project.all(.lyric, of: .song, song.id).filter { $0[.time] != nil }.sorted(by: .time).compactMap {
+        lyrics = project.all(.lyric, of: .track, track.id).filter { $0[.time] != nil }.sorted(by: .time).compactMap {
             guard let text = $0[.text], !text.isEmpty, let time = $0[.time] else { return nil }
             return Lyric(text, time: time, end: time + ($0[.length] ?? Ticks(0)))
         }
         let clips = Dictionary(
-            project.all(.clip, of: .version, version ?? song[.version] ?? "").map { ($0[.track] ?? "", $0) }
+            project.all(.clip, of: .version, version ?? track[.version] ?? "").map { ($0[.stem] ?? "", $0) }
         ) { first, _ in first }
-        stems = project.all(.track, of: .song, song.id).sorted(by: .order).compactMap { track in
-            guard let clip = clips[track.id], let media = clip[.media].flatMap({ project[$0] }), let url = find(media)
+        stems = project.all(.stem, of: .track, track.id).sorted(by: .order).compactMap { item in
+            guard let clip = clips[item.id], let media = clip[.media].flatMap({ project[$0] }), let url = find(media)
             else { return nil }
             let part = MediaPart(url, clip: clip)
-            var stem = Stem(name: track[.name] ?? "Untitled", url: url)
-            stem.id = track.id
-            stem.colour = track[.stemType].flatMap { project[$0]?[.colour] }
+            var stem = Stem(name: item[.name] ?? "Untitled", url: url)
+            stem.id = item.id
+            stem.colour = item[.stemType].flatMap { project[$0]?[.colour] }
             stem.isInProject = media[.sha256] != nil
-            stem.isVideo = media.isVideo && track[.stemType] != StemType.timecode.id
+            stem.isVideo = media.isVideo && item[.stemType] != StemType.timecode.id
             stem.channels = media[.channels] ?? 2
             stem.fileLength = media[.length]
             (stem.mediaStart, stem.time) = (part.start, part.time)
             stem.length = part.end(of: media[.length] ?? Ticks(0)) - part.time
-            (stem.fileChannels, stem.side) = (part.channels, track[.side])
-            stem.gain = (track[.gain] ?? 1) * (clip[.trim] ?? 1)
+            (stem.fileChannels, stem.side) = (part.channels, item[.side])
+            stem.gain = (item[.gain] ?? 1) * (clip[.trim] ?? 1)
             // nobody wants to hear timecode
-            stem.isMuted = track[.muted] == true || track[.stemType] == StemType.timecode.id
-            stem.isSolo = track[.solo] == true
+            stem.isMuted = item[.muted] == true || item[.stemType] == StemType.timecode.id
+            stem.isSolo = item[.solo] == true
             return stem
         }
     }
@@ -263,39 +263,39 @@ extension SongSheet {
             })
     }
 
-    /// The changes that put it in a song. What the song has already is left
-    /// alone and not added twice, unless it's being replaced. A song has one
+    /// The changes that put it in a track. What the track has already is left
+    /// alone and not added twice, unless it's being replaced. A track has one
     /// beat grid, so that always is.
     ///
     /// `lanes` are those that are being added at the same time, by name, with
-    /// their ids: songs share them.
+    /// their ids: tracks share them.
     public func changes(
-        for song: String, in project: Project, taking parts: Set<Part>, replacing: Bool,
+        for track: String, in project: Project, taking parts: Set<Part>, replacing: Bool,
         lanes made: inout [String: String]
     ) -> [Change] {
         var changes: [Change] = []
         let about = project.all(.project).first
         var rate = about?[.frameRate] ?? .fps25
-        // The first song to have one says what it is.
+        // The first track to have one says what it is.
         if parts.contains(.start), let own = self.rate, let about, about[.frameRate] == nil {
             changes.append(Change(about.id).setting(.frameRate, own))
             rate = own
         }
         // Already there, so its own timecode is the one that counts.
         var shift = Ticks(0)
-        if let start, let there = project[song] {
+        if let start, let there = project[track] {
             let own = there[.startTimecode].map { Timecode(saved: $0, rate: rate) }
             if countsTimecode, !parts.contains(.start) { shift = start - (own?.time ?? Ticks(0)) }
         }
         if parts.contains(.start), let start {
             let half = Ticks(rate.ticksPerFrame / 2)
             changes.append(
-                Change(song).setting(.startTimecode, Timecode(at: start + half, rate: rate).description))
+                Change(track).setting(.startTimecode, Timecode(at: start + half, rate: rate).description))
         }
         func near(_ a: Ticks, _ b: Ticks) -> Bool { abs((a - b).value) < Ticks.perSecond / 1000 }
 
         if parts.contains(.markers) {
-            let there = project.all(.marker, of: .song, song)
+            let there = project.all(.marker, of: .track, track)
             if replacing { changes += there.map { .remove($0.id) } }
             var last = project.all(.lane).compactMap { $0[.order] }.max()
             for _ in made { last = Order.between(last, nil) }
@@ -316,7 +316,7 @@ extension SongSheet {
                         ? Colours.lanes[(project.all(.lane).count + made.count) % Colours.lanes.count].1 : nil
                     let new = lane.fades.setting(Change(new: .lane)).setting(.name, lane.name).setting(.order, last)
                         .setting(.stemType, type).setting(.colour, type == nil ? lane.colour ?? colour : nil)
-                        .setting(.isStack, lane.isStack ? true : nil)
+                        .setting(.holds, lane.isStack ? .hits : nil)
                     changes.append(new)
                     made[lane.name.lowercased()] = new.id
                     id = new.id
@@ -329,7 +329,7 @@ extension SongSheet {
                         continue
                     }
                     changes.append(
-                        marker.fades.setting(Change(new: .marker)).setting(.song, song).setting(.lane, id).setting(
+                        marker.fades.setting(Change(new: .marker)).setting(.track, track).setting(.lane, id).setting(
                             .time, time
                         )
                         .setting(.length, marker.length).setting(.name, marker.name.isEmpty ? nil : marker.name)
@@ -339,37 +339,39 @@ extension SongSheet {
             }
         }
         if parts.contains(.sections) {
-            let there = project.all(.section, of: .song, song)
+            let there = project.all(.section, of: .track, track)
             changes += replacing ? there.map { .remove($0.id) } : Self.keepNumbers(of: there)
             for (place, section) in sections.enumerated() {
                 let time = section.time + shift
                 guard time >= Ticks(0), replacing || !there.contains(where: { near($0[.time] ?? Ticks(-1), time) })
                 else { continue }
                 changes.append(
-                    Change(new: .section).setting(.song, song).setting(.time, time).setting(.name, section.name)
+                    Change(new: .section).setting(.track, track).setting(.time, time).setting(.name, section.name)
                         .setting(.number, section.number.isEmpty ? nil : section.number)
                         .setting(.fadeIn, section.fadeIn.map(FadeLength.time))
                         .setting(.colour, section.colour ?? Colours.lanes[place % Colours.lanes.count].1))
             }
         }
         if parts.contains(.tempo), !tempo.isEmpty {
-            changes += project.all(.tempo, of: .song, song).map { .remove($0.id) }
+            changes += project.all(.tempo, of: .track, track).map { .remove($0.id) }
             for point in tempo {
                 var point = point
                 point.time = point.time + shift
-                changes.append(point.setting(Change(new: .tempo).setting(.song, song)))
+                changes.append(point.setting(Change(new: .tempo).setting(.track, track)))
             }
         }
         if parts.contains(.lyrics) {
-            let there = project.all(.lyric, of: .song, song)
+            let there = project.all(.lyric, of: .track, track)
             if replacing { changes += there.map { .remove($0.id) } }
             for line in lyrics {
                 let time = line.time + shift
                 guard time >= Ticks(0), replacing || !there.contains(where: { near($0[.time] ?? Ticks(-1), time) })
                 else { continue }
                 changes.append(
-                    Change(new: .lyric).setting(.song, song).setting(.time, time).setting(.length, line.end - line.time)
-                        .setting(.text, line.text))
+                    Change(new: .lyric).setting(.track, track).setting(.time, time).setting(
+                        .length, line.end - line.time
+                    )
+                    .setting(.text, line.text))
             }
         }
         return changes

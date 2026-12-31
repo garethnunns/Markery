@@ -2,11 +2,11 @@ import MarkeryEngine
 import MarkeryModel
 import SwiftUI
 
-/// The chosen song: its ruler, the lanes and the stems, with a playhead across
+/// The chosen track: its ruler, the lanes and the stems, with a playhead across
 /// them all.
-struct SongView: View {
+struct TrackView: View {
     let document: Document
-    let song: Item
+    let track: Item
     static let headerWidth = 250.0
     /// How tall the rows can be, and Main's with its lanes.
     @State private var room = 0.0
@@ -230,7 +230,7 @@ private struct SoloSign: View {
     }
 }
 
-/// Which part of the song is on screen.
+/// Which part of the track is on screen.
 private struct ScrollBar: View {
     let view: Viewport
     @State private var held: Double?
@@ -241,7 +241,7 @@ private struct ScrollBar: View {
             let width = max(24, view.span / whole * space.size.width)
             let travel = max(1, space.size.width - width)
             let room = max(0.001, whole - view.span)
-            // All the way across, and fainter, when that's all of the song.
+            // All the way across, and fainter, when that's all of the track.
             Capsule().fill(!view.isZoomed ? .quaternary : held == nil ? .tertiary : .secondary)
                 .frame(width: view.isZoomed ? width : space.size.width, height: 7)
                 .frame(maxHeight: .infinity).contentShape(Rectangle())
@@ -261,7 +261,7 @@ private struct ScrollBar: View {
     }
 }
 
-/// How far in it's zoomed: all of the song is at the left.
+/// How far in it's zoomed: all of the track is at the left.
 private struct ZoomSlider: View {
     let view: Viewport
 
@@ -375,7 +375,7 @@ private struct DrumsRow: View {
                 }
                 .disabled(!document.canEdit)
             }
-            .padding(.horizontal, 10).frame(width: SongView.headerWidth)
+            .padding(.horizontal, 10).frame(width: TrackView.headerWidth)
             .arranges(.drums, in: document, isButton: true)
             ZStack {
                 if document.foldsDrums {
@@ -440,7 +440,7 @@ private struct StemRow: View {
     var body: some View {
         HStack(spacing: 0) {
             header.padding(.leading, isInGroup ? 26 : 10).padding(.trailing, 10)
-                .frame(width: SongView.headerWidth).frame(maxHeight: .infinity)
+                .frame(width: TrackView.headerWidth).frame(maxHeight: .infinity)
                 .background(isChosen ? AnyShapeStyle(.selection.opacity(0.35)) : AnyShapeStyle(.clear))
                 .contentShape(Rectangle())
                 .onTapGesture { document.choose(stem, NSEvent.modifierFlags) }
@@ -461,7 +461,7 @@ private struct StemRow: View {
     private var timecodeHeader: some View {
         HStack(spacing: 6) {
             StemIcon.image(stem.icon).foregroundStyle(colour).frame(width: 18)
-            Name(text: stem.name, isEditing: $isRenaming) { document.rename(stem.track, to: $0) }
+            Name(text: stem.name, isEditing: $isRenaming) { document.rename(stem.item, to: $0) }
             Spacer(minLength: 4)
             fader.frame(width: 70).help("\(Fader.text(moving.map(Fader.gain) ?? stem.gain)) dB")
             outputMenu
@@ -506,7 +506,7 @@ private struct StemRow: View {
                 .buttonStyle(.plain).help("Option-click for all the stems")
                 .accessibilityLabel("\(isCollapsed ? "Expand" : "Collapse") \(stem.name)")
                 StemIcon.image(stem.icon).foregroundStyle(colour).frame(width: 18)
-                Name(text: stem.name, isEditing: $isRenaming) { document.rename(stem.track, to: $0) }
+                Name(text: stem.name, isEditing: $isRenaming) { document.rename(stem.item, to: $0) }
                 Spacer(minLength: 4)
                 mute
                 LetterButton(
@@ -628,6 +628,6 @@ private struct StemRow: View {
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         }
         Divider()
-        Button("Remove Stem", role: .destructive) { document.remove(stem.track) }.disabled(!document.canEdit)
+        Button("Remove Stem", role: .destructive) { document.remove(stem.item) }.disabled(!document.canEdit)
     }
 }

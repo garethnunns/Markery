@@ -102,9 +102,9 @@ func timecode(_ text: String, seconds: Double) -> [Float] {
     return signal
 }
 
-// MARK: Songs
+// MARK: Tracks
 
-struct Song {
+struct Track {
     let name: String
     let start: String
     var map: TempoMap
@@ -136,7 +136,7 @@ func tempo(_ time: Double, _ bpm: Double, ramps: Bool = false, _ beats: Int? = n
 // 124 for 24 bars, climbing to 134 over eight more.
 let climb = 1 + 24 * 4 * 60 / 124.0
 let drop = climb + 8 * 4 * 60 * 2 / (124 + 134.0)
-let lanterns = Song(
+let lanterns = Track(
     name: "Paper Lanterns", start: "01:00:00:00",
     map: TempoMap([tempo(1, 124, 4), tempo(climb, 124, ramps: true), tempo(drop, 134)]), bars: 48,
     sections: [
@@ -152,7 +152,7 @@ let lanterns = Song(
         (nil, "The tempo climbs from 124 to 134 through the build."), (32, "Everything out for the last beat"),
         (33, "Timecode jumps to 01:10 here, after a gap"),
     ])
-let harbour = Song(
+let harbour = Track(
     name: "Harbour Lights", start: "02:00:00:00", map: TempoMap([tempo(0.5, 84, 6, 8)]), bars: 24,
     sections: [(1, 0, "Intro"), (5, 0, "Verse"), (13, 0, "Chorus"), (21, 0, "Outro")],
     cues: [
@@ -162,17 +162,17 @@ let harbour = Song(
 
 /// Gives when each hit of the drums is, by its lane.
 func makeLanterns() throws -> [(lane: String, time: Double)] {
-    let song = lanterns
+    let track = lanterns
     var hits: [(lane: String, time: Double)] = []
     let chords = [[57, 60, 64, 67], [53, 57, 60, 64], [48, 55, 60, 64], [55, 59, 62, 67]]
     var (kick, snare, hats, bass, keys, lead): ([Voice], [Voice], [Voice], [Voice], [Voice], [Voice]) =
         ([], [], [], [], [], [])
-    for bar in 1...song.bars {
+    for bar in 1...track.bars {
         let chord = chords[(bar - 1) % 4]
         let isBig = (17...24).contains(bar) || (33...44).contains(bar)
         let isLast = bar == 32
         for beat in 0..<4 where !(isLast && beat == 3) {
-            let at = song.time(bar, Double(beat))
+            let at = track.time(bar, Double(beat))
             if (5...24).contains(bar) || (33...44).contains(bar) {
                 hits.append(("Kick", at))
                 kick.append(
@@ -189,7 +189,7 @@ func makeLanterns() throws -> [(lane: String, time: Double)] {
             if (25...32).contains(bar) {
                 let each = bar < 29 ? 1 : bar < 31 ? 2 : 4
                 for hit in 0..<each {
-                    let time = song.time(bar, Double(beat) + Double(hit) / Double(each))
+                    let time = track.time(bar, Double(beat) + Double(hit) / Double(each))
                     hits.append(("Snare Build", time))
                     snare.append(
                         Voice(
@@ -201,8 +201,9 @@ func makeLanterns() throws -> [(lane: String, time: Double)] {
             if (5...44).contains(bar) {
                 for half in [0.5, 0.75] where half == 0.5 || isBig {
                     hats.append(
-                        Voice(start: song.time(bar, Double(beat) + half), length: 0.09, level: half == 0.5 ? 0.45 : 0.2)
-                        {
+                        Voice(
+                            start: track.time(bar, Double(beat) + half), length: 0.09, level: half == 0.5 ? 0.45 : 0.2
+                        ) {
                             (noise($0) - noise($0 + 1.0 / Double(rate))) * exp(-$0 * 55)
                         })
                 }
@@ -211,14 +212,14 @@ func makeLanterns() throws -> [(lane: String, time: Double)] {
                 let note = pitch(chord[0] - (chord[0] > 54 ? 24 : 12))
                 for part in [0.5, 0.75] {
                     bass.append(
-                        Voice(start: song.time(bar, Double(beat) + part), length: 0.2, level: 0.7) {
+                        Voice(start: track.time(bar, Double(beat) + part), length: 0.2, level: 0.7) {
                             saw(note * $0, 5) * exp(-$0 * 4)
                         })
                 }
             }
         }
-        let start = song.time(bar)
-        let long = (isLast ? song.time(bar, 3) : song.time(bar + 1)) - start
+        let start = track.time(bar)
+        let long = (isLast ? track.time(bar, 3) : track.time(bar + 1)) - start
         let rise = (25...32).contains(bar) ? Double(bar - 24) / 8 : 0
         for note in chord {
             let tone = pitch(note)
@@ -235,7 +236,7 @@ func makeLanterns() throws -> [(lane: String, time: Double)] {
             ? [(0, 1.4, 3), (1.5, 0.9, 2), (2.5, 1.4, 1)] : bar % 2 == 1 ? [(0.5, 1.4, 1), (2, 1.8, 2)] : [(1, 2.4, 0)]
         for (beat, beats, step) in tune {
             let tone = pitch(chord[step] + (bar >= 33 ? 24 : 12))
-            let at = song.time(bar, beat)
+            let at = track.time(bar, beat)
             lead.append(
                 Voice(start: at, length: beats * 60 / 128, level: 0.4) { time in
                     let sway = tone * time + 0.006 * tone * sin(time * 34) / 34 * min(1, time * 3)
@@ -248,48 +249,49 @@ func makeLanterns() throws -> [(lane: String, time: Double)] {
     }
     let stems = [("Kick", kick), ("Snare", snare), ("Hihat", hats), ("Bass", bass), ("Keys", keys), ("Lead Vox", lead)]
     for (name, voices) in stems {
-        try write(voices, seconds: song.length, "01 \(song.name)/\(song.name) - \(name)")
+        try write(voices, seconds: track.length, "01 \(track.name)/\(track.name) - \(name)")
     }
-    let gap = [Float](repeating: 0, count: Int(song.time(33) * Double(rate)) - Int((song.time(33) - 2) * Double(rate)))
-    let before = timecode(song.start, seconds: song.time(33) - 2)
-    let short = [Float](repeating: 0, count: Int((song.time(33) - 2) * Double(rate)) - before.count)
+    let gap = [Float](
+        repeating: 0, count: Int(track.time(33) * Double(rate)) - Int((track.time(33) - 2) * Double(rate)))
+    let before = timecode(track.start, seconds: track.time(33) - 2)
+    let short = [Float](repeating: 0, count: Int((track.time(33) - 2) * Double(rate)) - before.count)
     try write(
-        before + short + gap + timecode("01:10:00:00", seconds: song.length - song.time(33)),
-        "01 \(song.name)/\(song.name) - LTC")
+        before + short + gap + timecode("01:10:00:00", seconds: track.length - track.time(33)),
+        "01 \(track.name)/\(track.name) - LTC")
     return hits
 }
 
 func makeHarbour() throws {
-    let song = harbour
+    let track = harbour
     let chords = [[50, 57, 62, 65], [46, 53, 58, 62], [53, 57, 60, 65], [48, 55, 60, 64]]
     var (keys, bass, synth): ([Voice], [Voice], [Voice]) = ([], [], [])
-    for bar in 1...song.bars {
+    for bar in 1...track.bars {
         let chord = chords[(bar - 1) % 4]
         for (beat, step) in [0, 2, 3, 1, 3, 2].enumerated() {
             let tone = pitch(chord[step] + 12)
             keys.append(
-                Voice(start: song.time(bar, Double(beat)), length: 1.6, level: beat == 0 ? 0.42 : 0.28) {
+                Voice(start: track.time(bar, Double(beat)), length: 1.6, level: beat == 0 ? 0.42 : 0.28) {
                     (sine(tone * $0) + 0.35 * sine(tone * 2 * $0) + 0.12 * sine(tone * 3 * $0)) * exp(-$0 * 2.6)
                 })
         }
-        let long = song.time(bar + 1) - song.time(bar)
+        let long = track.time(bar + 1) - track.time(bar)
         if (5...20).contains(bar) {
             let tone = pitch(chord[0] - 12)
             bass.append(
-                Voice(start: song.time(bar), length: long * 0.95, level: 0.5) { saw(tone * $0, 3) * exp(-$0 * 0.9) })
+                Voice(start: track.time(bar), length: long * 0.95, level: 0.5) { saw(tone * $0, 3) * exp(-$0 * 0.9) })
         }
         if (13...22).contains(bar) {
             for note in chord.dropFirst() {
                 let tone = pitch(note)
                 synth.append(
-                    Voice(start: song.time(bar), length: long, level: 0.14) {
+                    Voice(start: track.time(bar), length: long, level: 0.14) {
                         (saw(tone * $0, 6) + saw(tone * 1.005 * $0, 6)) * min(1, $0 * 2)
                     })
             }
         }
     }
     for (name, voices) in [("Keys", keys), ("Bass", bass), ("Synth", synth)] {
-        try write(voices, seconds: song.length, "02 \(song.name)/\(song.name) - \(name)")
+        try write(voices, seconds: track.length, "02 \(track.name)/\(track.name) - \(name)")
     }
 }
 
@@ -303,9 +305,9 @@ let file = try ProjectFile.create(
     memory: folder.appending(path: "memory"))
 try file.start(as: "Markery")
 var plan = ImportPlan(files: await MediaScan([folder]).files.filter { $0.url.pathExtension == "wav" })
-for i in plan.songs.indices {
-    plan.songs[i].name = i == 0 ? lanterns.name : harbour.name
-    for stem in plan.songs[i].stems.indices { plan.songs[i].stems[stem].copies = true }
+for i in plan.tracks.indices {
+    plan.tracks[i].name = i == 0 ? lanterns.name : harbour.name
+    for stem in plan.tracks[i].stems.indices { plan.tracks[i].stems[stem].copies = true }
 }
 let list = file.project.all(.list).first?.id
 _ = try file.perform(plan, into: list) { _ in }
@@ -321,45 +323,45 @@ var changes: [Change] = lanes.map { _, change in
     order = Order.between(order, nil)
     return change.setting(.order, order)
 }
-for song in [lanterns, harbour] {
-    guard let item = file.project.all(.song).first(where: { $0[.name] == song.name }) else { continue }
-    changes.append(Change(item.id).setting(.startTimecode, song.start))
-    for point in song.map.points { changes.append(point.setting(Change(new: .tempo).setting(.song, item.id))) }
-    for (i, section) in song.sections.enumerated() {
+for track in [lanterns, harbour] {
+    guard let item = file.project.all(.track).first(where: { $0[.name] == track.name }) else { continue }
+    changes.append(Change(item.id).setting(.startTimecode, track.start))
+    for point in track.map.points { changes.append(point.setting(Change(new: .tempo).setting(.track, item.id))) }
+    for (i, section) in track.sections.enumerated() {
         changes.append(
-            Change(new: .section).setting(.song, item.id).setting(
-                .time, Ticks(seconds: song.time(section.bar, section.beat))
+            Change(new: .section).setting(.track, item.id).setting(
+                .time, Ticks(seconds: track.time(section.bar, section.beat))
             )
             .setting(.name, section.name).setting(.number, "\(i + 1)").setting(
                 .colour, Colours.lanes[i % Colours.lanes.count].1))
     }
-    for cue in song.cues {
-        let time = song.time(cue.bar, Double(cue.beat))
+    for cue in track.cues {
+        let time = track.time(cue.bar, Double(cue.beat))
         let length =
-            cue.length * 60 / (song.map.bpm(at: time) ?? 120) * 4
-            / Double(song.map.signature(at: time)?.unit ?? 4)
+            cue.length * 60 / (track.map.bpm(at: time) ?? 120) * 4
+            / Double(track.map.signature(at: time)?.unit ?? 4)
         changes.append(
-            Change(new: .marker).setting(.song, item.id).setting(.lane, lanes.first { $0.0 == cue.lane }!.1.id)
+            Change(new: .marker).setting(.track, item.id).setting(.lane, lanes.first { $0.0 == cue.lane }!.1.id)
                 .setting(.time, Ticks(seconds: time)).setting(.name, cue.name)
                 .setting(.length, length > 0 ? Ticks(seconds: length) : nil))
     }
-    for hit in song.name == lanterns.name ? hits : [] {
+    for hit in track.name == lanterns.name ? hits : [] {
         changes.append(
-            Change(new: .marker).setting(.song, item.id).setting(.lane, lanes.first { $0.0 == hit.lane }!.1.id)
+            Change(new: .marker).setting(.track, item.id).setting(.lane, lanes.first { $0.0 == hit.lane }!.1.id)
                 .setting(.time, Ticks(seconds: hit.time)))
     }
-    for note in song.notes {
+    for note in track.notes {
         changes.append(
-            Change(new: .note).setting(.song, item.id).setting(.text, note.text)
-                .setting(.time, note.bar.map { Ticks(seconds: song.time($0)) }))
+            Change(new: .note).setting(.track, item.id).setting(.text, note.text)
+                .setting(.time, note.bar.map { Ticks(seconds: track.time($0)) }))
     }
 }
 _ = try file.perform("Mark up the demo", changes)
 if hasShow {
-    let part = { (song: Song) in
+    let part = { (track: Track) in
         ShowRecord.Part(
-            name: song.name, start: song.start, length: song.length,
-            stems: made[song.name] ?? [:])
+            name: track.name, start: track.start, length: track.length,
+            stems: made[track.name] ?? [:])
     }
     let show = ShowRecord([part(harbour), part(lanterns)])
     let recording = folder.appending(path: "Recording")
@@ -367,5 +369,5 @@ if hasShow {
     try await show.add(to: file, from: recording, list: list)
 }
 file.close()
-print("\(place.path): \(file.project.all(.song).count) tracks, \(file.project.all(.marker).count) markers")
+print("\(place.path): \(file.project.all(.track).count) tracks, \(file.project.all(.marker).count) markers")
 try? FileManager.default.removeItem(at: folder)

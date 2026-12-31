@@ -7,7 +7,7 @@ import SwiftUI
 /// they add can be undone.
 enum ControlAction: Hashable, CaseIterable {
     case toggle, play, pause, start, loop
-    case nextSong, previousSong, nextSection, previousSection, nextMarker, previousMarker
+    case nextTrack, previousTrack, nextSection, previousSection, nextMarker, previousMarker
     case addMarker, addSection
     case lane(Int)
     case muteMain, louder, quieter
@@ -16,7 +16,7 @@ enum ControlAction: Hashable, CaseIterable {
     /// Consoles have these patched in this order, so new ones go at the end.
     static let allCases: [ControlAction] =
         [
-            .toggle, .play, .pause, .start, .loop, .nextSong, .previousSong, .nextSection, .previousSection,
+            .toggle, .play, .pause, .start, .loop, .nextTrack, .previousTrack, .nextSection, .previousSection,
             .nextMarker, .previousMarker, .addMarker, .addSection,
         ] + (1...lanes).map(ControlAction.lane) + [.muteMain, .louder, .quieter]
 
@@ -28,8 +28,8 @@ enum ControlAction: Hashable, CaseIterable {
         case .pause: "pause"
         case .start: "start"
         case .loop: "loop"
-        case .nextSong: "track/next"
-        case .previousSong: "track/previous"
+        case .nextTrack: "track/next"
+        case .previousTrack: "track/previous"
         case .nextSection: "section/next"
         case .previousSection: "section/previous"
         case .nextMarker: "marker/next"
@@ -50,8 +50,8 @@ enum ControlAction: Hashable, CaseIterable {
         case .pause: "Pause"
         case .start: "Go to Start"
         case .loop: "Loop"
-        case .nextSong: "Next Track"
-        case .previousSong: "Previous Track"
+        case .nextTrack: "Next Track"
+        case .previousTrack: "Previous Track"
         case .nextSection: "Next Section"
         case .previousSection: "Previous Section"
         case .nextMarker: "Next Marker"
@@ -68,7 +68,7 @@ enum ControlAction: Hashable, CaseIterable {
 
 extension Document {
     /// `late` is how long ago it was asked for, in seconds: a marker goes where
-    /// the song was then.
+    /// the track was then.
     func perform(_ action: ControlAction, late: Double = 0) {
         switch action {
         case .muteMain: return Routes.shared.isMuted.toggle()
@@ -76,7 +76,7 @@ extension Document {
         case .quieter: return Routes.shared.turn(by: -1)
         default: break
         }
-        guard song != nil else { return }
+        guard track != nil else { return }
         let at = max(0, transport.position - (transport.isPlaying ? min(max(0, late), 1) : 0))
         switch action {
         case .toggle: transport.toggle()
@@ -84,8 +84,8 @@ extension Document {
         case .pause: transport.pause()
         case .start: transport.seek(to: 0)
         case .loop: toggleLoop()
-        case .nextSong: goToSong(1)
-        case .previousSong: goToSong(-1)
+        case .nextTrack: goToTrack(1)
+        case .previousTrack: goToTrack(-1)
         case .nextSection: goToSection(1)
         case .previousSection: goToSection(-1)
         case .nextMarker: goToMarker(1)
@@ -97,14 +97,14 @@ extension Document {
         }
     }
 
-    /// Those that say how much, or where to go: /markery/volume, /markery/song, /markery/section and
+    /// Those that say how much, or where to go: /markery/volume, /markery/track, /markery/section and
     /// /markery/time.
     func go(to place: String, _ argument: OSC.Argument) {
         switch (place, argument) {
         case ("track", .text(let name)):
             // the one in this list, if it's in others too
             let everywhere = lists.flatMap { rows(in: $0) } + loose
-            if let row = (rowsAround + everywhere).first(where: { $0.song[.name] == name }) { selection = row.id }
+            if let row = (rowsAround + everywhere).first(where: { $0.track[.name] == name }) { selection = row.id }
         case ("track", .int), ("track", .float):
             let rows = rowsAround
             if let place = argument.number.flatMap({ Int(exactly: $0) }), rows.indices.contains(place - 1) {
@@ -121,7 +121,7 @@ extension Document {
         case ("volume/db", _):
             if let level = argument.number { Routes.shared.level = pow(10, min(max(-200, level), 6) / 20) }
         case ("time", _):
-            if song != nil, let seconds = argument.number { transport.seek(to: seconds) }
+            if track != nil, let seconds = argument.number { transport.seek(to: seconds) }
         default: break
         }
     }
@@ -268,8 +268,6 @@ extension OSC.Argument {
             last = message.address
             guard message.address.hasPrefix("/markery/") else { return }
             let path = String(message.address.dropFirst("/markery/".count))
-                // what a track used to be called
-                .replacing(/^song(?=\/|$)/, with: "track")
             if let action = ControlAction.allCases.first(where: { $0.path == path }) {
                 if message.arguments.first?.isRelease != true { front()?.perform(action, late: late) }
             } else if let argument = message.arguments.first {

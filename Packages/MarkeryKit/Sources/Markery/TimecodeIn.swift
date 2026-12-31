@@ -131,7 +131,7 @@ import Observation
     }
 }
 
-/// Takes a project to where the timecode is: finds the song, plays it from
+/// Takes a project to where the timecode is: finds the track, plays it from
 /// there, and puts it right if it gets out of step.
 @MainActor final class TimecodeFollower {
     private weak var document: Document?
@@ -169,11 +169,11 @@ import Observation
             guard code != stopped else { return }
             let wasTaking = isTaking
             letGo()
-            guard let (song, seconds) = document.song(at: code.time.seconds) else {
+            guard let (track, seconds) = document.track(at: code.time.seconds) else {
                 stopped = code
                 return
             }
-            document.choose(song: song)
+            document.choose(track: track)
             // there's nowhere to go to in it yet
             guard !document.transport.isLoading else { return }
             stopped = code
@@ -187,14 +187,14 @@ import Observation
 
     private func run(_ document: Document, at seconds: Double, _ speed: Double, _ now: Double) {
         let transport = document.transport
-        guard let (song, place) = document.song(at: seconds) else {
-            // between songs
+        guard let (track, place) = document.track(at: seconds) else {
+            // between tracks
             if isTaking { letGo() }
             return
         }
-        if document.song?.id != song.id {
+        if document.track?.id != track.id {
             letGo()
-            document.choose(song: song)
+            document.choose(track: track)
         }
         guard !transport.isLoading, transport.scrub == nil, now >= settled else { return }
         // Playing at other speeds comes with following DJ players. Until then
@@ -233,28 +233,28 @@ import Observation
 }
 
 extension Document {
-    /// The song that has a moment of timecode, in seconds since midnight, and
-    /// where in it that is. Where two do, it's the one that started last. A song
+    /// The track that has a moment of timecode, in seconds since midnight, and
+    /// where in it that is. Where two do, it's the one that started last. A track
     /// that hasn't been given a start only has it if it's the one chosen.
-    func song(at seconds: Double) -> (song: Item, seconds: Double)? {
-        func place(_ song: Item) -> (song: Item, seconds: Double)? {
-            let at = seconds - Timecode(saved: song[.startTimecode] ?? "", rate: frameRate).time.seconds
+    func track(at seconds: Double) -> (track: Item, seconds: Double)? {
+        func place(_ track: Item) -> (track: Item, seconds: Double)? {
+            let at = seconds - Timecode(saved: track[.startTimecode] ?? "", rate: frameRate).time.seconds
             // a hair before the start is the start
             guard at > -0.001 else { return nil }
-            return (song, max(0, at))
+            return (track, max(0, at))
         }
-        let near = project.all(.song).filter { $0[.startTimecode] != nil && $0[.show] != true }.compactMap(place)
-            .sorted { ($0.seconds, $0.song.id == song?.id ? 0 : 1) < ($1.seconds, $1.song.id == song?.id ? 0 : 1) }
-        let found = near.first { $0.seconds < length(of: $0.song) }
+        let near = project.all(.track).filter { $0[.startTimecode] != nil && $0[.show] != true }.compactMap(place)
+            .sorted { ($0.seconds, $0.track.id == track?.id ? 0 : 1) < ($1.seconds, $1.track.id == track?.id ? 0 : 1) }
+        let found = near.first { $0.seconds < length(of: $0.track) }
         if let found { return found }
-        guard let song, song[.startTimecode] == nil, let own = place(song), own.seconds < length else { return nil }
+        guard let track, track[.startTimecode] == nil, let own = place(track), own.seconds < length else { return nil }
         return own
     }
 
-    func length(of song: Item) -> Double {
-        if song.id == self.song?.id { return length }
+    func length(of track: Item) -> Double {
+        if track.id == self.track?.id { return length }
         // Not through its stems, which are looked for on the disk.
-        return project.all(.clip, of: .version, song[.version] ?? "")
+        return project.all(.clip, of: .version, track[.version] ?? "")
             .compactMap { project.end(of: $0)?.seconds }.max() ?? 0
     }
 }

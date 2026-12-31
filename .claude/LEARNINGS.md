@@ -63,10 +63,10 @@ Measured with `timeline-spike`: 16 waveforms and 2,000 markers, 1600 by 860 poin
 Measured on 23 of Gareth's own Reaper projects, against the tempos and markers in them:
 
 - The BPM is right on 22, and the last has a second tempo in its project that its music doesn't change to. The bars start in the same place on 15.
-- Going by when each transient starts, and not by frames of a spectrum, is what makes the BPM exact: how well the transients line up with a tempo is a sharp peak over a whole song.
-- Following beat by beat gets lost in breakdowns. Whether a song is steady is judged 10 seconds at a time, and a stretch that no tempo fits says nothing.
+- Going by when each transient starts, and not by frames of a spectrum, is what makes the BPM exact: how well the transients line up with a tempo is a sharp peak over a whole track.
+- Following beat by beat gets lost in breakdowns. Whether a track is steady is judged 10 seconds at a time, and a stretch that no tempo fits says nothing.
 - Stems are mostly cut from the start of a bar, so when 0:00 is on the grid it's nearly always a beat, and mostly bar 1.
-- In most songs, over 90% of the markers put on a drum by hand have a transient within 30 ms, mostly about 2 ms away. In two it was half or fewer, and why hasn't been looked into. On the drum's own stem there are few others. In a mixed kit the lows alone find the kick, but nothing as simple finds the snare.
+- In most tracks, over 90% of the markers put on a drum by hand have a transient within 30 ms, mostly about 2 ms away. In two it was half or fewer, and why hasn't been looked into. On the drum's own stem there are few others. In a mixed kit the lows alone find the kick, but nothing as simple finds the snare.
 
 ## Models for splitting stems
 
@@ -74,10 +74,10 @@ Measured on 23 of Gareth's own Reaper projects, against the tempos and markers i
 Read from their own pages on 29 December 2026. Copies elsewhere are often labelled MIT when the original isn't.
 
 - A FLAC of fewer than 4,608 samples, written with `AVAudioFile`, can't be opened again.
-- With 8-bit weights it's 192 MB for 14 stems, or 96 MB zipped, and each stem is 33 to 43 dB above the difference from 16-bit. Stems a song hasn't got came out at least 51 dB under the song, and real ones no more than 33 dB under, so the line is at 40. Stems peak at up to 1.17, so they're turned down to fit 24-bit FLAC, and their level is turned up to match.
-- MVSEP's 53-stem model runs in Core ML (`../markery-stems`): on an M1 Max with 32 GB the GPU does 10 seconds of song in 0.65 s, and about 0.02 s more for each stem, with a peak of 1 GB. A minute into 14 stems, each piece overlapping half the next, took 13 s. The trunk is 51 MB and each stem 24 MB, in 16-bit, and within -58 dB of the original.
+- With 8-bit weights it's 192 MB for 14 stems, or 96 MB zipped, and each stem is 33 to 43 dB above the difference from 16-bit. Stems a track hasn't got came out at least 51 dB under the track, and real ones no more than 33 dB under, so the line is at 40. Stems peak at up to 1.17, so they're turned down to fit 24-bit FLAC, and their level is turned up to match.
+- MVSEP's 53-stem model runs in Core ML (`../markery-stems`): on an M1 Max with 32 GB the GPU does 10 seconds of track in 0.65 s, and about 0.02 s more for each stem, with a peak of 1 GB. A minute into 14 stems, each piece overlapping half the next, took 13 s. The trunk is 51 MB and each stem 24 MB, in 16-bit, and within -58 dB of the original.
 - Splitting sits at 0% for about 10 seconds as it starts: 1 to 2 s to load the models, then 8.5 s on the first piece while the GPU gets each ready. It's the same each time, so the app says it's getting ready.
-- The same model in PyTorch on the Mac's GPU took 38 GB of memory, swapping, and 38 s for 10 seconds of song. Don't run it like that: Core ML, or the CPU for a few seconds of sound.
+- The same model in PyTorch on the Mac's GPU took 38 GB of memory, swapping, and 38 s for 10 seconds of track. Don't run it like that: Core ML, or the CPU for a few seconds of sound.
 - A click on a view that has no use for the keys doesn't take them from a text field, so `PlayingWindow` does.
 - Demucs: the code is MIT, but its author says the licence of the weights "is not clear" and that they can't grant one. The six-stem one (guitar and piano) is probably non-commercial. The MIT tag on their Hugging Face page has been taken off. Not to be shipped.
 - Spleeter: Deezer's paper on it says the code and the trained models are both MIT. Two, four or five stems: vocals, drums, bass, piano and other. It's from 2019, and doesn't sound as good as Demucs.
@@ -101,7 +101,7 @@ MVSEP, read on 30 December 2026:
 
 ## Names in marked-up projects
 
-- 60 real Reaper projects tend to have a lane called Master for the cue list, and one for each drum with the same name on each hit: a prefix for the song, then the drum, then what kind (`AB_Snare-Build`). `sortByName` turns the first into sections and the rest into lanes with nothing for a name: 31,348 of 32,091 markers.
+- 60 real Reaper projects tend to have a lane called Master for the cue list, and one for each drum with the same name on each hit: a prefix for the track, then the drum, then what kind (`AB_Snare-Build`). `sortByName` turns the first into sections and the rest into lanes with nothing for a name: 31,348 of 32,091 markers.
 
 ## Reaper's project files
 
@@ -122,8 +122,8 @@ Worked out from Reaper 7.73's own files, and by opening ours in it:
 - A macro sends OSC with `SendOSC "Markery" "/markery/play,i,1"`: the line's name works as well as its number, and without a type and value it answers OK and sends nothing. The line needs `SendCommand` on. While grandMA3's own network interface has no link it answers `Failed`, even to 127.0.0.1. MAson's LEARNINGS.md has the rest.
 MAson's own `.claude/LEARNINGS.md` has grandMA3's quirks. What Markery has needed of it:
 
-- 0.5.0 can't add an event to a timecode track with no events yet, or rename a cue. The version after it can, and takes a sequence with its cues (`POST /sequences`), a timecode with its offset and slot (`POST /timecodes`), and a track's events as a list, so a song is about four requests: 200 cues took 0.25 s and 500 events 0.5 s on onPC 2.5.1.1.
-- To send a song again, empty the track (`DELETE /timecodes/<no>/tracks/<key>/events`) and send its events again. The cues are changed or added one by one, as somebody may have programmed them.
+- 0.5.0 can't add an event to a timecode track with no events yet, or rename a cue. The version after it can, and takes a sequence with its cues (`POST /sequences`), a timecode with its offset and slot (`POST /timecodes`), and a track's events as a list, so a track is about four requests: 200 cues took 0.25 s and 500 events 0.5 s on onPC 2.5.1.1.
+- To send a track again, empty the track (`DELETE /timecodes/<no>/tracks/<key>/events`) and send its events again. The cues are changed or added one by one, as somebody may have programmed them.
 - grandMA3's timecodes read out at 24, 25, 30 or 60 fps, with no 29.97. Times are in seconds, so events still land right.
 - Double quotes are dropped from names, so ours are sent as single ones.
 - Which routes have been tried on which grandMA3 is in MAson's `docs/compatibility.md`.
@@ -136,11 +136,11 @@ MAson's own `.claude/LEARNINGS.md` has grandMA3's quirks. What Markery has neede
 
 ## Whisper (whisper.cpp 1.9.6)
 
-- Its usual settings do best. `-mc 0 -sns`, often suggested to stop it repeating itself, lost the last 40 seconds of a song.
-- Given a whole song, it takes a phrase that's repeated for one it has written, then skips ahead or writes a pile of words at one moment. On a clear vocal with a looped hook that lost a third of the singing, and on another more than 80%. In pieces of about 8 seconds, cut at the silences, 85 to 87% of the same two was covered, for 1.4 to 4 times the time. On three more, 37% became 80%, 71% became 93%, and 94% stayed at 93%. A whole mix went from 47 to 73%. Pieces of 20 seconds were no better than the whole, and 4 took twice as long as 8.
+- Its usual settings do best. `-mc 0 -sns`, often suggested to stop it repeating itself, lost the last 40 seconds of a track.
+- Given a whole track, it takes a phrase that's repeated for one it has written, then skips ahead or writes a pile of words at one moment. On a clear vocal with a looped hook that lost a third of the singing, and on another more than 80%. In pieces of about 8 seconds, cut at the silences, 85 to 87% of the same two was covered, for 1.4 to 4 times the time. On three more, 37% became 80%, 71% became 93%, and 94% stayed at 93%. A whole mix went from 47 to 73%. Pieces of 20 seconds were no better than the whole, and 4 took twice as long as 8.
 - With `-dtw`, its word times come about 0.17 s after the voice on split vocals, so that's taken off.
 - A letter that isn't in English can be split across two tokens, so what it writes isn't always proper UTF-8 and has to be mended before it's read as JSON.
-- Turbo took 4 to 9 seconds for a minute of song, where Apple's took 1.4.
+- Turbo took 4 to 9 seconds for a minute of track, where Apple's took 1.4.
 
 ## The screen off or locked
 

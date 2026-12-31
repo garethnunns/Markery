@@ -75,7 +75,7 @@ private func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-6 }
     #expect(near(lines[0].start, 10) && near(lines[1].start, 15))
 }
 
-@Test func aLongSongIsTimedQuickly() throws {
+@Test func aLongTrackIsTimedQuickly() throws {
     let text = (0..<1500).map { "word\($0 % 97)" }.joined(separator: " ")
     let clock = ContinuousClock()
     var lines: [LyricLine]?

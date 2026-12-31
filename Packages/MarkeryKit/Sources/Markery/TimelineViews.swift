@@ -426,7 +426,7 @@ struct Waveform: View {
     var body: some View {
         let view = document.view
         let peaks = document.peaks(of: stem)
-        // tiles are of the song's part, not of the file
+        // tiles are of the track's part, not of the file
         let media =
             stem.isPart
             ? "\(stem.source) \(stem.clip?.id ?? "") \(stem.start) \(stem.clip?[.mediaStart]?.value ?? 0) \(stem.end)"

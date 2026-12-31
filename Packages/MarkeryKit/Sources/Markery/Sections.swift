@@ -1,8 +1,8 @@
 import Foundation
 import MarkeryModel
 
-/// It lasts until the next one, or the end of the song.
-struct SongSection: Identifiable {
+/// It lasts until the next one, or the end of the track.
+struct TrackSection: Identifiable {
     let item: Item
     /// Its cue number: its own, or the one it has from where it is.
     let number: String
@@ -24,7 +24,7 @@ struct SongSection: Identifiable {
 struct Note: Identifiable {
     let item: Item
     var id: String { item.id }
-    /// Nil for the whole song.
+    /// Nil for the whole track.
     var time: Ticks? { item[.time] }
     var text: String { item[.text] ?? "" }
     var isDone: Bool { item[.done] == true }
@@ -41,25 +41,25 @@ extension Document {
 
     // MARK: Sections
 
-    func section(at seconds: Double) -> SongSection? { sections.last { $0.time.seconds <= seconds + 0.0005 } }
+    func section(at seconds: Double) -> TrackSection? { sections.last { $0.time.seconds <= seconds + 0.0005 } }
 
     /// Starts a section, which ends the one it's in.
     func addSection(at seconds: Double) {
-        guard let song, !isImporting else { return }
+        guard let track, !isImporting else { return }
         let time = Ticks(seconds: max(0, seconds))
         if let there = sections.first(where: { abs(($0.time - time).seconds) < 0.01 }) {
             chosenSection = there.id
             return
         }
-        let section = Change(new: .section).setting(.song, song.id).setting(.time, time)
+        let section = Change(new: .section).setting(.track, track.id).setting(.time, time)
             .setting(.name, "Section \(sections.count + 1)")
             .setting(.colour, Colours.lanes[sections.count % Colours.lanes.count].1)
-        edit("Add section", SongSheet.keepNumbers(of: sections.map(\.item)) + [section])
+        edit("Add section", TrackSheet.keepNumbers(of: sections.map(\.item)) + [section])
         if sections.contains(where: { $0.id == section.id }) { chosenSection = section.id }
     }
 
     /// How far a section's start can go: it stays between the ones either side.
-    func limit(_ time: Ticks, of section: SongSection) -> Ticks {
+    func limit(_ time: Ticks, of section: TrackSection) -> Ticks {
         guard let place = sections.firstIndex(where: { $0.id == section.id }) else { return time }
         let gap = Ticks(seconds: 0.01)
         let first = place > 0 ? sections[place - 1].time + gap : Ticks(0)
@@ -68,7 +68,8 @@ extension Document {
     }
 
     func change(
-        _ section: SongSection, name: String? = nil, number: String? = nil, colour: String? = nil, sends: String? = nil,
+        _ section: TrackSection, name: String? = nil, number: String? = nil, colour: String? = nil,
+        sends: String? = nil,
         fades: OwnFades? = nil, time: Ticks? = nil
     ) {
         var change = Change(section.id)
@@ -89,7 +90,7 @@ extension Document {
     /// The one before carries on over where it was.
     func removeSection() {
         guard let section = sections.first(where: { $0.id == chosenSection }) else { return }
-        let others = SongSheet.keepNumbers(of: sections.map(\.item)).filter { $0.id != section.id }
+        let others = TrackSheet.keepNumbers(of: sections.map(\.item)).filter { $0.id != section.id }
         edit("Delete \(section.name.isEmpty ? "section" : section.name)", others + [.remove(section.id)])
     }
 
@@ -135,7 +136,7 @@ extension Document {
     }
 
     /// Loops what's chosen. With nothing chosen it's the last loop, or the
-    /// section the playhead is in, or the whole song. Again turns it off.
+    /// section the playhead is in, or the whole track. Again turns it off.
     func toggleLoop() {
         let long = { (range: Range<Double>?) in range.flatMap { $0.upperBound - $0.lowerBound >= 0.05 ? $0 : nil } }
         let chosen = long(chosenRange)
@@ -177,8 +178,8 @@ extension Document {
 
     func addNote(_ text: String, at seconds: Double?) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let song, !text.isEmpty else { return }
-        let note = Change(new: .note).setting(.song, song.id).setting(.text, text)
+        guard let track, !text.isEmpty else { return }
+        let note = Change(new: .note).setting(.track, track.id).setting(.text, text)
             .setting(.time, seconds.map { Ticks(seconds: $0) })
         edit("Add note", [note])
         chosenNote = note.id

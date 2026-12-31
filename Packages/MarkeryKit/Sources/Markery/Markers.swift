@@ -47,7 +47,7 @@ extension Document {
         return id
     }
 
-    /// With a type of stem, or with one stem of this song's.
+    /// With a type of stem, or with one stem of this track's.
     func newLane(following type: StemType? = nil, with stem: Stem? = nil, name: String? = nil) -> (String, [Change]) {
         let lane = Change(new: .lane)
         let type = type ?? stem.flatMap(self.type)
@@ -86,8 +86,8 @@ extension Document {
 
     func type(of stem: Stem) -> StemType? { stemTypes.first { $0.id == stem.type?.id } }
 
-    /// The lane goes with one of this song's stems: by its type, or by its name
-    /// if that wouldn't find it. In other songs it's with the same.
+    /// The lane goes with one of this track's stems: by its type, or by its name
+    /// if that wouldn't find it. In other tracks it's with the same.
     func link(_ lane: Lane, to stem: Stem) {
         guard let stem = stems.first(where: { $0.id == stem.id }), let below = beside(.stem(stem.id)) else { return }
         let type = type(of: stem)
@@ -134,7 +134,7 @@ extension Document {
     /// Adds a marker and chooses it. Without a lane it goes in the one that's
     /// chosen, or with the stem that is, or a new one if there are none.
     func addMarker(at seconds: Double, in lane: String? = nil) {
-        guard let song, !isImporting else { return }
+        guard let track, !isImporting else { return }
         var time = Ticks(seconds: max(0, seconds))
         var changes: [Change] = []
         let place: String
@@ -155,7 +155,7 @@ extension Document {
             chosenMarkers = [there.id]
             return
         }
-        let marker = Change(new: .marker).setting(.song, song.id).setting(.lane, place).setting(.time, time)
+        let marker = Change(new: .marker).setting(.track, track.id).setting(.lane, place).setting(.time, time)
         edit("Add marker", changes + [marker])
         if markers.contains(where: { $0.id == marker.id }) { chosenMarkers = [marker.id] }
     }
@@ -170,7 +170,7 @@ extension Document {
 
     private func count(_ markers: [Marker]) -> String { markers.count == 1 ? "marker" : "\(markers.count) markers" }
 
-    /// The most the chosen markers can move: none goes before the song starts.
+    /// The most the chosen markers can move: none goes before the track starts.
     func limit(_ by: Ticks) -> Ticks { max(by, Ticks(0) - (chosen.map(\.time).min() ?? Ticks(0))) }
 
     /// Moves the chosen markers together, and to another lane if there's one.

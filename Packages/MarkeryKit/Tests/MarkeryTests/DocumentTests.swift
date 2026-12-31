@@ -18,7 +18,7 @@ import Testing
     #expect(clock(187.46, places: 1) == "3:07.4")
 }
 
-/// A project with a folder of songs beside it, to import.
+/// A project with a folder of tracks beside it, to import.
 @MainActor func withDocument(_ body: @MainActor (Document, URL) async throws -> Void) async throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: "markery-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -43,19 +43,19 @@ import Testing
     while isBusy() { try await Task.sleep(for: .milliseconds(5)) }
 }
 
-@MainActor @Test func songsGoInAndCanBeChanged() async throws {
-    try await withDocument { document, songs in
-        #expect(document.undoLabel == nil && document.song == nil)
-        document.offer([songs])
+@MainActor @Test func tracksGoInAndCanBeChanged() async throws {
+    try await withDocument { document, tracks in
+        #expect(document.undoLabel == nil && document.track == nil)
+        document.offer([tracks])
         try await wait { document.isScanning }
-        #expect(document.plan?.songs.map(\.name) == ["One", "Three", "Two"])
+        #expect(document.plan?.tracks.map(\.name) == ["One", "Three", "Two"])
         document.performImport()
         try await wait { document.isImporting }
         #expect(document.plan == nil && document.error == nil)
         let list = try #require(document.lists.first)
-        @MainActor func names() -> [String?] { document.rows(in: list).map { $0.song[.name] } }
+        @MainActor func names() -> [String?] { document.rows(in: list).map { $0.track[.name] } }
         #expect(names() == ["One", "Three", "Two"])
-        #expect(document.song?[.name] == "One" && document.stems.map(\.name) == ["Bass", "Kick"])
+        #expect(document.track?[.name] == "One" && document.stems.map(\.name) == ["Bass", "Kick"])
         #expect(document.stems.allSatisfy { $0.url != nil } && document.length == 0.5)
 
         document.move([0], to: 3, in: list)
@@ -69,8 +69,8 @@ import Testing
 
         document.set(.muted, true, of: document.stems[1], "Mute")
         #expect(document.stems.map(\.isMuted) == [false, true])
-        document.remove(try #require(document.song))
-        #expect(names() == ["Three", "Two"] && document.song == nil && document.stems.isEmpty)
+        document.remove(try #require(document.track))
+        #expect(names() == ["Three", "Two"] && document.track == nil && document.stems.isEmpty)
         document.undo()
         #expect(names() == ["One", "Three", "Two"] && document.stems.count == 2)
     }
@@ -128,7 +128,7 @@ import Testing
 
 @MainActor @Test func filesCanBeDroppedOnTheWindow() async throws {
     _ = NSApplication.shared
-    try await withDocument { document, songs in
+    try await withDocument { document, tracks in
         // whatever was open last on this Mac
         document.layout = Layout()
         let window = ProjectWindow(document) { _ in }
@@ -140,29 +140,29 @@ import Testing
         let sidebar = NSPoint(x: 100, y: 200)
         let middle = NSPoint(x: 1100, y: 100)
 
-        // an empty project, then onto the list, then onto a song
+        // an empty project, then onto the list, then onto a track
         for (place, existing) in [(middle, false), (sidebar, false), (middle, true)] {
             try await settle()
-            #expect(Drag(songs.appending(path: "One"), at: place, in: frame).drop())
+            #expect(Drag(tracks.appending(path: "One"), at: place, in: frame).drop())
             // the files are handed over a moment later
             let end = ContinuousClock.now + .seconds(20)
             try await wait { document.plan == nil && .now < end }
             let plan = try #require(document.plan)
-            #expect((plan.songs[0].existing != nil) == existing)
-            #expect(plan.songs[0].stems.map(\.name) == ["Bass", "Kick"])
-            #expect((plan.songs[0].version != nil) == existing)
+            #expect((plan.tracks[0].existing != nil) == existing)
+            #expect(plan.tracks[0].stems.map(\.name) == ["Bass", "Kick"])
+            #expect((plan.tracks[0].version != nil) == existing)
             document.performImport()
             try await wait { document.isImporting }
         }
         // it has both of them already, so the last was a new version
-        #expect(document.project.all(.song).count == 2 && document.stems.count == 2 && document.versions.count == 2)
+        #expect(document.project.all(.track).count == 2 && document.stems.count == 2 && document.versions.count == 2)
     }
 }
 
 @MainActor @Test func spaceIsTheTextsWhileANameIsTyped() async throws {
     _ = NSApplication.shared
-    try await withDocument { document, songs in
-        document.offer([songs])
+    try await withDocument { document, tracks in
+        document.offer([tracks])
         try await wait { document.isScanning }
         document.performImport()
         try await wait { document.isImporting }
@@ -191,14 +191,14 @@ import Testing
 }
 
 @MainActor @Test func drumsAreShownTogether() async throws {
-    try await withDocument { document, songs in
-        document.offer([songs.appending(path: "One")])
+    try await withDocument { document, tracks in
+        document.offer([tracks.appending(path: "One")])
         try await wait { document.isScanning }
         document.performImport()
         try await wait { document.isImporting }
         // one drum isn't a kit
         #expect(document.stemRows.map(\.id) == document.stems.map(\.id))
-        document.offer([songs.appending(path: "Two.wav"), songs.appending(path: "Three.wav")], to: document.song)
+        document.offer([tracks.appending(path: "Two.wav"), tracks.appending(path: "Three.wav")], to: document.track)
         try await wait { document.isScanning }
         document.performImport()
         try await wait { document.isImporting }
@@ -241,8 +241,8 @@ import Testing
 }
 
 @MainActor @Test func stemsCanBeChosenAndSoloedAlone() async throws {
-    try await withDocument { document, songs in
-        document.offer([songs.appending(path: "One")])
+    try await withDocument { document, tracks in
+        document.offer([tracks.appending(path: "One")])
         try await wait { document.isScanning }
         document.performImport()
         try await wait { document.isImporting }
@@ -320,7 +320,7 @@ import Testing
 
         document.choose(try stem("Bass"))
         document.choose(try stem("Kick"), .command)
-        document.remove(try stem("Kick").track)
+        document.remove(try stem("Kick").item)
         #expect(document.chosenStems == [try stem("Bass").id])
     }
 }
@@ -358,8 +358,8 @@ private let pretendSplit: Markery.Document.Splitter = { _, parts, folder, progre
 }
 
 @MainActor @Test func aStemIsSplitAndWhatIsFoundIsAdded() async throws {
-    try await withDocument { document, songs in
-        document.offer([songs.appending(path: "Two.wav")])
+    try await withDocument { document, tracks in
+        document.offer([tracks.appending(path: "Two.wav")])
         try await wait { document.isScanning }
         document.performImport()
         try await wait { document.isImporting }
@@ -406,23 +406,23 @@ private let pretendSplit: Markery.Document.Splitter = { _, parts, folder, progre
     }
 }
 
-@MainActor @Test func songsAreSplitOnceTheyAreImported() async throws {
-    try await withDocument { document, songs in
+@MainActor @Test func tracksAreSplitOnceTheyAreImported() async throws {
+    try await withDocument { document, tracks in
         document.splitter = pretendSplit
-        document.offer([songs])
+        document.offer([tracks])
         try await wait { document.isScanning }
         // One has its own stems, so there's nothing to split
-        #expect(document.plan?.songs.map { $0.whole != nil } == [false, true, true])
-        for place in 0..<3 { document.plan?.songs[place].splits = true }
-        #expect(document.plan?.songs.map(\.splits) == [false, true, true])
+        #expect(document.plan?.tracks.map { $0.whole != nil } == [false, true, true])
+        for place in 0..<3 { document.plan?.tracks[place].splits = true }
+        #expect(document.plan?.tracks.map(\.splits) == [false, true, true])
         document.performImport()
         try await wait { document.isImporting }
         let shown = document.selection
         try await wait { document.splitting != nil }
         #expect(document.selection == shown && document.splitQueue.isEmpty)
-        for song in document.project.all(.song) {
-            let stems = document.stems(of: song)
-            if song[.name] == "One" {
+        for track in document.project.all(.track) {
+            let stems = document.stems(of: track)
+            if track[.name] == "One" {
                 #expect(stems.count == 2)
             } else {
                 #expect(stems.count > 5 && !stems.contains { $0.name == "Guitar" })
@@ -433,10 +433,10 @@ private let pretendSplit: Markery.Document.Splitter = { _, parts, folder, progre
 }
 
 @MainActor @Test func anEmptyTrackCanBeMarkedUp() async throws {
-    try await withDocument { document, songs in
+    try await withDocument { document, tracks in
         document.addTrack()
         document.addTrack()
-        #expect(document.song?[.name] == "Track 2" && document.rows(in: document.lists[0]).count == 2)
+        #expect(document.track?[.name] == "Track 2" && document.rows(in: document.lists[0]).count == 2)
         #expect(document.undoLabel == "Add track" && document.length == 300 && document.stems.isEmpty)
         try await wait { document.transport.isLoading }
         // a computer with no output has nothing to play it on
@@ -452,18 +452,18 @@ private let pretendSplit: Markery.Document.Splitter = { _, parts, folder, progre
         #expect(document.length == 360, "room for what's in it")
 
         // and then the audio comes
-        document.offer([songs.appending(path: "Two.wav")], to: document.song)
+        document.offer([tracks.appending(path: "Two.wav")], to: document.track)
         try await wait { document.isScanning }
         document.performImport()
         try await wait { document.isImporting || document.transport.isLoading }
         #expect(document.stems.count == 1 && document.length < 300 && document.markers.count == 1)
-        #expect(document.project.all(.song).count == 2 && document.versions.count == 1)
+        #expect(document.project.all(.track).count == 2 && document.versions.count == 1)
     }
 }
 
 @MainActor @Test func aFileIsTrimmedToItsPeak() async throws {
-    try await withDocument { document, songs in
-        let url = songs.appending(path: "Quiet.wav")
+    try await withDocument { document, tracks in
+        let url = tracks.appending(path: "Quiet.wav")
         let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!
         let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 24_000)!
         buffer.frameLength = 24_000
@@ -482,7 +482,7 @@ private let pretendSplit: Markery.Document.Splitter = { _, parts, folder, progre
         document.setTrim([1], of: [stem])
         #expect(document.stems.first?.clip?[.trim] == nil && document.undoLabel == "Change trim of Quiet")
 
-        document.offer([songs.appending(path: "Two.wav")])
+        document.offer([tracks.appending(path: "Two.wav")])
         try await wait { document.isScanning }
         document.performImport()
         try await wait { document.isImporting }
@@ -493,13 +493,13 @@ private let pretendSplit: Markery.Document.Splitter = { _, parts, folder, progre
 }
 
 @MainActor @Test func aTrackIsNormalisedAsItsImported() async throws {
-    try await withDocument { document, songs in
+    try await withDocument { document, tracks in
         let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
         // the first two are loudest at the same moment, and the mix is of other music
         for (name, level) in [
             ("Song/Kick", Float(0.25)), ("Song/Bass", 0.15), ("Mixed/Kick", 0.25), ("Mixed/Main", 0.5),
         ] {
-            let url = songs.appending(path: "New/\(name).wav")
+            let url = tracks.appending(path: "New/\(name).wav")
             try FileManager.default.createDirectory(
                 at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 96_000)!
@@ -508,10 +508,10 @@ private let pretendSplit: Markery.Document.Splitter = { _, parts, folder, progre
             try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
         }
         for (name, wanted) in [("Song", 2.5), ("Mixed", 2)] {
-            document.offer([songs.appending(path: "New/\(name)")])
+            document.offer([tracks.appending(path: "New/\(name)")])
             try await wait { document.isScanning }
             document.plan?.normalises = true
-            if document.plan?.songs.count != 1 { document.plan?.join() }
+            if document.plan?.tracks.count != 1 { document.plan?.join() }
             document.performImport(isRemote: true)
             try await wait { document.isImporting }
             #expect(document.error == nil && document.stems.count == 2)
@@ -521,8 +521,8 @@ private let pretendSplit: Markery.Document.Splitter = { _, parts, folder, progre
 }
 
 @MainActor @Test func markersGoWithTheChosenStem() async throws {
-    try await withDocument { document, songs in
-        document.offer([songs.appending(path: "One")])
+    try await withDocument { document, tracks in
+        document.offer([tracks.appending(path: "One")])
         try await wait { document.isScanning }
         document.performImport()
         try await wait { document.isImporting }

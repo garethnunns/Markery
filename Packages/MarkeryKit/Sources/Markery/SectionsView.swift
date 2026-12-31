@@ -2,15 +2,15 @@ import AppKit
 import MarkeryModel
 import SwiftUI
 
-/// The song's sections, end to end.
+/// The track's sections, end to end.
 final class SectionsView: TimelinePart, NSMenuItemValidation {
     static let height = 24.0
     /// The section whose start is being dragged, and where to.
-    private var moving: (section: SongSection, to: Ticks)?
+    private var moving: (section: TrackSection, to: Ticks)?
     /// One that has been pressed. It's gone to unless its start is dragged.
-    private var pressed: SongSection?
+    private var pressed: TrackSection?
 
-    private var chosen: SongSection? { document.sections.first { $0.id == document.chosenSection } }
+    private var chosen: TrackSection? { document.sections.first { $0.id == document.chosenSection } }
 
     func refresh() {
         needsDisplay = true
@@ -19,7 +19,7 @@ final class SectionsView: TimelinePart, NSMenuItemValidation {
 
     /// Where each starts and ends on screen, with the one that's being dragged
     /// where it has got to.
-    private var places: [(section: SongSection, start: Double, end: Double)] {
+    private var places: [(section: TrackSection, start: Double, end: Double)] {
         let starts = document.sections.map { view.x((moving?.section.id == $0.id ? moving!.to : $0.time).seconds) }
         return document.sections.enumerated().map { place, section in
             (section, starts[place], place + 1 < starts.count ? starts[place + 1] : view.x(section.end.seconds))
@@ -40,7 +40,7 @@ final class SectionsView: TimelinePart, NSMenuItemValidation {
             guard end - left > 12 else { continue }
             let style = NSMutableParagraphStyle()
             style.lineBreakMode = .byTruncatingTail
-            let goes = document.song(playedIn: section) != nil ? " ›" : ""
+            let goes = document.track(playedIn: section) != nil ? " ›" : ""
             ((section.label + goes) as NSString).draw(
                 in: NSRect(x: left, y: 5, width: end - left - 4, height: 15),
                 withAttributes: [
@@ -97,7 +97,7 @@ final class SectionsView: TimelinePart, NSMenuItemValidation {
         refresh()
     }
 
-    private func edit(_ section: SongSection) {
+    private func edit(_ section: TrackSection) {
         let start = max(0, view.x(section.time.seconds))
         showDetails(at: NSRect(x: start, y: 2, width: 20, height: bounds.height - 4)) { close in
             Details(
@@ -121,7 +121,7 @@ final class SectionsView: TimelinePart, NSMenuItemValidation {
         let menu = NSMenu()
         let name = NSMenuItem(title: "Name", action: nil, keyEquivalent: "")
         name.submenu = NSMenu()
-        for text in SongSection.names { name.submenu?.addItem(item(text, #selector(setName(_:)), text)) }
+        for text in TrackSection.names { name.submenu?.addItem(item(text, #selector(setName(_:)), text)) }
         let colour = NSMenuItem(title: "Colour", action: nil, keyEquivalent: "")
         colour.submenu = NSMenu()
         for (text, value) in Colours.lanes {
@@ -130,8 +130,8 @@ final class SectionsView: TimelinePart, NSMenuItemValidation {
                 .withSymbolConfiguration(.init(paletteColors: [NSColor(cgColor: .hex(value))!]))
             colour.submenu?.addItem(item)
         }
-        if let song = document.song(playedIn: section) {
-            menu.items = [item("Go to \(song[.name] ?? "Track")", #selector(goInto(_:))), .separator()]
+        if let track = document.track(playedIn: section) {
+            menu.items = [item("Go to \(track[.name] ?? "Track")", #selector(goInto(_:))), .separator()]
         }
         menu.items += [
             item("Edit…", #selector(editSection(_:))), name, colour, .separator(),

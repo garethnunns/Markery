@@ -78,7 +78,7 @@ public struct StemType: Hashable, Sendable {
     }
 
     /// What a file is, from its name. The longest match wins, then the last,
-    /// as names mostly end with the instrument: "Bass Song - Kick 01.wav".
+    /// as names mostly end with the instrument: "Bass Track - Kick 01.wav".
     /// A project's `own` come before Markery's.
     public static func guess(from name: String, own: [StemType] = []) -> StemType? {
         let words = Self.words(in: name)
@@ -103,9 +103,8 @@ public struct StemType: Hashable, Sendable {
         !Set(words(in: name)).isDisjoint(with: ["main", "mix", "mixdown", "master", "mastered", "premaster", "lr"])
     }
 
-    /// Whether it's all of the music, as far as is known. Older projects have
-    /// no type for one that is.
-    public static func isWhole(_ type: String?) -> Bool { type == nil || type == main.id }
+    /// Whether it's one part of the music, as a drum or a voice is.
+    static func isInstrument(_ type: String?) -> Bool { type != nil && type != main.id && type != timecode.id }
 
     /// "03_LeadVox-L" is 03, lead, vox, l.
     static func words(in name: String) -> [String] {

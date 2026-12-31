@@ -25,8 +25,8 @@ import Testing
     #expect(scan.unreadable.map(\.lastPathComponent) == ["Broken.mov", "Broken.wav"])
 
     let plan = ImportPlan(files: scan.files)
-    #expect(plan.songs.map(\.name) == ["Song"])
-    #expect(plan.songs[0].stems.map(\.stemType) == ["bass", "kick"])
+    #expect(plan.tracks.map(\.name) == ["Song"])
+    #expect(plan.tracks[0].stems.map(\.stemType) == ["bass", "kick"])
 }
 
 @Test func aRecordersTimeIsRead() throws {

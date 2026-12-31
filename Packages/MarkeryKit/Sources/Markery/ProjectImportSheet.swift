@@ -18,7 +18,7 @@ extension Document {
             error = "\(url.lastPathComponent) couldn't be opened."
             return
         }
-        guard !other.project.all(.song).isEmpty || !other.project.all(.lane).isEmpty else {
+        guard !other.project.all(.track).isEmpty || !other.project.all(.lane).isEmpty else {
             error = "There's nothing in \(url.lastPathComponent) yet."
             return
         }
@@ -27,7 +27,7 @@ extension Document {
     }
 
     func take(_ wanted: Taking, from other: ProjectFile, then: @escaping @MainActor (Edit?) -> Void) {
-        let before = Set(project.all(.song).map(\.id))
+        let before = Set(project.all(.track).map(\.id))
         nonisolated(unsafe) let other = other
         let work = { @Sendable (file: ProjectFile, list: String?, progress: @Sendable (Int) throws -> Void) in
             try file.perform(wanted, from: other, into: list, progress: progress)
@@ -36,7 +36,7 @@ extension Document {
             [self] edit in
             if let edit {
                 let rows: [Row] = lists.flatMap { self.rows(in: $0) } + loose
-                if let added = rows.first(where: { !before.contains($0.song.id) }) { selection = added.id }
+                if let added = rows.first(where: { !before.contains($0.track.id) }) { selection = added.id }
                 // with nothing in them yet, they'd be hidden
                 for change in edit.set where change.fields["kind"] == .string(Kind.lane.rawValue) { keep(change.id) }
             }
@@ -67,7 +67,7 @@ struct ProjectImportSheet: View {
 
     /// What's been picked, apart from the sheet so it can be tested.
     struct Choice {
-        var songs: Set<String> = []
+        var tracks: Set<String> = []
         /// The tracks here that some of them go in, by their ids there.
         var into: [String: String] = [:]
         var parts = Set(Taking.Part.allCases)
@@ -80,13 +80,13 @@ struct ProjectImportSheet: View {
         }
 
         private func used(in project: Project) -> Set<String> {
-            Set(songs.flatMap { project.all(.marker, of: .song, $0) }.compactMap { $0[.lane] })
+            Set(tracks.flatMap { project.all(.marker, of: .track, $0) }.compactMap { $0[.lane] })
         }
 
         func taking(from project: Project) -> Taking {
             let used = parts.contains(.markers) ? used(in: project) : []
             return Taking(
-                songs: project.songsInOrder.filter { songs.contains($0.id) }.map { .init($0.id, into: into[$0.id]) },
+                tracks: project.tracksInOrder.filter { tracks.contains($0.id) }.map { .init($0.id, into: into[$0.id]) },
                 parts: parts, lanes: Set(project.all(.lane).map(\.id).filter { lanes[$0] ?? used.contains($0) }),
                 replaces: replaces)
         }
@@ -94,11 +94,11 @@ struct ProjectImportSheet: View {
 
     private var theirs: Project { other.project }
     private var name: String { other.url.deletingPathExtension().lastPathComponent }
-    private var addsAny: Bool { choice.songs.contains { choice.into[$0] == nil } }
-    private var changesAny: Bool { choice.songs.contains { choice.into[$0] != nil } }
+    private var addsAny: Bool { choice.tracks.contains { choice.into[$0] == nil } }
+    private var changesAny: Bool { choice.tracks.contains { choice.into[$0] != nil } }
 
     var body: some View {
-        let songs = theirs.songsInOrder
+        let tracks = theirs.tracksInOrder
         let lanes = theirs.all(.lane).sorted(by: .order)
         let colours = theirs.laneColours
         let taking = choice.taking(from: theirs)
@@ -112,15 +112,15 @@ struct ProjectImportSheet: View {
                     )
                     .symbolRenderingMode(.multicolor)
                 }
-                if !songs.isEmpty {
+                if !tracks.isEmpty {
                     Section {
-                        ForEach(songs) { row($0) }
+                        ForEach(tracks) { row($0) }
                     } header: {
                         HStack {
                             Text("Tracks")
                             Spacer()
-                            let isAll = choice.songs.count == songs.count
-                            Button(isAll ? "None" : "All") { choice.songs = isAll ? [] : Set(songs.map(\.id)) }
+                            let isAll = choice.tracks.count == tracks.count
+                            Button(isAll ? "None" : "All") { choice.tracks = isAll ? [] : Set(tracks.map(\.id)) }
                                 .controlSize(.small)
                         }
                     }
@@ -162,7 +162,7 @@ struct ProjectImportSheet: View {
             .formStyle(.grouped).disabled(isImporting)
             HStack {
                 if isImporting {
-                    let total = taking.songs.filter { $0.into == nil }.reduce(into: Set<String>()) {
+                    let total = taking.tracks.filter { $0.into == nil }.reduce(into: Set<String>()) {
                         $0.formUnion(theirs.media(of: $1.id))
                     }.count
                     ProgressView(value: Double(min(document.imported ?? 0, total)), total: Double(max(1, total)))
@@ -181,30 +181,30 @@ struct ProjectImportSheet: View {
         .frame(width: 540, height: 620).interactiveDismissDisabled(isImporting)
         .onAppear {
             // with only one there's nothing to choose
-            if songs.count == 1 { choice.songs = [songs[0].id] }
+            if tracks.count == 1 { choice.tracks = [tracks[0].id] }
         }
     }
 
     private func hasAnything(_ taking: Taking) -> Bool {
-        !taking.lanes.isEmpty || taking.songs.contains { $0.into == nil }
-            || !taking.songs.isEmpty && !taking.parts.subtracting([.stems, .markers]).isEmpty
+        !taking.lanes.isEmpty || taking.tracks.contains { $0.into == nil }
+            || !taking.tracks.isEmpty && !taking.parts.subtracting([.stems, .markers]).isEmpty
     }
 
-    private func row(_ song: Item) -> some View {
+    private func row(_ track: Item) -> some View {
         HStack {
             Toggle(
-                song[.name] ?? "Untitled",
+                track[.name] ?? "Untitled",
                 isOn: Binding(
-                    get: { choice.songs.contains(song.id) },
-                    set: { if $0 { choice.songs.insert(song.id) } else { choice.songs.remove(song.id) } })
+                    get: { choice.tracks.contains(track.id) },
+                    set: { if $0 { choice.tracks.insert(track.id) } else { choice.tracks.remove(track.id) } })
             )
             .toggleStyle(.checkbox).lineLimit(1)
             Spacer(minLength: 12)
-            if choice.songs.contains(song.id) {
-                Picker("Where \(song[.name] ?? "it") goes", selection: $choice.into[song.id]) {
+            if choice.tracks.contains(track.id) {
+                Picker("Where \(track[.name] ?? "it") goes", selection: $choice.into[track.id]) {
                     Text("New track").tag(String?.none)
                     Divider()
-                    ForEach(document.project.songsInOrder) { Text($0[.name] ?? "Untitled").tag(String?.some($0.id)) }
+                    ForEach(document.project.tracksInOrder) { Text($0[.name] ?? "Untitled").tag(String?.some($0.id)) }
                 }
                 .labelsHidden().fixedSize()
             }
@@ -213,7 +213,7 @@ struct ProjectImportSheet: View {
 
     private func takes(_ part: Taking.Part) -> Binding<Bool> {
         Binding(
-            get: { choice.parts.contains(part) && (part != .stems || addsAny || choice.songs.isEmpty) },
+            get: { choice.parts.contains(part) && (part != .stems || addsAny || choice.tracks.isEmpty) },
             set: { if $0 { choice.parts.insert(part) } else { choice.parts.remove(part) } })
     }
 

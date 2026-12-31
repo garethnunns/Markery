@@ -1,7 +1,7 @@
 import AppKit
 import Observation
 
-/// Which part of a song a timeline shows, in seconds.
+/// Which part of a track a timeline shows, in seconds.
 @MainActor @Observable final class Viewport {
     /// The left edge.
     var start: Double { place + pull * perPoint }
@@ -10,8 +10,8 @@ import Observation
     /// How far it has been pulled past the start, below 0, or the end, in
     /// points.
     private(set) var pull = 0.0
-    /// How much of the song is in a point across, once it has been zoomed.
-    /// Until then all of the song fits.
+    /// How much of the track is in a point across, once it has been zoomed.
+    /// Until then all of the track fits.
     private var zoomed: Double?
     private(set) var width = 1.0
     var length = 0.0 { didSet { if length != oldValue { settle() } } }
@@ -61,7 +61,7 @@ import Observation
         zoom(by, at: (0...width).contains(place) ? place : width / 2)
     }
 
-    /// How far in it is, from 0 for all of the song to 1 for as close as it
+    /// How far in it is, from 0 for all of the track to 1 for as close as it
     /// goes. The same distance along is always the same number of times closer.
     var depth: Double {
         fitting > Self.closest ? min(max(0, log(fitting / perPoint) / log(fitting / Self.closest)), 1) : 0
@@ -113,7 +113,7 @@ import Observation
     }
 
     /// One frame of following: the playhead stays in the middle, but for the
-    /// ends of the song. It's eased there from wherever it was.
+    /// ends of the track. It's eased there from wherever it was.
     func keepUp(with seconds: Double, after time: Double) {
         heard = seconds
         guard follows, !isAway, isZoomed, spring == nil, pull == 0 else {
@@ -126,7 +126,7 @@ import Observation
             return
         }
         let target = min(max(0, seconds - span / 2), last)
-        // What the song has moved by, it moves by. Further is a jump.
+        // What the track has moved by, it moves by. Further is a jump.
         let moved = heading.map { target - $0 } ?? 0
         var gap = place + (abs(moved) < 0.5 ? moved : 0) - target
         gap = abs(gap) > span ? 0 : gap * exp(-10 * time)

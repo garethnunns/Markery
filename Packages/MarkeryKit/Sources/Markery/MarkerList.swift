@@ -163,7 +163,7 @@ extension Document {
     }
 }
 
-/// All of a song's markers and sections, to find, go to and change.
+/// All of a track's markers and sections, to find, go to and change.
 struct MarkerList: View {
     let document: Document
     @State private var search = ""

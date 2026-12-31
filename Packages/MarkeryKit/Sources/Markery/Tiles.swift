@@ -14,7 +14,7 @@ struct TileKey: Hashable, Sendable {
     var isLight = false
     let height: Double
     let scale: Double
-    /// Each step is twice as much of the song in a point.
+    /// Each step is twice as much of the track in a point.
     let zoom: Int
     let index: Int
 

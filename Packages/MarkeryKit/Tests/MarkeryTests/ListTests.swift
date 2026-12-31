@@ -5,23 +5,23 @@ import Testing
 
 @testable import Markery
 
-@MainActor @Test func aSongCanBeInSeveralLists() async throws {
-    try await withDocument { document, songs in
-        document.offer([songs])
+@MainActor @Test func aTrackCanBeInSeveralLists() async throws {
+    try await withDocument { document, tracks in
+        document.offer([tracks])
         try await wait { document.isScanning }
         document.performImport()
         try await wait { document.isImporting }
         @MainActor func names(_ place: Int) -> [String] {
-            document.rows(in: document.lists[place]).compactMap { $0.song[.name] }
+            document.rows(in: document.lists[place]).compactMap { $0.track[.name] }
         }
         #expect(names(0) == ["One", "Three", "Two"])
         let two = try #require(document.rows(in: document.lists[0]).last)
 
-        document.addList("B List", with: [two.song])
+        document.addList("B List", with: [two.track])
         #expect(names(1) == ["Two"] && document.undoLabel == "Add list")
-        document.add(two.song, to: document.lists[1])
+        document.add(two.track, to: document.lists[1])
         #expect(names(1) == ["Two"], "it's in it already")
-        #expect(document.lists(with: two.song).count == 2)
+        #expect(document.lists(with: two.track).count == 2)
         document.moveList(document.lists[1], by: -1)
         #expect(document.lists.map { $0[.name] } == ["B List", "Set List"])
         document.moveList(document.lists[0], by: -1)
@@ -31,28 +31,28 @@ import Testing
         document.selection = two.id
         #expect(document.currentList?[.name] == "Set List")
         document.delete(two)
-        #expect(names(1) == ["One", "Three"] && document.song?.id == two.song.id && document.loose.isEmpty)
+        #expect(names(1) == ["One", "Three"] && document.track?.id == two.track.id && document.loose.isEmpty)
         // it's in no other now, so this takes it out of the project
         let last = try #require(document.rows(in: document.lists[0]).first)
         document.delete(last)
-        #expect(document.project.all(.song).count == 2)
+        #expect(document.project.all(.track).count == 2)
         document.undo()
         #expect(names(0) == ["Two"])
 
-        // a list's songs aren't removed with it
+        // a list's tracks aren't removed with it
         document.selection = document.rows(in: document.lists[0]).first?.id
         document.removeList(document.lists[0])
-        #expect(document.loose.map(\.song.id) == [two.song.id] && document.song?.id == two.song.id)
-        document.add(two.song, to: document.lists[0])
-        #expect(document.loose.isEmpty && names(0) == ["One", "Three", "Two"] && document.song?.id == two.song.id)
+        #expect(document.loose.map(\.track.id) == [two.track.id] && document.track?.id == two.track.id)
+        document.add(two.track, to: document.lists[0])
+        #expect(document.loose.isEmpty && names(0) == ["One", "Three", "Two"] && document.track?.id == two.track.id)
         #expect(document.addList() != nil && document.lists.last?[.name] == "List 1")
     }
 }
 
 /// By the table's own double-click, as a made-up one from the mouse goes nowhere.
 @MainActor @Test func aTrackIsRenamedByDoubleClickingIt() async throws {
-    try await withSong { document in
-        let host = NSHostingView(rootView: SongList(document: document))
+    try await withTrack { document in
+        let host = NSHostingView(rootView: TrackList(document: document))
         let window = NSWindow(
             contentRect: NSRect(x: -5_000, y: 0, width: 260, height: 400), styleMask: [], backing: .buffered,
             defer: false)
@@ -73,11 +73,11 @@ import Testing
             try await Task.sleep(for: .milliseconds(20))
         }
         let editor = try #require(window.firstResponder as? NSTextView, "what's typed goes to its name")
-        #expect(editor.string == document.song?[.name])
+        #expect(editor.string == document.track?[.name])
         editor.selectAll(nil)
         editor.insertText("Renamed", replacementRange: editor.selectedRange())
         editor.insertNewline(nil)
-        for _ in 0..<50 where document.song?[.name] != "Renamed" { try await Task.sleep(for: .milliseconds(20)) }
-        #expect(document.song?[.name] == "Renamed")
+        for _ in 0..<50 where document.track?[.name] != "Renamed" { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(document.track?[.name] == "Renamed")
     }
 }

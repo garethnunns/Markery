@@ -44,7 +44,7 @@ public struct Tempo: Identifiable, Equatable, Sendable {
     }
 }
 
-/// A song's beat grid, worked out from its tempos. Before the first of them it
+/// A track's beat grid, worked out from its tempos. Before the first of them it
 /// carries on backwards at the same speed.
 public struct TempoMap: Equatable, Sendable {
     /// How far apart lines are.
@@ -188,7 +188,7 @@ public struct TempoMap: Equatable, Sendable {
     // MARK: Lines
 
     /// The closest together that lines can be with at least a time between
-    /// them, all along the song.
+    /// them, all along the track.
     public func step(atLeast seconds: Double) -> Step {
         guard let shortest = segments.map({ 60 * $0.signature.quarters / max($0.bpm, $0.end) }).min(), seconds > 0
         else { return .bars(1) }
@@ -276,7 +276,7 @@ public struct TempoMap: Equatable, Sendable {
     }
 
     /// How many quarter notes in a moment is, from the first tempo. With no grid
-    /// they're at the usual tempo, from the start of the song.
+    /// they're at the usual tempo, from the start of the track.
     public func quarters(at seconds: Double) -> Double {
         guard !isEmpty else { return seconds * FadeLength.usualTempo / 60 }
         let now = index(at: seconds)

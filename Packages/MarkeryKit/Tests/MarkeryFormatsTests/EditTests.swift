@@ -5,14 +5,14 @@ import Testing
 @testable import MarkeryFormats
 @testable import MarkeryModel
 
-private func song() -> SongSheet {
-    var song = SongSheet(name: "Où & <Why>")
-    (song.rate, song.start, song.length) = (.fps25, Ticks(seconds: 3600), Ticks(seconds: 60))
-    song.sections = [
+private func track() -> TrackSheet {
+    var track = TrackSheet(name: "Où & <Why>")
+    (track.rate, track.start, track.length) = (.fps25, Ticks(seconds: 3600), Ticks(seconds: 60))
+    track.sections = [
         .init(number: "1", name: "Intro", colour: "#F76B15", time: Ticks(0), end: Ticks(seconds: 10)),
         .init(number: "2", name: "Verse", time: Ticks(seconds: 10), end: Ticks(seconds: 60)),
     ]
-    song.lanes = [
+    track.lanes = [
         .init(
             name: "Kick", colour: "#3E8BFF",
             markers: [
@@ -20,19 +20,19 @@ private func song() -> SongSheet {
                 .init(name: "", time: Ticks(seconds: 2.01)), .init(name: "Off", time: Ticks(seconds: 3)),
             ])
     ]
-    var kick = SongSheet.Stem(name: "Kick", url: URL(filePath: "/Music/Kick drum 100%.wav"))
+    var kick = TrackSheet.Stem(name: "Kick", url: URL(filePath: "/Music/Kick drum 100%.wav"))
     (kick.length, kick.gain) = (Ticks(seconds: 60), 0.5)
-    var film = SongSheet.Stem(name: "Film", url: URL(filePath: "/Music/Film.mov"))
+    var film = TrackSheet.Stem(name: "Film", url: URL(filePath: "/Music/Film.mov"))
     (film.length, film.isVideo, film.channels, film.isMuted) = (Ticks(seconds: 50), true, 1, true)
-    song.stems = [kick, film]
-    return song
+    track.stems = [kick, film]
+    return track
 }
 
 @Test func aSequenceForPremiere() throws {
     var settings = EditSettings { $0.url }
     (settings.width, settings.height) = (1280, 720)
     settings.clear = URL(filePath: "/Music/Clear.png")
-    let document = try XMLDocument(xmlString: song().premiere(settings))
+    let document = try XMLDocument(xmlString: track().premiere(settings))
     func values(_ path: String) throws -> [String] { try document.nodes(forXPath: path).map { $0.stringValue ?? "" } }
     #expect(try values("/xmeml/sequence/name") == ["Où & <Why>"])
     #expect(try values("/xmeml/sequence/duration") == ["1500"])
@@ -74,13 +74,13 @@ private func song() -> SongSheet {
     settings.hasSections = false
     settings.path = { _ in nil }
     settings.clear = nil
-    let bare = try XMLDocument(xmlString: song().premiere(settings))
+    let bare = try XMLDocument(xmlString: track().premiere(settings))
     #expect(try bare.nodes(forXPath: "//clipitem").isEmpty)
     #expect(try bare.nodes(forXPath: "//marker").isEmpty)
 }
 
 @Test func lyricsAreSubtitles() throws {
-    var sheet = song()
+    var sheet = track()
     sheet.lyrics = [
         .init("Où?", time: Ticks(seconds: 1.5), end: Ticks(seconds: 3)),
         .init("Over it", time: Ticks(seconds: 2.5), end: Ticks(seconds: 4)),
@@ -109,17 +109,17 @@ private func song() -> SongSheet {
 }
 
 @Test func coloursAreTheOnesTheyLookLike() {
-    let colours = SongSheet.premiereColours
-    func nearest(_ hex: String) -> String? { SongSheet.nearest(hex, in: colours).map { colours[$0] } }
+    let colours = TrackSheet.premiereColours
+    func nearest(_ hex: String) -> String? { TrackSheet.nearest(hex, in: colours).map { colours[$0] } }
     #expect(nearest("#F2555A") == "#D22C36" && nearest("#F76B15") == "#E96F24")
     #expect(nearest("#30A46C") == "#718637" && nearest("#3E8BFF") == "#428DFC")
     #expect(nearest("red") == nil)
 }
 
 @Test func aDropFrameCompForAfterEffects() throws {
-    var song = song()
-    (song.rate, song.length) = (.fps2997Drop, Ticks(seconds: 60))
-    let script = try song.afterEffects(EditSettings { _ in nil })
+    var track = track()
+    (track.rate, track.length) = (.fps2997Drop, Ticks(seconds: 60))
+    let script = try track.afterEffects(EditSettings { _ in nil })
     #expect(script.contains("\"isDrop\":true"))
     // a minute is 1798.2 frames
     let length = try #require(script.firstMatch(of: /"length":([0-9.]+),"lyrics":\[\],"name":"O/)?.output.1)
@@ -129,7 +129,7 @@ private func song() -> SongSheet {
 /// Run against a stand-in for After Effects, as that isn't on most computers.
 @Test func aScriptForAfterEffects() throws {
     let settings = EditSettings { $0.url }
-    let script = try song().afterEffects(settings)
+    let script = try track().afterEffects(settings)
     #expect(script.utf8.allSatisfy { $0 < 128 })
     let context = try #require(JSContext())
     nonisolated(unsafe) var problem: String?
@@ -212,7 +212,7 @@ private func song() -> SongSheet {
     #expect(value("made.keys") == "[[0,0],[2,100],[3,100],[3.04,0]]")
     #expect(value("made.curves") == "[\"hold\",\"hold\",\"hold\",\"hold\"]")
 
-    var faded = song()
+    var faded = track()
     faded.lanes[0].fades = Fades(fadeOut: Ticks(seconds: 0.4))
     faded.lanes[0].markers[2].fades = Fades(fadeIn: Ticks(seconds: 0.2), isLinear: true)
     context.evaluateScript(try faded.afterEffects(settings))
@@ -221,9 +221,9 @@ private func song() -> SongSheet {
     #expect(value("made.curves") == "[\"hold\",\"hold\",\"linear\",\"linear\",\"hold\"]")
 }
 
-/// A song's part of a show, five seconds after a camera was started.
-private func part() -> SongSheet {
-    var part = song()
+/// A track's part of a show, five seconds after a camera was started.
+private func part() -> TrackSheet {
+    var part = track()
     for place in part.stems.indices {
         part.stems[place].fileLength = Ticks(seconds: 5000)
         part.stems[place].mediaStart = Ticks(seconds: 100)
@@ -253,7 +253,7 @@ private func part() -> SongSheet {
 @Test func partsOfFilesGoToReaperAndBack() throws {
     var sheet = part()
     sheet.stems[0].side = .left
-    let back = try SongSheet(reaper: sheet.reaper(), at: URL(filePath: "/a.rpp")) { _ in true }
+    let back = try TrackSheet(reaper: sheet.reaper(), at: URL(filePath: "/a.rpp")) { _ in true }
     #expect(back.stems.map(\.mediaStart.seconds) == [100, 0] && back.stems.map(\.time.seconds) == [0, 5])
     #expect(back.stems.map(\.length.seconds) == [60, 50] && back.stems.map(\.fileChannels) == [[3], nil])
     #expect(back.stems.map(\.side) == [.left, nil] && back.notices.isEmpty)
@@ -262,6 +262,6 @@ private func part() -> SongSheet {
         MediaFile(url: $0.url, isVideo: false, length: Ticks(seconds: 5000), sampleRate: 48_000, channels: 3)
     }
     let plan = ImportPlan(sheet: back, files: files, into: nil)
-    #expect(plan.songs[0].isShow && plan.songs[0].stems.map(\.length?.seconds) == [60, 50])
-    #expect(plan.songs[0].stems.allSatisfy { !$0.copies })
+    #expect(plan.tracks[0].isShow && plan.tracks[0].stems.map(\.length?.seconds) == [60, 50])
+    #expect(plan.tracks[0].stems.allSatisfy { !$0.copies })
 }

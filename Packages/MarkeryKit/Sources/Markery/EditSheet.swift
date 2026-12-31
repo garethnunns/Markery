@@ -18,7 +18,7 @@ enum Editor: String {
 }
 
 extension Document {
-    /// Writes the song for a video editor. Audio that's kept in this project
+    /// Writes the track for a video editor. Audio that's kept in this project
     /// goes in a folder beside it.
     func export(to url: URL, for editor: Editor, sections: Bool, lanes: Set<String>, lyrics: Bool, media: Bool)
         async throws

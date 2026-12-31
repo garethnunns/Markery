@@ -1,18 +1,18 @@
 extension Project {
-    /// The song something belongs to, or the song itself.
-    public func song(of id: String) -> String? {
+    /// The track something belongs to, or the track itself.
+    public func track(of id: String) -> String? {
         guard let item = items[id] else { return nil }
-        if item.kind == .song { return id }
-        return item[.song] ?? item[.track].flatMap { items[$0]?[.song] }
+        if item.kind == .track { return id }
+        return item[.track] ?? item[.stem].flatMap { items[$0]?[.track] }
     }
 
-    /// What would make this project as it was, or only one of its songs.
+    /// What would make this project as it was, or only one of its tracks.
     /// People and media are left alone: a file that's been copied in since is
     /// no worse for it.
-    func changes(back past: Project, song: String? = nil) -> [Change] {
+    func changes(back past: Project, track: String? = nil) -> [Change] {
         var changes: [Change] = []
         for (id, now) in items where now.kind != .person && now.kind != .media {
-            if let song, self.song(of: id) != song, past.song(of: id) != song { continue }
+            if let track, self.track(of: id) != track, past.track(of: id) != track { continue }
             guard let was = past.items[id] else {
                 if !now.isRemoved { changes.append(.remove(id)) }
                 continue
@@ -25,9 +25,9 @@ extension Project {
             }
             if !fields.isEmpty { changes.append(Change(id, fields)) }
         }
-        if let song {
+        if let track {
             // its markers need the lanes they were in
-            let lanes = Set(past.all(.marker, of: .song, song).compactMap { $0[.lane] })
+            let lanes = Set(past.all(.marker, of: .track, track).compactMap { $0[.lane] })
             for lane in lanes where items[lane]?.isRemoved == true && past.items[lane]?.isRemoved == false {
                 changes.append(Change(lane, ["removed": .null]))
             }
@@ -48,9 +48,9 @@ extension ProjectFile {
     }
 
     /// Makes the project as an edit left it, as a new edit, so what's been done
-    /// since is still in the history. With a song, only that goes back.
-    @discardableResult public func goBack(to edit: Edit, song: String? = nil) throws -> Edit? {
-        try perform("Go back to \"\(edit.label)\"", project.changes(back: project(after: edit), song: song))
+    /// since is still in the history. With a track, only that goes back.
+    @discardableResult public func goBack(to edit: Edit, track: String? = nil) throws -> Edit? {
+        try perform("Go back to \"\(edit.label)\"", project.changes(back: project(after: edit), track: track))
     }
 
     /// Whether there's anything of it left to undo.

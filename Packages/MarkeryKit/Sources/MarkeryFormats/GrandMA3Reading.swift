@@ -1,7 +1,7 @@
 import Foundation
 import MarkeryModel
 
-/// Songs from grandMA3: a timecode is a song, and each of its tracks that fires
+/// Tracks from grandMA3: a timecode is a track, and each of its tracks that fires
 /// a sequence is a lane.
 extension GrandMA3 {
     /// A timecode that's there to be read.
@@ -71,7 +71,7 @@ extension GrandMA3 {
     }
 
     /// Only looks: nothing in grandMA3 changes.
-    public func read(_ no: Int) async throws -> SongSheet {
+    public func read(_ no: Int) async throws -> TrackSheet {
         let timecode: ReadTimecode = try await get("timecodes/\(no)")
         var events: [String: ReadEvents] = [:]
         var sequences: [Int: ReadSequence] = [:]
@@ -85,15 +85,15 @@ extension GrandMA3 {
         return Self.sheet(timecode, events: events, sequences: sequences)
     }
 
-    /// The sequence with the timecode's own name is the song's cue list, so its
+    /// The sequence with the timecode's own name is the track's cue list, so its
     /// cues are the sections. Without one, what's in the marker tracks is. A
     /// sequence of one cue is something that's hit, which says how all of its
     /// markers fade and needs no names.
     static func sheet(
         _ timecode: ReadTimecode, events: [String: ReadEvents], sequences: [Int: ReadSequence]
-    ) -> SongSheet {
+    ) -> TrackSheet {
         let name = timecode.name ?? "Timecode \(timecode.no)"
-        var sheet = SongSheet(name: name)
+        var sheet = TrackSheet(name: name)
         sheet.rate =
             switch timecode.frameReadout {
             case "24 fps": .fps24
@@ -106,7 +106,7 @@ extension GrandMA3 {
         if let length = timecode.durationSeconds, length < 86_400 { sheet.length = Ticks(seconds: length) }
 
         let fade = { (seconds: Double?) in seconds.flatMap { $0 > 0 ? Ticks(seconds: $0) : nil } }
-        var marked: [SongSheet.Section] = []
+        var marked: [TrackSheet.Section] = []
         var others = 0
         // what `tracks` calls theirs, and if there's a lane called that too
         let names = [" Sung", ""].map { lyricsSequence(of: name) + $0 }
@@ -130,9 +130,9 @@ extension GrandMA3 {
             // those that only turn off what's before them, as `stack` makes
             let offs = Set(cues.dropFirst().filter { $0.release == true && $0.name == "Off" }.compactMap(\.number))
             let isHit = !isLyrics && cues.count(where: { ($0.number ?? 0) > 0 }) - offs.count == 1
-            var lane = SongSheet.Lane(name: target.name ?? track.name ?? "Sequence \(no)")
+            var lane = TrackSheet.Lane(name: target.name ?? track.name ?? "Sequence \(no)")
             lane.isStack = !offs.isEmpty
-            var markers: [SongSheet.Marker] = []
+            var markers: [TrackSheet.Marker] = []
             for event in sorted {
                 let time = Ticks(seconds: event.timeSeconds!)
                 // the end of what's on, rather than something of its own
@@ -145,7 +145,7 @@ extension GrandMA3 {
                     }
                     continue
                 }
-                var marker = SongSheet.Marker(name: "", time: time)
+                var marker = TrackSheet.Marker(name: "", time: time)
                 if let number = event.cue?.number, number > 0, !isHit {
                     marker.number = key(number)
                     // what one is called if nobody has said
@@ -169,7 +169,7 @@ extension GrandMA3 {
             if sheet.sections.isEmpty, !isHit, tidy(lane.name).caseInsensitiveCompare(tidy(name)) == .orderedSame {
                 sheet.sections = zip(markers, markers.dropFirst().map(\.time) + [max(sheet.length, markers.last!.time)])
                     .map { marker, end in
-                        var section = SongSheet.Section(
+                        var section = TrackSheet.Section(
                             number: marker.number, name: marker.name, time: marker.time, end: end)
                         section.fadeIn = marker.fades.fadeIn
                         return section

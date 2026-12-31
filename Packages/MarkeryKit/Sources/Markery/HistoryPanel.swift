@@ -16,12 +16,12 @@ extension Document {
     /// For something that's been working away, and has an edit to make.
     func returnToNow() { if looking != nil { look(at: nil) } }
 
-    /// Makes the project as it was after an edit, or only the song that's
+    /// Makes the project as it was after an edit, or only the track that's
     /// chosen.
-    func goBack(to edit: Edit, onlySong: Bool) {
-        let song = song?.id
+    func goBack(to edit: Edit, onlyTrack: Bool) {
+        let track = track?.id
         returnToNow()
-        changeHistory { try $0.goBack(to: edit, song: onlySong ? song : nil) }
+        changeHistory { try $0.goBack(to: edit, track: onlyTrack ? track : nil) }
     }
 
     /// Undoes one edit, or redoes one that's been undone, and leaves what's
@@ -55,9 +55,7 @@ struct PastEdit: Identifiable {
 
     var id: Edit.Reference { edit.reference }
     var label: String {
-        var label = edit.label.isEmpty ? "Change" : edit.label
-        // what undoing one from here was called before 0.4
-        if label.hasPrefix("Take back \"") { label = "Undo " + label.dropFirst(11).dropLast() }
+        let label = edit.label.isEmpty ? "Change" : edit.label
         return switch way {
         case .done: label
         case .undo: "Undo \(label)"
@@ -129,23 +127,23 @@ struct EditDetails {
 
     /// What's left out is told by the rest: a stem's file is added with it.
     private static let nouns: [Kind: String] = [
-        .project: "project", .list: "list", .item: "place in a list", .song: "track", .version: "version",
-        .track: "stem", .stemType: "stem type", .lane: "lane", .marker: "marker", .section: "section",
+        .project: "project", .list: "list", .item: "place in a list", .track: "track", .version: "version",
+        .stem: "stem", .stemType: "stem type", .lane: "lane", .marker: "marker", .section: "section",
         .tempo: "tempo", .note: "note", .lyric: "line", .pattern: "pattern",
     ]
     private static let fields: [String: String] = [
         "name": "name", "artist": "artist", "key": "key", "order": "moved", "below": "moved", "colour": "colour",
         "text": "words", "note": "note", "number": "number", "startTimecode": "start", "output": "output",
-        "sends": "cue", "song": "track", "lane": "lane", "stemType": "type", "version": "version", "time": "time",
+        "sends": "cue", "track": "track", "lane": "lane", "stemType": "type", "version": "version", "time": "time",
         "length": "length", "bpm": "tempo", "beats": "beats", "unit": "beat", "ramp": "ramp", "gain": "level",
         "trim": "trim",
         "muted": "mute", "solo": "solo", "done": "done", "frameRate": "frame rate",
-        "fadeIn": "fade in", "fadeOut": "fade out", "linear": "linear", "stack": "cue stack", "end": "end",
+        "fadeIn": "fade in", "fadeOut": "fade out", "linear": "linear", "holds": "what it holds", "end": "end",
     ]
 
     private static func name(of item: Item, in project: Project) -> String {
         let name = item[.name] ?? item[.text] ?? item[.number] ?? ""
-        if name.isEmpty, item.kind == .item { return item[.song].flatMap { project[$0]?[.name] } ?? "" }
+        if name.isEmpty, item.kind == .item { return item[.track].flatMap { project[$0]?[.name] } ?? "" }
         return name.count > 40 ? "\(name.prefix(40))…" : name
     }
 
@@ -176,7 +174,7 @@ struct EditDetails {
         case "frameRate": item[.frameRate].map { "\($0)" }
         case "lane": item[.lane].flatMap { project[$0]?[.name] }
         case "stemType": item[.stemType].flatMap { project[$0]?[.name] }
-        case "song": item[.song].flatMap { project[$0]?[.name] }
+        case "track": item[.track].flatMap { project[$0]?[.name] }
         case "version": item[.version].flatMap { project[$0]?[.name] }
         case "name": item[.name]
         case "artist": item[.artist]
@@ -219,7 +217,7 @@ struct EditSummaries {
 struct HistoryPanel: View {
     let document: Document
     @State private var search = ""
-    @State private var isOnlySong = false
+    @State private var isOnlyTrack = false
     @State private var shown = 200
 
     var body: some View {
@@ -229,7 +227,7 @@ struct HistoryPanel: View {
         VStack(spacing: 0) {
             HStack {
                 TextField("Search", text: $search).textFieldStyle(.roundedBorder)
-                Toggle("This Track", isOn: $isOnlySong).toggleStyle(.button).disabled(document.song == nil)
+                Toggle("This Track", isOn: $isOnlyTrack).toggleStyle(.button).disabled(document.track == nil)
             }
             .controlSize(.small).padding(8)
             Divider()
@@ -255,8 +253,8 @@ struct HistoryPanel: View {
     }
 
     private func isWanted(_ past: PastEdit) -> Bool {
-        if isOnlySong, let song = document.song?.id,
-            !past.edit.set.contains(where: { document.project.song(of: $0.id) == song })
+        if isOnlyTrack, let track = document.track?.id,
+            !past.edit.set.contains(where: { document.project.track(of: $0.id) == track })
         {
             return false
         }
@@ -294,9 +292,9 @@ private struct HistoryRow: View {
         )
         .accessibilityAddTraits(isHere ? .isSelected : [])
         .contextMenu {
-            Button("Go Back to This") { document.goBack(to: past.edit, onlySong: false) }.disabled(isNow)
-            Button("Go Back for This Track Only") { document.goBack(to: past.edit, onlySong: true) }
-                .disabled(isNow || document.song == nil)
+            Button("Go Back to This") { document.goBack(to: past.edit, onlyTrack: false) }.disabled(isNow)
+            Button("Go Back for This Track Only") { document.goBack(to: past.edit, onlyTrack: true) }
+                .disabled(isNow || document.track == nil)
             Button(past.isOff ? "Redo" : "Undo") { document.undo(past) }
         }
     }
@@ -322,8 +320,8 @@ private struct HistoryDetails: View {
             .frame(maxHeight: 130).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button(past.isOff ? "Redo" : "Undo") { document.undo(past) }.help("Leaves what's been done since")
-                Button("Go Back for This Track Only") { document.goBack(to: edit, onlySong: true) }
-                    .disabled(document.song == nil)
+                Button("Go Back for This Track Only") { document.goBack(to: edit, onlyTrack: true) }
+                    .disabled(document.track == nil)
             }
             .controlSize(.small)
         }
@@ -344,7 +342,7 @@ struct PastBar: View {
             )
             .lineLimit(1)
             Spacer()
-            Button("Go Back to This") { document.goBack(to: edit, onlySong: false) }
+            Button("Go Back to This") { document.goBack(to: edit, onlyTrack: false) }
                 .help("What's been done since stays in the history")
             Button("Return to Now") { document.look(at: nil) }.keyboardShortcut(.cancelAction)
         }

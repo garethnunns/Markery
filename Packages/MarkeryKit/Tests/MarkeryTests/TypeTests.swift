@@ -5,8 +5,8 @@ import Testing
 @testable import Markery
 
 @MainActor @Test func aProjectHasStemTypesOfItsOwn() async throws {
-    try await withDocument { document, songs in
-        document.offer([songs.appending(path: "One")])
+    try await withDocument { document, tracks in
+        document.offer([tracks.appending(path: "One")])
         try await wait { document.isScanning }
         document.performImport()
         try await wait { document.isImporting }
@@ -23,9 +23,9 @@ import Testing
         #expect(type[.name] == "Three" && document.isOwn(type.id) && !document.isOwn("kick"))
 
         // files called after it are given it, and lanes can follow it
-        document.offer([songs.appending(path: "Three.wav"), songs.appending(path: "Two.wav")], to: document.song)
+        document.offer([tracks.appending(path: "Three.wav"), tracks.appending(path: "Two.wav")], to: document.track)
         try await wait { document.isScanning }
-        #expect(document.plan?.songs[0].stems.map(\.stemType) == [type.id, nil])
+        #expect(document.plan?.tracks[0].stems.map(\.stemType) == [type.id, nil])
         document.plan = nil
         let lane = try #require(document.addLane(following: document.stemTypes.last))
         #expect(document.lanes.first { $0.id == lane }?.colour == "#3E8BFF")
@@ -51,9 +51,9 @@ import Testing
     }
 }
 
-@MainActor @Test func aNewSongShowsNoEmptyLanes() async throws {
-    try await withDocument { document, songs in
-        document.offer([songs.appending(path: "One")])
+@MainActor @Test func aNewTrackShowsNoEmptyLanes() async throws {
+    try await withDocument { document, tracks in
+        document.offer([tracks.appending(path: "One")])
         try await wait { document.isScanning }
         document.performImport()
         try await wait { document.isImporting }
@@ -63,9 +63,9 @@ import Testing
         #expect(document.hiddenLanes.isEmpty, "made here")
 
         // another track has none of them until they're used or asked for
-        document.offer([songs.appending(path: "Two.wav")])
+        document.offer([tracks.appending(path: "Two.wav")])
         try await wait { document.isScanning }
-        #expect(document.plan?.songs[0].stems.map(\.stemType) == ["main"])
+        #expect(document.plan?.tracks[0].stems.map(\.stemType) == ["main"])
         document.performImport()
         try await wait { document.isImporting }
         #expect(document.stems.map(\.name) == ["Two"] && document.hiddenLanes == Set(made + [own]))

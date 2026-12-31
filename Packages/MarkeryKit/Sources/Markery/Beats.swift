@@ -9,7 +9,7 @@ extension Document {
     /// Sets the tempo at the playhead, to be filled in. The first is bar 1, and
     /// any more go on a beat if there's one near.
     func addTempo(at seconds: Double) {
-        guard let song, !isImporting else { return }
+        guard let track, !isImporting else { return }
         var time = Ticks(seconds: max(0, seconds))
         if let beat = tempo.nearest(to: seconds, .beats(1)), abs(beat.seconds - seconds) < 0.1 {
             time = Ticks(seconds: max(0, beat.seconds))
@@ -19,7 +19,7 @@ extension Document {
             tempoAsked = there.id
             return
         }
-        let change = Change(new: .tempo).setting(.song, song.id)
+        let change = Change(new: .tempo).setting(.track, track.id)
         let isFirst = tempo.points.first.map { time < $0.time } ?? true
         let bpm = ((tempo.bpm(at: seconds) ?? 120) * 1000).rounded() / 1000
         let new = Tempo(id: change.id, time: time, bpm: bpm, signature: isFirst ? .init(4, 4) : nil)
@@ -32,12 +32,12 @@ extension Document {
     /// The tempo of a track that has one all the way through. Without a grid it
     /// makes one, with bar 1 at the playhead.
     func setOnlyTempo(_ bpm: Double) {
-        guard let song, tempo.points.count < 2 else { return }
+        guard let track, tempo.points.count < 2 else { return }
         if var point = tempo.points.first {
             point.bpm = bpm
             return change(point)
         }
-        let change = Change(new: .tempo).setting(.song, song.id)
+        let change = Change(new: .tempo).setting(.track, track.id)
         let start = Ticks(seconds: transport.position)
         edit("Add beat grid", [Tempo(id: change.id, time: start, bpm: bpm, signature: .init(4, 4)).setting(change)])
     }
@@ -115,28 +115,28 @@ extension Document {
 
     /// One tap along to the music, or to nothing. The tempo is set once they stop.
     func tap() {
-        guard song != nil, canEdit, !isImporting else { return }
+        guard track != nil, canEdit, !isImporting else { return }
         let isPlaying = transport.isPlaying
         taps.tap(at: isPlaying ? transport.position : ProcessInfo.processInfo.systemUptime)
         tapping?.cancel()
-        let shown = song?.id
+        let shown = track?.id
         tapping = Task { [weak self] in
             try? await Task.sleep(for: .seconds(Taps.patience))
             guard !Task.isCancelled, let self else { return }
-            if song?.id == shown { finishTapping(isPlaying: isPlaying) }
+            if track?.id == shown { finishTapping(isPlaying: isPlaying) }
             taps = Taps()
         }
     }
 
-    /// While the song was playing, the taps say where the beats are too.
+    /// While the track was playing, the taps say where the beats are too.
     func finishTapping(isPlaying: Bool) {
-        guard let song, let (bpm, first) = taps.tempo else { return }
+        guard let track, let (bpm, first) = taps.tempo else { return }
         let beat = 60 / bpm
         guard var point = tempo.point(at: isPlaying ? first : transport.position) else {
             // The first tap was the start of a bar. Bar 1 is as many before it
             // as there are.
             let start = isPlaying ? max(0, first - (first / (beat * 4)).rounded(.down) * beat * 4) : transport.position
-            let change = Change(new: .tempo).setting(.song, song.id)
+            let change = Change(new: .tempo).setting(.track, track.id)
             let new = Tempo(id: change.id, time: Ticks(seconds: start), bpm: bpm, signature: .init(4, 4))
             edit("Tap tempo", [new.setting(change)])
             return

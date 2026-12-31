@@ -20,11 +20,11 @@ final class AudioFile {
     private let channels: Int
     private var scratch: [Float] = []
     private let side: MediaPart.Side?
-    /// Where in the file the song starts, and what's played of it, in samples
+    /// Where in the file the track starts, and what's played of it, in samples
     /// at the engine's rate.
     private let offset: Int64
     private let played: Range<Int64>
-    /// Of the song, up to where this ends.
+    /// Of the track, up to where this ends.
     let length: Int64
     private var next: Int64 = 0
 
@@ -97,7 +97,7 @@ final class AudioFile {
         return (frames, format.mSampleRate, Int(format.mChannelsPerFrame))
     }
 
-    /// Fills `frames` of each side from `position` in the song, with silence
+    /// Fills `frames` of each side from `position` in the track, with silence
     /// before it starts and past its end.
     func read(at position: Int64, frames: Int, left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>)
         throws

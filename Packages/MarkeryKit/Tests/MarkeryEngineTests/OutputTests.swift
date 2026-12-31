@@ -4,7 +4,7 @@ import Testing
 
 @testable import MarkeryEngine
 
-/// Plays `value` on all the tracks, and gives what came out of each output.
+/// Plays `value` on all the stems, and gives what came out of each output.
 @MainActor private func play(
     _ bench: Bench, blocks: Int = 40, from: Int64 = 0, value: (Int, Int64) -> Float
 ) -> [[Float]] {
@@ -131,13 +131,13 @@ func theEQIsWhatItsCurveSays(band: Int, frequency: Double, gain: Double, q: Doub
 }
 
 @MainActor @Test func aPairPlaysAnotherAsWellAsItsOwn() {
-    let bench = Bench(tracks: 2, outputs: 5)
-    mk_set_track_output(bench.engine, 0, 0)
-    mk_set_track_output(bench.engine, 1, 2)
+    let bench = Bench(stems: 2, outputs: 5)
+    mk_set_stem_output(bench.engine, 0, 0)
+    mk_set_stem_output(bench.engine, 1, 2)
     // in a ring, which takes only what's mixed to each
     mk_set_output_source(bench.engine, 0, 1)
     mk_set_output_source(bench.engine, 1, 0)
     mk_set_output_source(bench.engine, 2, 0)
-    let out = play(bench) { track, _ in track == 0 ? 0.25 : 0.5 }
+    let out = play(bench) { stem, _ in stem == 0 ? 0.25 : 0.5 }
     #expect(out.map { $0.last ?? 0 } == [0.75, -0.75, 0.75, -0.75, 0], "the fifth is both sides in mono")
 }

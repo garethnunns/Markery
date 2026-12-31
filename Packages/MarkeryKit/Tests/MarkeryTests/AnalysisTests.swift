@@ -27,10 +27,10 @@ private func thumps(_ url: URL, seconds: Double = 24) throws {
 
 @MainActor @Test func theTempoAndTransientsAreFound() async throws {
     _ = NSApplication.shared
-    try await withDocument { document, songs in
+    try await withDocument { document, tracks in
         #expect(!document.canFind)
-        try thumps(songs.appending(path: "One/Kick.wav"))
-        document.offer([songs.appending(path: "One")])
+        try thumps(tracks.appending(path: "One/Kick.wav"))
+        document.offer([tracks.appending(path: "One")])
         try await wait { document.isScanning }
         document.performImport()
         try await wait { document.isImporting }

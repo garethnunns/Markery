@@ -1,67 +1,67 @@
 import MarkeryModel
 import SwiftUI
 
-/// The lists songs are in, and the changes to them.
+/// The lists tracks are in, and the changes to them.
 extension Document {
-    /// The one the chosen song is in, or the first, for what's added next.
+    /// The one the chosen track is in, or the first, for what's added next.
     var currentList: Item? {
         let list = selection.flatMap { project[$0] }?[.list].flatMap { project[$0] }
         return list.flatMap { $0.isRemoved ? nil : $0 } ?? lists.first
     }
 
-    /// The lists a song is in.
-    func lists(with song: Item) -> [Item] {
-        let ids = Set(project.all(.item, of: .song, song.id).compactMap { $0[.list] })
+    /// The lists a track is in.
+    func lists(with track: Item) -> [Item] {
+        let ids = Set(project.all(.item, of: .track, track.id).compactMap { $0[.list] })
         return lists.filter { ids.contains($0.id) }
     }
 
     /// Adds a track with nothing in it, to mark up before there's any audio, and
     /// answers its row.
     @discardableResult func addTrack(to list: Item? = nil) -> String? {
-        let taken = Set(project.all(.song).compactMap { $0[.name]?.lowercased() })
+        let taken = Set(project.all(.track).compactMap { $0[.name]?.lowercased() })
         let free = (1...).lazy.map { "Track \($0)" }.first { !taken.contains($0.lowercased()) }!
-        let song = Change(new: .song)
-        let version = Change(new: .version).setting(.song, song.id).setting(.name, "1")
+        let track = Change(new: .track)
+        let version = Change(new: .version).setting(.track, track.id).setting(.name, "1")
             .setting(.order, Order.between(nil, nil))
-        var changes = [song.setting(.name, free).setting(.version, version.id), version]
-        var row = song.id
+        var changes = [track.setting(.name, free).setting(.version, version.id), version]
+        var row = track.id
         if let list = list ?? currentList {
             let last = project.all(.item, of: .list, list.id).compactMap { $0[.order] }.max()
-            let place = Change(new: .item).setting(.list, list.id).setting(.song, song.id)
+            let place = Change(new: .item).setting(.list, list.id).setting(.track, track.id)
                 .setting(.order, Order.between(last, nil))
             changes.append(place)
             row = place.id
         }
         edit("Add track", changes)
-        guard project[song.id] != nil else { return nil }
+        guard project[track.id] != nil else { return nil }
         selection = row
         return row
     }
 
-    /// Adds a list, with these songs in it, and answers its id.
-    @discardableResult func addList(_ name: String? = nil, with songs: [Item] = []) -> String? {
+    /// Adds a list, with these tracks in it, and answers its id.
+    @discardableResult func addList(_ name: String? = nil, with tracks: [Item] = []) -> String? {
         let taken = Set(lists.compactMap { $0[.name]?.lowercased() })
         let free = (1...).lazy.map { "List \($0)" }.first { !taken.contains($0.lowercased()) }!
         let list = Change(new: .list).setting(.name, name ?? free)
             .setting(.order, Order.between(lists.last?[.order], nil))
-        edit("Add list", [list] + places(for: songs, in: list.id, after: nil))
+        edit("Add list", [list] + places(for: tracks, in: list.id, after: nil))
         return project[list.id] == nil ? nil : list.id
     }
 
-    private func places(for songs: [Item], in list: String, after last: String?) -> [Change] {
+    private func places(for tracks: [Item], in list: String, after last: String?) -> [Change] {
         var last = last
-        return songs.map { song in
+        return tracks.map { track in
             last = Order.between(last, nil)
-            return Change(new: .item).setting(.list, list).setting(.song, song.id).setting(.order, last)
+            return Change(new: .item).setting(.list, list).setting(.track, track.id).setting(.order, last)
         }
     }
 
-    /// Its songs stay in the project, in their other lists or in none.
+    /// Its tracks stay in the project, in their other lists or in none.
     func removeList(_ list: Item) {
         let places = project.all(.item, of: .list, list.id)
-        let song = song
+        let track = track
         edit("Remove \(list[.name] ?? "list")", [.remove(list.id)] + places.map { .remove($0.id) })
-        if let song, self.song == nil { choose(song: song) }
+        if let track, self.track == nil { choose(track: track) }
     }
 
     /// Up or down among the lists.
@@ -77,27 +77,28 @@ extension Document {
     }
 
     /// At the end of a list, if it isn't in it already.
-    func add(_ song: Item, to list: Item) {
-        guard !lists(with: song).contains(where: { $0.id == list.id }) else { return }
+    func add(_ track: Item, to list: Item) {
+        guard !lists(with: track).contains(where: { $0.id == list.id }) else { return }
         let last = project.all(.item, of: .list, list.id).compactMap { $0[.order] }.max()
         edit(
-            "Add \(song[.name] ?? "track") to \(list[.name] ?? "list")", places(for: [song], in: list.id, after: last))
+            "Add \(track[.name] ?? "track") to \(list[.name] ?? "list")", places(for: [track], in: list.id, after: last)
+        )
         // it was chosen under Not in a List, which it's left
-        if selection == song.id { choose(row: song) }
+        if selection == track.id { choose(row: track) }
     }
 
-    /// Takes a song out of one list. It stays in the project.
+    /// Takes a track out of one list. It stays in the project.
     func removeFromList(_ row: Row) {
         guard let place = project[row.id], place.kind == .item, let list = place[.list].flatMap({ project[$0] }) else {
             return
         }
         let isChosen = selection == row.id
-        edit("Remove \(row.song[.name] ?? "track") from \(list[.name] ?? "list")", [.remove(row.id)])
-        if isChosen { choose(row: row.song) }
+        edit("Remove \(row.track[.name] ?? "track") from \(list[.name] ?? "list")", [.remove(row.id)])
+        if isChosen { choose(row: row.track) }
     }
 
-    /// The next song in the list that's on screen, or the one before.
-    func goToSong(_ direction: Int) {
+    /// The next track in the list that's on screen, or the one before.
+    func goToTrack(_ direction: Int) {
         let rows = rowsAround
         guard let now = rows.firstIndex(where: { $0.id == selection }), rows.indices.contains(now + direction) else {
             return
@@ -105,15 +106,15 @@ extension Document {
         selection = rows[now + direction].id
     }
 
-    /// The list the song on screen was chosen in, or the songs in none.
+    /// The list the track on screen was chosen in, or the tracks in none.
     var rowsAround: [Row] {
         lists.lazy.map { self.rows(in: $0) }.first { rows in rows.contains { $0.id == self.selection } } ?? loose
     }
 
-    /// Another place the same song is, so it stays on screen.
-    private func choose(row song: Item) {
+    /// Another place the same track is, so it stays on screen.
+    private func choose(row track: Item) {
         let rows: [Row] = lists.flatMap { self.rows(in: $0) } + loose
-        selection = rows.first { $0.song.id == song.id }?.id
+        selection = rows.first { $0.track.id == track.id }?.id
     }
 
     /// The track's own, so with no stem chosen.
@@ -126,12 +127,12 @@ extension Document {
     /// What Delete does to a row: takes it out of the list if it's in others
     /// too, and out of the project if not.
     func delete(_ row: Row) {
-        let isElsewhere = project.all(.item, of: .song, row.song.id).count > 1
-        if isElsewhere, project[row.id]?.kind == .item { removeFromList(row) } else { remove(row.song) }
+        let isElsewhere = project.all(.item, of: .track, row.track.id).count > 1
+        if isElsewhere, project[row.id]?.kind == .item { removeFromList(row) } else { remove(row.track) }
     }
 }
 
-struct SongList: View {
+struct TrackList: View {
     @Bindable var document: Document
     /// A row's id, or a list's.
     @State private var renaming: String?
@@ -164,7 +165,7 @@ struct SongList: View {
             document.offer(urls)
             return true
         }
-        // Double-clicking a song renames it. A row's own menu comes before this.
+        // Double-clicking a track renames it. A row's own menu comes before this.
         .contextMenu(forSelectionType: String.self) { _ in
             Button("New Track") { addTrack() }.disabled(!document.canEdit)
             Button("New List", action: addList).disabled(!document.canEdit)
@@ -205,11 +206,11 @@ struct SongList: View {
 
     private func row(_ row: Document.Row, in list: Item?) -> some View {
         HStack(spacing: 5) {
-            if row.song[.show] == true {
+            if row.track[.show] == true {
                 Image(systemName: "film.stack").foregroundStyle(.secondary).accessibilityLabel("Show")
             }
-            Name(text: row.song[.name] ?? "Untitled", isEditing: editing(row.id), takesClicks: false) {
-                document.rename(row.song, to: $0)
+            Name(text: row.track[.name] ?? "Untitled", isEditing: editing(row.id), takesClicks: false) {
+                document.rename(row.track, to: $0)
             }
         }
         .tag(row.id)
@@ -218,22 +219,22 @@ struct SongList: View {
                 Button("Rename") { renaming = row.id }
                 Button("Details") { document.showDetails(of: row) }
                 Menu("Add to List") {
-                    let has = Set(document.lists(with: row.song).map(\.id))
+                    let has = Set(document.lists(with: row.track).map(\.id))
                     ForEach(document.lists) { list in
-                        Button(list[.name] ?? "Untitled") { document.add(row.song, to: list) }
+                        Button(list[.name] ?? "Untitled") { document.add(row.track, to: list) }
                             .disabled(has.contains(list.id))
                     }
                     Divider()
-                    Button("New List") { renaming = document.addList(with: [row.song]) }
+                    Button("New List") { renaming = document.addList(with: [row.track]) }
                 }
                 Toggle(
                     "Show Record",
-                    isOn: Binding(get: { row.song[.show] == true }, set: { document.setShow($0, row.song) }))
+                    isOn: Binding(get: { row.track[.show] == true }, set: { document.setShow($0, row.track) }))
                 Divider()
                 if let list {
                     Button("Remove from \(list[.name] ?? "List")") { document.removeFromList(row) }
                 }
-                Button("Remove from Project", role: .destructive) { document.remove(row.song) }
+                Button("Remove from Project", role: .destructive) { document.remove(row.track) }
             }
             .disabled(!document.canEdit)
         }

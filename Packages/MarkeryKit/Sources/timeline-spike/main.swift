@@ -1,4 +1,4 @@
-// Scrolls and zooms a made-up song's timeline, and says how many frames came
+// Scrolls and zooms a made-up track's timeline, and says how many frames came
 // late: 16 waveforms and 2,000 markers over five minutes.
 //
 //   timeline-spike [--seconds 20] [--slow]
@@ -10,7 +10,7 @@ let arguments = CommandLine.arguments
 let seconds = arguments.firstIndex(of: "--seconds").flatMap { Double(arguments[$0 + 1]) } ?? 20
 
 let sampleRate = 48_000.0
-let songSamples = 300 * sampleRate
+let trackSamples = 300 * sampleRate
 let stemCount = 16
 let tileWidth = 512.0
 
@@ -20,7 +20,7 @@ struct Peaks: Sendable {
     let levels: [[Float]]
 
     init(stem: Int) {
-        var level = (0..<Int(songSamples / 64)).map { i -> Float in
+        var level = (0..<Int(trackSamples / 64)).map { i -> Float in
             let time = Double(i) * 64 / sampleRate
             let beat = (time * 2 + Double(stem) / 16).truncatingRemainder(dividingBy: 1)
             return Float(exp(-beat * Double(2 + stem % 5)) * Double.random(in: 0.5...1))
@@ -49,7 +49,7 @@ struct TileKey: Hashable, Sendable {
 
 let peaks = (0..<stemCount).map { Peaks(stem: $0) }
 let markers = (0..<2_000).map {
-    Marker(sample: Double($0) * songSamples / 2_000, name: "Cue \($0 + 1)", hue: Double($0 % 8) / 8)
+    Marker(sample: Double($0) * trackSamples / 2_000, name: "Cue \($0 + 1)", hue: Double($0 % 8) / 8)
 }
 
 /// Draws a tile straight into memory the screen can use, as a CGImage would
@@ -74,8 +74,8 @@ func drawTile(_ key: TileKey, height: Double, scale: Double) -> IOSurface? {
     let samplesPerPoint = Double(1 << key.zoom)
     let start = Double(key.index) * tileWidth * samplesPerPoint
     if key.row == 0 {
-        let first = max(0, Int(start / songSamples * 2_000) - 40)
-        let last = min(markers.count, Int((start + tileWidth * samplesPerPoint) / songSamples * 2_000) + 1)
+        let first = max(0, Int(start / trackSamples * 2_000) - 40)
+        let last = min(markers.count, Int((start + tileWidth * samplesPerPoint) / trackSamples * 2_000) + 1)
         guard first < last else { return surface }
         for marker in markers[first..<last] {
             let x = (marker.sample - start) / samplesPerPoint
@@ -89,9 +89,9 @@ func drawTile(_ key: TileKey, height: Double, scale: Double) -> IOSurface? {
             CTLineDraw(CTLineCreateWithAttributedString(text), context)
         }
     } else {
-        let song = peaks[key.row - 1]
-        let level = min(max(key.zoom - 1 - Peaks.base, 0), song.levels.count - 1)
-        let data = song.levels[level]
+        let track = peaks[key.row - 1]
+        let level = min(max(key.zoom - 1 - Peaks.base, 0), track.levels.count - 1)
+        let data = track.levels[level]
         let perBucket = Double(64 << level)
         context.setFillColor(CGColor(srgbRed: 0.35, green: 0.65, blue: 0.95, alpha: 1))
         let columns = Int(tileWidth * scale)
@@ -165,7 +165,7 @@ final class TimelineView: NSView {
         if layers.isEmpty { for _ in 0..<(stemCount + 1) * 9 { addLayer() } }
         let zoom = elapsed < half ? 9.0 : 9.0 + 2.5 * sin((elapsed - half) * 1.5)
         let samplesPerPoint = pow(2, zoom)
-        let centre = songSamples / 2 + elapsed * 400 * 512
+        let centre = trackSamples / 2 + elapsed * 400 * 512
         layOut(from: centre - bounds.width / 2 * samplesPerPoint, samplesPerPoint: samplesPerPoint, count: elapsed > 1)
         if elapsed > 1 {
             let took = CACurrentMediaTime() - entered

@@ -2,13 +2,13 @@ import AVFoundation
 import MarkeryModel
 import SwiftUI
 
-/// Keeps a video in step with the song. Its own sound is off: that's a stem,
+/// Keeps a video in step with the track. Its own sound is off: that's a stem,
 /// played with the others.
 @MainActor final class VideoFollower {
     let player = AVPlayer()
     private let transport: Transport
     private(set) var url: URL?
-    /// Where in the video the song starts, in seconds.
+    /// Where in the video the track starts, in seconds.
     private var offset = 0.0
     private var ends = Double.infinity
     /// It's on its way somewhere, and is asked again once it's there.
@@ -77,7 +77,7 @@ import SwiftUI
         }
     }
 
-    /// Exactly in time, from where the song is now.
+    /// Exactly in time, from where the track is now.
     private func start() {
         let now = CMClockGetTime(CMClockGetHostTimeClock())
         player.setRate(1, time: Self.time(max(0, transport.position + offset)), atHostTime: now)
@@ -173,7 +173,7 @@ private struct Picture: NSViewRepresentable {
     static func dismantleNSView(_ view: VideoView, coordinator: ()) { view.follower.close() }
 }
 
-/// Which of a song's videos are shown. It's kept on this Mac, as those that
+/// Which of a track's videos are shown. It's kept on this Mac, as those that
 /// aren't, so a new one is there to see.
 struct ShownVideos: Equatable {
     private static let key = "hiddenVideos"
@@ -219,7 +219,7 @@ struct ShownVideos: Equatable {
     }
 }
 
-/// The song's videos, side by side and in step with the playhead.
+/// The track's videos, side by side and in step with the playhead.
 struct VideoPanel: View {
     let document: Document
     @State private var shown = ShownVideos()

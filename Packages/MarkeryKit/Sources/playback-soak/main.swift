@@ -56,7 +56,7 @@ for stem in 0..<stemCount {
 
 let player = try Player(stems: stems, sampleRate: device.sampleRate, outputs: outputs)
 let pairs = max(1, outputs / 2)
-for stem in 0..<stemCount { player.setOutput(stem % pairs * 2, track: stem) }
+for stem in 0..<stemCount { player.setOutput(stem % pairs * 2, stem: stem) }
 player.setLTC(output: outputs - 1, start: Timecode("01:00:00:00", rate: .fps25)!)
 player.setLoop(0..<player.length)
 // the metronome too, at 120 bpm and with a bar before

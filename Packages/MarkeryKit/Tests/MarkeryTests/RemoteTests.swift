@@ -10,9 +10,9 @@ private func request(_ text: String) throws -> WebRequest? {
 }
 
 @Test func requestsAreRead() throws {
-    let whole = "PATCH /api/v1/song?song=A%20B HTTP/1.1\nHost: localhost:8642\nContent-Length: 4\nX: a:b\n\n{}  "
+    let whole = "PATCH /api/v1/track?track=A%20B HTTP/1.1\nHost: localhost:8642\nContent-Length: 4\nX: a:b\n\n{}  "
     let read = try #require(try request(whole))
-    #expect(read.method == "PATCH" && read.path == "/api/v1/song" && read.query == ["song": "A B"])
+    #expect(read.method == "PATCH" && read.path == "/api/v1/track" && read.query == ["track": "A B"])
     #expect(read.body == Data("{}  ".utf8) && read.headers["x"] == "a:b")
     // it can arrive in bits
     for count in 0..<whole.count { #expect(try request(String(whole.prefix(count))) == nil) }
@@ -74,12 +74,12 @@ extension Value {
     fileprivate var text: String { if case .string(let text) = self { text } else { "" } }
 }
 
-@MainActor @Test func aSongIsMarkedUpFromOutside() async throws {
-    try await withDocument { document, songs in
+@MainActor @Test func aTrackIsMarkedUpFromOutside() async throws {
+    try await withDocument { document, tracks in
         let remote = Remote(document)
         #expect(await remote.status("get_track") == 409, "there's no song yet")
         let imported = try await remote(
-            "import_files", ["paths": [.string(songs.appending(path: "One").path)]])
+            "import_files", ["paths": [.string(tracks.appending(path: "One").path)]])
         #expect(imported["tracks"].list.first?["stems"].list.count == 2)
         _ = try await remote("change_track", ["startTimecode": "01:00:00:00", "key": "F#m"])
 
@@ -116,9 +116,9 @@ extension Value {
         #expect(document.tempo.points.count == 1)
         _ = try await remote("add_notes", ["notes": [["text": "Check the ending"]]])
         #expect(document.notes.first?.time == nil)
-        let song = try await remote("get_track")
-        #expect(song["key"] == "F#m" && song["sections"].list.count == 3 && song["markerCount"] == .int(3))
-        let kick = try #require(song["stems"].list.first { $0["name"] == "Kick" })
+        let track = try await remote("get_track")
+        #expect(track["key"] == "F#m" && track["sections"].list.count == 3 && track["markerCount"] == .int(3))
+        let kick = try #require(track["stems"].list.first { $0["name"] == "Kick" })
         _ = try await remote("change_stem", ["id": kick["id"], "solo": true, "gain": 0.5])
         #expect(document.stems.first { $0.name == "Kick" }?.isSolo == true)
         let doubled = try await remote("duplicate_stem", ["id": kick["id"]])

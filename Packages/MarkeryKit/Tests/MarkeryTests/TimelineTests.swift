@@ -82,11 +82,11 @@ import Testing
     #expect(text(Ticks(seconds: 62.5)) == "1:02.500")
 }
 
-/// A document with a song in it, half a second long.
-@MainActor func withSong(_ body: @MainActor (Document) async throws -> Void) async throws {
+/// A document with a track in it, half a second long.
+@MainActor func withTrack(_ body: @MainActor (Document) async throws -> Void) async throws {
     _ = NSApplication.shared
-    try await withDocument { document, songs in
-        document.offer([songs.appending(path: "One")])
+    try await withDocument { document, tracks in
+        document.offer([tracks.appending(path: "One")])
         try await wait { document.isScanning }
         document.performImport()
         try await wait { document.isImporting }
@@ -95,7 +95,7 @@ import Testing
 }
 
 @MainActor @Test func lanesAndMarkers() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         // the first makes a lane for itself, all in one step
         document.addMarker(at: 0.1)
         #expect(document.lanes.map(\.name) == ["Cues"] && document.markers.count == 1)
@@ -137,7 +137,7 @@ import Testing
 }
 
 @MainActor @Test func lanesGoWithTheirStems() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         let types = ["kick", "snare", "kick"].map { id in StemType.all.first { $0.id == id }! }
         document.addLane()
         for type in types { document.addLane(following: type) }
@@ -183,8 +183,8 @@ import Testing
 
 @MainActor @Test func lanesOnlyShowWhereTheyAreUsed() async throws {
     _ = NSApplication.shared
-    try await withDocument { document, songs in
-        document.offer([songs])
+    try await withDocument { document, tracks in
+        document.offer([tracks])
         try await wait { document.isScanning }
         document.performImport()
         try await wait { document.isImporting }
@@ -222,7 +222,7 @@ import Testing
 }
 
 @MainActor @Test func markersCanBeDraggedToAStem() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         document.addLane()
         document.addLane(following: StemType.all.first { $0.id == "kick" })
         document.view.resize(500)
@@ -262,7 +262,7 @@ import Testing
 }
 
 @MainActor @Test func sectionsAreTheCueList() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         for time in [0, 0.1, 0.2] { document.addSection(at: time) }
         #expect(document.sections.map(\.number) == ["1", "2", "3"])
         // one between doesn't renumber what may be in a console already
@@ -285,7 +285,7 @@ import Testing
 }
 
 @MainActor @Test func waveformsStayInTheProject() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         for stem in document.stems { await document.readPeaks(of: stem) }
         #expect(document.peaks.count == 2)
         let saved = try FileManager.default.contentsOfDirectory(atPath: document.url.appending(path: "waveforms").path)
@@ -295,7 +295,7 @@ import Testing
 }
 
 @MainActor @Test func theMouseWorksOnMarkers() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         document.addLane()
         document.addLane()
         document.view.resize(500)
@@ -360,13 +360,13 @@ import Testing
 }
 
 @MainActor @Test func twoThousandMarkersDrawQuickly() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         var changes: [Change] = []
         for lane in 0..<8 {
             document.addLane()
             for place in 0..<250 {
                 changes.append(
-                    Change(new: .marker).setting(.song, document.song!.id).setting(.lane, document.lanes[lane].id)
+                    Change(new: .marker).setting(.track, document.track!.id).setting(.lane, document.lanes[lane].id)
                         .setting(.name, "Cue \(place)").setting(.time, Ticks(seconds: Double(place) * 0.002)))
             }
         }
@@ -437,7 +437,7 @@ import Testing
 }
 
 @MainActor @Test func sectionsFollowOn() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         document.addSection(at: 0)
         document.addSection(at: 0.2)
         document.addSection(at: 0.4)
@@ -464,8 +464,8 @@ import Testing
 }
 
 @MainActor @Test func loopsGoRoundWhatIsChosen() async throws {
-    try await withSong { document in
-        // nothing chosen and no sections: the whole song
+    try await withTrack { document in
+        // nothing chosen and no sections: the whole track
         document.toggleLoop()
         #expect(document.transport.loop == 0..<0.5)
         document.toggleLoop()
@@ -492,13 +492,13 @@ import Testing
         document.chooseAllMarkers()
         document.toggleLoop()
         #expect(document.transport.loop == 0.15..<0.45)
-        document.remove(document.song!)
+        document.remove(document.track!)
         #expect(document.transport.loop == nil)
     }
 }
 
 @MainActor @Test func notesAreKeptInOrder() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         document.addNote("Louder", at: 0.3)
         document.addNote(" New key ", at: nil)
         document.addNote("Watch the count", at: 0.1)
@@ -516,7 +516,7 @@ import Testing
 }
 
 @MainActor @Test func theMarkerList() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         document.addMarker(at: 0.3)
         document.addMarker(at: 0.1)
         document.addSection(at: 0)
@@ -583,12 +583,12 @@ import Testing
 
 /// Half a second of silence, on whatever this computer plays through.
 @MainActor @Test(.enabled(if: AudioDevice.system() != nil)) func aLoopGoesRoundUntilItIsTurnedOff() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         let transport = document.transport
         let end = ContinuousClock.now + .seconds(15)
         try await wait { transport.length == 0 && .now < end }
         transport.play()
-        // all of the song has been read by now, so this has to be read again
+        // all of the track has been read by now, so this has to be read again
         document.loop(0.1..<0.3)
         // an output can take a while to start, and its clock wavers a little
         let started = ContinuousClock.now + .seconds(15)
@@ -622,10 +622,10 @@ import Testing
 }
 
 /// Half a second of silence, as above.
-@MainActor @Test(.enabled(if: AudioDevice.system() != nil)) func spacePlaysTheSongJustChosen() async throws {
+@MainActor @Test(.enabled(if: AudioDevice.system() != nil)) func spacePlaysTheTrackJustChosen() async throws {
     _ = NSApplication.shared
-    try await withDocument { document, songs in
-        document.offer([songs])
+    try await withDocument { document, tracks in
+        document.offer([tracks])
         try await wait { document.isScanning }
         document.performImport()
         try await wait { document.isImporting }
@@ -651,7 +651,7 @@ import Testing
         try space(isARepeat: true)
         #expect(transport.isPlaying, "holding it down is one press")
 
-        // the next song starts from its beginning, not from where this one was
+        // the next track starts from its beginning, not from where this one was
         document.selection = document.rows(in: try #require(document.lists.first))[1].id
         #expect(!transport.isPlaying && transport.position == 0)
         try await play(past: 0)
@@ -672,8 +672,8 @@ import Testing
     }
 }
 
-@MainActor @Test func aSongHasATimecode() async throws {
-    try await withSong { document in
+@MainActor @Test func aTrackHasATimecode() async throws {
+    try await withTrack { document in
         #expect(document.readout(at: 9.25) == "00:09:06" && document.readout(at: 187, hasFrames: false) == "03:07")
         #expect(document.startTimecode.description == "00:00:00:00" && document.frameRate == .fps25)
         #expect(!document.setStartTimecode("01:00:00:25") && !document.setStartTimecode("soon"))
@@ -709,8 +709,8 @@ import Testing
 
 /// The last to play has the timecode, and a player that's closed never does.
 @MainActor @Test(.enabled(if: AudioDevice.system() != nil)) func timecodeFollowsWhatIsPlaying() async throws {
-    try await withSong { document in
-        try await withSong { other in
+    try await withTrack { document in
+        try await withTrack { other in
             let end = ContinuousClock.now + .seconds(15)
             try await wait { document.transport.length * other.transport.length == 0 && .now < end }
             document.loop(0..<0.5)
@@ -729,7 +729,7 @@ import Testing
 }
 
 @MainActor @Test func theBeatGrid() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         document.addMarker(at: 0.25)
         document.addMarker(at: 0.33)
         document.addTempo(at: 0)
@@ -782,7 +782,7 @@ import Testing
 }
 
 @MainActor @Test func tappingSetsTheGrid() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         @MainActor func tap(_ start: Double, _ bpm: Double) {
             document.taps = Taps()
             for i in 0..<8 { document.taps.tap(at: start + Double(i) * 60 / bpm) }
@@ -801,7 +801,7 @@ import Testing
 }
 
 @MainActor @Test func theMouseWorksOnTempos() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         document.addTempo(at: 0)
         document.view.resize(500)
         let strip = TempoView(document)

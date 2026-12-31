@@ -227,28 +227,28 @@ struct ShowRecord {
     func add(to file: ProjectFile, from folder: URL, list: String?) async throws {
         var plan = ImportPlan(files: await MediaScan([folder]).files)
         plan.join()
-        plan.songs[0].name = Self.name
-        plan.songs[0].isShow = true
-        for stem in plan.songs[0].stems.indices {
-            plan.songs[0].stems[stem].copies = true
-            if plan.songs[0].stems[stem].file.isVideo { plan.songs[0].stems[stem].time = Ticks(seconds: Self.camera) }
+        plan.tracks[0].name = Self.name
+        plan.tracks[0].isShow = true
+        for stem in plan.tracks[0].stems.indices {
+            plan.tracks[0].stems[stem].copies = true
+            if plan.tracks[0].stems[stem].file.isVideo { plan.tracks[0].stems[stem].time = Ticks(seconds: Self.camera) }
         }
         _ = try file.perform(plan, into: list) { _ in }
-        guard let show = file.project.all(.song).first(where: { $0[.name] == Self.name }) else { return }
+        guard let show = file.project.all(.track).first(where: { $0[.name] == Self.name }) else { return }
         // the camera's own sound is only heard when it's asked for
         let films = file.project.all(.clip, of: .version, show[.version] ?? "").filter {
             $0[.media].flatMap { file.project[$0] }?.isVideo == true
         }
         _ = try file.perform(
-            "Mute the camera", films.compactMap { $0[.track] }.map { Change($0).setting(.muted, true) })
+            "Mute the camera", films.compactMap { $0[.stem] }.map { Change($0).setting(.muted, true) })
         let runs = try await TimecodeRun.read(folder.appending(path: "60-LTC.wav"))
         let known = parts.compactMap { part in
-            file.project.all(.song).first { $0[.name] == part.name }.map {
-                ShowSong.Known(
+            file.project.all(.track).first { $0[.name] == part.name }.map {
+                ShowTrack.Known(
                     id: $0.id, name: part.name, start: Timecode(part.start, rate: .fps25), length: part.length)
             }
         }
-        let found = ShowSong.find(in: runs, of: known, length: length)
+        let found = ShowTrack.find(in: runs, of: known, length: length)
         _ = try file.perform(
             "Split \(Self.name) into tracks",
             file.project.split(

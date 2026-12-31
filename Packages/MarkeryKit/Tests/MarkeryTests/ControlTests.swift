@@ -9,8 +9,8 @@ import Testing
     let name = "markery-test-\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: name))
     defer { defaults.removePersistentDomain(forName: name) }
-    try await withDocument { document, songs in
-        document.offer([songs])
+    try await withDocument { document, tracks in
+        document.offer([tracks])
         try await wait { document.isScanning }
         document.performImport()
         try await wait { document.isImporting || document.transport.isLoading }
@@ -21,34 +21,34 @@ import Testing
         }
 
         // learnt, and moved to something else
-        controls.learning = .nextSong
+        controls.learning = .nextTrack
         controls.hear(.midi("note 1 60"))
-        #expect(controls.learning == nil && document.song?[.name] == "One", "learning it doesn't do it")
+        #expect(controls.learning == nil && document.track?[.name] == "One", "learning it doesn't do it")
         controls.hear(.midi("note 1 60"))
-        #expect(document.song?[.name] == "Three")
-        controls.set("note 1 60", for: .previousSong)
-        #expect(controls.buttons == [.previousSong: "note 1 60"] && Controls(defaults).buttons == controls.buttons)
+        #expect(document.track?[.name] == "Three")
+        controls.set("note 1 60", for: .previousTrack)
+        #expect(controls.buttons == [.previousTrack: "note 1 60"] && Controls(defaults).buttons == controls.buttons)
         controls.hear(.midi("note 1 60"))
         controls.hear(.midi("note 1 60"))
-        #expect(document.song?[.name] == "One", "and stays at the first")
+        #expect(document.track?[.name] == "One", "and stays at the first")
 
         // a channel from a console, in the order they're patched
         #expect(
-            ControlAction.allCases[5] == .nextSong && ControlAction.allCases.count == 25
+            ControlAction.allCases[5] == .nextTrack && ControlAction.allCases.count == 25
                 && ControlAction.allCases[13] == .lane(1))
         controls.hear(.dmx(5))
-        #expect(document.song?[.name] == "Three")
+        #expect(document.track?[.name] == "Three")
         controls.hear(.dmx(99))
 
         send("/markery/track", .int(3))
-        #expect(document.song?[.name] == "Two")
+        #expect(document.track?[.name] == "Two")
         for wrong in [OSC.Argument.int(0), .int(4), .float(.nan), .float(1e30), .text("Nothing"), .bool(true)] {
             send("/markery/track", wrong)
             send("/markery/time", wrong)
         }
-        #expect(document.song?[.name] == "Two")
-        send("/markery/song", .text("One"))
-        #expect(document.song?[.name] == "One")
+        #expect(document.track?[.name] == "Two")
+        send("/markery/track", .text("One"))
+        #expect(document.track?[.name] == "One")
         try await wait { document.transport.isLoading }
 
         // Main's level, however it's asked for

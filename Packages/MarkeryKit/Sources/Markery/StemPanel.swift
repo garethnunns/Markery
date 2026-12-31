@@ -9,7 +9,7 @@ struct StemPanel: View {
 
     var body: some View {
         let stems = document.stems.filter { document.chosenStems.contains($0.id) }
-        if document.song == nil {
+        if document.track == nil {
             ContentUnavailableView("No Track", systemImage: "slider.horizontal.3")
         } else if stems.isEmpty {
             Form { track }.formStyle(.grouped)
@@ -50,11 +50,11 @@ struct StemPanel: View {
     }
 
     @ViewBuilder private var track: some View {
-        if let song = document.song {
+        if let track = document.track {
             Section("Track") {
-                TrackText(name: "Name", saved: song[.name] ?? "") { document.rename(song, to: $0) }
-                TrackText(name: "Artist", saved: song[.artist] ?? "") { document.setArtist($0, of: song) }
-                StartTimecode(document: document, song: song.id)
+                TrackText(name: "Name", saved: track[.name] ?? "") { document.rename(track, to: $0) }
+                TrackText(name: "Artist", saved: track[.artist] ?? "") { document.setArtist($0, of: track) }
+                StartTimecode(document: document, track: track.id)
                 if document.tempo.points.count > 1 {
                     LabeledContent("BPM", value: "Changes, \(document.tempo.points.count) tempos")
                 } else {
@@ -65,7 +65,7 @@ struct StemPanel: View {
                 LabeledContent("Key") { KeyMenu(document: document) }
                 LabeledContent("Length", value: clock(document.transport.length, places: 1))
             }
-            .id(song.id)
+            .id(track.id)
             .disabled(!document.canEdit)
         }
     }
@@ -142,7 +142,7 @@ struct StemPanel: View {
 
     /// For the two halves of a mix, recorded to a file each.
     private func side(of stems: [Document.Stem]) -> some View {
-        let now: String? = shared(stems.map { $0.track[.side]?.rawValue ?? "" })
+        let now: String? = shared(stems.map { $0.item[.side]?.rawValue ?? "" })
         return Picker(
             "Side",
             selection: Binding<String?>(
@@ -190,7 +190,7 @@ struct StemPanel: View {
     }
 }
 
-/// Where a stem's file starts in its song, and which of its channels it plays.
+/// Where a stem's file starts in its track, and which of its channels it plays.
 private struct StemPlace: View {
     let document: Document
     let stem: Document.Stem
@@ -275,7 +275,7 @@ private struct NameField: View {
     }
 
     private func finish() {
-        if draft != stem.name { document.rename(stem.track, to: draft) }
+        if draft != stem.name { document.rename(stem.item, to: draft) }
         // one that's empty isn't used
         if draft.trimmingCharacters(in: .whitespaces).isEmpty { draft = stem.name }
     }

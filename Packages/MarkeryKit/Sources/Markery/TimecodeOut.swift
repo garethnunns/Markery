@@ -122,12 +122,12 @@ import Observation
     func isFollowing(_ player: Player) -> Bool { sender.isFollowing(player) }
 }
 
-/// A song's timecode.
+/// A track's timecode.
 extension Document {
     var frameRate: TimecodeRate { project.all(.project).first?[.frameRate] ?? .fps25 }
 
-    /// The timecode at the start of the song.
-    var startTimecode: Timecode { Timecode(saved: song?[.startTimecode] ?? "", rate: frameRate) }
+    /// The timecode at the start of the track.
+    var startTimecode: Timecode { Timecode(saved: track?[.startTimecode] ?? "", rate: frameRate) }
 
     func timecode(at seconds: Double) -> Timecode {
         let start = startTimecode
@@ -135,7 +135,7 @@ extension Document {
             frame: start.frame + Timecode(at: Ticks(seconds: seconds + 1e-6), rate: start.rate).frame, rate: start.rate)
     }
 
-    /// Minutes, seconds and frames from the start of the song, with as many
+    /// Minutes, seconds and frames from the start of the track, with as many
     /// digits as its timecode has.
     func readout(at seconds: Double, hasFrames: Bool = true) -> String {
         let rate = startTimecode.rate
@@ -146,11 +146,11 @@ extension Document {
 
     /// It's false if that isn't a timecode at this frame rate.
     @discardableResult func setStartTimecode(_ text: String) -> Bool {
-        guard let song, let start = Timecode(text.trimmingCharacters(in: .whitespaces), rate: frameRate) else {
+        guard let track, let start = Timecode(text.trimmingCharacters(in: .whitespaces), rate: frameRate) else {
             return false
         }
-        if start != startTimecode || song[.startTimecode] == nil {
-            edit("Change start timecode", [Change(song.id).setting(.startTimecode, start.description)])
+        if start != startTimecode || track[.startTimecode] == nil {
+            edit("Change start timecode", [Change(track.id).setting(.startTimecode, start.description)])
         }
         return true
     }
@@ -160,7 +160,7 @@ extension Document {
         edit("Change frame rate", [Change(id).setting(.frameRate, rate)])
     }
 
-    /// What the song's own LTC starts at, going by the first there is of it.
+    /// What the track's own LTC starts at, going by the first there is of it.
     var ltcStart: Timecode? {
         let run = timecode.lazy.compactMap { self.timecodeRuns(of: $0)?.first }.first
         return run.flatMap { $0.offset >= 0 ? Timecode(frame: $0.offset, rate: $0.first.rate) : nil }

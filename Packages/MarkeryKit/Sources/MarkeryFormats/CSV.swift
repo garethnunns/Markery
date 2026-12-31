@@ -73,7 +73,7 @@ public enum FormatError: Error, Equatable {
     case unreadable(String)
 }
 
-extension SongSheet {
+extension TrackSheet {
     private enum Column: CaseIterable {
         case id, time, end, length, name, number, note, colour, lane, fadeIn, fadeOut
 
@@ -174,7 +174,7 @@ extension SongSheet {
         lyrics.sort { $0.time < $1.time }
     }
 
-    /// Times that are timecode are taken to be for a song that starts on the
+    /// Times that are timecode are taken to be for a track that starts on the
     /// hour before the first of them.
     private mutating func startAtTheHour() {
         let times = lanes.flatMap { $0.markers.map(\.time) } + sections.map(\.time) + lyrics.map(\.time)

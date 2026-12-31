@@ -19,15 +19,6 @@ public struct OutputSetup: Codable, Equatable, Sendable {
             (self.frequency, self.gain, self.q, self.isBell) = (frequency, gain, q, isBell)
         }
 
-        /// Ones saved before a shelf could be a bell still open.
-        public init(from decoder: any Decoder) throws {
-            let saved = try decoder.container(keyedBy: CodingKeys.self)
-            frequency = try saved.decode(Double.self, forKey: .frequency)
-            gain = try saved.decode(Double.self, forKey: .gain)
-            q = try saved.decode(Double.self, forKey: .q)
-            isBell = try saved.decodeIfPresent(Bool.self, forKey: .isBell) ?? false
-        }
-
         /// How much it changes a frequency, in dB. `index` is which band it is.
         public func response(at hertz: Double, index: Int, sampleRate: Int) -> Double {
             mk_band_response(Int32(sampleRate), isBell ? 1 : Int32(index), frequency, gain, q, hertz)

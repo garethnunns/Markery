@@ -61,7 +61,7 @@ extension Document {
     /// Stems and lanes that had it are left with none, in the same colour.
     func removeType(_ id: String) {
         guard isOwn(id), let type = project[id] else { return }
-        let had = project.all(.track, of: .stemType, id)
+        let had = project.all(.stem, of: .stemType, id)
         let colours = project.laneColours
         let lanes = project.all(.lane, of: .stemType, id).map {
             Change($0.id).setting(.stemType, nil).setting(.colour, colours[$0.id])

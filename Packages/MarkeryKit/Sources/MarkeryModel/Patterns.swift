@@ -47,7 +47,7 @@ public struct Pattern: Identifiable, Hashable, Sendable {
     static let most = 10_000
 }
 
-/// Those of a song that can be used: ones that play another have its length.
+/// Those of a track that can be used: ones that play another have its length.
 public struct Patterns: Sendable {
     public private(set) var all: [Pattern] = []
     private let grid: TempoMap
@@ -65,8 +65,8 @@ public struct Patterns: Sendable {
         }.sorted { ($0.time, $0.id) < ($1.time, $1.id) }
     }
 
-    public init(of song: String, in project: Project, _ grid: TempoMap) {
-        self.init(project.all(.pattern, of: .song, song).compactMap(Pattern.init), grid)
+    public init(of track: String, in project: Project, _ grid: TempoMap) {
+        self.init(project.all(.pattern, of: .track, track).compactMap(Pattern.init), grid)
     }
 
     public subscript(id: String) -> Pattern? { all.first { $0.id == id } }
@@ -167,14 +167,14 @@ extension Project {
         FadeLength.beats(0.5).time(at: grid.bpm(at: time.seconds))
     }
 
-    /// A song's markers as they're played: where, and for how long, with the
+    /// A track's markers as they're played: where, and for how long, with the
     /// repeats of any patterns after them.
-    public func played(in song: String) -> [(marker: Item, time: Ticks, length: Ticks?)] {
-        let grid = TempoMap(all(.tempo, of: .song, song).compactMap(Tempo.init))
-        let markers = all(.marker, of: .song, song).compactMap { item in
+    public func played(in track: String) -> [(marker: Item, time: Ticks, length: Ticks?)] {
+        let grid = TempoMap(all(.tempo, of: .track, track).compactMap(Tempo.init))
+        let markers = all(.marker, of: .track, track).compactMap { item in
             item[.time].map { (marker: item, time: $0, length: length(of: item, at: $0, grid)) }
         }
-        let repeats = Patterns(of: song, in: self, grid).repeats(
+        let repeats = Patterns(of: track, in: self, grid).repeats(
             of: markers.map { ($0.marker.id, $0.marker[.lane] ?? "", $0.time, $0.length) })
         return markers + repeats.compactMap { hit in self[hit.marker].map { ($0, hit.time, hit.length) } }
     }
@@ -182,6 +182,6 @@ extension Project {
     /// How long a marker is up. All hits in a cue stack go off again.
     public func length(of marker: Item, at time: Ticks, _ grid: TempoMap) -> Ticks? {
         marker[.length]
-            ?? (marker[.lane].flatMap { self[$0] }?[.isStack] == true ? Self.usualHit(at: time, grid) : nil)
+            ?? (marker[.lane].flatMap { self[$0] }?[.holds] == .hits ? Self.usualHit(at: time, grid) : nil)
     }
 }

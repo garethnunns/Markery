@@ -4,8 +4,8 @@ import Foundation
 import MarkeryModel
 
 extension MediaPart {
-    /// Writes the song's part of a file as a file of its own, that starts where
-    /// the song does. Away from the main thread, and stops if the task it's in
+    /// Writes the track's part of a file as a file of its own, that starts where
+    /// the track does. Away from the main thread, and stops if the task it's in
     /// is cancelled.
     public func write(to place: URL) throws {
         let rate = Int(try AudioFile.about(url).rate)
@@ -33,7 +33,7 @@ public enum Mixdown {
     public static func read(_ files: [(part: MediaPart, gain: Double)], rate: Int) async throws -> [Float] {
         try await withThrowingTaskGroup(of: [Float].self) { group in
             var waiting = files[...]
-            // A few at a time, as each is all of a song.
+            // A few at a time, as each is all of a track.
             for _ in 0..<min(4, files.count) {
                 let file = waiting.removeFirst()
                 group.addTask { try one(file.part, Float(file.gain), rate) }

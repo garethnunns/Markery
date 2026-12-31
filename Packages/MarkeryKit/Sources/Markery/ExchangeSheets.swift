@@ -47,7 +47,7 @@ struct ReaperSheet: View {
                 document.exchange = nil
                 // one sheet has to go before the next can come
                 try? await Task.sleep(for: .milliseconds(400))
-                document.offer([sheet], to: document.song)
+                document.offer([sheet], to: document.track)
             } catch FormatError.unreadable(let why) {
                 problem = why
             } catch {
@@ -57,7 +57,7 @@ struct ReaperSheet: View {
     }
 }
 
-/// Reads timecodes from grandMA3 as songs, without changing anything in it.
+/// Reads timecodes from grandMA3 as tracks, without changing anything in it.
 struct FromGrandMA3Sheet: View {
     let document: Document
     @AppStorage("grandMA3Address") private var address = "127.0.0.1"
@@ -141,7 +141,7 @@ struct FromGrandMA3Sheet: View {
             defer { (reading, progress) = (nil, nil) }
             do {
                 let desk = try GrandMA3(address: address)
-                var sheets: [SongSheet] = []
+                var sheets: [TrackSheet] = []
                 for no in (all ?? []).map(\.no) where chosen.contains(no) {
                     sheets.append(try await desk.read(no))
                     progress = Double(sheets.count) / Double(chosen.count)
@@ -150,13 +150,13 @@ struct FromGrandMA3Sheet: View {
                 document.exchange = nil
                 // one sheet has to go before the next can come
                 try? await Task.sleep(for: .milliseconds(400))
-                document.offer(sheets, to: document.song(named: sheets[0].name))
+                document.offer(sheets, to: document.track(named: sheets[0].name))
             } catch { if !Task.isCancelled { problem = error.localizedDescription } }
         }
     }
 }
 
-/// Sends the song to grandMA3, once it has said what that would change.
+/// Sends the track to grandMA3, once it has said what that would change.
 struct GrandMA3Sheet: View {
     let document: Document
     @AppStorage("grandMA3Address") private var address = "127.0.0.1"

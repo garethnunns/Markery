@@ -5,7 +5,7 @@ import Testing
 
 @Test func panelsGoWhereTheyArePut() {
     var layout = Layout()
-    #expect(layout.left.panels == [.songs] && layout.right.panels.isEmpty)
+    #expect(layout.left.panels == [.tracks] && layout.right.panels.isEmpty)
     layout.show(.markers)
     layout.show(.notes)
     #expect(layout.right.panels == [.markers, .notes] && layout.right.parts == [0..<0.5, 0.5..<1])
@@ -23,12 +23,12 @@ import Testing
 
     // places are counted as they are before it moves
     layout.move(.notes, to: .left)
-    layout.move(.songs, to: .left, at: 2)
-    #expect(layout.left.panels == [.notes, .songs] && layout.left.shares.count == 2)
-    layout.move(.songs, to: .left, at: 1)
-    #expect(layout.left.panels == [.notes, .songs], "it's there already")
-    layout.move(.songs, to: .left, at: 0)
-    #expect(layout.left.panels == [.songs, .notes])
+    layout.move(.tracks, to: .left, at: 2)
+    #expect(layout.left.panels == [.notes, .tracks] && layout.left.shares.count == 2)
+    layout.move(.tracks, to: .left, at: 1)
+    #expect(layout.left.panels == [.notes, .tracks], "it's there already")
+    layout.move(.tracks, to: .left, at: 0)
+    #expect(layout.left.panels == [.tracks, .notes])
 }
 
 @Test func theTimelineKeepsItsRoom() {

@@ -24,7 +24,7 @@ public struct MediaFile: Hashable, Sendable {
         }
     }
 
-    /// Long enough to be a whole show: longer than nearly all songs.
+    /// Long enough to be a whole show: longer than nearly all tracks.
     var isShow: Bool { length >= Ticks(seconds: 20 * 60) }
 
     public init(
@@ -57,9 +57,9 @@ public struct ImportPlan: Hashable, Sendable {
         public var trim: Double?
         public var isMuted = false
         public var isSolo = false
-        /// As a track has it, or nil for the first two.
+        /// As a stem has it, or nil for the first two.
         public var output: String?
-        /// The track of the song's that it's a new version of.
+        /// The stem of the track's that it's a new version of.
         public var replaces: String?
         /// Into the stems inside it, once it's in.
         public var splits = false
@@ -83,21 +83,21 @@ public struct ImportPlan: Hashable, Sendable {
         }
     }
 
-    public struct Song: Hashable, Identifiable, Sendable {
+    public struct Track: Hashable, Identifiable, Sendable {
         public let id = UUID()
         public var name: String
-        /// A song that's already in the project, to add the stems to.
+        /// A track that's already in the project, to add the stems to.
         public var existing: String?
         public var stems: [Stem]
         /// Markers and the like, from another program.
-        public var sheet: SongSheet?
+        public var sheet: TrackSheet?
         /// Which of what's in it to take.
-        public var parts: Set<SongSheet.Part> = []
-        /// Takes away the song's own first.
+        public var parts: Set<TrackSheet.Part> = []
+        /// Takes away the track's own first.
         public var replaces = false
-        /// Its own tracks to mute, as what's added plays instead.
+        /// Its own stems to mute, as what's added plays instead.
         public var mutes: [String] = []
-        /// A new one to make of a song that's there.
+        /// A new one to make of a track that's there.
         public var version: Version?
         /// Which of its versions to add stems to, if not the one in use.
         public var into: String?
@@ -108,14 +108,14 @@ public struct ImportPlan: Hashable, Sendable {
         /// Its lyrics are to be found, once it's in and split if it's to be.
         public var transcribes = false
 
-        init(name: String, existing: String?, stems: [Stem], sheet: SongSheet? = nil) {
+        init(name: String, existing: String?, stems: [Stem], sheet: TrackSheet? = nil) {
             (self.name, self.existing, self.stems, self.sheet) = (name, existing, stems, sheet)
         }
 
-        /// The stem that could be the whole song: its only one, or the only
+        /// The stem that could be the whole track: its only one, or the only
         /// one that isn't an instrument.
         public var whole: Stem? {
-            let plain = stems.filter { StemType.isWhole($0.stemType) }
+            let plain = stems.filter { $0.stemType == StemType.main.id }
             let stem = stems.count == 1 ? stems[0] : plain.count == 1 ? plain[0] : nil
             return stem.flatMap { $0.stemType == StemType.timecode.id || $0.file.isVideo ? nil : $0 }
         }
@@ -146,7 +146,7 @@ public struct ImportPlan: Hashable, Sendable {
             let sound = stems.indices.filter {
                 stems[$0].stemType != StemType.timecode.id && !stems[$0].file.isVideo && stems[$0].replaces == nil
             }
-            for place in sound where StemType.isWhole(stems[place].stemType) {
+            for place in sound where !StemType.isInstrument(stems[place].stemType) {
                 let isMain = isAlone && sound.count == 1 || StemType.isMain(stems[place].name)
                 stems[place].stemType = isMain ? StemType.main.id : nil
             }
@@ -161,12 +161,12 @@ public struct ImportPlan: Hashable, Sendable {
             }
         }
 
-        /// Stems for a song that's there already.
+        /// Stems for a track that's there already.
         public init(existing: String, stems: [Stem]) { self.init(name: "", existing: existing, stems: stems) }
     }
 
-    public var songs: [Song]
-    /// Whether each song is to be trimmed to its loudest moment.
+    public var tracks: [Track]
+    /// Whether each track is to be trimmed to its loudest moment.
     public var normalises = false
     /// The project's own stem types, to look for in names.
     private var own: [StemType] = []
@@ -178,21 +178,21 @@ public struct ImportPlan: Hashable, Sendable {
 
     /// What the starts are written in.
     public var frameRate: TimecodeRate {
-        rate ?? songs.lazy.compactMap { $0.isToldStart ? $0.sheet?.rate : $0.found?.rate }.first ?? .fps25
+        rate ?? tracks.lazy.compactMap { $0.isToldStart ? $0.sheet?.rate : $0.found?.rate }.first ?? .fps25
     }
 
-    /// Fills in where each song starts: what it has already, or else what its
+    /// Fills in where each track starts: what it has already, or else what its
     /// files say.
     public mutating func fillStarts(in project: Project) {
         rate = project.all(.project).first?[.frameRate]
-        for place in songs.indices {
-            songs[place].start = start(of: songs[place], own: songs[place].existing.flatMap { project[$0] })
+        for place in tracks.indices {
+            tracks[place].start = start(of: tracks[place], own: tracks[place].existing.flatMap { project[$0] })
         }
     }
 
-    public func start(of song: Song, own: Item? = nil) -> String {
+    public func start(of track: Track, own: Item? = nil) -> String {
         if let own = own?[.startTimecode] { return Timecode(saved: own, rate: frameRate).description }
-        guard !song.isToldStart, let found = song.found else { return "" }
+        guard !track.isToldStart, let found = track.found else { return "" }
         return Timecode(at: found.time + Ticks(frameRate.ticksPerFrame / 2), rate: frameRate).description
     }
 
@@ -201,11 +201,11 @@ public struct ImportPlan: Hashable, Sendable {
         Timecode(text.trimmingCharacters(in: .whitespaces), rate: frameRate)
     }
 
-    public init(songs: [Song], label: String? = nil) { (self.songs, self.label) = (songs, label) }
+    public init(tracks: [Track], label: String? = nil) { (self.tracks, self.label) = (tracks, label) }
 
-    /// A song from another program. `files` are those of its stems that can be
+    /// A track from another program. `files` are those of its stems that can be
     /// read.
-    public init(sheet: SongSheet, files: [MediaFile], into existing: Item?, own: [StemType] = []) {
+    public init(sheet: TrackSheet, files: [MediaFile], into existing: Item?, own: [StemType] = []) {
         let known = Dictionary(files.map { ($0.url.standardizedFileURL, $0) }) { first, _ in first }
         let stems = sheet.stems.compactMap { stem -> Stem? in
             guard let file = known[stem.url.standardizedFileURL] else { return nil }
@@ -223,23 +223,23 @@ public struct ImportPlan: Hashable, Sendable {
             if stem.length > Ticks(0), stem.length < rest - Ticks(seconds: 0.02) { made.length = stem.length }
             return made
         }
-        var song = Song(name: sheet.name, existing: existing?.id, stems: stems, sheet: sheet)
-        // A song that's there keeps its own start, and its grid if it has one.
-        song.parts = sheet.parts
-        if existing != nil { song.parts.formIntersection([.markers, .sections, .lyrics]) }
-        if existing == nil { song.nameMain(isAlone: true) }
-        song.isShow = existing == nil && !files.isEmpty && files.allSatisfy(\.isShow)
-        songs = [song]
+        var track = Track(name: sheet.name, existing: existing?.id, stems: stems, sheet: sheet)
+        // A track that's there keeps its own start, and its grid if it has one.
+        track.parts = sheet.parts
+        if existing != nil { track.parts.formIntersection([.markers, .sections, .lyrics]) }
+        if existing == nil { track.nameMain(isAlone: true) }
+        track.isShow = existing == nil && !files.isEmpty && files.allSatisfy(\.isShow)
+        tracks = [track]
     }
 
-    /// Folders that say what's in them, rather than which song it is.
+    /// Folders that say what's in them, rather than which track it is.
     private static let plain: Set = [
         "stems", "stem", "audio", "audio files", "wav", "wavs", "mp3", "bounces", "bounce", "multitracks", "multitrack",
         "tracks", "mix", "mixes", "media", "files", "video", "videos",
     ]
 
-    /// Files in one folder are one song's stems if most of them are named
-    /// after an instrument. Otherwise each is a song.
+    /// Files in one folder are one track's stems if most of them are named
+    /// after an instrument. Otherwise each is a track.
     public init(files: [MediaFile], own: [StemType] = []) {
         self.own = own
         var folders: [(url: URL, files: [MediaFile])] = []
@@ -252,54 +252,54 @@ public struct ImportPlan: Hashable, Sendable {
                 folders.append((folder, [file]))
             }
         }
-        songs = folders.flatMap { folder in
+        tracks = folders.flatMap { folder in
             let files = folder.files.sorted {
                 $0.url.lastPathComponent.localizedStandardCompare($1.url.lastPathComponent) == .orderedAscending
             }
-            let song = Self.song(files, named: Self.tidy(folder.url.lastPathComponent), own)
-            let known = song.stems.count { !StemType.isWhole($0.stemType) }
+            let track = Self.track(files, named: Self.tidy(folder.url.lastPathComponent), own)
+            let known = track.stems.count { $0.stemType != nil && $0.stemType != StemType.main.id }
             // a camera and a desk's recording of the same show
-            if files.allSatisfy(\.isShow) { return [song] }
-            return files.count > 1 && known * 2 >= files.count ? [song] : files.map(Self.song)
+            if files.allSatisfy(\.isShow) { return [track] }
+            return files.count > 1 && known * 2 >= files.count ? [track] : files.map(Self.track)
         }
     }
 
-    /// Makes all the files one song's stems, for when they were taken for a
-    /// song each.
+    /// Makes all the files one track's stems, for when they were taken for a
+    /// track each.
     public mutating func join() {
-        guard let first = songs.first else { return }
-        let copies = Dictionary(songs.flatMap(\.stems).map { ($0.file, $0.copies) }) { first, _ in first }
-        var song = Self.song(songs.flatMap { $0.stems.map(\.file) }, named: first.name, own)
-        song.existing = first.existing
-        for index in song.stems.indices { song.stems[index].copies = copies[song.stems[index].file] ?? true }
-        song.isShow = first.isShow
-        song.start = first.start
-        songs = [song]
-        if song.start.isEmpty { songs[0].start = start(of: song) }
+        guard let first = tracks.first else { return }
+        let copies = Dictionary(tracks.flatMap(\.stems).map { ($0.file, $0.copies) }) { first, _ in first }
+        var track = Self.track(tracks.flatMap { $0.stems.map(\.file) }, named: first.name, own)
+        track.existing = first.existing
+        for index in track.stems.indices { track.stems[index].copies = copies[track.stems[index].file] ?? true }
+        track.isShow = first.isShow
+        track.start = first.start
+        tracks = [track]
+        if track.start.isEmpty { tracks[0].start = start(of: track) }
     }
 
-    /// Makes a song's stems a song each, for the opposite.
-    public mutating func split(_ id: Song.ID) {
-        guard let place = songs.firstIndex(where: { $0.id == id }) else { return }
-        let parts = songs[place].stems.map { stem in
-            var song = Self.song(stem.file)
-            song.stems[0].copies = stem.copies
-            song.start = start(of: song)
-            return song
+    /// Makes a track's stems a track each, for the opposite.
+    public mutating func split(_ id: Track.ID) {
+        guard let place = tracks.firstIndex(where: { $0.id == id }) else { return }
+        let parts = tracks[place].stems.map { stem in
+            var track = Self.track(stem.file)
+            track.stems[0].copies = stem.copies
+            track.start = start(of: track)
+            return track
         }
-        songs.replaceSubrange(place...place, with: parts)
+        tracks.replaceSubrange(place...place, with: parts)
     }
 
-    private static func song(_ files: [MediaFile], named name: String, _ types: [StemType]) -> Song {
+    private static func track(_ files: [MediaFile], named name: String, _ types: [StemType]) -> Track {
         let own = withoutShared(files.map { $0.url.deletingPathExtension().lastPathComponent })
         let sides = sides(of: files)
         let stems = zip(files, own).enumerated().flatMap { place, file in
             self.stems(file.0, named: tidy(file.1), StemType.guess(from: file.1, own: types)?.id, sides[place])
         }
-        var song = Song(name: name, existing: nil, stems: stems)
-        song.isShow = files.allSatisfy(\.isShow)
-        song.nameMain(isAlone: true)
-        return song
+        var track = Track(name: name, existing: nil, stems: stems)
+        track.isShow = files.allSatisfy(\.isShow)
+        track.nameMain(isAlone: true)
+        return track
     }
 
     /// A file's stem, or two for one with timecode beside the sound.
@@ -341,15 +341,15 @@ public struct ImportPlan: Hashable, Sendable {
         }
     }
 
-    private static func song(_ file: MediaFile) -> Song {
+    private static func track(_ file: MediaFile) -> Track {
         let name = tidy(file.url.deletingPathExtension().lastPathComponent)
-        var song = Song(name: name, existing: nil, stems: stems(file, named: name, nil))
-        song.isShow = file.isShow
-        song.nameMain(isAlone: true)
-        return song
+        var track = Track(name: name, existing: nil, stems: stems(file, named: name, nil))
+        track.isShow = file.isShow
+        track.nameMain(isAlone: true)
+        return track
     }
 
-    /// Takes off what all the names start with, which is the song's:
+    /// Takes off what all the names start with, which is the track's:
     /// "Lanterns - Kick" and "Lanterns - Bass" are Kick and Bass.
     static func withoutShared(_ names: [String]) -> [String] {
         guard names.count > 1, let first = names.first else { return names }
@@ -374,8 +374,8 @@ public struct ImportPlan: Hashable, Sendable {
 }
 
 extension ImportPlan.Stem {
-    fileprivate func clip(of media: String, on track: String, in version: String) -> Change {
-        Change(new: .clip).setting(.track, track).setting(.version, version).setting(.media, media)
+    fileprivate func clip(of media: String, on stem: String, in version: String) -> Change {
+        Change(new: .clip).setting(.stem, stem).setting(.version, version).setting(.media, media)
             .setting(.time, time).setting(.mediaStart, mediaStart == Ticks(0) ? nil : mediaStart)
             .setting(.length, length).setting(.fileChannels, channels).setting(.trim, trim)
     }
@@ -384,7 +384,7 @@ extension ImportPlan.Stem {
 extension ProjectFile {
     /// Does an import, as one edit. Copying comes first and can take a while:
     /// `progress` is told how many files are done and can throw to stop it, and
-    /// then nothing has been added to the project. New songs go at the end of
+    /// then nothing has been added to the project. New tracks go at the end of
     /// `list`, if there is one.
     @discardableResult public func perform(
         _ plan: ImportPlan, into list: String? = nil, progress: (Int) throws -> Void = { _ in }
@@ -396,53 +396,54 @@ extension ProjectFile {
 
         var lanes: [String: String] = [:]
         // a sheet that says where it starts sets it too
-        var setsRate = plan.songs.contains { $0.parts.contains(.start) && $0.sheet?.rate != nil }
+        var setsRate = plan.tracks.contains { $0.parts.contains(.start) && $0.sheet?.rate != nil }
 
-        for song in plan.songs where !song.stems.isEmpty || song.sheet != nil {
+        for track in plan.tracks where !track.stems.isEmpty || track.sheet != nil {
             let id: String
             let version: String
-            if let existing = song.existing {
-                guard let found = project[existing], found.kind == .song, let current = found[.version] else {
-                    throw ProjectError.noSuchSong
+            if let existing = track.existing {
+                guard let found = project[existing], found.kind == .track, let current = found[.version] else {
+                    throw ProjectError.noSuchTrack
                 }
                 id = existing
-                if let wanted = song.version {
+                if let wanted = track.version {
                     let last = project.versions(of: id).compactMap { $0[.order] }.max()
-                    let new = Change(new: .version).setting(.song, id).setting(.name, wanted.name)
+                    let new = Change(new: .version).setting(.track, id).setting(.name, wanted.name)
                         .setting(.order, Order.between(last, nil))
                     version = new.id
                     changes += [new, Change(id).setting(.version, version)]
-                    let replaced = Set(song.stems.compactMap(\.replaces))
-                    let from = song.into ?? current
+                    let replaced = Set(track.stems.compactMap(\.replaces))
+                    let from = track.into ?? current
                     for clip in project.all(.clip, of: .version, from) where wanted.keepsOthers {
-                        guard let track = clip[.track], !replaced.contains(track), project[track]?.isRemoved == false
+                        guard let stem = clip[.stem], !replaced.contains(stem), project[stem]?.isRemoved == false
                         else { continue }
                         changes.append(
-                            Change(new: .clip).setting(.track, track).setting(.version, version)
+                            Change(new: .clip).setting(.stem, stem).setting(.version, version)
                                 .setting(.media, clip[.media]).setting(.time, clip[.time])
                                 .setting(.mediaStart, clip[.mediaStart]).setting(.length, clip[.length])
                                 .setting(.fileChannels, clip[.fileChannels]).setting(.trim, clip[.trim]))
                     }
                 } else {
-                    version = song.into ?? current
+                    version = track.into ?? current
                 }
             } else {
-                let new = Change(new: .song)
-                let first = Change(new: .version).setting(.song, new.id).setting(.name, "1")
+                let new = Change(new: .track)
+                let first = Change(new: .version).setting(.track, new.id).setting(.name, "1")
                     .setting(.order, Order.start(0))
                 changes += [
-                    new.setting(.name, song.name).setting(.version, first.id).setting(.show, song.isShow ? true : nil),
+                    new.setting(.name, track.name).setting(.version, first.id).setting(
+                        .show, track.isShow ? true : nil),
                     first,
                 ]
                 (id, version) = (new.id, first.id)
                 if let list {
                     last = Order.between(last, nil)
                     changes.append(
-                        Change(new: .item).setting(.list, list).setting(.song, id).setting(.order, last))
+                        Change(new: .item).setting(.list, list).setting(.track, id).setting(.order, last))
                 }
             }
 
-            if let start = plan.timecode(song.start)?.description, start != project[id]?[.startTimecode] {
+            if let start = plan.timecode(track.start)?.description, start != project[id]?[.startTimecode] {
                 changes.append(Change(id).setting(.startTimecode, start))
                 if let about = project.all(.project).first, about[.frameRate] == nil, !setsRate {
                     changes.append(Change(about.id).setting(.frameRate, plan.frameRate))
@@ -450,8 +451,8 @@ extension ProjectFile {
                 }
             }
 
-            var order = project.all(.track, of: .song, id).compactMap { $0[.order] }.max()
-            for stem in song.stems {
+            var order = project.all(.stem, of: .track, id).compactMap { $0[.order] }.max()
+            for stem in track.stems {
                 try progress(done)
                 let media: String
                 if let known = added[stem.file] {
@@ -463,8 +464,8 @@ extension ProjectFile {
                     added[stem.file] = media
                 }
                 done += 1
-                if song.version != nil, let track = stem.replaces {
-                    changes.append(stem.clip(of: media, on: track, in: version))
+                if track.version != nil, let old = stem.replaces {
+                    changes.append(stem.clip(of: media, on: old, in: version))
                     continue
                 }
                 if let type = stem.stemType, project[type] == nil,
@@ -473,26 +474,26 @@ extension ProjectFile {
                     changes.append(known.change)
                 }
                 order = Order.between(order, nil)
-                let track = Change(new: .track).setting(.song, id).setting(.name, stem.name).setting(.order, order)
+                let made = Change(new: .stem).setting(.track, id).setting(.name, stem.name).setting(.order, order)
                     .setting(.stemType, stem.stemType)
                     .setting(.muted, stem.isMuted ? true : nil)
                     .setting(.solo, stem.isSolo ? true : nil).setting(.gain, stem.gain == 1 ? nil : stem.gain)
                     .setting(.output, stem.output).setting(.side, stem.side)
-                changes.append(track)
-                changes.append(stem.clip(of: media, on: track.id, in: version))
+                changes.append(made)
+                changes.append(stem.clip(of: media, on: made.id, in: version))
             }
-            changes += song.mutes.map { Change($0).setting(.muted, true).setting(.solo, nil) }
-            if let sheet = song.sheet {
+            changes += track.mutes.map { Change($0).setting(.muted, true).setting(.solo, nil) }
+            if let sheet = track.sheet {
                 changes += sheet.changes(
-                    for: id, in: project, taking: song.parts, replacing: song.replaces, lanes: &lanes)
+                    for: id, in: project, taking: track.parts, replacing: track.replaces, lanes: &lanes)
             }
         }
         try progress(done)
-        let new = plan.songs.filter { $0.existing == nil }
+        let new = plan.tracks.filter { $0.existing == nil }
         let label =
-            switch (new.count, plan.songs.count) {
+            switch (new.count, plan.tracks.count) {
             case (0, _) where done == 0: "Import markers"
-            case (0, 1) where plan.songs[0].version != nil: "Add version \(plan.songs[0].version!.name)"
+            case (0, 1) where plan.tracks[0].version != nil: "Add version \(plan.tracks[0].version!.name)"
             case (0, _): done == 1 ? "Add stem" : "Add \(done) stems"
             case (1, 1): "Import \(new[0].name)"
             default: "Import \(new.count) tracks"

@@ -4,7 +4,7 @@ import MarkeryEngine
 import MarkeryModel
 import SwiftUI
 
-/// Something that's been heard in the song, shown on the timeline to change
+/// Something that's been heard in the track, shown on the timeline to change
 /// before it's used.
 @MainActor @Observable final class Finding {
     enum Kind {
@@ -91,17 +91,17 @@ extension Document {
     /// The grid that's drawn: what's been found, until it's used or not.
     var shownTempo: TempoMap { finding?.map ?? tempo }
 
-    var key: Key? { song?[.key].flatMap(Key.init) }
+    var key: Key? { track?[.key].flatMap(Key.init) }
 
     func setKey(_ key: Key?) {
-        guard let song, key != self.key else { return }
-        edit(key == nil ? "Remove key" : "Set key", [Change(song.id).setting(.key, key?.code)])
+        guard let track, key != self.key else { return }
+        edit(key == nil ? "Remove key" : "Set key", [Change(track.id).setting(.key, key?.code)])
     }
 
     private var heard: [Stem] { stems.filter { !$0.isTimecode && $0.url != nil } }
     var canFind: Bool { canEdit && !isImporting && !heard.isEmpty }
 
-    /// Works out the tempo, the bars and the key from the song's stems.
+    /// Works out the tempo, the bars and the key from the track's stems.
     func findTempo() {
         guard canFind else { return }
         let isDrum = { (stem: Stem) in stem.type.map { StemType.kit.contains($0.id) } ?? false }
@@ -203,9 +203,9 @@ extension Document {
     }
 
     func useFinding() {
-        guard let finding, finding.canBeUsed, let song else { return }
+        guard let finding, finding.canBeUsed, let track else { return }
         self.finding = nil
-        if finding.isTempo { return use(finding, for: song) }
+        if finding.isTempo { return use(finding, for: track) }
         var changes: [Change] = []
         let place: String
         if let lane = finding.lane, lanes.contains(where: { $0.id == lane }) {
@@ -244,7 +244,7 @@ extension Document {
                 changes[made] = fades(shape, at: times.first ?? 0).setting(changes[made])
             }
             for (at, time) in times.enumerated() where !there.contains(where: { abs($0 - time) < 0.01 }) {
-                var marker = Change(new: .marker).setting(.song, song.id).setting(.lane, place)
+                var marker = Change(new: .marker).setting(.track, track.id).setting(.lane, place)
                     .setting(.time, Ticks(seconds: time))
                 if let shape = shapes?[at] {
                     if shape.hold > 0 { marker = marker.setting(.length, Self.tidy(shape.rise + shape.hold)) }
@@ -269,15 +269,15 @@ extension Document {
         return OwnFades(fadeIn: beats(shape.rise), fadeOut: beats(shape.fall))
     }
 
-    private func use(_ finding: Finding, for song: Item) {
+    private func use(_ finding: Finding, for track: Item) {
         var changes: [Change] = []
         if let found = finding.tempo {
-            changes += project.all(.tempo, of: .song, song.id).map { .remove($0.id) }
+            changes += project.all(.tempo, of: .track, track.id).map { .remove($0.id) }
             for point in found.tempos({ _ in "" }) {
-                changes.append(point.setting(Change(new: .tempo).setting(.song, song.id)))
+                changes.append(point.setting(Change(new: .tempo).setting(.track, track.id)))
             }
         }
-        if finding.key != key { changes.append(Change(song.id).setting(.key, finding.key?.code)) }
+        if finding.key != key { changes.append(Change(track.id).setting(.key, finding.key?.code)) }
         edit(finding.tempo == nil ? "Set key" : "Find tempo", changes)
     }
 }
@@ -482,7 +482,7 @@ struct Found: View {
     }
 }
 
-/// The song's key, to change.
+/// The track's key, to change.
 struct KeyMenu: View {
     let document: Document
 
