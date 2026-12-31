@@ -2,15 +2,15 @@
 
 What somebody carrying on needs that isn't in the code. `docs/requirements.md` is all that's wanted, and `docs/roadmap.md` the order. Keep this short and up to date: take things out once they're done.
 
-## Next, for 0.1
+## Next
 
-1. The release: signing, and a long soak. The help's pictures are of what `demo-project` makes, taken through remote control: take them again if the window changes much.
+1. Signing and notarising, once there's a Developer ID: `scripts/dmg`, then take the words about **Open Anyway** out of the README.
+2. The help's pictures are of what `demo-project` makes, taken through remote control: take them again if the window changes much.
 
 ## Only Gareth can do
 
-- Say when MAson's `3a0385f` can go out: cue stacks need a cue's `release`, and the app says 0.9.0 for it.
 - Say whether hits and offs are how cue stacks should go to grandMA3: they're the usual way, but he wanted to look at it properly.
-- Join the Apple Developer Program, before 0.1 is public: the DMG can't be notarised without it.
+- Join the Apple Developer Program: the DMG can't be signed or notarised without it.
 - Sample files from LiveEdit, CuePilot and CuePoints.
 
 `markery.app` is registered with Cloudflare, and the trademark check is done.
@@ -39,7 +39,8 @@ To test against grandMA3, run `GrandMA3Tests` with `MASON=127.0.0.1:8089`: it ad
 - Main's level from a real MIDI fader or an OSC tablet
 - Our LTC into a console or Reaper, and reading LTC recorded off a real machine
 - Dragging files in from Finder by hand
-- The Mac sleeping part way through playback, before 0.1. Two hours awake had no dropouts: 16 made-up stems and LTC, muted, on a MacBook Pro's own speakers (30 December 2026).
+- The downloaded app on a Mac that hasn't had Markery, and Whisper in it, as it's a program of its own that isn't signed either
+- The Mac sleeping part way through playback. Two hours awake had no dropouts: 16 made-up stems and LTC, muted, on a MacBook Pro's own speakers (30 December 2026).
 - Following real LTC, MTC or Art-Net: only the tests and made-up timecode have been.
 
 60 of Gareth's real Reaper projects were read without an error, up to 2,998 markers in 62 ms. Ask where they are: they're real shows, so only counts and errors come out of them.

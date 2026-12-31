@@ -304,7 +304,7 @@ Markery sends tracks to grandMA3 through [MAson](https://github.com/garethnunns/
 
 1. Choose **File > Send to grandMA3…** and type the console's address. It's `127.0.0.1` for onPC on the same Mac.
 2. Choose the timecode slot it follows.
-3. Choose what each lane becomes. **A cue for each marker** gives the lane a sequence for this track. **Hits and offs**, for a [cue stack](#cue-stacks-and-patterns), gives it a sequence with a cue for each different hit, and an Off cue after it that releases what's in the hit over its fade out. This needs MAson 0.9.0 or later, which isn't out yet. **One cue, for all tracks** suits something that happens over and over, like a kick: each marker fires the same cue.
+3. Choose what each lane becomes. **A cue for each marker** gives the lane a sequence for this track. **Hits and offs**, for a [cue stack](#cue-stacks-and-patterns), gives it a sequence with a cue for each different hit, and an Off cue after it that releases what's in the hit over its fade out. This needs MAson 0.9.0 or later. **One cue, for all tracks** suits something that happens over and over, like a kick: each marker fires the same cue.
 4. Read what it will do, then click **Send**.
 
 Cues have the [fades](#fades) of their markers, and sections their fade in. If the track has lyrics, they can have a sequence of their own, with a cue for each line.
