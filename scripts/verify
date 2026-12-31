@@ -11,19 +11,35 @@ lint() {
     ! grep -rnE '(Binding\(.*|^ *)set: [A-Za-z_.]+\)' --include='*.swift' Packages/MarkeryKit/Sources |
         sed 's/$/  error: give the Binding a closure, set: { name($0) }/' | grep .
 }
-tests() { scripts/swift test; }
-address() { scripts/swift test -c release -Xswiftc -enable-testing --scratch-path .build-address --sanitize address; }
-threads() { scripts/swift test -c release -Xswiftc -enable-testing --scratch-path .build-thread --sanitize thread; }
+tests() { scripts/swift test "$@"; }
+address() {
+    scripts/swift test -c release -Xswiftc -enable-testing --scratch-path .build-address --sanitize address "$@"
+}
+threads() {
+    scripts/swift test -c release -Xswiftc -enable-testing --scratch-path .build-thread --sanitize thread "$@"
+}
 
-for check in lint tests address threads; do
-    ($check >"$logs/$check" 2>&1; echo $? >"$logs/$check.status") &
-done
+run() {
+    log="$logs/$1"
+    "$@" >"$log" 2>&1
+    echo $? >"$log.status"
+}
+run lint &
+for check in tests address threads; do run $check --skip ThisMacsMIDI & done
 wait
+
+# These play in real time and time what comes out, so they need the computer to
+# themselves: GitHub's is too slow to do them with the rest.
+for check in tests address threads; do
+    [ "$(cat "$logs/$check.status")" = 0 ] || continue
+    $check --skip-build --filter ThisMacsMIDI >>"$logs/$check" 2>&1
+    echo $? >"$logs/$check.status"
+done
 
 failed=0
 for check in lint tests address threads; do
     if [ "$(cat "$logs/$check.status")" = 0 ]; then
-        echo "✓ $check  $(grep -E 'Test run with' "$logs/$check" | sed 's/.*Test run/Test run/')"
+        echo "✓ $check  $(awk '/Test run with/ { sub(/.*Test run with /, ""); n += $1 } END { if (n) print n, "tests" }' "$logs/$check")"
     else
         failed=1
         echo "✗ $check"
