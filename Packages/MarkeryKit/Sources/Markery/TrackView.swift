@@ -151,6 +151,7 @@ struct TrackView: View {
             Menu {
                 Button("New Lane") { document.addLane() }
                 Button("New Cue Stack") { document.addStack() }
+                Button("New Curve") { document.addCurveLane() }
                 Divider()
                 ForEach(document.stemTypes.filter { $0 != .timecode }, id: \.id) { type in
                     Button(type.name, stem: type.icon) { document.addLane(following: type) }
@@ -616,6 +617,10 @@ private struct StemRow: View {
                 document.findTransients(in: [stem], name: stem.name, type: stem.type?.id)
             }
             .disabled(!document.canFind || stem.url == nil)
+            if !stem.isVideo {
+                Button("Curve from Volume and Pitch…") { document.findCurve(in: stem) }
+                    .disabled(!document.canFind || stem.url == nil)
+            }
             Button("Split into Stems…") { document.splitAsked = stem }.disabled(!document.canSplit(stem))
             if !stem.isVideo {
                 Button("Transcribe Lyrics…") { document.askForLyrics(from: stem) }

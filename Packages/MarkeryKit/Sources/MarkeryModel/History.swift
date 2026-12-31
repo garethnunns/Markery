@@ -27,7 +27,8 @@ extension Project {
         }
         if let track {
             // its markers need the lanes they were in
-            let lanes = Set(past.all(.marker, of: .track, track).compactMap { $0[.lane] })
+            let lanes = Set(
+                (past.all(.marker, of: .track, track) + past.all(.point, of: .track, track)).compactMap { $0[.lane] })
             for lane in lanes where items[lane]?.isRemoved == true && past.items[lane]?.isRemoved == false {
                 changes.append(Change(lane, ["removed": .null]))
             }

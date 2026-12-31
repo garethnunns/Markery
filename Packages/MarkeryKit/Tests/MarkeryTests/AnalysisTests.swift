@@ -6,7 +6,7 @@ import Testing
 @testable import Markery
 
 /// Thumps at a steady 120, each with a note, from half a second in.
-private func thumps(_ url: URL, seconds: Double = 24) throws {
+func thumps(_ url: URL, seconds: Double = 24) throws {
     let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
     let count = Int(seconds * 44_100)
     let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count))!

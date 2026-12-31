@@ -344,9 +344,9 @@ private func marker(_ id: String, _ time: Int64) -> Change {
     let markers = file.project.all(.marker, of: .track, track.id).sorted(by: .time)
     #expect(markers.map { $0[.name] } == ["Intro", "Drop"])
     #expect(markers.map { $0[.time] } == [Ticks(0), Ticks(7_408_800_000)])
-    #expect(file.project.all(.lane).first?[.sends] == "osc /cue/{number}/start")
+    #expect(file.project.all(.lane).sorted(by: .order).first?[.sends] == "osc /cue/{number}/start")
     #expect(markers.map { $0[.sends] } == ["note 1 60 127", nil])
-    let fades = OwnFades(try #require(file.project.all(.lane).first))
+    let fades = OwnFades(try #require(file.project.all(.lane).sorted(by: .order).first))
     #expect(fades.at(nil) == Fades(fadeIn: Ticks(seconds: 0.1), fadeOut: Ticks(seconds: 0.5), isLinear: true))
     #expect(
         OwnFades(markers[0]).over(fades).at(nil)
@@ -359,6 +359,12 @@ private func marker(_ id: String, _ time: Int64) -> Change {
     #expect(file.project["00000000-0000-4000-8000-000000000009"]?.kind == nil)
     #expect(file.project["00000000-0000-4000-8000-000000000009"]?[.name] == "Unknown")
     #expect(file.project.all(.media).first { $0[.sha256] != nil }.map(file.find) == .missing)
+    let faders = file.project.all(.lane).filter { $0[.holds] == .curve }
+    #expect(faders.map { $0[.name] } == ["Kick Curve"] && faders[0][.sends] == "osc /fader/1 {value}")
+    let curve = file.project.curve(of: faders[0].id, in: track.id)
+    #expect(curve.points.map(\.value) == [0.25, 1, 0.5])
+    // (0.25 + 3 * 0.75 + 3 * 1 + 1) / 8, then straight to the last
+    #expect(abs(curve.value(at: 0.5)! - 0.8125) < 1e-6 && abs(curve.value(at: 1.5)! - 0.75) < 1e-6)
     let version = try #require(file.project.versions(of: track.id).last)
     let (show, section) = try #require(file.project.show(of: version.id))
     #expect(show[.name] == "Night One" && section[.plays] == track.id)

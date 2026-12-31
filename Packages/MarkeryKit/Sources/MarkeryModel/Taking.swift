@@ -267,13 +267,14 @@ private struct Taker {
 
     private mutating func takeParts(of track: String, into id: String, isNew: Bool) {
         let parts: [(Taking.Part, Kind)] = [
-            (.markers, .marker), (.markers, .pattern), (.sections, .section), (.tempo, .tempo), (.lyrics, .lyric),
+            (.markers, .marker), (.markers, .pattern), (.markers, .point), (.sections, .section), (.tempo, .tempo),
+            (.lyrics, .lyric),
             (.notes, .note),
         ]
         for (part, kind) in parts where wanted.parts.contains(part) {
             var new = theirs.all(kind, of: .track, track)
             var own = isNew ? [] : ours.all(kind, of: .track, id)
-            if kind == .marker || kind == .pattern {
+            if kind == .marker || kind == .pattern || kind == .point {
                 new = new.filter { ids[$0[.lane] ?? ""] != nil }
                 let lanes = Set(wanted.lanes.compactMap { ids[$0] })
                 own = own.filter { lanes.contains($0[.lane] ?? "") }
@@ -288,7 +289,8 @@ private struct Taker {
                     changes.append(Change(lane).setting(.holds, .hits))
                 }
             }
-            if wanted.replaces || kind == .tempo {
+            // two curves in one lane would be neither of them
+            if wanted.replaces || kind == .tempo || kind == .point {
                 changes += own.map { .remove($0.id) }
                 own = []
             } else if kind == .section {

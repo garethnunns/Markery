@@ -224,7 +224,7 @@ extension Document {
         guard let still = clips.first(where: { $0[.media] == first }) else { return }
         let origin = -MediaPart(URL(filePath: "/"), clip: still).offset.seconds
         // Nothing to upset yet, so there's room for one that started earlier.
-        let isBare = [Kind.marker, .section, .note, .tempo, .lyric].allSatisfy {
+        let isBare = [Kind.marker, .section, .note, .tempo, .lyric, .point].allSatisfy {
             project.all($0, of: .track, track.id).isEmpty
         }
         let early = isBare ? min(0, (found.values.min() ?? 0) + origin) : 0

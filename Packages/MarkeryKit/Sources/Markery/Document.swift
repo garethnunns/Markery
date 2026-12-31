@@ -82,12 +82,19 @@ import UniformTypeIdentifiers
     /// time.
     private(set) var lanes: [Lane] = []
     private(set) var markers: [Marker] = []
+    /// The points of each curve lane, in order of time.
+    private(set) var curves: [String: [CurveDot]] = [:]
+    @ObservationIgnored var curveCues: [String: CurveCues] = [:]
+    /// Those that are chosen.
+    var chosenPoints: Set<String> = [] {
+        didSet { if !chosenPoints.isEmpty { (chosenMarkers, chosenSection, chosenTempo) = ([], nil, nil) } }
+    }
     private(set) var patterns = Patterns([], TempoMap())
     /// The other times round of the markers in patterns.
     private(set) var repeats: [Marker] = []
     @ObservationIgnored var dragged: Dragged? { didSet { workOutRepeats() } }
     var chosenMarkers: Set<String> = [] {
-        didSet { if !chosenMarkers.isEmpty { (chosenSection, chosenTempo) = (nil, nil) } }
+        didSet { if !chosenMarkers.isEmpty { (chosenSection, chosenTempo, chosenPoints) = (nil, nil, []) } }
     }
     /// The stems whose details are shown.
     var chosenStems: Set<String> = []
@@ -96,7 +103,9 @@ import UniformTypeIdentifiers
     /// What was soloed before only one was, to go back to.
     @ObservationIgnored private var soloedBefore: Set<String> = []
     private(set) var tempo = TempoMap()
-    var chosenTempo: String? { didSet { if chosenTempo != nil { (chosenMarkers, chosenSection) = ([], nil) } } }
+    var chosenTempo: String? {
+        didSet { if chosenTempo != nil { (chosenMarkers, chosenPoints, chosenSection) = ([], [], nil) } }
+    }
     /// One that has just been added, for its details to be shown.
     var tempoAsked: String?
     var taps = Taps()
@@ -123,7 +132,9 @@ import UniformTypeIdentifiers
         if isOn { snapsNotTo.remove(target) } else { snapsNotTo.insert(target) }
     }
     private(set) var sections: [TrackSection] = []
-    var chosenSection: String? { didSet { if chosenSection != nil { (chosenMarkers, chosenTempo) = ([], nil) } } }
+    var chosenSection: String? {
+        didSet { if chosenSection != nil { (chosenMarkers, chosenPoints, chosenTempo) = ([], [], nil) } }
+    }
     /// The one the playhead is in.
     private(set) var sectionHere: String?
     func showPlace(_ seconds: Double) {
@@ -191,7 +202,7 @@ import UniformTypeIdentifiers
     var showsEmptyLanes = UserDefaults.standard.bool(forKey: "showsEmptyLanes") {
         didSet {
             UserDefaults.standard.set(showsEmptyLanes, forKey: "showsEmptyLanes")
-            if !showsEmptyLanes { keptLanes = Set(markers.map(\.lane)) }
+            if !showsEmptyLanes { keptLanes = Set(markers.map(\.lane)).union(curves.keys) }
             chooseShownLane()
         }
     }
@@ -606,8 +617,10 @@ import UniformTypeIdentifiers
         stems.first { !$0.isTimecode && $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }
     }
 
+    /// The curves are after the rest.
     func lanes(at place: LanePlace) -> [Lane] {
-        lanes.filter { !hiddenLanes.contains($0.id) && self.place(of: $0) == place }
+        let here = lanes.filter { !hiddenLanes.contains($0.id) && self.place(of: $0) == place }
+        return here.filter { !$0.isCurve } + here.filter(\.isCurve)
     }
 
     /// Those with nothing in for this track, unless they've been asked for.
@@ -741,7 +754,7 @@ import UniformTypeIdentifiers
         let isAnother = track?.id != shown
         if isAnother {
             shown = track?.id
-            chosenMarkers = []
+            (chosenMarkers, chosenPoints) = ([], [])
             keptLanes = []
             chosenStems = []
             soloedBefore = []
@@ -777,7 +790,9 @@ import UniformTypeIdentifiers
     private func silence(in track: Item?) -> Double {
         guard let track else { return 0 }
         let last =
-            [Kind.marker, .section, .note, .tempo, .lyric, .pattern].flatMap { project.all($0, of: .track, track.id) }
+            [Kind.marker, .section, .note, .tempo, .lyric, .pattern, .point].flatMap {
+                project.all($0, of: .track, track.id)
+            }
             .map { max(($0[.time]?.seconds ?? 0) + ($0[.length]?.seconds ?? 0), $0[.end]?.seconds ?? 0) }.max() ?? 0
         return max(300, ((last + 30) / 60).rounded(.up) * 60)
     }
@@ -829,6 +844,18 @@ import UniformTypeIdentifiers
         }
     }
 
+    private func readCurves(of track: Item?, in lanes: Set<String>) {
+        var new: [String: [CurveDot]] = [:]
+        for item in track.map({ project.all(.point, of: .track, $0.id) }) ?? [] {
+            guard let point = CurvePoint(item), let lane = item[.lane], lanes.contains(lane) else { continue }
+            new[lane, default: []].append(CurveDot(id: item.id, point: point))
+        }
+        for lane in new.keys { new[lane]!.sort { ($0.point.time, $0.id) < ($1.point.time, $1.id) } }
+        if new != curves { curves = new }
+        let there = Set(new.values.joined().map(\.id))
+        if !chosenPoints.isSubset(of: there) { chosenPoints.formIntersection(there) }
+    }
+
     private func readMarkers(of track: Item?) {
         let map = TempoMap(track.map { project.all(.tempo, of: .track, $0.id).compactMap(Tempo.init) } ?? [])
         if map != tempo { tempo = map }
@@ -846,7 +873,8 @@ import UniformTypeIdentifiers
                 }.sorted { ($0.time, $0.id) < ($1.time, $1.id) }
             } ?? []
         chosenMarkers.formIntersection(markers.map(\.id))
-        let used = Set(markers.map(\.lane))
+        readCurves(of: track, in: known)
+        let used = Set(markers.map(\.lane)).union(curves.keys)
         if !used.isSubset(of: keptLanes) { keptLanes.formUnion(used) }
         chooseShownLane()
         workOutRepeats()

@@ -37,6 +37,15 @@ struct EditLane {
     /// `last` is where the track ends, as nothing can be after that.
     init(_ lane: TrackSheet.Lane, rate: TimecodeRate, last: Int64) {
         self.lane = lane
+        if !lane.curve.isEmpty {
+            // straight from one frame to another, as near as can be seen
+            for (time, value) in lane.curve.lines(within: 0.005) {
+                let frame = Int64((time * Double(Ticks.perSecond) / Double(rate.ticksPerFrame)).rounded())
+                if keys.last?.frame == frame { keys.removeLast() }
+                keys.append(.init(frame: frame, level: value, curve: .linear))
+            }
+            return
+        }
         let half = Ticks(rate.ticksPerFrame / 2)
         func frame(_ time: Ticks) -> Int64 { Timecode(at: time + half, rate: rate).frame }
         func time(_ frame: Int64) -> Ticks { Ticks(frame * rate.ticksPerFrame) }
@@ -215,7 +224,7 @@ extension TrackSheet {
         // markers, whose opacity follows the fades. The first is at the top.
         let end = max(1, frame(longest))
         var lanes: [XML] = []
-        for (place, lane) in self.lanes.enumerated().reversed() where !lane.markers.isEmpty {
+        for (place, lane) in self.lanes.enumerated().reversed() where !lane.isEmpty {
             guard let clear = settings.clear else { break }
             let lane = EditLane(lane, rate: rate, last: end)
             let path = "file://localhost" + clear.absoluteURL.path(percentEncoded: true)
@@ -374,6 +383,9 @@ extension TrackSheet {
         var levels: [Double]
         /// 0 holds, 1 is linear and 2 is eased.
         var curves: [Int]
+        /// How fast it's going into and out of each, a second, and how much of
+        /// the way there or from there that lasts, out of 100. Only for a curve.
+        var eases: [[Double]]?
     }
     private struct Footage: Encodable {
         var id: String
@@ -445,6 +457,7 @@ extension TrackSheet {
                 Marker(name: $0.label, colour: $0.colour, time: $0.time, length: $0.end - $0.time)
             })
         let layers = lanes.map { lane in
+            if !lane.curve.isEmpty { return Self.layer(lane, label: label(lane.colour)) }
             let edit = EditLane(lane, rate: rate, last: Int64(last))
             return Layer(
                 id: lane.id, name: lane.name, label: label(lane.colour), marks: marks(edit),
@@ -477,6 +490,33 @@ extension TrackSheet {
         // Nothing in it but plain characters, whatever encoding it's read as.
         let plain = track.utf16.map { $0 < 128 ? String(UnicodeScalar(UInt8($0))) : Self.escaped($0) }.joined()
         return Self.script.replacing("$TRACK$", with: plain, maxReplacements: 1)
+    }
+
+    /// A curve as it is, since After Effects has the same kind.
+    private static func layer(_ lane: Lane, label: Int) -> Layer {
+        let (points, pieces) = (lane.curve.points, lane.curve.pieces)
+        /// One side of a piece: how steep its handle is, and how long.
+        func ease(_ x: Double, _ y: Double, _ piece: Curve.Piece) -> [Double] {
+            let whole = piece.x.3 - piece.x.0
+            guard whole > 0 else { return [0, 100 / 6] }
+            // none is as good as the shortest that it takes
+            guard abs(x) > whole / 1000 else { return [(piece.y.3 - piece.y.0) / whole * 100, 0.1] }
+            return [y / x * 100, min(100, abs(x) / whole * 100)]
+        }
+        func isLine(_ piece: Curve.Piece) -> Bool { piece.x.1 == piece.x.0 && piece.x.2 == piece.x.3 }
+        var times: [Double] = []
+        // two can't be in the same place
+        for point in points { times.append(max(point.time.seconds, (times.last ?? -1) + 0.001)) }
+        let still = [0, 100.0 / 6]
+        let eases = points.indices.map { place in
+            let before = place > 0 ? pieces[place - 1] : nil
+            let after = place < pieces.count ? pieces[place] : nil
+            return (before.map { ease($0.x.3 - $0.x.2, $0.y.3 - $0.y.2, $0) } ?? still)
+                + (after.map { ease($0.x.1 - $0.x.0, $0.y.1 - $0.y.0, $0) } ?? still)
+        }
+        return Layer(
+            id: lane.id, name: lane.name, label: label, marks: [], times: times, levels: points.map { $0.value * 100 },
+            curves: points.indices.map { $0 < pieces.count && !isLine(pieces[$0]) ? 2 : 1 }, eases: eases)
     }
 
     private static func escaped(_ unit: UInt16) -> String {
@@ -543,7 +583,12 @@ extension TrackSheet {
                 for (var k = 1; k <= slider.numKeys; k++) {
                     var after = lane.curves[k - 1];
                     var before = k > 1 ? lane.curves[k - 2] : after;
-                    if (before === 2 || after === 2) { slider.setTemporalEaseAtKey(k, ease, ease); }
+                    var own = lane.eases ? lane.eases[k - 1] : null;
+                    if (own) {
+                        slider.setTemporalEaseAtKey(k, [new KeyframeEase(own[0], own[1])], [new KeyframeEase(own[2], own[3])]);
+                    } else if (before === 2 || after === 2) {
+                        slider.setTemporalEaseAtKey(k, ease, ease);
+                    }
                     // it can only hold on the way out
                     slider.setInterpolationTypeAtKey(k, types[before === 0 ? 1 : before], types[after]);
                 }

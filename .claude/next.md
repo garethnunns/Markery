@@ -7,6 +7,8 @@ What somebody carrying on needs that isn't in the code. `docs/requirements.md` i
 1. Signing and notarising, once there's a Developer ID: `scripts/dmg`, then take the words about **Open Anyway** out of the README.
 2. The help's pictures are of what `demo-project` makes, with a bass cue stack added, taken through remote control: take them again if the window changes much.
 
+3. Curves to grandMA3, as events on a timecode's fader track. MAson only makes command tracks so far, so it's added there first.
+
 ## Only Gareth can do
 
 - Say whether hits and offs are how cue stacks should go to grandMA3: they're the usual way, but he wanted to look at it properly.
@@ -21,6 +23,7 @@ To test against grandMA3, run `GrandMA3Tests` with `MASON=127.0.0.1:8089`: it ad
 
 ## Not tried yet
 
+- Curves in After Effects, Premiere and Reaper, or sent to a real fader: only what's written has been checked
 - The show view, waterfall, media window, lane templates, metronome and cue sheet by hand in the app: only the tests, and pictures drawn off screen. A cue sheet hasn't been printed, and the metronome hasn't been on an output of its own.
 - NDI on another computer or a real screen: only a small receiver on this Mac. A signed app will need the entitlement to load a library signed by somebody else.
 - grandMA3's macros from a real console to a Mac: only onPC on the same one

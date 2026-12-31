@@ -265,3 +265,56 @@ private func part() -> TrackSheet {
     #expect(plan.tracks[0].isShow && plan.tracks[0].stems.map(\.length?.seconds) == [60, 50])
     #expect(plan.tracks[0].stems.allSatisfy { !$0.copies })
 }
+
+/// Up over two seconds from 1, and down again by 5, which is a straight line.
+private func fader() -> TrackSheet {
+    var track = track()
+    var (a, b) = (
+        CurvePoint(time: Ticks(seconds: 1), value: 0), CurvePoint(time: Ticks(seconds: 3), value: 1)
+    )
+    a.handleOut = CurveHandle(time: Ticks(seconds: 1), value: 0)
+    b.handleIn = CurveHandle(time: Ticks(seconds: -0.5), value: -0.25)
+    var lane = TrackSheet.Lane(name: "Synth Pitch")
+    lane.curve = Curve([a, b, CurvePoint(time: Ticks(seconds: 5), value: 0.5)])
+    track.lanes = [lane]
+    return track
+}
+
+@Test func aCurveInPremiere() throws {
+    var settings = EditSettings { $0.url }
+    settings.clear = URL(filePath: "/Music/Clear.png")
+    let document = try XMLDocument(xmlString: fader().premiere(settings))
+    func values(_ path: String) throws -> [Double] {
+        try document.nodes(forXPath: path).compactMap { Double($0.stringValue ?? "") }
+    }
+    let (when, levels) = (try values("//keyframe/when"), try values("//keyframe/value"))
+    #expect(when.first == 25 && when.last == 125 && when.contains(75) && when.count > 5)
+    #expect(levels.first == 0 && levels.max() == 100 && levels.last == 50)
+    #expect(zip(when, when.dropFirst()).allSatisfy { $0 < $1 })
+    #expect(try values("//clipitem[name='Synth Pitch']/marker").isEmpty)
+}
+
+@Test func aCurveInAfterEffects() throws {
+    let script = try fader().afterEffects(EditSettings { $0.url })
+    let line = try #require(script.split(separator: "\n").first { $0.contains("var track = ") })
+    let text = line.drop { $0 != "{" }.dropLast()
+    let track = try #require(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+    let lane = try #require((track["lanes"] as? [[String: Any]])?.first)
+    #expect(lane["times"] as? [Double] == [1, 3, 5] && lane["levels"] as? [Double] == [0, 100, 50])
+    #expect(lane["curves"] as? [Int] == [2, 1, 1])
+    // how fast, out of 100 a second, and for how much of the way
+    let eases = try #require(lane["eases"] as? [[Double]])
+    #expect(eases[0][2] == 0 && abs(eases[0][3] - 50) < 1e-6)
+    #expect(abs(eases[1][0] - 50) < 1e-6 && abs(eases[1][1] - 25) < 1e-6)
+}
+
+@Test func aCurveInReaper() throws {
+    let text = fader().reaper()
+    let lines = text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+    let start = try #require(lines.firstIndex(of: "<VOLENV2"))
+    #expect(lines[..<start].last { $0.hasPrefix("NAME") } == "NAME \"Synth Pitch\"")
+    let points = lines[start...].prefix { $0 != ">" }.filter { $0.hasPrefix("PT") }
+    #expect(points.first == "PT 1.000000 0.000000 0" && points.last == "PT 5.000000 0.500000 0")
+    // it isn't a ruler lane, as there are no markers
+    #expect(!lines.contains { $0.hasPrefix("RULERLANE 2") })
+}

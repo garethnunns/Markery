@@ -248,6 +248,14 @@ extension RemoteCommand {
                 "linear", .bool, "Whether it fades at one speed, rather than eased. As its lane does if left out."),
             sends,
         ]
+    private static let pointFields =
+        place + [
+            Parameter("value", .number, "How far up it is, from 0 to 100.", isNeeded: true),
+            Parameter("inTime", .number, "How many seconds before it its handle in is."),
+            Parameter("inValue", .number, "How far above it that is, or below if it's less than 0."),
+            Parameter("outTime", .number, "How many seconds after it its handle out is."),
+            Parameter("outValue", .number, "How far above it that is, or below if it's less than 0."),
+        ]
     private static let patternFields =
         place + [
             Parameter("lane", .text, "A lane's id or name. It's made a cue stack if it isn't one."),
@@ -499,6 +507,37 @@ extension RemoteCommand {
             try $0.remove(.marker)
         },
         RemoteCommand(
+            "get_curves", "GET", "/curves", .read,
+            "A track's curves: how far up something is all through it, as points it goes through.",
+            [track, Parameter("lane", .text, "Only the one in this lane, by its id or name.")]
+        ) { call in
+            let document = try call.document
+            let track = try call.track(in: document)
+            let only = try call.get("lane", as: String.self).map { try document.curveLane(called: $0) }
+            let found = document.lanes.filter { $0.isCurve && (only == nil || $0.id == only?.id) }
+            return .value(["curves": .array(found.map { document.remoteCurve($0, in: track) })])
+        },
+        RemoteCommand(
+            "set_curve", "PUT", "/curves", .change,
+            "Sets the whole of a curve in a track, as one step to undo. With no points it's cleared.",
+            [
+                track,
+                Parameter("lane", .text, "A curve lane's id or name. One is made if there's none.", isNeeded: true),
+                Parameter("points", .objects(pointFields), "The points it goes through.", isNeeded: true),
+                Parameter(
+                    "smooth", .bool, "Whether it curves through points with no handles. It goes straight if left out."),
+            ]
+        ) { try $0.setCurve() },
+        RemoteCommand(
+            "follow_stem", "POST", "/stems/{id}/curve", .change,
+            "Makes a curve that follows how loud a stem is and how high its notes are.",
+            [
+                id, Parameter("pitch", .number, "From 0, to follow only how loud it is, to 100, only how high."),
+                Parameter("detail", .number, "From 0 for smooth to 100 for close. 50 if left out."),
+                Parameter("lane", .text, "A curve lane's id or name, to replace what's in it. A new one if left out."),
+            ]
+        ) { try await $0.followStem() },
+        RemoteCommand(
             "get_patterns", "GET", "/patterns", .read,
             "A track's patterns: the stretches of its cue stacks that repeat, in order of time.", [track]
         ) { call in
@@ -729,7 +768,9 @@ extension RemoteCall {
             change = try document.fill(change, kind, fields, track, &lanes)
             if kind != .note, change.fields["time"] == nil { throw WebProblem(400, "Each needs a time or a timecode.") }
             if kind == .marker, change.fields["lane"] == nil {
-                guard let lane = document.chosenLane else { throw WebProblem(400, "Each needs a lane.") }
+                guard let lane = document.chosenLane, !document.isCurve(lane) else {
+                    throw WebProblem(400, "Each needs a lane.")
+                }
                 change = change.setting(.lane, lane)
             }
             if kind == .section {
@@ -788,6 +829,66 @@ extension RemoteCall {
         let what = ids.count == 1 ? kind.rawValue : "\(ids.count) \(kind.rawValue)s"
         try document.remoteEdit("Delete \(what)", numbers + ids.map { .remove($0) })
         return .value(["removed": .array(ids.map(Value.string))])
+    }
+
+    fileprivate func setCurve() throws -> RemoteCommand.Answer {
+        let document = try document
+        let track = try track(in: document)
+        var points: [CurvePoint] = []
+        for fields in try objects("points") {
+            let given = RemoteCall(host: host, arguments: fields)
+            guard let time = try document.time(in: fields, of: track) else {
+                throw WebProblem(400, "Each needs a time or a timecode.")
+            }
+            let value: Double = try given.need("value")
+            guard (0...100).contains(value) else { throw WebProblem(400, "value is from 0 to 100.") }
+            func handle(_ name: String, _ way: Double) throws -> CurveHandle? {
+                guard let time: Double = try given.get(name + "Time"), time > 0, time < 86_400 else { return nil }
+                let up: Double = try given.get(name + "Value") ?? 0
+                guard abs(up) <= 100 else { throw WebProblem(400, "\(name)Value is from -100 to 100.") }
+                return CurveHandle(time: Ticks(seconds: time * way), value: up / 100)
+            }
+            points.append(
+                CurvePoint(
+                    time: time, value: value / 100, handleIn: try handle("in", -1), handleOut: try handle("out", 1)))
+        }
+        points = Curve(points).points
+        if try get("smooth") == true {
+            points = points.indices.map { at in
+                let point = points[at]
+                guard point.handleIn == nil, point.handleOut == nil else { return point }
+                return Curve.smooth(
+                    point, from: at > 0 ? points[at - 1] : nil, to: at + 1 < points.count ? points[at + 1] : nil)
+            }
+        }
+        let name: String = try need("lane")
+        let there = document.lane(called: name)
+        if there != nil { _ = try document.curveLane(called: name) }
+        let (lane, changes) = document.changes(
+            for: Curve(points), in: there, orNew: document.newLane(name: name), track)
+        try document.remoteEdit("Change \(name)", changes)
+        return .value(try document.remoteCurve(document.curveLane(called: lane), in: track))
+    }
+
+    fileprivate func followStem() async throws -> RemoteCommand.Answer {
+        let document = try document
+        let (stem, track) = try stem(in: document)
+        let (pitch, detail): (Double, Double) = (try get("pitch") ?? 50, try get("detail") ?? 50)
+        guard (0...100).contains(pitch), (0...100).contains(detail) else {
+            throw WebProblem(400, "pitch and detail are from 0 to 100.")
+        }
+        let there = try get("lane", as: String.self).map { try document.curveLane(called: $0) }
+        guard let part = stem.part, !stem.isTimecode, let contour = try? await Document.contour(of: part) else {
+            throw WebProblem(409, "\(stem.name) couldn't be read.")
+        }
+        guard contour.level.contains(where: { $0 > 0 }) else {
+            throw WebProblem(409, "There's nothing to hear in \(stem.name).")
+        }
+        let (lane, changes) = document.changes(
+            for: contour.curve(mix: pitch / 100, detail: detail / 100), in: there,
+            orNew: document.newLane(with: stem, name: document.curveName(for: stem)), track)
+        try document.remoteEdit("Follow \(stem.name)", changes)
+        return .value(try document.remoteCurve(document.curveLane(called: lane), in: track))
     }
 
     fileprivate func setTempo() throws -> RemoteCommand.Answer {
@@ -914,8 +1015,25 @@ extension Document {
         return Ticks(seconds: seconds)
     }
 
-    /// Puts what was sent into a change. Lanes that aren't there are made, one
-    /// for each name.
+    fileprivate func curveLane(called name: String) throws -> Lane {
+        guard let lane = lane(called: name) else { throw WebProblem(404, "There's no lane called \(name).") }
+        guard lane.isCurve else { throw WebProblem(409, "\(lane.name) holds markers, not a curve.") }
+        return lane
+    }
+
+    fileprivate func remoteCurve(_ lane: Lane, in track: Item) -> Value {
+        let points = project.curve(of: lane.id, in: track.id).points.map { point -> Value in
+            .having([
+                "time": .double(point.time.seconds), "value": .double(point.value * 100),
+                "inTime": point.handleIn.map { .double(-$0.time.seconds) },
+                "inValue": point.handleIn.map { .double($0.value * 100) },
+                "outTime": point.handleOut.map { .double($0.time.seconds) },
+                "outValue": point.handleOut.map { .double($0.value * 100) },
+            ])
+        }
+        return ["lane": .string(lane.id), "name": .string(lane.name), "points": .array(points)]
+    }
+
     /// A pattern that can be one, in a lane that's a cue stack by the end.
     fileprivate func checked(_ change: Change, _ made: inout [String: Change]) throws -> Change {
         let text = { (name: String) in change.fields[name].flatMap { String(field: $0) } }
@@ -933,6 +1051,8 @@ extension Document {
         return change
     }
 
+    /// Puts what was sent into a change. Lanes that aren't there are made, one
+    /// for each name.
     fileprivate func fill(
         _ change: Change, _ kind: Kind, _ fields: [String: Value], _ track: Item, _ made: inout [String: Change]
     ) throws -> Change {
@@ -942,6 +1062,7 @@ extension Document {
             switch (name, value) {
             case ("lane", .string(let wanted)):
                 if let lane = lane(called: wanted) {
+                    guard !lane.isCurve else { throw WebProblem(409, "\(lane.name) holds a curve, not markers.") }
                     change = change.setting(.lane, lane.id)
                 } else if let lane = made[wanted.lowercased()] {
                     change = change.setting(.lane, lane.id)
@@ -1040,6 +1161,7 @@ extension Document {
                     .having([
                         "id": .string($0.id), "name": .string($0.name), "colour": .string($0.colour),
                         "stemType": $0.item[.stemType]?.field, "isCueStack": .bool($0.isStack),
+                        "isCurve": .bool($0.isCurve),
                         "sends": $0.item[.sends]?.field,
                         "fadeIn": $0.item.fade(.fadeIn, inBeats: false),
                         "fadeInBeats": $0.item.fade(.fadeIn, inBeats: true),

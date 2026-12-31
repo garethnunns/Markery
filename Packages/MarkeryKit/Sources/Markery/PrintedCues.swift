@@ -297,11 +297,11 @@ struct PrintSheet: View {
                     .pickerStyle(.radioGroup)
                 }
                 Toggle("Notes", isOn: $hasNotes)
-                if !document.lanes.isEmpty {
+                if !document.markerLanes.isEmpty {
                     Text("Lanes").foregroundStyle(.secondary)
                     ScrollView {
                         VStack(alignment: .leading, spacing: 6) {
-                            ForEach(document.lanes) { lane in
+                            ForEach(document.markerLanes) { lane in
                                 Toggle(
                                     isOn: Binding(get: { lanes.has(lane) }, set: { lanes.set($0, lane) })
                                 ) {

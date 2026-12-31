@@ -15,6 +15,8 @@ public struct CueMessage: Equatable, Sendable {
             case .osc: "osc /cue/{number}/start"
             }
         }
+        /// What a curve's starts as.
+        public var curveExample: String { self == .osc ? "osc /fader/1 {value}" : "control 1 1 {value}" }
     }
 
     /// Ready to send.
@@ -50,17 +52,34 @@ public struct CueMessage: Equatable, Sendable {
                 return nil
             }
         }
-        guard ready(number: "1", name: "") != nil else { return nil }
+        guard ready(number: "1", name: "", value: usesValue ? 1 : nil) != nil else { return nil }
     }
 
     /// Whether it needs a cue number.
     public var usesNumber: Bool { words.contains { $0.text.contains("{number}") } }
 
+    /// Whether it follows a curve, so it's for a curve lane and no other.
+    public var usesValue: Bool { words.contains { $0.text.contains("{value}") } }
+
+    /// Whether a curve can send it.
+    public var follows: Bool { ready(number: nil, name: "", value: 1) != nil }
+
+    /// How many steps its `{value}` has, as there's no use sending the same one
+    /// again.
+    public var steps: Int { kind == .osc ? 1000 : 127 }
+
     /// Nil if it uses the cue number and there isn't one, or it can't go in it.
-    public func ready(number: String?, name: String) -> Ready? {
+    /// `value` is how far up a curve is, from 0 to 1. OSC has it out of 100, and
+    /// MIDI out of 127.
+    public func ready(number: String?, name: String, value: Double? = nil) -> Ready? {
         if usesNumber, number?.isEmpty != false { return nil }
+        // a curve can't be notes, or it would be one after another
+        guard usesValue == (value != nil), value == nil || kind == .osc || kind == .control else { return nil }
+        let level = value.map { (min(1, max(0, $0)) * Double(steps)).rounded() }
+        let shown = level.map { kind == .osc ? "\($0 / 10)" : "\(Int($0))" } ?? ""
         let fill = { (text: String) in
             text.replacingOccurrences(of: "{number}", with: number ?? "").replacingOccurrences(of: "{name}", with: name)
+                .replacingOccurrences(of: "{value}", with: shown)
         }
         if kind == .osc {
             // a name can have things in it that an address can't

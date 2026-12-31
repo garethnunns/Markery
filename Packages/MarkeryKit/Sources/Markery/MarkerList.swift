@@ -619,7 +619,7 @@ final class MarkerTableKeeper: NSObject, NSTableViewDataSource, NSTableViewDeleg
         } else {
             let lanes = NSMenuItem(title: "Move to Lane", action: nil, keyEquivalent: "")
             lanes.submenu = NSMenu()
-            for lane in document.lanes {
+            for lane in document.markerLanes {
                 lanes.submenu?.addItem(
                     ActionItem(lane.name) { [document] in document.moveMarkers(by: Ticks(0), to: lane.id) })
             }

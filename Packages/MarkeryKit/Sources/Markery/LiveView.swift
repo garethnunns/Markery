@@ -108,13 +108,13 @@ struct LiveLanesMenu: View {
 
     var body: some View {
         Menu {
-            ForEach(document.lanes) { lane in
+            ForEach(document.markerLanes) { lane in
                 Toggle(lane.name, isOn: Binding(get: { lanes.has(lane) }, set: { lanes.set($0, lane) }))
             }
         } label: {
             Label("Lanes", systemImage: "line.3.horizontal.decrease")
         }
         .menuStyle(.button).menuIndicator(.hidden).labelStyle(.iconOnly).buttonStyle(.borderless).fixedSize()
-        .help("Which lanes to show").padding(8).disabled(document.lanes.isEmpty)
+        .help("Which lanes to show").padding(8).disabled(document.markerLanes.isEmpty)
     }
 }

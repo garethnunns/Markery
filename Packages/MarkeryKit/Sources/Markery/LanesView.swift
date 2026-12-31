@@ -44,7 +44,7 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
     var place: Document.LanePlace?
     private var isSmall: Bool { place.map(document.isSmall) ?? false }
     private var rowHeight: Double { isSmall ? Self.smallHeight : Self.fullHeight }
-    private var lanes: [Lane] { place.map(document.lanes(at:)) ?? document.lanes }
+    private var lanes: [Lane] { (place.map(document.lanes(at:)) ?? document.lanes).filter { !$0.isCurve } }
     private var others: [LanesView] { document.laneViews.allObjects.filter { $0 !== self && $0.window != nil } }
 
     // MARK: Drawing
@@ -1054,7 +1054,9 @@ struct LaneRows: View {
     var indent = 10.0
 
     var body: some View {
-        let lanes = document.lanes(at: place)
+        let all = document.lanes(at: place)
+        let lanes = all.filter { !$0.isCurve }
+        let curves = all.filter(\.isCurve)
         let isSmall = document.isSmall(place)
         let height = isSmall ? LanesView.smallHeight : LanesView.fullHeight
         if !lanes.isEmpty {
@@ -1069,6 +1071,14 @@ struct LaneRows: View {
                 Lanes(document: document, place: place)
             }
             .frame(height: Double(lanes.count) * height)
+        }
+        ForEach(curves) { lane in
+            HStack(spacing: 0) {
+                LaneHeader(document: document, lane: lane, group: curves, indent: indent, isSmall: isSmall)
+                    .frame(width: TrackView.headerWidth)
+                CurveLane(document: document, lane: lane, isSmall: isSmall)
+            }
+            .frame(height: isSmall ? CurveView.smallHeight : CurveView.height)
         }
     }
 }
@@ -1107,6 +1117,7 @@ struct LaneHeader: View {
                 Image(systemName: "square.stack").font(.caption).foregroundStyle(.secondary)
                     .accessibilityLabel("Cue stack").help("Hits that go on and off")
             }
+            if lane.isCurve, !isSmall { CurveMeter(document: document, lane: lane) }
             let count = document.played.count { $0.lane == lane.id }
             if count > 0 {
                 Text("\(count)").font((isSmall ? Font.caption2 : .caption).monospacedDigit()).foregroundStyle(
@@ -1120,7 +1131,7 @@ struct LaneHeader: View {
         .background(LaneFlash(document: document, lane: lane.id, colour: lane.colour))
         .background(lane.id == document.chosenLane ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear))
         .contentShape(Rectangle())
-        .help(number <= 9 ? "Press \(number) to add a marker here" : "")
+        .help(number <= 9 ? "Press \(number) to add a \(lane.isCurve ? "point" : "marker") here" : "")
         .simultaneousGesture(TapGesture().onEnded { document.work(in: lane.id) })
         .arranges(.lane(lane.id), in: document)
         .arranged(.lane(lane.id), in: document)
@@ -1167,9 +1178,17 @@ struct LaneHeader: View {
                     }
                 }
             }
-            Toggle("Cue Stack", isOn: Binding(get: { lane.isStack }, set: { document.setStack($0, lane) }))
-                .disabled(lane.isStack && document.hasPatterns(lane))
-            Button("Fades…") { isFading = true }
+            if lane.isCurve {
+                Button("Select All Points") {
+                    document.chosenPoints = Set(document.curves[lane.id, default: []].map(\.id))
+                }
+                .disabled(document.curves[lane.id] == nil)
+            } else {
+                Toggle("Cue Stack", isOn: Binding(get: { lane.isStack }, set: { document.setStack($0, lane) }))
+                    .disabled(lane.isStack && document.hasPatterns(lane))
+                if !document.hasContents(lane) { Button("Make It a Curve") { document.setCurve(lane) } }
+                Button("Fades…") { isFading = true }
+            }
             Button("MIDI and OSC Cues…") { document.exchange = .cues }
             Divider()
             Button("Move Up") { document.move(lane, by: -1) }.disabled(lane.id == group.first?.id)

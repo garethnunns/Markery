@@ -129,7 +129,7 @@ extension Document {
     }
 
     /// The first lane under a stem.
-    func lane(under stem: Stem) -> Lane? { lanes.first { place(of: $0) == .stem(stem.id) } }
+    func lane(under stem: Stem) -> Lane? { markerLanes.first { place(of: $0) == .stem(stem.id) } }
 
     /// Adds a marker and chooses it. Without a lane it goes in the one that's
     /// chosen, or with the stem that is, or a new one if there are none.
@@ -150,6 +150,7 @@ extension Document {
         } else {
             (place, changes) = newLane()
         }
+        if isCurve(place) { return addPoint(at: time, in: place) }
         time = placeInPattern(time, in: place)
         if let there = markers.first(where: { $0.lane == place && $0.time == time }) {
             chosenMarkers = [there.id]

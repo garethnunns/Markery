@@ -65,6 +65,9 @@ Only what's allowed in the settings is offered. An assistant sees what it asks f
 | `POST /markers` | `add_markers` | Adds markers to a track, as one step to undo. | `track`, `markers` |
 | `PATCH /markers` | `change_markers` | Changes markers. What's left out stays as it is. | `markers` |
 | `DELETE /markers` | `remove_markers` | Removes markers. | `ids` |
+| `GET /curves` | `get_curves` | A track's curves: how far up something is all through it, as points it goes through. | `track`, `lane` |
+| `PUT /curves` | `set_curve` | Sets the whole of a curve in a track, as one step to undo. With no points it's cleared. | `track`, `lane`, `points`, `smooth` |
+| `POST /stems/{id}/curve` | `follow_stem` | Makes a curve that follows how loud a stem is and how high its notes are. | `id`, `pitch`, `detail`, `lane` |
 | `GET /patterns` | `get_patterns` | A track's patterns: the stretches of its cue stacks that repeat, in order of time. | `track` |
 | `POST /patterns` | `add_patterns` | Repeats the markers in a stretch of a lane, as far as end. Changing them changes the repeats. | `track`, `patterns` |
 | `PATCH /patterns` | `change_patterns` | Changes patterns. What's left out stays as it is. | `patterns` |
