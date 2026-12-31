@@ -388,6 +388,8 @@ extension TrackSheet {
             stem.mediaStart = Ticks(seconds: max(0, items[0].first("SOFFS")?.number(1) ?? 0))
             stem.length = Ticks(seconds: max(0, items[0].first("LENGTH")?.number(1) ?? 0))
             switch Int(items[0].first("CHANMODE")?.number(1) ?? 0) {
+            case 1: stem.fileChannels = [2, 1]
+            case 2: stem.isMono = true
             case let mode where (3...66).contains(mode): stem.fileChannels = [mode - 2]
             case let mode where (67...130).contains(mode): stem.fileChannels = [mode - 66, mode - 65]
             default: break
@@ -589,7 +591,11 @@ extension TrackSheet {
             add("    LOOP 0")
             add("    NAME \(ReaperChunk.quoted(stem.name))")
             add("    SOFFS \(seconds(stem.mediaStart))")
-            if let picked = stem.fileChannels, let first = picked.first {
+            if stem.isMono {
+                add("    CHANMODE 2")
+            } else if stem.fileChannels == [2, 1] {
+                add("    CHANMODE 1")
+            } else if let picked = stem.fileChannels, let first = picked.first {
                 add("    CHANMODE \(picked.count > 1 ? 66 + first : 2 + first)")
             }
             let kind =

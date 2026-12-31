@@ -84,8 +84,9 @@ typedef struct {
 } MKStatus;
 MKStatus mk_status(MKEngine *_Nonnull engine);
 float mk_take_peak(MKEngine *_Nonnull engine);
-/// The same for one stem, before its gain, so for a muted one too.
-float mk_take_stem_peak(MKEngine *_Nonnull engine, int stem);
+/// The same for one side of a stem, 0 or 1, before its gain, so for a muted one
+/// too.
+float mk_take_stem_peak(MKEngine *_Nonnull engine, int stem, int side);
 
 // The audio thread -----------------------------------------------------------
 

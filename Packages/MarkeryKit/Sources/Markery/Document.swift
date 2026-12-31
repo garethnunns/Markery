@@ -29,6 +29,11 @@ import UniformTypeIdentifiers
         var part: MediaPart? { url.map { MediaPart($0, clip: clip, side: item[.side]) } }
         /// Which of the file's channels, or nil for the usual ones.
         var channels: [Int]? { clip?[.fileChannels] }
+        var isMono: Bool { clip?[.mono] == true }
+        /// Its two sides aren't the same.
+        var isStereo: Bool {
+            (media?[.channels] ?? 1) > 1 && (channels?.count ?? 2) > 1 && !isMono && item[.side] == nil
+        }
         /// What a waveform or timecode that's been read is kept under.
         var source: String {
             (media?.id ?? "") + (channels.map { " " + $0.map(String.init).joined(separator: "-") } ?? "")
@@ -356,6 +361,23 @@ import UniformTypeIdentifiers
         guard canEdit, let made = project.duplicating(stem: stem.id) else { return }
         edit("Duplicate \(stem.name)", made.changes)
         if let new = stems.first(where: { $0.id == made.id }) { choose(new) }
+    }
+
+    /// Whether a stem plays more than one of its file's channels.
+    func canSplitChannels(_ stem: Stem) -> Bool {
+        canEdit && stem.isStereo && !stem.isTimecode && stem.channels == nil && stem.url != nil
+    }
+
+    /// Gives a file's channels a stem each, or its timecode one and its sound
+    /// another.
+    func splitChannels(of stem: Stem) async {
+        guard canSplitChannels(stem), let url = stem.url, let media = stem.media, let count = media[.channels] else {
+            return
+        }
+        let timecode = await Task.detached { TimecodeRun.channels(in: url) }.value
+        guard canEdit else { return }
+        let changes = project.splitting(stem: stem.id, media: media.id, channels: count, timecode: timecode)
+        if !changes.isEmpty { edit("Split channels of \(stem.name)", changes) }
     }
 
     func move(_ from: IndexSet, to place: Int, in list: Item) {

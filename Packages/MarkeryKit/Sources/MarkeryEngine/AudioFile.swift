@@ -20,6 +20,7 @@ final class AudioFile {
     private let channels: Int
     private var scratch: [Float] = []
     private let side: MediaPart.Side?
+    private let isMixed: Bool
     /// Where in the file the track starts, and what's played of it, in samples
     /// at the engine's rate.
     private let offset: Int64
@@ -59,6 +60,7 @@ final class AudioFile {
         played = start..<min(all, part.length.map { start + max(0, samples($0)) } ?? all)
         length = max(0, played.upperBound - offset)
         side = part.side
+        isMixed = part.isMono && !mono
 
         var client = AudioStreamBasicDescription(
             mSampleRate: rate, mFormatID: kAudioFormatLinearPCM,
@@ -111,6 +113,11 @@ final class AudioFile {
         }
         if count > 0 {
             try readFile(at: from + Int64(before), frames: count, left: left + before, right: right + before)
+        }
+        if isMixed {
+            var half = Float(0.5)
+            vDSP_vasm(left, 1, right, 1, &half, left, 1, vDSP_Length(frames))
+            right.update(from: left, count: frames)
         }
         switch side {
         case .left: right.update(repeating: 0, count: frames)

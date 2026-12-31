@@ -95,6 +95,8 @@ public struct TrackSheet: Hashable, Sendable {
         public var fileLength: Ticks?
         /// Which of the file's channels, from 1, or nil for the first two.
         public var fileChannels: [Int]?
+        /// Whether they're mixed to one.
+        public var isMono = false
         /// The only side it's played on, if it's one of a pair.
         public var side: MediaPart.Side?
         public var gain = 1.0
@@ -235,7 +237,7 @@ extension TrackSheet {
             stem.fileLength = media[.length]
             (stem.mediaStart, stem.time) = (part.start, part.time)
             stem.length = part.end(of: media[.length] ?? Ticks(0)) - part.time
-            (stem.fileChannels, stem.side) = (part.channels, item[.side])
+            (stem.fileChannels, stem.isMono, stem.side) = (part.channels, part.isMono, item[.side])
             stem.gain = (item[.gain] ?? 1) * (clip[.trim] ?? 1)
             // nobody wants to hear timecode
             stem.isMuted = item[.muted] == true || item[.stemType] == StemType.timecode.id

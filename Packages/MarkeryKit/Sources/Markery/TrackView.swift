@@ -380,7 +380,7 @@ private struct DrumsRow: View {
             .overlay(alignment: .bottom) {
                 if document.foldsDrums {
                     Meter(document: document, stems: stems, colour: Colours.stem("drums") ?? Colours.plain)
-                        .frame(height: 2).padding(.horizontal, 10).padding(.bottom, 1)
+                        .frame(height: 3).padding(.horizontal, 10).padding(.bottom, 1)
                 }
             }
             .arranges(.drums, in: document, isButton: true)
@@ -450,7 +450,7 @@ private struct StemRow: View {
                 .frame(width: TrackView.headerWidth).frame(maxHeight: .infinity)
                 .overlay(alignment: .bottom) {
                     if isShort, !stem.isTimecode {
-                        Meter(document: document, stems: [stem], colour: stem.colour).frame(height: 2)
+                        Meter(document: document, stems: [stem], colour: stem.colour).frame(height: 3)
                             .padding(.leading, isInGroup ? 26 : 10).padding(.trailing, 10).padding(.bottom, 1)
                     }
                 }
@@ -624,6 +624,10 @@ private struct StemRow: View {
                     .disabled(!document.canAskForLyrics || stem.url == nil)
             }
             Button("Normalise") { document.normalise([stem]) }.disabled(!document.canNormalise([stem]))
+            if stem.isStereo {
+                Button("Split Channels") { Task { await document.splitChannels(of: stem) } }
+                    .disabled(!document.canSplitChannels(stem))
+            }
             Button("Duplicate Stem") { document.duplicate(stem) }.disabled(!document.canEdit)
         }
         if let url = stem.url, stem.media?[.sha256] == nil {

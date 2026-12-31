@@ -17,19 +17,22 @@ public struct MediaPart: Hashable, Sendable {
     /// Which of the file's channels to play, counted from 1: one, or a left and
     /// a right. Nil for the first two, or the only one.
     public var channels: [Int]?
+    /// Whether the two are mixed, and played the same on both sides.
+    public var isMono = false
 
     public init(
         _ url: URL, start: Ticks = Ticks(0), length: Ticks? = nil, time: Ticks = Ticks(0), side: Side? = nil,
-        channels: [Int]? = nil
+        channels: [Int]? = nil, isMono: Bool = false
     ) {
         (self.url, self.start, self.length, self.time) = (url, start, length, time)
-        (self.side, self.channels) = (side, channels)
+        (self.side, self.channels, self.isMono) = (side, channels, isMono)
     }
 
     public init(_ url: URL, clip: Item?, side: Side? = nil) {
         self.init(
             url, start: max(Ticks(0), clip?[.mediaStart] ?? Ticks(0)), length: clip?[.length],
-            time: max(Ticks(0), clip?[.time] ?? Ticks(0)), side: side, channels: clip?[.fileChannels])
+            time: max(Ticks(0), clip?[.time] ?? Ticks(0)), side: side, channels: clip?[.fileChannels],
+            isMono: clip?[.mono] == true)
     }
 
     /// Where in the file the track starts. It's below zero for one that comes in
@@ -51,6 +54,11 @@ extension MediaPart.Side: FieldValue {
 extension Field where T == MediaPart.Side {
     /// For a file that's only one side of a pair.
     public static var side: Self { .init("side") }
+}
+
+extension Field where T == Bool {
+    /// A clip whose two channels are mixed to one.
+    public static var mono: Self { .init("mono") }
 }
 
 extension Field where T == [Int] {

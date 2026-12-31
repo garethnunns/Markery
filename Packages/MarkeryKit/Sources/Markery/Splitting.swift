@@ -141,7 +141,7 @@ extension Document {
         let title = ((stem.media?[.name] ?? stem.name) as NSString).deletingPathExtension
             .replacing("/", with: "-").replacing(":", with: "-")
         let wanted = SplitPart.allCases.filter(parts.contains)
-        let isWhole = !stem.isPart && stem.channels == nil && source.side == nil
+        let isWhole = !stem.isPart && stem.channels == nil && !source.isMono && source.side == nil
         let progress = { @MainActor @Sendable (done: Double) in splitting.progress = max(splitting.progress, done) }
         splitting.work = Task {
             let work = Task.detached(priority: .userInitiated) { () -> Result<[Splitting.Part], Error> in
