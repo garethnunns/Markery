@@ -197,3 +197,8 @@ Found in 2027 (27.0.1).
 - A Keychain item can be read without asking only by the program that made it: `generate_keys` made Sparkle's key, so `generate_appcast` waits for an answer too. `scripts/appcast` gets the key from the first and gives it to the second.
 - An app with no Developer ID (signed `-`) can be updated: the EdDSA signature is enough, and the new one only has to be signed validly in its own right.
 - `generate_appcast` names the feed after the end of `SUFeedURL`, so ours came out as `version` until it was given a name.
+
+## Asking other apps to do things
+
+- Until somebody answers macOS's question about controlling an app, whatever is sent to it waits, and then fails as timed out (-1712), not as refused (-1743). So Markery asks when the setting is turned on, off the main thread and with no limit, and not as a track starts.
+- `AEDebugSends=1` prints what's sent, from `osascript` or from us, so the two can be compared with no app answering.

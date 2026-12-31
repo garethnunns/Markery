@@ -72,7 +72,10 @@ extension UTType {
         return true
     }
 
-    func applicationWillTerminate(_ notification: Notification) { for window in windows { window.project.close() } }
+    func applicationWillTerminate(_ notification: Notification) {
+        for window in windows { window.project.close() }
+        OtherMusic.shared.putBack()
+    }
 
     /// Projects are opened. Anything else is imported into the project in
     /// front.

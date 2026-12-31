@@ -26,6 +26,7 @@ To test against grandMA3, run `GrandMA3Tests` with `MASON=127.0.0.1:8089`: it ad
 - Updating Markery itself: a small app with the same Sparkle, key and ad-hoc signature updated, and refused an image and a feed that had been changed. The first real one is from the version after 0.2.0.
 - Curves in Premiere and Reaper, or sent live to a real fader: only what's written has been checked. After Effects 27 played one within 0.01% of Markery.
 - The show view, waterfall, media window, lane templates, metronome and cue sheet by hand in the app: only the tests, and pictures drawn off screen. A cue sheet hasn't been printed, and the metronome hasn't been on an output of its own.
+- Turning Spotify and Music down with the real apps: what's sent is the same as AppleScript's, but nobody has answered macOS's question yet. A signed app with the hardened runtime needs the `com.apple.security.automation.apple-events` entitlement.
 - NDI on another computer or a real screen: only a small receiver on this Mac. A signed app will need the entitlement to load a library signed by somebody else.
 - grandMA3's macros from a real console to a Mac: only onPC on the same one
 - Importing from a real project: only made-up ones
