@@ -335,10 +335,10 @@ struct ControlSettings: View {
                     TextField("Port", text: $port).onSubmit(usePort)
                         .foregroundStyle(colour(UInt16(port) ?? 0 > 0))
                 }
-                Picker("Lighting console", selection: $controls.settings.dmx) {
+                Picker("sACN or Art-Net", selection: $controls.settings.dmx) {
                     Text("Off").tag(ControlReceiver.Settings.DMX.off)
-                    Text("Art-Net").tag(ControlReceiver.Settings.DMX.artNet)
                     Text("sACN").tag(ControlReceiver.Settings.DMX.sACN)
+                    Text("Art-Net").tag(ControlReceiver.Settings.DMX.artNet)
                 }
                 if controls.settings.dmx != .off {
                     TextField("Universe", text: $universe).onSubmit(useAddress)

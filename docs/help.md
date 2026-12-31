@@ -177,7 +177,7 @@ If markers are on the grid already, **Move what's on the grid** takes them with 
 
 ### Turn other music down
 
-If you leave Spotify or Music playing while you work, Markery can turn it down while a track plays and back up when it stops. Turn that on in **Markery > Settings…**, under **General**, and choose how far down it goes. macOS asks you to allow it the first time.
+If you leave Spotify or Music playing while you work, Markery can turn it down while a track plays and back up when it stops. Turn that on in **Markery > Settings…**, under **General**, and choose how far down it goes. All the way down pauses it, and it plays again when the track stops. macOS asks you to allow it the first time.
 
 If you change the other app's volume while it's down, Markery leaves it where you put it.
 
@@ -538,7 +538,7 @@ Buttons on a MIDI controller, a lighting console or a tablet can work Markery. C
 
 A button that sends 1 when it's pressed and 0 when it's let go works once for each press.
 
-**Lighting console**: choose Art-Net or sACN, the universe and the first channel. Each thing Markery can do then has its own channel, shown beside it in the list. Patch 25 dimmers there on the console. Taking one past half does what it says, once, and it has to come down before it works again. Art-Net counts universes from 0 and sACN from 1. With Art-Net, set the console to broadcast, or to send to your Mac's address.
+**sACN or Art-Net**, from a lighting console: choose which, then the universe and the first channel. Each thing Markery can do then has its own channel, shown beside it in the list. Patch 25 dimmers there on the console. Taking one past half does what it says, once, and it has to come down before it works again. Art-Net counts universes from 0 and sACN from 1. With Art-Net, set the console to broadcast, or to send to your Mac's address.
 
 Art-Net and sACN have no password either. Nothing here can remove anything.
 

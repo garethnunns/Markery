@@ -16,7 +16,7 @@
 	<key>LSMinimumSystemVersion</key><string>15.0</string>
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSLocalNetworkUsageDescription</key><string>To send timecode, cues and pictures to consoles and other computers, follow their timecode, and be controlled by them.</string>
-	<key>NSAppleEventsUsageDescription</key><string>To turn Spotify and Music down while a track plays.</string>
+	<key>NSAppleEventsUsageDescription</key><string>To turn Spotify and Music down, or pause them, while a track plays.</string>
 	<key>NSMicrophoneUsageDescription</key><string>To follow LTC that comes into an audio input.</string>
 	<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 	<key>NSHumanReadableCopyright</key><string>Generative Noise. AGPL-3.0.</string>

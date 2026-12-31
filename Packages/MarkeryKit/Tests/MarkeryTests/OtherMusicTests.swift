@@ -7,9 +7,13 @@ import Testing
 /// A made-up music app.
 private final class Radio: Sendable {
     let volume = Mutex<Int?>(80)
+    let isPlaying = Mutex(true)
+    var plays: Bool { isPlaying.withLock { $0 } }
     var now: Int? { volume.withLock { $0 } }
     var player: OtherMusic.Player {
-        .init(name: "Radio", volume: { self.now }, set: { new in self.volume.withLock { $0 = new } })
+        .init(
+            name: "Radio", volume: { self.now }, set: { new in self.volume.withLock { $0 = new } },
+            isPlaying: { self.plays }, play: { new in self.isPlaying.withLock { $0 = new } })
     }
 }
 
@@ -72,4 +76,45 @@ private final class Radio: Sendable {
     music.set(one, isPlaying: true)
     await music.work?.value
     #expect(radio.now == nil && music.problem == nil)
+}
+
+@MainActor @Test func allTheWayDownPauses() async throws {
+    let name = "markery-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let radio = Radio()
+    let music = OtherMusic(defaults, [radio.player], pause: .milliseconds(1))
+    let track = NSObject()
+    func plays(_ isPlaying: Bool) async {
+        music.set(track, isPlaying: isPlaying)
+        await music.work?.value
+    }
+    music.isOn = true
+    music.level = 0.2
+    await plays(true)
+    #expect(radio.plays && radio.now == 16)
+    await plays(false)
+
+    music.level = 0
+    await plays(true)
+    #expect(!radio.plays && radio.now == 0)
+    // starting again straight away leaves it paused, and it still comes back
+    music.set(track, isPlaying: false)
+    await plays(true)
+    #expect(!radio.plays && radio.now == 0)
+    await plays(false)
+    #expect(radio.plays && radio.now == 80)
+
+    // quitting plays it again too
+    await plays(true)
+    #expect(!radio.plays)
+    music.putBack()
+    #expect(radio.plays && radio.now == 80)
+    await plays(false)
+
+    // one that was paused already stays paused
+    radio.isPlaying.withLock { $0 = false }
+    await plays(true)
+    await plays(false)
+    #expect(!radio.plays && radio.now == 80)
 }
