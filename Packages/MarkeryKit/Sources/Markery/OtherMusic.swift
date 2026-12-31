@@ -1,7 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Turns Spotify and Music down while Markery plays, and back up afterwards.
+/// Turns Spotify and Music down while Markery plays, and back up afterwards. All
+/// the way down pauses them.
 @MainActor @Observable final class OtherMusic {
     /// Another app that plays music, and its own volume from 0 to 100.
     struct Player: Sendable {
@@ -9,13 +10,17 @@ import SwiftUI
         /// Nil if it isn't open.
         var volume: @Sendable () throws -> Int?
         var set: @Sendable (Int) throws -> Void
+        var isPlaying: @Sendable () throws -> Bool
+        /// Plays, or pauses.
+        var play: @Sendable (Bool) throws -> Void
         /// Whether macOS lets Markery, having asked if it hasn't yet. It waits
         /// for the answer.
         var isAllowed: @Sendable () -> Bool = { true }
     }
 
     static let shared = OtherMusic(
-        .standard, [.app("Spotify", "com.spotify.client"), .app("Music", "com.apple.Music")])
+        .standard,
+        [.app("Spotify", "com.spotify.client", suite: "spfy"), .app("Music", "com.apple.Music", suite: "hook")])
 
     var isOn: Bool {
         didSet {
@@ -27,7 +32,7 @@ import SwiftUI
             follow()
         }
     }
-    /// How far down, from 0 for silent to 1 for as loud as it was.
+    /// How far down, from 0 for paused to 1 for as loud as it was.
     var level: Double { didSet { defaults.set(level, forKey: "turnsMusicDownTo") } }
     private(set) var problem: String?
 
@@ -38,8 +43,9 @@ import SwiftUI
     @ObservationIgnored private var playing: Set<ObjectIdentifier> = []
     @ObservationIgnored private var isDown = false
     @ObservationIgnored private(set) var work: Task<Void, Never>?
-    /// What each was at before, and what it was last set to, by name.
-    @ObservationIgnored private var turned: [String: (was: Int, now: Int)] = [:]
+    /// What each was at before, what it was last set to, and whether it's been
+    /// paused, by name.
+    @ObservationIgnored private var turned: [String: (was: Int, now: Int, isPaused: Bool)] = [:]
 
     /// `pause` is how long each of the ten steps of a fade is.
     init(_ defaults: UserDefaults, _ players: [Player], pause: Duration = .milliseconds(40)) {
@@ -76,7 +82,7 @@ import SwiftUI
             let to: Int
             if down {
                 let was = turned[player.name]?.was ?? from
-                turned[player.name] = (was, from)
+                turned[player.name] = (was, from, turned[player.name]?.isPaused ?? false)
                 to = Int((Double(was) * level).rounded())
             } else {
                 // Somebody has changed it since, so it's theirs. Spotify can be
@@ -86,6 +92,10 @@ import SwiftUI
                     return
                 }
                 to = there.was
+                if there.isPaused {
+                    try await Self.away { try player.play(true) }
+                    turned[player.name]?.isPaused = false
+                }
             }
             for step in 1...10 where from != to {
                 if Task.isCancelled { return }
@@ -94,7 +104,13 @@ import SwiftUI
                 turned[player.name]?.now = next
                 try? await Task.sleep(for: pause)
             }
-            if !down { turned[player.name] = nil }
+            if !down {
+                turned[player.name] = nil
+            } else if level == 0, try await Self.away(player.isPlaying) {
+                // One that wasn't playing isn't played afterwards.
+                turned[player.name]?.isPaused = true
+                try await Self.away { try player.play(false) }
+            }
         } catch {
             problem =
                 (error as NSError).code == Int(errAEEventNotPermitted)
@@ -114,6 +130,7 @@ import SwiftUI
                 continue
             }
             try? player.set(there.was)
+            if there.isPaused { try? player.play(true) }
         }
         turned = [:]
     }
@@ -133,28 +150,36 @@ import SwiftUI
 }
 
 extension OtherMusic.Player {
-    /// One that's scripted as Music is, with a volume for the app.
-    static func app(_ name: String, _ id: String) -> Self {
-        @Sendable func send(_ kind: String, _ value: Int? = nil) throws -> Int? {
+    /// One that's scripted as Music is, with a volume for the app. `suite` is
+    /// what its own commands start with.
+    static func app(_ name: String, _ id: String, suite: String) -> Self {
+        @Sendable func send(
+            _ kind: String, in suite: String = "core", _ property: String? = nil, _ value: Int? = nil
+        ) throws -> NSAppleEventDescriptor? {
             guard !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty else { return nil }
             let event = NSAppleEventDescriptor(
-                eventClass: code("core"), eventID: code(kind), targetDescriptor: .init(bundleIdentifier: id),
+                eventClass: code(suite), eventID: code(kind), targetDescriptor: .init(bundleIdentifier: id),
                 returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
-            let volume = NSAppleEventDescriptor.record()
-            volume.setDescriptor(.init(typeCode: code("prop")), forKeyword: code("want"))
-            volume.setDescriptor(.null(), forKeyword: code("from"))
-            volume.setDescriptor(.init(enumCode: code("prop")), forKeyword: code("form"))
-            volume.setDescriptor(.init(typeCode: code("pVol")), forKeyword: code("seld"))
-            event.setParam(volume.coerce(toDescriptorType: code("obj "))!, forKeyword: code("----"))
+            if let property {
+                let one = NSAppleEventDescriptor.record()
+                one.setDescriptor(.init(typeCode: code("prop")), forKeyword: code("want"))
+                one.setDescriptor(.null(), forKeyword: code("from"))
+                one.setDescriptor(.init(enumCode: code("prop")), forKeyword: code("form"))
+                one.setDescriptor(.init(typeCode: code(property)), forKeyword: code("seld"))
+                event.setParam(one.coerce(toDescriptorType: code("obj "))!, forKeyword: code("----"))
+            }
             if let value { event.setParam(.init(int32: Int32(value)), forKeyword: code("data")) }
             let reply = try event.sendEvent(options: [.waitForReply, .neverInteract], timeout: 5)
             if let error = reply.paramDescriptor(forKeyword: code("errn"))?.int32Value, error != 0 {
                 throw NSError(domain: NSOSStatusErrorDomain, code: Int(error))
             }
-            return reply.paramDescriptor(forKeyword: code("----")).map { Int($0.int32Value) }
+            return reply.paramDescriptor(forKeyword: code("----"))
         }
         return .init(
-            name: name, volume: { try send("getd") }, set: { _ = try send("setd", $0) },
+            name: name, volume: { try send("getd", "pVol").map { Int($0.int32Value) } },
+            set: { _ = try send("setd", "pVol", $0) },
+            isPlaying: { try send("getd", "pPlS")?.enumCodeValue == code("kPSP") },
+            play: { _ = try send($0 ? "Play" : "Paus", in: suite) },
             isAllowed: {
                 let target = NSAppleEventDescriptor(bundleIdentifier: id)
                 // It only asks about an app that's open.
@@ -177,7 +202,7 @@ struct OtherMusicSettings: View {
                     HStack {
                         Slider(value: $music.level, in: 0...0.8) { Text("Down to") }.labelsHidden()
                         Text(
-                            music.level == 0 ? "Silent" : music.level.formatted(.percent.precision(.fractionLength(0)))
+                            music.level == 0 ? "Paused" : music.level.formatted(.percent.precision(.fractionLength(0)))
                         )
                         .monospacedDigit().frame(width: 48, alignment: .trailing)
                     }
@@ -188,8 +213,7 @@ struct OtherMusicSettings: View {
                 music.problem
                     ?? "They go back to where they were when it stops. macOS asks you to allow it the first time."
             )
-            .font(.callout).foregroundStyle(music.problem == nil ? Color.secondary : .orange)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .settingsNote(music.problem == nil ? .secondary : .orange)
         }
     }
 }

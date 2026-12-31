@@ -45,7 +45,7 @@ struct MetronomeSection: View {
             Text("Metronome")
         } footer: {
             Text("It goes by the beat grid, and isn't changed by Main's level. Timecode starts after the count-in.")
-                .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                .settingsNote()
         }
     }
 

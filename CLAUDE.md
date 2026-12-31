@@ -17,7 +17,7 @@ Run `/pull` in full before anything else, unless it has already been run this se
 - grandMA3 is reached through MAson (https://github.com/garethnunns/MAson), never a plugin of our own. What Markery needs that MAson can't do is added to MAson, by MAson's own rules, and tried in grandMA3 itself.
 - Never send a real show or anyone's music anywhere, or put one in git. Fixtures are made up, or generated as the tests run.
 - Colours live in one tokens file only.
-- The app is called Markery, with a capital, wherever it's written about. Only addresses and file names are lower case (`markery.app`, `Show.markery`, the repository).
+- The app is called Markery, with a capital, wherever it's written about. Only addresses and file names are lower case (`markery.app`, `Show.markery`).
 - User-facing text and comments use UK English and single dashes, never double. Tooltips are as simple as they can be: a short sentence in everyday words, and none that only repeats its label. Help is for the rest.
 - Writing (the app, docs, release notes, comments, commit messages) avoids "every" and other phrases that have come to sound like AI: "seamless", "effortless", "powerful", "built for", "from day one", "yours to keep", "it's not X, it's Y", slogans, and lists of three for the rhythm of it. Say what the thing does, plainly.
 - Don't name other cueing or marker tools in the docs, except as something Markery imports from or exports to.

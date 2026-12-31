@@ -176,7 +176,7 @@ struct RoutesSection: View {
             Text("Other Stems")
         } footer: {
             Text("These aren't changed by Main's level. A stem of timecode only plays if it's sent somewhere.")
-                .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                .settingsNote()
         }
     }
 

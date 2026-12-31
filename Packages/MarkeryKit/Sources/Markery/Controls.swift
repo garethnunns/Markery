@@ -289,15 +289,30 @@ extension OSC.Argument {
     }
 }
 
-/// Markery > Settings.
-struct SettingsView: View {
-    var body: some View {
-        TabView {
-            GeneralSettings().tabItem { Text("General") }
-            ControlSettings().tabItem { Text("Control") }
-            NDISettings().tabItem { Text("NDI") }
-        }
-        .padding(.top, 8)
+/// Markery > Settings: a page for each, chosen from the top of the window.
+@MainActor func settingsPages() -> NSTabViewController {
+    let tabs = NSTabViewController()
+    tabs.tabStyle = .toolbar
+    func add(_ name: String, _ icon: String, _ page: some View) {
+        let host = NSHostingController(rootView: page)
+        host.sizingOptions = .preferredContentSize
+        host.title = name
+        let item = NSTabViewItem(viewController: host)
+        (item.label, item.image) = (name, NSImage(systemSymbolName: icon, accessibilityDescription: nil))
+        tabs.addTabViewItem(item)
+    }
+    add("General", "gearshape", GeneralSettings())
+    add("Remote Control", "network", RemoteSettings())
+    add("Control", "slider.horizontal.3", ControlSettings())
+    add("NDI", "tv", NDISettings())
+    return tabs
+}
+
+extension View {
+    /// Small print under some settings.
+    func settingsNote(_ colour: Color = .secondary) -> some View {
+        font(.callout).foregroundStyle(colour).multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -320,10 +335,10 @@ struct ControlSettings: View {
                     TextField("Port", text: $port).onSubmit(usePort)
                         .foregroundStyle(colour(UInt16(port) ?? 0 > 0))
                 }
-                Picker("Lighting console", selection: $controls.settings.dmx) {
+                Picker("sACN or Art-Net", selection: $controls.settings.dmx) {
                     Text("Off").tag(ControlReceiver.Settings.DMX.off)
-                    Text("Art-Net").tag(ControlReceiver.Settings.DMX.artNet)
                     Text("sACN").tag(ControlReceiver.Settings.DMX.sACN)
+                    Text("Art-Net").tag(ControlReceiver.Settings.DMX.artNet)
                 }
                 if controls.settings.dmx != .off {
                     TextField("Universe", text: $universe).onSubmit(useAddress)
@@ -341,7 +356,7 @@ struct ControlSettings: View {
                 Text(
                     "Buttons elsewhere can play, move around and add markers in the project in front. OSC, Art-Net and sACN have no password, so only use them on a network where you trust who's on it."
                 )
-                .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                .settingsNote()
             }
             Section {
                 mainLevel
@@ -354,7 +369,7 @@ struct ControlSettings: View {
                 }
             }
         }
-        .formStyle(.grouped).frame(width: 480, height: 520)
+        .formStyle(.grouped).frame(width: 520, height: 520)
         .onAppear {
             port = String(controls.settings.port)
             universe = String(controls.settings.universe)

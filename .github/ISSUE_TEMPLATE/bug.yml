@@ -1,0 +1,41 @@
+name: Bug report
+description: Something in Markery doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Leave out anything about a show that shouldn't be, such as its name, its music or a project file.
+        You can also send this from Markery, without a GitHub account: **Help > Report a Bug…**
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: And what you expected instead. A picture or a recording of the screen helps.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be made to happen again?
+      placeholder: |
+        1. Open a track with…
+        2. Click…
+  - type: input
+    id: version
+    attributes:
+      label: Markery version
+      description: In Markery > About Markery
+      placeholder: 0.2.0
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Mac and macOS version
+      placeholder: MacBook Pro M3, macOS 26.2
+  - type: textarea
+    id: others
+    attributes:
+      label: Anything it was connected to
+      description: Such as an audio interface, a console and its software version, or another program

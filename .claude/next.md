@@ -7,6 +7,7 @@ What somebody carrying on needs that isn't in the code. `docs/requirements.md` i
 1. Signing and notarising, once there's a Developer ID: `scripts/dmg`, then take the words about **Open Anyway** out of the README.
 2. The help's pictures are of what `demo-project` makes, with a bass cue stack added, taken through remote control: take them again if the window changes much.
 3. A Lead Vocal split on its own comes out about twice as loud as it is in the Vocals it's part of (fitted on two songs, at 0.50 and 0.52): check with more, then turn it down in `markery-stems`.
+4. Try [all-in-one](https://github.com/mir-aidj/all-in-one) against Find Sections: its code and weights are MIT, and it names sections from separated stems, which we have. It would have to be converted to Core ML. SongFormer can't be used, as the MuQ weights it needs are non-commercial.
 
 ## Only Gareth can do
 
@@ -27,7 +28,7 @@ To test against grandMA3, run `GrandMA3Tests` with `MASON=127.0.0.1:8089`: it ad
 - Updating Markery itself: a small app with the same Sparkle, key and ad-hoc signature updated, and refused an image and a feed that had been changed. The first real one is from the version after 0.2.0.
 - Curves in Premiere and Reaper, or sent live to a real fader: only what's written has been checked. After Effects 27 played one within 0.01% of Markery.
 - The show view, waterfall, media window, lane templates, metronome and cue sheet by hand in the app: only the tests, and pictures drawn off screen. A cue sheet hasn't been printed, and the metronome hasn't been on an output of its own.
-- Turning Spotify and Music down with the real apps: what's sent is the same as AppleScript's, but nobody has answered macOS's question yet. A signed app with the hardened runtime needs the `com.apple.security.automation.apple-events` entitlement.
+- Turning Music down, or pausing it: Spotify has been turned down for real, Music hasn't. A signed app with the hardened runtime needs the `com.apple.security.automation.apple-events` entitlement.
 - NDI on another computer or a real screen: only a small receiver on this Mac. A signed app will need the entitlement to load a library signed by somebody else.
 - grandMA3's macros from a real console to a Mac: only onPC on the same one
 - Importing from a real project: only made-up ones

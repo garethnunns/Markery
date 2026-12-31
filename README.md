@@ -3,7 +3,7 @@
 <img src="assets/logo.svg" alt="Markery logo" width="80" align="left">
 
 ### Markers for live shows
-[![Checks](https://github.com/garethnunns/markery/actions/workflows/ci.yml/badge.svg)](https://github.com/garethnunns/markery/actions/workflows/ci.yml) [![macOS](https://img.shields.io/badge/macOS-15%2B-1fc98b)](#installing) [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
+[![Checks](https://github.com/garethnunns/Markery/actions/workflows/ci.yml/badge.svg)](https://github.com/garethnunns/Markery/actions/workflows/ci.yml) [![macOS](https://img.shields.io/badge/macOS-15%2B-1fc98b)](#installing) [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
 <br clear="left">
 
@@ -11,7 +11,7 @@ A Mac app for marking up music for live shows. Import the tracks and stems, set 
 
 ![A track with its stems, sections and markers](docs/images/track.png)
 
-**[Download the latest version](https://github.com/garethnunns/markery/releases/latest)**. [The help](docs/help.md) says what it does and how, and [the roadmap](docs/roadmap.md) has what's coming.
+**[Download the latest version](https://github.com/garethnunns/Markery/releases/latest)**. [The help](docs/help.md) says what it does and how, and [the roadmap](docs/roadmap.md) has what's coming.
 
 - A project is a folder. Keep it on your Mac, Dropbox, Google Drive or a NAS, with no account.
 - Changes are kept in the project's history, with who made them and when.
@@ -22,7 +22,7 @@ A Mac app for marking up music for live shows. Import the tracks and stems, set 
 
 You'll need macOS 15 or later, on Apple silicon.
 
-1. Download the `.dmg` from [the latest release](https://github.com/garethnunns/markery/releases/latest), open it, and drag Markery to Applications.
+1. Download the `.dmg` from [the latest release](https://github.com/garethnunns/Markery/releases/latest), open it, and drag Markery to Applications.
 2. Open Markery. It isn't signed by Apple yet, so macOS will stop it the first time: click **Done**.
 3. Go to **System Settings > Privacy & Security**, scroll down to where it mentions Markery, and click **Open Anyway**.
 

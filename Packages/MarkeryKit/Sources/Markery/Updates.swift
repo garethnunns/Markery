@@ -15,9 +15,19 @@ import SwiftUI
     /// look.
     var updater: SPUUpdater? { controller?.updater }
 
+    /// Whether to look as Markery opens.
+    var looksOnLaunch: Bool {
+        get { defaults.object(forKey: "looksForUpdates") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "looksForUpdates") }
+    }
+    private let defaults = UserDefaults.standard
+
     func start() {
         guard controller == nil, Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") != nil else { return }
         controller = SPUStandardUpdaterController(updaterDelegate: self, userDriverDelegate: nil)
+        // Sparkle's own way is by the day, and asks first.
+        updater?.automaticallyChecksForUpdates = false
+        if looksOnLaunch { updater?.checkForUpdatesInBackground() }
     }
 
     @objc func check(_ sender: Any?) { controller?.checkForUpdates(sender) }
@@ -37,16 +47,15 @@ extension Updates: NSMenuItemValidation {
 }
 
 struct UpdateSettings: View {
-    @State private var isOn = Updates.shared.updater?.automaticallyChecksForUpdates ?? false
+    @State private var isOn = Updates.shared.looksOnLaunch
 
     var body: some View {
-        if let updater = Updates.shared.updater {
+        if Updates.shared.updater != nil {
             Section {
-                Toggle("Look for updates once a day", isOn: $isOn)
-                    .onChange(of: isOn) { updater.automaticallyChecksForUpdates = isOn }
+                Toggle("Look for updates on launch", isOn: $isOn)
+                    .onChange(of: isOn) { Updates.shared.looksOnLaunch = isOn }
             } footer: {
-                Text("Not while a track is playing, or in show mode. Nothing is installed until you say so.")
-                    .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                Text("Nothing is installed until you say so.").settingsNote()
             }
         }
     }

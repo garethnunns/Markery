@@ -412,6 +412,8 @@ import Observation
                 now = max(first, now + end - first)
             }
         }
+        // Until the first of it is heard, it's still where it started.
+        if start >= resting { now = max(now, resting) }
         seen = min(max(0, now), length)
         return seen
     }

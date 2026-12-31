@@ -1,0 +1,25 @@
+name: Feature request
+description: Something you'd like Markery to do
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        [What's planned](https://github.com/garethnunns/Markery/blob/main/docs/requirements.md) may have it already.
+        You can also send this from Markery, without a GitHub account: **Help > Suggest a Feature…**
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like it to do?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What would you use it for?
+      description: The job you're doing, and how you do it now
+  - type: textarea
+    id: files
+    attributes:
+      label: Other programs or equipment
+      description: For an import, an export or a connection, which program or console, and which version
