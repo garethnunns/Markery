@@ -175,6 +175,12 @@ A track only shows the lanes it has markers in. The others are in the **Add Lane
 
 Drag a lane by its name to move it, among the others or under any stem. That links it in the same way.
 
+### Lane templates
+
+If you start most projects with the same lanes, choose **Markers > Lane Templates > Save Lanes as a Template…** in one that has them. It keeps their names, colours, fades, stems, and MIDI and OSC cues, and leaves the markers out.
+
+After that you can choose one as you make a project, or add it to one you have from the same menu. A lane the project already has stays as it is.
+
 ### Fades
 
 A marker can fade in and out: a snare's flash, and how long it takes to go.

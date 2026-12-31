@@ -35,7 +35,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | --- | --- |
 | Markers in lanes with colours. A lane linked to a stem sits under its waveform, and a stem can have several: a snare, and the fast one in a build. | Done |
 | Lanes with nothing in for a track are hidden, as not all tracks have everything. They can be shown one at a time, or all of them. | Done |
-| Lane templates: the usual lanes, with their colours, fades and stems, saved to start a new project with or add to one | Next |
+| Lane templates: the usual lanes, with their colours, fades and stems, saved to start a new project with or add to one | Done, for this Mac. Their MIDI and OSC cues go with them. |
 | A marker with no name is listed under its lane's, in grey | Done |
 | Sections (Intro, Verse), numbered as the track's master cue list, to match the master stack in grandMA3 and the sections in Disguise | Done, and sent to grandMA3 as a sequence. Disguise is with the live links. |
 | Subsections (1.1) | Later. A section can have a number like 1.1 already. |

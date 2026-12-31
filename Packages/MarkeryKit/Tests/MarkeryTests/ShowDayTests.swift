@@ -117,3 +117,38 @@ import Testing
         #expect(!Document.isOnline(songs.appending(path: "Three.wav")))
     }
 }
+
+@MainActor @Test func lanesAreSavedToStartAnotherProjectWith() async throws {
+    let name = "templates-\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let templates = LaneTemplates(defaults)
+    try await withDocument { first, _ in
+        let kick = try #require(StemType.all.first { $0.id == "kick" })
+        first.addLane(following: kick)
+        first.addStack()
+        first.addLane()
+        first.edit("Fade", [Change(first.lanes[2].id).setting(.sends, "note 1 60 127")])
+        first.saveLanes(as: " Usual ", in: templates)
+    }
+    // read back as they'd be the next time
+    let template = try #require(LaneTemplates(defaults)["usual"])
+    #expect(template == templates.all[0] && template.lanes.count == 3 && template.name == "Usual")
+    try await withDocument { second, _ in
+        second.addLane(following: StemType.all.first { $0.id == "kick" })
+        let own = second.lanes[0].id
+        second.addLanes(template)
+        // the Kick it has stays as it is
+        #expect(second.lanes.map(\.name) == template.lanes && second.lanes[0].id == own)
+        #expect(second.lanes[1].isStack && second.lanes[2].item[.sends] == "note 1 60 127")
+        let count = second.history.count
+        second.addLanes(template)
+        #expect(second.history.count == count)
+        second.undo()
+        #expect(second.lanes.count == 1)
+        second.addLanes(template)
+        #expect(second.lanes.count == 3)
+    }
+    templates.remove("Usual")
+    #expect(LaneTemplates(defaults).all.isEmpty)
+}

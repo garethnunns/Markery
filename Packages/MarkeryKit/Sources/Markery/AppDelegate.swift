@@ -81,6 +81,16 @@ extension UTType {
         panel.prompt = "Create"
         panel.nameFieldStringValue = "Untitled"
         panel.allowedContentTypes = [.markeryProject]
+        // the lanes to start with, once some have been saved
+        let templates = LaneTemplates.shared
+        let choice = NSPopUpButton()
+        choice.addItems(withTitles: ["None"] + templates.all.map(\.name))
+        if let last = templates.last { choice.selectItem(withTitle: last) }
+        if !templates.all.isEmpty {
+            let row = NSStackView(views: [NSTextField(labelWithString: "Lanes:"), choice])
+            row.edgeInsets = NSEdgeInsets(top: 10, left: 20, bottom: 10, right: 20)
+            panel.accessoryView = row
+        }
         guard panel.runModal() == .OK, let url = panel.url else { return }
         guard !FileManager.default.fileExists(atPath: url.path) else {
             // whatever the panel said about replacing it
@@ -93,7 +103,9 @@ extension UTType {
                 at: url, name: url.deletingPathExtension().lastPathComponent, person: Self.person,
                 memory: Self.memory)
             try file.start(as: NSFullUserName())
-            show(file)
+            let chosen = choice.indexOfSelectedItem > 0 ? templates.all[choice.indexOfSelectedItem - 1] : nil
+            if !templates.all.isEmpty { templates.last = chosen?.name }
+            show(file, lanes: chosen)
         } catch { Self.show(Document.say(error), title: "The project couldn't be made") }
     }
 
@@ -115,8 +127,10 @@ extension UTType {
         }
     }
 
-    private func show(_ file: ProjectFile) {
-        let window = ProjectWindow(Document(file)) { [weak self] closed in self?.windows.removeAll { $0 === closed } }
+    private func show(_ file: ProjectFile, lanes: LaneTemplate? = nil) {
+        let document = Document(file)
+        if let lanes { document.addLanes(lanes) }
+        let window = ProjectWindow(document) { [weak self] closed in self?.windows.removeAll { $0 === closed } }
         windows.append(window)
         window.showWindow(nil)
         welcome?.close()

@@ -35,6 +35,7 @@ struct ProjectView: View {
         .sheet(item: $document.splitAsked) { SplitSheet(document: document, stem: $0) }
         .sheet(isPresented: $document.splitsShow) { ShowSheet(document: document) }
         .sheet(isPresented: $document.asksForLyrics) { LyricsSheet(document: document) }
+        .sheet(isPresented: $document.savesLanes) { SaveLanesSheet(document: document) }
         .sheet(isPresented: $document.savesLayout) { SaveLayoutSheet(document: document) }
         .sheet(item: $document.exchange) {
             switch $0 {

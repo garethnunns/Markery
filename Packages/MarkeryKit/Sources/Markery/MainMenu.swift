@@ -80,6 +80,10 @@ private final class MenuBar: NSMenu {
             item.tag = place - 1
             return item
         }
+        let templates = item("Lane Templates", nil)
+        templates.submenu = NSMenu(title: "Lane Templates")
+        templates.submenu?.delegate = LaneTemplateMenu.shared
+        LaneTemplateMenu.shared.menuNeedsUpdate(templates.submenu!)
         add(
             "Markers", to: main,
             [
@@ -107,6 +111,7 @@ private final class MenuBar: NSMenu {
                 item("Repeat as a Pattern", #selector(ProjectWindow.repeatMarkers(_:)), "r", []),
                 item("New Lane", #selector(ProjectWindow.newLane(_:)), "l", [.command, .shift]),
                 item("New Cue Stack", #selector(ProjectWindow.newStack(_:))),
+                templates,
                 item("MIDI and OSC Cues…", #selector(ProjectWindow.showCues(_:))),
             ])
         let snapTo = item("Snap To", nil)
@@ -189,7 +194,7 @@ private final class MenuBar: NSMenu {
         return menu
     }
 
-    fileprivate static func item(
+    static func item(
         _ title: String, _ action: Selector?, _ key: String = "", _ modifiers: NSEvent.ModifierFlags = .command
     ) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
