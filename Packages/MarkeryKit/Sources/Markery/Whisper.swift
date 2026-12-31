@@ -158,7 +158,7 @@ extension Transcriber {
                 ) { count in
                     progress(min(1, Double(count) / Double(pieces.count)))
                     // it says so before it writes one, so the last may not be there yet
-                    let words = heard.withLock { heard in
+                    let all = heard.withLock { heard in
                         while heard.pieces < min(count, pieces.count) - 1,
                             let more = try? words(of: pieces[heard.pieces], in: files[heard.pieces])
                         {
@@ -167,7 +167,7 @@ extension Transcriber {
                         }
                         return heard.words
                     }
-                    if !words.isEmpty { soFar(words) }
+                    if !all.isEmpty { soFar(all) }
                 }
                 return try zip(pieces, files).flatMap { try words(of: $0, in: $1) }
             })

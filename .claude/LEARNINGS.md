@@ -162,6 +162,7 @@ MAson's own `.claude/LEARNINGS.md` has grandMA3's quirks. What Markery has neede
 
 ## GitHub's compiler
 
+- It's an older Swift than this Mac's Xcode, and refuses a local named after a function that's called where it's worked out (`let words = … words(of:)`). The command line tools' Swift here (6.3.3) is no stand-in: it crashes on `SongView.swift`.
 - It's slower than this Mac's, and gives up on long expressions that are fine here, one file at a time. To find them all at once, build into a folder of its own with `-Xswiftc -Xfrontend -Xswiftc -warn-long-expression-type-checking=100`, and split up what's slowest.
 
 ## Premiere and After Effects

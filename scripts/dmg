@@ -2,7 +2,8 @@
 # Builds dist/Markery-<version>.dmg, with the app and a link to Applications.
 set -e
 cd "$(dirname "$0")/.."
-app=$(scripts/app | tail -1)
+scripts/app
+app=dist/Markery.app
 version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
 codesign --verify --deep --strict "$app"
 work=$(mktemp -d)
