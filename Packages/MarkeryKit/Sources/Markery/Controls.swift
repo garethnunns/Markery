@@ -297,6 +297,7 @@ struct SettingsView: View {
         TabView {
             GeneralSettings().tabItem { Text("General") }
             ControlSettings().tabItem { Text("Control") }
+            NDISettings().tabItem { Text("NDI") }
         }
         .padding(.top, 8)
     }

@@ -128,6 +128,9 @@ final class VideoView: NSView {
         CATransaction.commit()
     }
 
+    /// Clicks are for the panel it's in.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
     /// The link keeps hold of this, so it goes when the window does.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -170,40 +173,126 @@ private struct Picture: NSViewRepresentable {
     static func dismantleNSView(_ view: VideoView, coordinator: ()) { view.follower.close() }
 }
 
-/// The song's video, in step with the playhead.
+/// Which of a song's videos are shown. It's kept on this Mac, as those that
+/// aren't, so a new one is there to see.
+struct ShownVideos: Equatable {
+    private static let key = "hiddenVideos"
+    private(set) var hidden: Set<String>
+    private let defaults: UserDefaults
+
+    init(_ defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        hidden = Set(defaults.stringArray(forKey: Self.key) ?? [])
+    }
+
+    /// There's always one.
+    func of(_ videos: [String]) -> [String] {
+        let shown = videos.filter { !hidden.contains($0) }
+        return shown.isEmpty ? Array(videos.prefix(1)) : shown
+    }
+
+    /// Turns one on or off, but not the last.
+    mutating func toggle(_ video: String, of videos: [String]) {
+        var shown = Set(of(videos))
+        if shown.remove(video) == nil { shown.insert(video) }
+        if !shown.isEmpty { set(shown, of: videos) }
+    }
+
+    /// Only this one, or all of them if it's on its own already.
+    mutating func focus(_ video: String, of videos: [String]) {
+        set(of(videos) == [video] ? Set(videos) : [video], of: videos)
+    }
+
+    private mutating func set(_ shown: Set<String>, of videos: [String]) {
+        hidden = hidden.union(videos).subtracting(shown)
+        defaults.set(hidden.sorted(), forKey: Self.key)
+    }
+
+    /// How many go across for the pictures to be as big as they can, if they're
+    /// as wide as most are.
+    static func columns(_ count: Int, in size: CGSize) -> Int {
+        func width(_ across: Int) -> Double {
+            let down = (count + across - 1) / across
+            return min(size.width / Double(across), size.height / Double(down) * 16 / 9)
+        }
+        return (1...max(1, count)).max { width($0) < width($1) } ?? 1
+    }
+}
+
+/// The song's videos, side by side and in step with the playhead.
 struct VideoPanel: View {
     let document: Document
-    /// The one that's chosen, if there are several.
-    @State private var chosen: String?
-    @State private var hasFailed = false
+    @State private var shown = ShownVideos()
 
     var body: some View {
         let videos = document.stems.filter(\.isVideo)
-        if let video = videos.first(where: { $0.id == chosen }) ?? videos.first {
+        let ids = videos.map(\.id)
+        let chosen = Set(shown.of(ids))
+        if videos.isEmpty {
+            ContentUnavailableView(
+                "No Video", systemImage: "film", description: Text("Drop one on the track to see it here."))
+        } else {
             VStack(spacing: 0) {
                 if videos.count > 1 {
-                    Picker("Video", selection: Binding(get: { video.id }, set: { chosen = $0 })) {
-                        ForEach(videos) { Text($0.name).tag($0.id) }
-                    }
-                    .labelsHidden().controlSize(.small).padding(6)
-                }
-                if let part = video.part {
-                    ZStack {
-                        Picture(document: document, part: part, hasFailed: $hasFailed).accessibilityLabel(video.name)
-                        if hasFailed {
-                            Label("This Mac can't play \(video.name)", systemImage: "exclamationmark.triangle.fill")
-                                .symbolRenderingMode(.multicolor).padding(10).background(.regularMaterial)
+                    Menu(chosen.count == videos.count ? "All Videos" : "\(chosen.count) of \(videos.count) Videos") {
+                        ForEach(videos) { video in
+                            Toggle(
+                                video.name,
+                                isOn: Binding(
+                                    get: { chosen.contains(video.id) }, set: { _ in shown.toggle(video.id, of: ids) }))
                         }
                     }
-                } else {
-                    ContentUnavailableView(
-                        "\(video.name) Is Missing", systemImage: "exclamationmark.triangle",
-                        description: Text(video.media?[.path] ?? "Its file isn't where it was."))
+                    .controlSize(.small).fixedSize().padding(6)
+                }
+                grid(videos.filter { chosen.contains($0.id) }, of: ids)
+            }
+        }
+    }
+
+    private func grid(_ videos: [Document.Stem], of ids: [String]) -> some View {
+        GeometryReader { space in
+            let across = ShownVideos.columns(videos.count, in: space.size)
+            let down = (videos.count + across - 1) / across
+            let size = CGSize(width: space.size.width / Double(across), height: space.size.height / Double(down))
+            // placed by hand, so that one keeps its picture as the others come and go
+            ForEach(Array(videos.enumerated()), id: \.element.id) { place, video in
+                VideoTile(document: document, video: video, isNamed: ids.count > 1)
+                    .frame(width: size.width, height: size.height)
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { if ids.count > 1 { shown.focus(video.id, of: ids) } }
+                    .offset(x: Double(place % across) * size.width, y: Double(place / across) * size.height)
+            }
+        }
+    }
+}
+
+/// One of them.
+private struct VideoTile: View {
+    let document: Document
+    let video: Document.Stem
+    let isNamed: Bool
+    @State private var hasFailed = false
+
+    var body: some View {
+        if let part = video.part {
+            ZStack {
+                Picture(document: document, part: part, hasFailed: $hasFailed).accessibilityLabel(video.name)
+                if hasFailed {
+                    Label("This Mac can't play \(video.name)", systemImage: "exclamationmark.triangle.fill")
+                        .symbolRenderingMode(.multicolor).padding(10).background(.regularMaterial)
+                }
+            }
+            .overlay(alignment: .bottomLeading) {
+                if isNamed, !hasFailed {
+                    Text(video.name).font(.callout).lineLimit(1).padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 4)).padding(6)
+                        .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
         } else {
             ContentUnavailableView(
-                "No Video", systemImage: "film", description: Text("Drop one on the track to see it here."))
+                "\(video.name) Is Missing", systemImage: "exclamationmark.triangle",
+                description: Text(video.media?[.path] ?? "Its file isn't where it was."))
         }
     }
 }

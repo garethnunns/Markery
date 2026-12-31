@@ -104,6 +104,22 @@ typedef struct {
 } MKOutputStatus;
 MKOutputStatus mk_output_status(MKOutput *_Nonnull output);
 
+// NDI, on any thread but the audio's -----------------------------------------
+
+typedef struct MKNDISender MKNDISender;
+
+/// Loads NDI's library, if it's installed. It takes a moment the first time.
+bool mk_ndi_load(void);
+/// Null without the library.
+MKNDISender *_Nullable mk_ndi_create(const char *_Nonnull name);
+void mk_ndi_destroy(MKNDISender *_Nonnull sender);
+/// How many are showing it.
+int mk_ndi_watchers(MKNDISender *_Nonnull sender);
+/// A picture of four bytes a pixel: blue, green, red, and one that's ignored.
+/// It has finished with them once it returns.
+void mk_ndi_send(
+    MKNDISender *_Nonnull sender, const uint8_t *_Nonnull pixels, int width, int height, int stride, int rate);
+
 #ifdef __cplusplus
 }
 #endif
