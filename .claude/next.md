@@ -5,7 +5,7 @@ What somebody carrying on needs that isn't in the code. `docs/requirements.md` i
 ## Next
 
 1. Signing and notarising, once there's a Developer ID: `scripts/dmg`, then take the words about **Open Anyway** out of the README.
-2. The help's pictures are of what `demo-project` makes, taken through remote control: take them again if the window changes much.
+2. The help's pictures are of what `demo-project` makes, with a bass cue stack added, taken through remote control: take them again if the window changes much.
 
 ## Only Gareth can do
 
