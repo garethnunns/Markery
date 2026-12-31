@@ -39,6 +39,10 @@ public struct TrackSheet: Hashable, Sendable {
         /// Its markers are hits that go on and off.
         public var isStack = false
         public var markers: [Marker]
+        /// What it has in place of markers, if it's a curve.
+        public var curve = Curve()
+
+        public var isEmpty: Bool { markers.isEmpty && curve.isEmpty }
 
         public init(name: String, colour: String? = nil, stemType: String? = nil, markers: [Marker] = []) {
             (self.name, self.colour, self.stemType, self.markers) = (name, colour, stemType, markers)
@@ -206,6 +210,9 @@ extension TrackSheet {
                     return marker
                 })
             (made.id, made.fades, made.isStack) = (lane.id, usual, lane[.holds] == .hits)
+            if lane[.holds] == .curve {
+                (made.markers, made.curve) = ([], project.curve(of: lane.id, in: track.id))
+            }
             return made
         }
         lyrics = project.all(.lyric, of: .track, track.id).filter { $0[.time] != nil }.sorted(by: .time).compactMap {
@@ -301,7 +308,8 @@ extension TrackSheet {
             for _ in made { last = Order.between(last, nil) }
             for lane in lanes where !lane.markers.isEmpty {
                 let known = project.all(.lane).sorted(by: .order).first {
-                    ($0[.name] ?? "").localizedCaseInsensitiveCompare(lane.name) == .orderedSame
+                    $0[.holds] != .curve
+                        && ($0[.name] ?? "").localizedCaseInsensitiveCompare(lane.name) == .orderedSame
                 }
                 let id: String
                 if let known {

@@ -99,6 +99,8 @@ class TimelinePart: NSView {
             document.removeTempo()
         } else if document.chosenSection != nil {
             document.removeSection()
+        } else if !document.chosenPoints.isEmpty {
+            document.removePoints()
         } else {
             document.removeMarkers()
         }
@@ -113,7 +115,7 @@ class TimelinePart: NSView {
         case .delete?, .deleteForward?, .backspace?: removeChosen()
         default:
             if event.keyCode == 53 {
-                document.chosenMarkers = []
+                (document.chosenMarkers, document.chosenPoints) = ([], [])
                 document.chosenSection = nil
                 document.chosenTempo = nil
             } else {

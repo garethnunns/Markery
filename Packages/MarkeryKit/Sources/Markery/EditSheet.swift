@@ -89,7 +89,7 @@ struct EditSheet: View {
     @State private var without = Set(UserDefaults.standard.stringArray(forKey: "editWithout") ?? [])
 
     private var lanes: [Lane] {
-        let used = Set(document.markers.map(\.lane))
+        let used = Set(document.markers.map(\.lane)).union(document.curves.keys)
         return document.lanes.filter { used.contains($0.id) }
     }
 

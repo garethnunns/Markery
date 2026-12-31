@@ -67,7 +67,7 @@ final class LaneLinesView: TimelinePart {
 
     override func draw(_ dirty: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
-        let lanes = document.lanes(at: place)
+        let lanes = document.lanes(at: place).filter { !$0.isCurve }
         let markers = LaneMarkers(of: lanes, in: document, width: bounds.width)
         for lane in lanes { markers.drawLines(of: lane, to: bounds.height, scale: scale, in: context) }
     }

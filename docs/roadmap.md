@@ -22,6 +22,7 @@ What's being built, in order. Plans change: this is the current one. [Requiremen
 | **Signing** | So that macOS opens it without asking. It needs an Apple Developer account. |
 | **Updating itself** | With Sparkle, signed or not |
 | **A demo project** | One that comes with the app, once there's music for it |
+| **Curves** | Lanes that hold a line with handles, drawn or made from a stem, sent live and exported: done, but for grandMA3 |
 | **0.2 Show control** | Following timecode, MIDI and OSC cues, control by MIDI and OSC, EQ and delay for each output, more [remote control](api.md) (HTTP, MCP, sACN and Art-Net), and more than one screen: all done |
 | **0.2, more of it** | A show view and a waterfall view, show mode, a media window that collects linked files, a metronome, printed cue sheets and lane templates, and the show view and waterfall over NDI: all done |
 | **0.3 Analysis, on your Mac** | Lyrics, splitting stems, transients to markers, BPM and key are done already. |

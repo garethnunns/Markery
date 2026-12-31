@@ -11,6 +11,8 @@ import SwiftUI
         case tempo
         /// In these stems, which go by this name and are of this type.
         case transients([Document.Stem], name: String, type: String?)
+        /// How loud and how high this one is, as a curve.
+        case curve(Document.Stem)
     }
 
     let kind: Kind
@@ -25,6 +27,24 @@ import SwiftUI
     var key: Key?
 
     fileprivate var heard: [Transients.Part: Transients] = [:]
+    /// What a curve follows, and how closely.
+    fileprivate var contour: Contour? { didSet { follow() } }
+    /// From 0, only how loud it is, to 1, only how high.
+    var mix = UserDefaults.standard.object(forKey: "curveMix") as? Double ?? 0.5 {
+        didSet {
+            UserDefaults.standard.set(mix, forKey: "curveMix")
+            follow()
+        }
+    }
+    var detail = UserDefaults.standard.object(forKey: "curveDetail") as? Double ?? 0.5 {
+        didSet {
+            UserDefaults.standard.set(detail, forKey: "curveDetail")
+            follow()
+        }
+    }
+    private(set) var curve = Curve()
+    private func follow() { curve = contour?.curve(mix: mix, detail: detail) ?? Curve() }
+
     var part = Transients.Part.all { didSet { choose() } }
     var sensitivity = 0.35 { didSet { choose() } }
     /// The lane they'll go in, or nil for a new one.
@@ -75,14 +95,30 @@ import SwiftUI
 
     var isTempo: Bool { if case .tempo = kind { true } else { false } }
     func isOf(_ stem: Document.Stem) -> Bool {
-        if case .transients(let stems, _, _) = kind { stems.contains { $0.id == stem.id } } else { false }
+        switch kind {
+        case .transients(let stems, _, _): stems.contains { $0.id == stem.id }
+        case .curve(let own): own.id == stem.id
+        case .tempo: false
+        }
     }
+    var isCurve: Bool { if case .curve = kind { true } else { false } }
 
     /// The one it's listening to, if that's all.
     var stem: Document.Stem? {
-        if case .transients(let stems, _, _) = kind, stems.count == 1 { stems[0] } else { nil }
+        switch kind {
+        case .transients(let stems, _, _): stems.count == 1 ? stems[0] : nil
+        case .curve(let stem): stem
+        case .tempo: nil
+        }
     }
-    var canBeUsed: Bool { !isLooking && (isTempo ? tempo != nil || key != nil : !times.isEmpty) }
+    var canBeUsed: Bool {
+        guard !isLooking else { return false }
+        return switch kind {
+        case .tempo: tempo != nil || key != nil
+        case .transients: !times.isEmpty
+        case .curve: !curve.isEmpty
+        }
+    }
 }
 
 extension Document {
@@ -164,6 +200,60 @@ extension Document {
         }
     }
 
+    /// Follows how loud a stem is and how high its notes are, to make a curve
+    /// of.
+    func findCurve(in stem: Stem) {
+        guard canFind, let part = stem.part else { return }
+        look(.curve(stem)) { [self] finding in
+            finding.lane = lanes.first { $0.isCurve && place(of: $0) == .stem(stem.id) }?.id
+            let work = Task.detached(priority: .userInitiated) { () -> Result<Contour, Error> in
+                do { return .success(try await Self.contour(of: part)) } catch { return .failure(error) }
+            }
+            switch await work.cancellable() {
+            case .success(let contour):
+                if contour.level.contains(where: { $0 > 0 }) {
+                    finding.contour = contour
+                } else {
+                    finding.problem = "There's nothing to hear in \(stem.name)."
+                }
+            case .failure: finding.problem = "\(stem.name) couldn't be read."
+            }
+        }
+    }
+
+    private func use(_ curve: Curve, of stem: Stem, in lane: String?, for track: Item) {
+        let (place, changes) = changes(
+            for: curve, in: lanes.first { $0.id == lane && $0.isCurve },
+            orNew: newLane(with: stem, name: curveName(for: stem)), track)
+        edit("Follow \(stem.name)", changes)
+        work(in: place)
+    }
+
+    /// To put a curve in a lane, in place of what's in it, or in a new one.
+    func changes(
+        for curve: Curve, in lane: Lane?, orNew new: @autoclosure () -> (String, [Change]), _ track: Item
+    ) -> (lane: String, [Change]) {
+        var changes: [Change]
+        let place: String
+        if let lane {
+            place = lane.id
+            changes = project.all(.point, of: .track, track.id).filter { $0[.lane] == place }.map { .remove($0.id) }
+        } else {
+            let (id, new) = new()
+            (place, changes) = (id, [new[0].setting(.holds, .curve)])
+        }
+        changes += curve.points.map {
+            $0.setting(Change(new: .point).setting(.track, track.id).setting(.lane, place))
+        }
+        return (place, changes)
+    }
+
+    nonisolated static func contour(of part: MediaPart) async throws -> Contour {
+        try Contour(try await sound([part]))
+    }
+
+    func curveName(for stem: Stem) -> String { unused("\(stem.name) Curve") }
+
     private func look(_ kind: Finding.Kind, _ work: @escaping @MainActor (Finding) async -> Void) {
         cancelFinding()
         let finding = Finding(kind)
@@ -184,8 +274,8 @@ extension Document {
     }
 
     private func lane(for type: String?, _ name: String) -> Lane? {
-        lanes.first { type != nil && $0.item[.stemType] == type }
-            ?? lanes.first { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }
+        markerLanes.first { type != nil && $0.item[.stemType] == type }
+            ?? markerLanes.first { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }
     }
 
     /// What a new lane for what's been found would be.
@@ -206,6 +296,9 @@ extension Document {
         guard let finding, finding.canBeUsed, let track else { return }
         self.finding = nil
         if finding.isTempo { return use(finding, for: track) }
+        if case .curve(let stem) = finding.kind {
+            return use(finding.curve, of: stem, in: finding.lane, for: track)
+        }
         var changes: [Change] = []
         let place: String
         if let lane = finding.lane, lanes.contains(where: { $0.id == lane }) {
@@ -297,11 +390,16 @@ struct FindingBar: View {
                 Text("Listening…").foregroundStyle(.secondary)
             } else {
                 if let problem = finding.problem { Label(problem, systemImage: "exclamationmark.triangle") }
-                if finding.isTempo { tempo } else if finding.problem == nil { transients }
+                if finding.isTempo {
+                    tempo
+                } else if finding.problem == nil {
+                    transients
+                    curve
+                }
             }
             Spacer(minLength: 8)
             Button("Cancel", role: .cancel) { document.cancelFinding() }.keyboardShortcut(.cancelAction)
-            Button(finding.isTempo ? "Use" : "Add \(finding.times.count)") { document.useFinding() }
+            Button(finding.isTempo || finding.isCurve ? "Use" : "Add \(finding.times.count)") { document.useFinding() }
                 .buttonStyle(.borderedProminent).monospacedDigit().disabled(!finding.canBeUsed)
         }
         .controlSize(.small).lineLimit(1).fixedSize(horizontal: false, vertical: true)
@@ -386,8 +484,8 @@ struct FindingBar: View {
             .frame(minWidth: 150, maxWidth: 260).help("Further right finds quieter ones")
             Picker("Lane", selection: $finding.lane) {
                 Text("New: \(document.newLane(for: finding).name)").tag(String?.none)
-                if !document.lanes.isEmpty { Divider() }
-                ForEach(document.lanes) { Text($0.name).tag(String?.some($0.id)) }
+                if !document.markerLanes.isEmpty { Divider() }
+                ForEach(document.markerLanes) { Text($0.name).tag(String?.some($0.id)) }
             }
             .fixedSize()
             Picker("Fades", selection: $finding.fading) {
@@ -404,6 +502,42 @@ struct FindingBar: View {
     }
 }
 
+extension FindingBar {
+    // MARK: Curves
+
+    @ViewBuilder fileprivate var curve: some View {
+        if case .curve(let stem) = finding.kind {
+            Text(stem.name).fontWeight(.semibold)
+            HStack(spacing: 6) {
+                Text("Volume").foregroundStyle(.secondary)
+                Slider(value: Binding(get: { finding.mix }, set: { finding.mix = Self.caught($0) }), in: 0...1) {
+                    Text("Volume or pitch")
+                }
+                .labelsHidden().frame(minWidth: 110, maxWidth: 200)
+                Text("Pitch").foregroundStyle(.secondary)
+            }
+            .help("Whether it goes by how loud it is, how high the notes are, or some of each")
+            HStack(spacing: 6) {
+                Text("Smooth").foregroundStyle(.secondary)
+                Slider(value: $finding.detail, in: 0...1) { Text("Detail") }
+                    .labelsHidden().frame(minWidth: 110, maxWidth: 200)
+                Text("Detailed").foregroundStyle(.secondary)
+            }
+            .help("How closely it follows. Smoother has fewer points")
+            Picker("Lane", selection: $finding.lane) {
+                Text("New: \(document.curveName(for: stem))").tag(String?.none)
+                let there = document.lanes.filter(\.isCurve)
+                if !there.isEmpty { Divider() }
+                ForEach(there) { Text($0.name).tag(String?.some($0.id)) }
+            }
+            .fixedSize()
+        }
+    }
+
+    /// It catches half way.
+    private static func caught(_ mix: Double) -> Double { abs(mix - 0.5) < 0.03 ? 0.5 : mix }
+}
+
 /// Does something else when it's clicked with Option held.
 private struct HalfBeat: ViewModifier {
     let action: () -> Void
@@ -417,6 +551,7 @@ private struct HalfBeat: ViewModifier {
 final class FoundView: TimelinePart {
     private let lines = CAShapeLayer()
     private let shapes = CAShapeLayer()
+    private let curve = CAShapeLayer()
 
     override init(_ document: Document) {
         super.init(document)
@@ -425,6 +560,9 @@ final class FoundView: TimelinePart {
         lines.fillColor = .hex(Colours.found)
         shapes.fillColor = .hex(Colours.found)
         shapes.opacity = 0.3
+        layer?.addSublayer(curve)
+        (curve.fillColor, curve.strokeColor, curve.lineWidth) = (nil, .hex(Colours.found), 2)
+        curve.lineJoin = .round
     }
 
     /// Only to look at: the mouse goes to what's under it.
@@ -442,6 +580,19 @@ final class FoundView: TimelinePart {
         let times = document.finding?.times ?? []
         let found = document.finding?.shapes(of: times)
         let (top, bottom) = isFlipped ? (0, bounds.height) : (bounds.height, 0)
+        let along = CGMutablePath()
+        if let found = document.finding, found.isCurve {
+            let up = { (value: Double) in bottom + (top - bottom) * (0.05 + 0.9 * value) }
+            for piece in found.curve.pieces {
+                let (from, to) = (view.x(piece.x.0), view.x(piece.x.3))
+                guard to >= 0, from <= bounds.width else { continue }
+                if along.isEmpty { along.move(to: CGPoint(x: from, y: up(piece.y.0))) }
+                along.addCurve(
+                    to: CGPoint(x: to, y: up(piece.y.3)),
+                    control1: CGPoint(x: view.x(piece.x.1), y: up(piece.y.1)),
+                    control2: CGPoint(x: view.x(piece.x.2), y: up(piece.y.2)))
+            }
+        }
         for (place, time) in times.enumerated() {
             let x = view.x(time)
             if let shape = found?[place] {
@@ -462,6 +613,7 @@ final class FoundView: TimelinePart {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         lines.path = path
+        curve.path = along
         shapes.path = outline
         CATransaction.commit()
     }
@@ -472,7 +624,7 @@ struct Found: View {
 
     var body: some View {
         let view = document.view
-        let _ = (document.finding?.times, document.finding?.fading)
+        let _ = (document.finding?.times, document.finding?.fading, document.finding?.curve)
         Part(place: [view.start, view.perPoint, view.length]) {
             FoundView(document)
         } update: {

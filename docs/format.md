@@ -62,6 +62,7 @@ Lengths and moments are whole numbers of ticks, 705,600,000 a second, from the s
 | `stemType` | `name`, `icon` (an SF Symbol, or `snare`, which Markery draws), `colour`, `order`. The ones Markery starts with have the same `id` in all projects (`kick`, `backing-vocals`), so two people adding Kick add the same one. They're added when first used. A stem that's all of the music is `main`. One with no type is a part that Markery has no name for. |
 | `lane` | `name`, `colour`, `stemType`, `order`, `sends`, `holds`, and its [fades](#fades): shared by the whole project, so Kick is the same lane in each track. One with a `stemType` is shown with the stem of that type and in its colour, a little lighter or darker for each after the first, whatever its own `colour` says. `below` puts it somewhere other than with its stem: under the first stem of the type with that `id`, under the stem with a name (`stem:Riser`, in capitals or not), or at the top (`top`). In a track with no stem of that name it's with its `stemType`, if it has one. |
 | `marker` | `track`, `lane`, `time`, `length`, `name`, `number`, `note`, `colour`, `sends` and [fades](#fades) (the lane's, if left out) |
+| `point` | `track`, `lane`, `time`, `value`, `handleIn`, `handleOut`: see [curves](#curves) |
 | `pattern` | `track`, `lane`, `time`, `length`, `end`, `pattern`: see [patterns](#patterns) |
 | `section` | `track`, `time`, `number`, `name`, `colour`: lasts until the next. `number` is its cue number. One with none has the next whole number after the one before, or one between if that's taken (3.5). `sends` is the project's, if left out. `fadeIn` is how long it takes to come in. In a show, `plays` is the track it is and `version` the one of that track's versions that plays this part of the recording. |
 | `tempo` | `track`, `time`, `bpm`, `ramp`, `beats`, `unit`: see [the beat grid](#the-beat-grid) |
@@ -85,6 +86,12 @@ A `pattern` is a stretch of a lane that repeats. The markers from its `time` for
 - **They're counted in quarter notes** along the beat grid, not in time, so repeats after a change of tempo are still on the beat. A hit's length goes the same way. With no grid it's 120 beats a minute, which comes to the same as counting in time.
 - **One with a `pattern`** plays the markers of the pattern with that `id` again, from its own `time` to its `end`, such as after a break. It has no `length`, and is in the same lane. If the other isn't there it plays nothing.
 - A hit that would go on past `end` stops there.
+
+### Curves
+
+A lane whose `holds` is `curve` has `point`s instead of markers. They're places a line goes through, all through the track, to say how far up something is: a fader, or the size of a picture. `value` is from 0 to 1. Before the first it's as it is there, and after the last the same.
+
+`handleIn` and `handleOut` make the line a cubic Bézier. Each is an object with a `time` and a `value`, both counted from its point: `{"time": 352800000, "value": 0.5}` is half a second later and half of the way up. A `handleIn`'s time is below 0. With no handles at either end, the line between two points is straight. A handle that reaches past the next point is shortened along its own line until it doesn't, so the line never goes back in time, and what's above 1 or below 0 is brought back to it.
 
 ### The beat grid
 
@@ -110,6 +117,7 @@ Markers, sections and notes have times of their own, and nothing in them says th
 
 - MIDI's numbers other than the channel are 0 to 127, as they're sent. Some programs count them from 1.
 - **`{number}`** is the marker or section's cue number, and **`{name}`** its name. In an OSC address, what an address can't have in it becomes `_`. One that needs a cue number, or needs it to be one MIDI can send, isn't sent without it.
+- **`{value}`** is how far up a curve is, and is only for a curve's lane: 0 to 100 as a float32 in OSC (`osc /fader/1 {value}`), and 0 to 127 in a MIDI control change (`control 1 7 {value}`). It's sent as the line changes, up to 40 times a second, and 4 times a second while it doesn't. A curve's lane sends nothing without it, or with a `{number}`.
 - One that can't be read is kept, and not sent.
 - Where they go isn't in the project. It belongs to the computer that's sending, which sends nothing until it's told to, so opening somebody's project can't set anything off.
 

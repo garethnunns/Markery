@@ -564,6 +564,19 @@ extension TrackSheet {
             lines.append("  >")
         }
 
+        // A curve is the volume of a track with nothing on it.
+        for lane in lanes where !lane.curve.isEmpty {
+            lines.append("  <TRACK")
+            add("  NAME \(ReaperChunk.quoted(lane.name))")
+            add("  PEAKCOL \(Self.reaper(lane.colour, isTrack: true))")
+            lines.append("    <VOLENV2")
+            for line in ["ACT 1 -1", "VIS 1 1 1", "LANEHEIGHT 0 0", "ARM 0", "DEFSHAPE 0 -1 -1"] { add("    \(line)") }
+            for (time, value) in lane.curve.lines(within: 0.005) {
+                add("    PT \(String(format: "%.6f", time)) \(String(format: "%.6f", value)) 0")
+            }
+            lines += ["    >", "  >"]
+        }
+
         for stem in stems {
             lines.append("  <TRACK")
             add("  NAME \(ReaperChunk.quoted(stem.name))")

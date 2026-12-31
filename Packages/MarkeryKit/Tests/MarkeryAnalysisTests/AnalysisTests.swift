@@ -239,3 +239,38 @@ func aTempoThatRamps(_ slow: Double, _ fast: Double, _ count: Int) throws {
     #expect(found.changes.map { $0.bpm.rounded() } == [124, 136], "\(found.changes)")
     #expect(abs(found.changes[0].time - 1) < 0.005, "\(found.changes)")
 }
+
+/// A tone that goes up a scale, with each note louder than the last but the
+/// fourth, which isn't there.
+@Test func aCurveFollowsPitchAndVolume() throws {
+    let rate = 44_100.0
+    let notes = [60, 62, 64, 65, 67, 72]
+    let levels: [Float] = [0.05, 0.1, 0.2, 0, 0.4, 0.8]
+    var samples: [Float] = []
+    var phase = 0.0
+    for (note, level) in zip(notes, levels) {
+        for _ in 0..<Int(rate / 2) {
+            phase += 440 * pow(2, Double(note - 69) / 12) / rate
+            samples.append(
+                level * Float((1...6).reduce(0.0) { $0 + sin(2 * .pi * phase * Double($1)) / Double($1) }) / 2)
+        }
+    }
+    let contour = try Contour(Sound(samples, rate: rate))
+    for (place, note) in notes.enumerated() where place != 3 {
+        let middle = contour.pitch[place * 50 + 25]
+        #expect(middle.map { abs($0 - Float(note)) < 0.5 } == true, "\(note): \(String(describing: middle))")
+    }
+    #expect(contour.level[175] == 0, "silent")
+    let volume = contour.curve(mix: 0, detail: 0.5)
+    let heights = [0.25, 0.75, 1.25, 1.75, 2.25, 2.75].map { volume.value(at: $0)! }
+    #expect(heights[0] < heights[1] && heights[1] < heights[2] && heights[3] < 0.1 && heights[4] < heights[5])
+    #expect(heights[5] > 0.9)
+    let pitch = contour.curve(mix: 1, detail: 0.5)
+    let up = [0.25, 0.75, 1.25, 2.25, 2.75].map { pitch.value(at: $0)! }
+    #expect(zip(up, up.dropFirst()).allSatisfy { $0 < $1 })
+    #expect(pitch.points.allSatisfy { (0...1).contains($0.value) })
+    // closer takes more points
+    #expect(contour.curve(mix: 0.5, detail: 0).points.count < contour.curve(mix: 0.5, detail: 1).points.count)
+    let silence = try Contour(Sound([Float](repeating: 0, count: 44_100), rate: rate))
+    #expect(silence.level.allSatisfy { $0 == 0 })
+}

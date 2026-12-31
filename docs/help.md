@@ -229,6 +229,23 @@ Right-click a pattern for the rest:
 
 Repeats are counted in beats, so they stay on the grid if the tempo changes. They're exported as markers like any others.
 
+### Curves
+
+A lane can hold a curve: a line that goes up and down through the track, for a fader, or the size of something in After Effects. Choose **New Curve** in the **Add Lane** menu, or have one made from a stem.
+
+- Double-click to add a point, and drag it to move it. **M** adds one at the playhead.
+- Click a point for its handles, and drag them to bend the line. Hold Option to bend one side and leave the other.
+- Hold Shift as you drag a point to keep it at the same level, or Command to put it anywhere without snapping.
+- Drag across empty space to choose several. Right-click for **Smooth** and **Straight**.
+
+The number beside the lane's name is how far up it is at the playhead.
+
+To have one follow a synth or a voice, right-click its stem and choose **Curve from Volume and Pitch…**. Slide between **Volume** and **Pitch** for how much it goes by each, and between **Smooth** and **Detailed** for how closely. The line over the stem changes as you do. Click **Use**, then change any of it by hand.
+
+Pitch works best on one note at a time, such as a lead, a bass or a voice. Chords are less sure.
+
+A curve goes to After Effects as it is, and to Premiere and Reaper as straight lines close to it. It can be sent as it plays too: see [MIDI and OSC cues](#midi-and-osc-cues). It isn't sent to grandMA3 with the markers yet, but OSC can move a fader there.
+
 ### Markers from a stem
 
 Right-click a stem and choose **Markers from Transients…** to add a marker where each sound starts, such as each kick. Slide **Sensitivity** until the lines are on the ones you want, then click **Add**.
@@ -332,6 +349,8 @@ Type `{number}` where the marker's cue number goes, and `{name}` for its name. `
 
 Double-click a marker or section to have it send something else. A MIDI note is held for as long as the marker is.
 
+A [curve](#curves) is sent as it changes. Type `{value}` where it goes: 0 to 100 in OSC, such as `/fader/1 {value}`, and 0 to 127 in a MIDI control change.
+
 Other apps on this Mac can listen to **Markery Cues** instead of a MIDI device. Where cues go is set on each Mac, and nothing is sent until you turn it on there. Moving the playhead past a marker doesn't send it.
 
 ## grandMA3
@@ -370,7 +389,7 @@ Do it again if your Mac's address changes, or if you delete one. grandMA3 only s
 
 ## Reaper
 
-**File > Export > Reaper Project…** makes a project with the track's stems, tempo, markers and sections. Lyrics are on a track called Lyrics, with an empty item for each line that shows its words.
+**File > Export > Reaper Project…** makes a project with the track's stems, tempo, markers and sections. Lyrics are on a track called Lyrics, with an empty item for each line that shows its words. Each curve is the volume of an empty track with its name.
 
 To bring one in, import its `.RPP` file as you would a track. To read the markers of a project that's open in Reaper, choose **File > Import from Reaper…**. Reaper's web browser interface has to be on, in its settings under **Control/OSC/Web**.
 
@@ -384,8 +403,8 @@ To find the file a stem came from, right-click it and choose **Show in Finder**.
 
 **File > Export > For Premiere…** and **File > Export > For After Effects…** take the track's audio, video, sections, lyrics and the lanes you choose.
 
-- **Premiere**: import the file it makes. The track is a sequence, with the sections on it. Each lane has a video track with a clear clip on, in the lane's colour, that has its markers and fades as they do. Replace the clip with a graphic of yours and it does the same. The lyrics are in a `.srt` file beside it: import that too, and drag it to the start of the sequence for captions.
-- **After Effects**: in its own menus, choose File, Scripts and then Run Script File, then the script it makes. It adds a comp with the sections as its markers. Each lane is a null, with its markers and a slider called Level that follows its fades from 0 to 100. The lyrics are a text layer that changes with each line. Style it as you like: if you run a newer script, only its words change.
+- **Premiere**: import the file it makes. The track is a sequence, with the sections on it. Each lane has a video track with a clear clip on, in the lane's colour, that has its markers and fades as they do. Replace the clip with a graphic of yours and it does the same. A curve is the clip's opacity. The lyrics are in a `.srt` file beside it: import that too, and drag it to the start of the sequence for captions.
+- **After Effects**: in its own menus, choose File, Scripts and then Run Script File, then the script it makes. It adds a comp with the sections as its markers. Each lane is a null, with its markers and a slider called Level that follows its fades, or its curve, from 0 to 100. The lyrics are a text layer that changes with each line. Style it as you like: if you run a newer script, only its words change.
 
 To have something in After Effects follow a lane, use its slider in an expression, such as this for an opacity:
 

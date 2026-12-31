@@ -3,7 +3,7 @@ import Foundation
 /// The kinds of thing a project holds. docs/format.md has what each is.
 public enum Kind: String, Sendable {
     case project, person, list, item, track, version, stem, clip, media, stemType, lane, marker, section, tempo, note,
-        lyric, pattern
+        lyric, pattern, point
 }
 
 /// The name of a field, and what it holds.
@@ -58,6 +58,11 @@ extension Field where T == FadeLength {
     public static var fadeOut: Self { .init("fadeOut") }
 }
 
+extension Field where T == CurveHandle {
+    public static var handleIn: Self { .init("handleIn") }
+    public static var handleOut: Self { .init("handleOut") }
+}
+
 extension Field where T == [Ticks] {
     /// When each word of a line starts, after the line does.
     public static var words: Self { .init("words") }
@@ -76,6 +81,8 @@ extension Field where T == Double {
     /// How much louder a clip is than its file, before its stem's level.
     public static var trim: Self { .init("trim") }
     public static var bpm: Self { .init("bpm") }
+    /// How far up a curve is at a point, from 0 to 1.
+    public static var value: Self { .init("value") }
 }
 
 extension Field where T == Bool {
@@ -97,6 +104,8 @@ extension Field where T == LaneHolds {
 public enum LaneHolds: String, Sendable, FieldValue {
     /// Hits that go on and off: a cue stack.
     case hits
+    /// Points that a curve goes through.
+    case curve
 
     public init?(field: Value) { self.init(rawValue: String(field: field) ?? "") }
     public var field: Value { .string(rawValue) }

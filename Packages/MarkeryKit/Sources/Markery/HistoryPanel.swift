@@ -130,6 +130,7 @@ struct EditDetails {
         .project: "project", .list: "list", .item: "place in a list", .track: "track", .version: "version",
         .stem: "stem", .stemType: "stem type", .lane: "lane", .marker: "marker", .section: "section",
         .tempo: "tempo", .note: "note", .lyric: "line", .pattern: "pattern",
+        .point: "point",
     ]
     private static let fields: [String: String] = [
         "name": "name", "artist": "artist", "key": "key", "order": "moved", "below": "moved", "colour": "colour",
@@ -138,7 +139,8 @@ struct EditDetails {
         "length": "length", "bpm": "tempo", "beats": "beats", "unit": "beat", "ramp": "ramp", "gain": "level",
         "trim": "trim",
         "muted": "mute", "solo": "solo", "done": "done", "frameRate": "frame rate",
-        "fadeIn": "fade in", "fadeOut": "fade out", "linear": "linear", "holds": "what it holds", "end": "end",
+        "fadeIn": "fade in", "fadeOut": "fade out", "linear": "linear", "holds": "what it holds", "value": "level",
+        "handleIn": "curve", "handleOut": "curve", "end": "end",
     ]
 
     private static func name(of item: Item, in project: Project) -> String {
@@ -159,6 +161,7 @@ struct EditDetails {
         switch field {
         case "time": item[.time].map { clock($0.seconds, places: 1) }
         case "length": item[.length].map { clock($0.seconds, places: 1) }
+        case "value": item[.value].map { CurveView.percent($0) }
         case "bpm": item[.bpm].map { $0.formatted(.number.precision(.fractionLength(0...2))) }
         case "gain": Fader.text(item[.gain] ?? 1) + " dB"
         case "trim": Fader.text(item[.trim] ?? 1) + " dB"

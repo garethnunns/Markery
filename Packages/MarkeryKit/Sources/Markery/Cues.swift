@@ -31,8 +31,41 @@ extension Document {
                     .ready(number: marker.item[.number], name: marker.name)
                     .map { TimedCue(seconds: marker.time.seconds, length: marker.length, message: $0) }
             }
-        return cues.enumerated().sorted { ($0.element.seconds, $0.offset) < ($1.element.seconds, $1.offset) }
-            .map(\.element)
+        return (cues + lanes.values.filter(\.isCurve).sorted { $0.id < $1.id }.flatMap(timedCurve)).enumerated().sorted
+        { ($0.element.seconds, $0.offset) < ($1.element.seconds, $1.offset) }
+        .map(\.element)
+    }
+
+    /// A curve a step at a time: when it has changed, but no more than 40 times
+    /// a second, and 4 times a second while it hasn't, so that what follows it is
+    /// soon right wherever it's played from.
+    private func timedCurve(_ lane: Lane) -> [TimedCue] {
+        guard let text = lane.item[.sends], let points = curves[lane.id]?.map(\.point), !points.isEmpty else {
+            curveCues[lane.id] = nil
+            return []
+        }
+        let key = CurveCues.Key(text: text, name: lane.name, points: points, length: length)
+        if let known = curveCues[lane.id], known.key == key { return known.cues }
+        var cues: [TimedCue] = []
+        if let message = CueMessage(text) {
+            let curve = Curve(points)
+            var made: [Int: CueMessage.Ready] = [:]
+            var (last, sent) = (-1, 0)
+            for place in 0...Int(max(length, points.last!.time.seconds) * 40) {
+                let seconds = Double(place) / 40
+                let step = Int((curve.value(at: seconds)! * Double(message.steps)).rounded())
+                guard step != last || place - sent >= 10 else { continue }
+                guard
+                    let ready = made[step]
+                        ?? message.ready(number: nil, name: lane.name, value: Double(step) / Double(message.steps))
+                else { break }
+                made[step] = ready
+                cues.append(TimedCue(seconds: seconds, message: ready))
+                (last, sent) = (step, place)
+            }
+        }
+        curveCues[lane.id] = CurveCues(key: key, cues: cues)
+        return cues
     }
 
     /// Those in this track that need a cue number, or one that MIDI can send,
@@ -57,6 +90,18 @@ extension Document {
         }
         if !changes.isEmpty { edit("Change MIDI and OSC cues", changes) }
     }
+}
+
+/// What a curve sends, kept so that it's only worked out again once it changes.
+struct CurveCues {
+    struct Key: Equatable {
+        var text: String
+        var name: String
+        var points: [CurvePoint]
+        var length: Double
+    }
+    var key: Key
+    var cues: [TimedCue]
 }
 
 extension CueMessage.Kind {
@@ -84,6 +129,7 @@ extension CueMessage.Kind {
 struct CueEditor: View {
     let title: String
     let none: String
+    var isCurve = false
     @Binding var text: String
     var test: (canSend: Bool, send: () -> Void)?
 
@@ -94,15 +140,21 @@ struct CueEditor: View {
     var body: some View {
         Picker(
             title,
-            selection: Binding(get: { kind }, set: { if $0 != kind { text = $0?.example ?? "" } })
+            selection: Binding(
+                get: { kind }, set: { if $0 != kind { text = $0.map { isCurve ? $0.curveExample : $0.example } ?? "" } }
+            )
         ) {
             Text(none).tag(CueMessage.Kind?.none)
-            ForEach(CueMessage.Kind.allCases, id: \.self) { Text($0.name).tag(CueMessage.Kind?.some($0)) }
+            ForEach(isCurve ? [.control, .osc] : CueMessage.Kind.allCases, id: \.self) {
+                Text($0.name).tag(CueMessage.Kind?.some($0))
+            }
         }
         if let kind {
             HStack(spacing: 6) {
                 if kind == .osc {
-                    TextField("Message", text: part(nil), prompt: Text(verbatim: "/cue/{number}/start"))
+                    TextField(
+                        "Message", text: part(nil),
+                        prompt: Text(verbatim: isCurve ? "/fader/1 {value}" : "/cue/{number}/start"))
                 } else {
                     ForEach(Array(kind.parts.enumerated()), id: \.offset) { place, name in
                         Text(name).font(.callout).foregroundStyle(.secondary).fixedSize()
@@ -179,9 +231,17 @@ struct CueSheet: View {
                     ForEach(document.lanes) { lane in
                         let first = document.markers.first { $0.lane == lane.id }
                         let sends = Binding(get: { lanes[lane.id] ?? "" }, set: { lanes[lane.id] = $0 })
-                        row(lane.name, sends, number: first?.item[.number], name: first?.name)
+                        row(lane.name, sends, number: first?.item[.number], name: first?.name, curve: lane)
                         let unsent = document.unsent(in: lane, sending: sends.wrappedValue)
-                        if unsent > 0 {
+                        if lane.isCurve {
+                            if let message = CueMessage(sends.wrappedValue), !message.follows {
+                                Label(
+                                    "Put {value} where the curve goes, with no cue number, or it isn't sent.",
+                                    systemImage: "exclamationmark.triangle.fill"
+                                )
+                                .symbolRenderingMode(.multicolor).font(.callout)
+                            }
+                        } else if unsent > 0 {
                             Label(
                                 unsent == 1
                                     ? "1 marker has no cue number it can use, so it isn't sent."
@@ -195,7 +255,7 @@ struct CueSheet: View {
                     Text("What's sent, in all tracks")
                 } footer: {
                     Text(
-                        "Sent as the playhead reaches each one. {number} is its cue number, and {name} its name. Edit a marker or section to have it send something else."
+                        "Sent as the playhead reaches each one. {number} is its cue number, and {name} its name. A curve is sent as it changes, and {value} is how far up it is: 0 to 100 in OSC, 0 to 127 in MIDI. Edit a marker or section to have it send something else."
                     )
                     .font(.callout).foregroundStyle(.secondary)
                 }
@@ -232,11 +292,18 @@ struct CueSheet: View {
         document.canEdit && ([sections] + lanes.values).allSatisfy { $0.isEmpty || CueMessage($0) != nil }
     }
 
-    private func row(_ title: String, _ text: Binding<String>, number: String?, name: String?) -> some View {
-        // As the first of them would be, or cue 1 if there are none.
-        let ready = CueMessage(text.wrappedValue)?.ready(number: number ?? "1", name: name ?? title)
+    private func row(_ title: String, _ text: Binding<String>, number: String?, name: String?, curve: Lane? = nil)
+        -> some View
+    {
+        // As the first of them would be, or cue 1 if there are none. A curve's is
+        // as it is at the playhead.
+        let isCurve = curve?.isCurve == true
+        let points = curve.flatMap { document.curves[$0.id] }?.map(\.point) ?? []
+        let value = isCurve ? Curve(points).value(at: document.transport.position) ?? 1 : nil
+        let message = CueMessage(text.wrappedValue)
+        let ready = message?.ready(number: isCurve ? nil : number ?? "1", name: name ?? title, value: value)
         return CueEditor(
-            title: title, none: "Nothing", text: text,
+            title: title, none: "Nothing", isCurve: isCurve, text: text,
             test: (
                 ready != nil && isOn(ready),
                 {

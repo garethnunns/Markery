@@ -116,7 +116,7 @@ extension Document {
     func moveMarkup(by found: VersionComparison) {
         guard let track else { return }
         var changes: [Change] = []
-        for kind in [Kind.marker, .section, .tempo, .note, .lyric] {
+        for kind in [Kind.marker, .section, .tempo, .note, .lyric, .point] {
             for item in project.all(kind, of: .track, track.id) {
                 guard let time = item[.time] else { continue }
                 let new = Ticks(seconds: found.moved(time.seconds))
