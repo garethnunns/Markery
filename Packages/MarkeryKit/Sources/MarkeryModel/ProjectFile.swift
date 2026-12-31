@@ -2,11 +2,13 @@ import Foundation
 
 public enum ProjectError: Error, Equatable {
     case notAProject
+    /// It was made before the format changed.
+    case tooOld
     /// Made by a newer Markery: it opens to look at, not to change.
     case readOnly
     case cannotBeWritten
     case mediaIsMissing
-    case noSuchSong
+    case noSuchTrack
 }
 
 /// Something in a project that isn't all there. It's shown, and nothing is
@@ -23,7 +25,7 @@ public enum ProjectProblem: Hashable, Sendable {
 /// A `.markery` folder, open: what's in it, and the writing of new edits. The
 /// format is in docs/format.md.
 public final class ProjectFile {
-    public static let format = 1
+    public static let format = 2
     /// Sync services often send a whole file again when it grows.
     static let largestFile = 1_000_000
 
@@ -90,6 +92,7 @@ public final class ProjectFile {
             case .object(let about) = Value(line: data), let format = about["format"].flatMap(Int.init(field:)),
             let id = about["id"].flatMap(String.init(field:)), UUID(uuidString: id) != nil
         else { throw ProjectError.notAProject }
+        guard format >= Self.format else { throw ProjectError.tooOld }
         self.url = url
         self.id = id
         self.person = person
@@ -200,7 +203,7 @@ public final class ProjectFile {
         _ = try commit("Join", [Change(new: .person, id: person).setting(.name, name)])
     }
 
-    /// What a new project starts with: a list for its songs to go in.
+    /// What a new project starts with: a list for its tracks to go in.
     public func start(as name: String) throws {
         try introduce(as: name)
         _ = try commit("New project", [Change(new: .list).setting(.name, "Set List").setting(.order, Order.start(0))])

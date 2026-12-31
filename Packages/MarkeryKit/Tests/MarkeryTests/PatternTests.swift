@@ -8,11 +8,11 @@ private func times(_ markers: [Marker]) -> [Double] { markers.map { ($0.time.sec
 
 /// A bar of kicks at 120 in a cue stack, chosen.
 @MainActor private func withKicks(_ body: @MainActor (Document) async throws -> Void) async throws {
-    try await withSong { document in
+    try await withTrack { document in
         document.edit(
             "Tempo",
             [
-                Change(new: .tempo).setting(.song, document.song!.id).setting(.time, Ticks(0)).setting(.bpm, 120.0)
+                Change(new: .tempo).setting(.track, document.track!.id).setting(.time, Ticks(0)).setting(.bpm, 120.0)
             ])
         document.addStack()
         #expect(document.lanes[0].isStack && document.lanes[0].name == "Cue Stack")
@@ -171,7 +171,7 @@ private func times(_ markers: [Marker]) -> [Double] { markers.map { ($0.time.sec
         window.isReleasedWhenClosed = false
         window.contentView = view
         defer { window.contentView = nil }
-        // an edit makes it as long as the song again
+        // an edit makes it as long as the track again
         @MainActor func fit() {
             document.view.resize(1_000)
             document.view.length = 20
@@ -299,7 +299,7 @@ private func times(_ markers: [Marker]) -> [Double] { markers.map { ($0.time.sec
 }
 
 @MainActor @Test func aLaneWithPatternsStaysACueStack() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         document.addMarker(at: 0.1)
         #expect(!document.lanes[0].isStack && !document.canRepeat && document.markers[0].length == 0)
         document.setStack(true, document.lanes[0])
@@ -313,7 +313,7 @@ private func times(_ markers: [Marker]) -> [Double] { markers.map { ($0.time.sec
 }
 
 @MainActor @Test func patternsAreMadeFromOutside() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         let remote = Remote(document)
         _ = try await remote("add_markers", ["markers": [["time": 0, "lane": "Bass"], ["time": 1, "lane": "Bass"]]])
         let made = try await remote(

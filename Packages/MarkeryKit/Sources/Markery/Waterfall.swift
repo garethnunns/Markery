@@ -19,7 +19,7 @@ final class WaterfallView: LiveView {
     var perSecond: Double { line / ahead }
     func y(_ seconds: Double, at position: Double) -> Double { line - (seconds - position) * perSecond }
 
-    /// The lanes that have something in for this song.
+    /// The lanes that have something in for this track.
     var columns: [Lane] {
         let used = Set(document.markers.map(\.lane))
         return document.lanes.filter { used.contains($0.id) && lanes.has($0) }

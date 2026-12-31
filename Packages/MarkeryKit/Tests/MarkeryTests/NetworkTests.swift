@@ -92,7 +92,7 @@ private func request(_ headers: String = "", _ method: String = "GET", _ path: S
             asked.isFromHere = here
             return await remote.answer(asked).status
         }
-        // 409 and 400 are from somebody who's allowed: there's no song, and nothing was sent
+        // 409 and 400 are from somebody who's allowed: there's no track, and nothing was sent
         remote.level = .change
         #expect(await status("GET", "/") == 403, "off for others to start with")
         #expect(await status("GET", "/", here: true) == 200)

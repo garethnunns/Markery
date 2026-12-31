@@ -113,7 +113,7 @@ import SwiftUI
         NSAppearance(named: settings.isLight ? .aqua : .darkAqua)?.performAsCurrentDrawingAppearance {
             NSColor.windowBackgroundColor.setFill()
             CGRect(origin: .zero, size: size).fill()
-            guard let document, document.song != nil else { return }
+            guard let document, document.track != nil else { return }
             let view = view(source, of: document)
             view.frame = CGRect(origin: .zero, size: size)
             view.draw(at: document.transport.position)

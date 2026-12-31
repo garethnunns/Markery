@@ -52,40 +52,42 @@ private func later(_ hits: [(at: Double, level: Double)], by: Double, louder: Do
 )] { hits.map { ($0.at + by, min(1, $0.level * louder)) } }
 
 @Test func theSameAudioIsTheSame() {
-    let song = hits(0..<100, seed: 1)
-    let old = peaks(song, length: 100)
+    let track = hits(0..<100, seed: 1)
+    let old = peaks(track, length: 100)
     #expect(VersionComparison(old: [old], new: [old]).isSame)
     // turned down, and as stems rather than all together
-    let quiet = VersionComparison(old: [old], new: [peaks(later(song, by: 0, louder: 0.6), length: 100)])
+    let quiet = VersionComparison(old: [old], new: [peaks(later(track, by: 0, louder: 0.6), length: 100)])
     #expect(quiet.isSame)
     let (odd, even) = (
-        stride(from: 1, to: song.count, by: 2).map { song[$0] }, stride(from: 0, to: song.count, by: 2).map { song[$0] }
+        stride(from: 1, to: track.count, by: 2).map { track[$0] },
+        stride(from: 0, to: track.count, by: 2).map { track[$0] }
     )
     #expect(VersionComparison(old: [old], new: [peaks(odd, length: 100), peaks(even, length: 100)]).isSame)
     #expect(VersionComparison(old: [old], new: []).pieces.isEmpty)
 }
 
 @Test func aLaterStartIsFound() throws {
-    let song = hits(0..<100, seed: 2)
-    let found = VersionComparison(old: [peaks(song, length: 100)], new: [peaks(later(song, by: 1.236), length: 101.3)])
+    let track = hits(0..<100, seed: 2)
+    let found = VersionComparison(
+        old: [peaks(track, length: 100)], new: [peaks(later(track, by: 1.236), length: 101.3)])
     #expect(found.pieces.count == 1 && found.isMoved, "\(found.pieces)")
     #expect(abs(try #require(found.pieces[0].shift) - 1.236) < 0.004)
     #expect(abs(found.moved(50) - 51.236) < 0.004)
 }
 
 @Test func anExtraChorusIsFound() throws {
-    let song = hits(0..<120, seed: 3)
-    let new = song.filter { $0.at < 60 } + hits(60..<76, seed: 4) + later(song.filter { $0.at >= 60 }, by: 16)
-    let found = VersionComparison(old: [peaks(song, length: 120)], new: [peaks(new, length: 136)])
+    let track = hits(0..<120, seed: 3)
+    let new = track.filter { $0.at < 60 } + hits(60..<76, seed: 4) + later(track.filter { $0.at >= 60 }, by: 16)
+    let found = VersionComparison(old: [peaks(track, length: 120)], new: [peaks(new, length: 136)])
     #expect(found.pieces.map { $0.shift.map { ($0 * 10).rounded() / 10 } } == [0, nil, 16])
     let extra = try #require(found.pieces.dropFirst().first?.range)
     #expect(abs(extra.lowerBound - 60) <= 4 && abs(extra.upperBound - 76) <= 4)
     #expect(abs(found.moved(30) - 30) < 0.004 && abs(found.moved(90) - 106) < 0.004)
 
     // and one that's been cut
-    let back = VersionComparison(old: [peaks(new, length: 136)], new: [peaks(song, length: 120)])
+    let back = VersionComparison(old: [peaks(new, length: 136)], new: [peaks(track, length: 120)])
     #expect(back.pieces.first?.shift.map { abs($0) < 0.004 } == true)
     #expect(back.pieces.last?.shift.map { abs($0 + 16) < 0.004 } == true)
-    let other = VersionComparison(old: [peaks(song, length: 120)], new: [peaks(hits(0..<120, seed: 9), length: 120)])
+    let other = VersionComparison(old: [peaks(track, length: 120)], new: [peaks(hits(0..<120, seed: 9), length: 120)])
     #expect(other.pieces.contains { $0.shift == nil } && !other.isSame)
 }

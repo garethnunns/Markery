@@ -33,14 +33,14 @@ private final class Bench {
 
 private func contents(_ project: Project) -> [String: [String: Value]] {
     var found: [String: [String: Value]] = [:]
-    for kind in [Kind.project, .song, .marker, .lane, .media] {
+    for kind in [Kind.project, .track, .marker, .lane, .media] {
         for item in project.all(kind) { found[item.id] = item.fields.mapValues(\.value).filter { $0.value != .null } }
     }
     return found
 }
 
 private func marker(_ id: String, _ time: Int64) -> Change {
-    Change(new: .marker, id: id).setting(.time, Ticks(time)).setting(.name, "Hit").setting(.song, "song")
+    Change(new: .marker, id: id).setting(.time, Ticks(time)).setting(.name, "Hit").setting(.track, "track")
 }
 
 @Test func aProjectOpensAsItWasLeft() throws {
@@ -303,7 +303,7 @@ private func marker(_ id: String, _ time: Int64) -> Change {
     let taken = try ContinuousClock().measure { linked = try file.linkMedia(show) }
     #expect(taken < .seconds(2))
     let recording = try #require(linked)
-    // two songs, each a part of it
+    // two tracks, each a part of it
     try file.perform(
         "Add recording",
         [recording]
@@ -320,19 +320,28 @@ private func marker(_ id: String, _ time: Int64) -> Change {
     #expect(try file.check(media) == .changed(show.standardizedFileURL))
 }
 
-@Test func oldProjectsStillOpen() throws {
+@Test func anOlderFormatIsntOpened() throws {
+    let bench = try Bench()
+    _ = try bench.create()
+    let about = bench.show.appending(path: "project.json")
+    let now = try String(contentsOf: about, encoding: .utf8)
+    try Data(now.replacing("\"format\":\(ProjectFile.format)", with: "\"format\":1").utf8).write(to: about)
+    #expect(throws: ProjectError.tooOld) { try bench.open() }
+}
+
+@Test func aProjectFromTheDocsOpens() throws {
     // Made by hand, from docs/format.md. Opened from a copy, as a fixture never changes.
-    let fixture = URL(filePath: #filePath).appending(path: "../../../../../fixtures/format-1/Show.markery")
+    let fixture = URL(filePath: #filePath).appending(path: "../../../../../fixtures/format-2/Show.markery")
         .standardizedFileURL
     let bench = try Bench()
     try FileManager.default.copyItem(at: fixture, to: bench.show)
     let file = try bench.open()
     #expect(file.problems.isEmpty)
-    let song = try #require(file.project.all(.song).first { $0[.show] != true })
-    #expect(song[.name] == "Paper Lanterns")
-    #expect(song[.startTimecode] == "01:00:00:00")
+    let track = try #require(file.project.all(.track).first { $0[.show] != true })
+    #expect(track[.name] == "Paper Lanterns")
+    #expect(track[.startTimecode] == "01:00:00:00")
     #expect(file.project.all(.project).first?[.frameRate] == .fps25)
-    let markers = file.project.all(.marker, of: .song, song.id).sorted(by: .time)
+    let markers = file.project.all(.marker, of: .track, track.id).sorted(by: .time)
     #expect(markers.map { $0[.name] } == ["Intro", "Drop"])
     #expect(markers.map { $0[.time] } == [Ticks(0), Ticks(7_408_800_000)])
     #expect(file.project.all(.lane).first?[.sends] == "osc /cue/{number}/start")
@@ -343,16 +352,16 @@ private func marker(_ id: String, _ time: Int64) -> Change {
         OwnFades(markers[0]).over(fades).at(nil)
             == Fades(fadeIn: Ticks(seconds: 0.1), fadeOut: Ticks(0), isLinear: false))
     #expect(OwnFades(markers[1]) == OwnFades(fadeOut: .beats(0.5)))
-    let lyric = file.project.all(.lyric, of: .song, song.id).first
+    let lyric = file.project.all(.lyric, of: .track, track.id).first
     #expect(lyric?[.text] == "Paper lanterns" && lyric?[.words] == [Ticks(0), Ticks(seconds: 1)])
     // a newer Markery's field and kind are kept
     #expect(markers.first?.fields["shimmer"]?.value == .array([.int(1), .double(2.5), .null]))
     #expect(file.project["00000000-0000-4000-8000-000000000009"]?.kind == nil)
     #expect(file.project["00000000-0000-4000-8000-000000000009"]?[.name] == "Unknown")
     #expect(file.project.all(.media).first { $0[.sha256] != nil }.map(file.find) == .missing)
-    let version = try #require(file.project.versions(of: song.id).last)
+    let version = try #require(file.project.versions(of: track.id).last)
     let (show, section) = try #require(file.project.show(of: version.id))
-    #expect(show[.name] == "Night One" && section[.plays] == song.id)
+    #expect(show[.name] == "Night One" && section[.plays] == track.id)
     // a hundred seconds into the file, which starts ten into the show
     #expect(
         file.project.shift(from: version.id, to: show) == Ticks(seconds: 110) && section[.time] == Ticks(seconds: 110))
@@ -381,12 +390,12 @@ private func marker(_ id: String, _ time: Int64) -> Change {
     let bench = try Bench()
     let file = try bench.create()
     try file.perform(
-        "Add song", [Change(new: .song, id: "song").setting(.name, "One"), Change(new: .lane, id: "lane")])
+        "Add song", [Change(new: .track, id: "track").setting(.name, "One"), Change(new: .lane, id: "lane")])
     let first = try #require(try file.perform("Add marker", [marker("a", 1).setting(.lane, "lane")]))
     let moved = try #require(try file.perform("Move", [Change("a").setting(.time, Ticks(2)).setting(.name, "Big")]))
     try file.perform("Add marker", [marker("b", 3), Change(new: .media, id: "f"), Change(new: .person, id: "bob")])
     try file.perform("Rename", [Change("a").setting(.name, "Bigger")])
-    try file.perform("Tidy", [.remove("lane"), Change("song").setting(.name, "Two")])
+    try file.perform("Tidy", [.remove("lane"), Change("track").setting(.name, "Two")])
     let last = contents(file.project)
     #expect(
         file.edits.map(\.label) == ["New project", "Add song", "Add marker", "Move", "Add marker", "Rename", "Tidy"])
@@ -404,15 +413,15 @@ private func marker(_ id: String, _ time: Int64) -> Change {
     try file.undo(undone)
     #expect(contents(file.project) == last && file.undoLabel == "Move" && file.redoLabel == nil)
 
-    // one song, with the lane its markers were in
-    try file.goBack(to: first, song: "song")
+    // one track, with the lane its markers were in
+    try file.goBack(to: first, track: "track")
     #expect(file.project["a"]?[.name] == "Hit" && file.project["b"]?.isRemoved == true)
-    #expect(file.project["lane"]?.isRemoved == false && file.project["song"]?[.name] == "One")
+    #expect(file.project["lane"]?.isRemoved == false && file.project["track"]?[.name] == "One")
     try file.undo()
     #expect(contents(file.project) == last)
 
     try file.goBack(to: file.edits[0])
-    #expect(file.project.all(.song).isEmpty && file.project.all(.marker).isEmpty)
+    #expect(file.project.all(.track).isEmpty && file.project.all(.marker).isEmpty)
     #expect(file.project.all(.media).count == 1 && file.project.all(.person).count == 1, "nobody's file is lost")
     let count = file.edits.count
     #expect(try file.goBack(to: file.edits[0]) == nil && file.edits.count == count)

@@ -27,7 +27,7 @@ public struct TimecodeRun: Equatable, Sendable {
         start + Double(timecode.frame - first.frame) / fps
     }
 
-    /// The runs in a song's part of a file, by where they are in the song.
+    /// The runs in a track's part of a file, by where they are in the track.
     public static func runs(_ runs: [TimecodeRun], in part: MediaPart) -> [TimecodeRun] {
         let offset = part.offset.seconds
         let until = part.length.map { ($0 + part.time).seconds } ?? .infinity
@@ -74,7 +74,7 @@ public struct TimecodeRun: Equatable, Sendable {
         guard let about = try? AudioFile.about(url), about.frames > 0 else { return [] }
         let rate = Int(about.rate)
         let size = rate
-        // a show has gaps between its songs
+        // a show has gaps between its tracks
         let parts = Double(about.frames) / about.rate > 1_200 ? 12 : 3
         let places = Set((0..<parts).map { about.frames * Int64(2 * $0 + 1) / Int64(2 * parts) / Int64(size) }).sorted()
         var left = [Float](repeating: 0, count: size)

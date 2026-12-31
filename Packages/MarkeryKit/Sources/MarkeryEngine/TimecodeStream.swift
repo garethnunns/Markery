@@ -6,12 +6,12 @@ import MarkeryModel
 /// the engine before it has for anybody listening.
 struct PlayClock {
     struct Moment: Equatable {
-        /// In the song.
+        /// In the track.
         var seconds: Double
         /// When that's heard, in seconds of the Mac's own clock.
         var host: Double
         var isPlaying: Bool
-        /// How many seconds of song go by in one.
+        /// How many seconds of track go by in one.
         var speed = 1.0
     }
 
@@ -47,8 +47,8 @@ struct PlayClock {
     }
 }
 
-/// What to send while a song plays, and when. It's worked out from where the
-/// song is each time, so it can't drift.
+/// What to send while a track plays, and when. It's worked out from where the
+/// track is each time, so it can't drift.
 struct TimecodeStream {
     enum Message: Equatable {
         /// A quarter of a frame, as MTC sends while it runs: the byte after F1.
@@ -60,7 +60,7 @@ struct TimecodeStream {
     }
 
     var clock = PlayClock()
-    /// The timecode at the start of the song.
+    /// The timecode at the start of the track.
     var start = Timecode(frame: 0, rate: .fps25) { didSet { if start != oldValue { run = nil } } }
     private var run: Int?
     private var quarter: Int64?

@@ -2,7 +2,7 @@ import AppKit
 import MarkeryModel
 import SwiftUI
 
-/// Where the song has got to, and what's next.
+/// Where the track has got to, and what's next.
 @MainActor struct Upcoming {
     struct Cue {
         let name: String
@@ -11,8 +11,8 @@ import SwiftUI
         let seconds: Double
     }
 
-    var section: SongSection?
-    var nextSection: SongSection?
+    var section: TrackSection?
+    var nextSection: TrackSection?
     /// How much of the section has gone, from 0 to 1.
     var gone = 0.0
     var cues: [Cue] = []
@@ -44,7 +44,7 @@ import SwiftUI
     }
 }
 
-/// The song, the section and the next cue, big enough to read from across a
+/// The track, the section and the next cue, big enough to read from across a
 /// room, however big it's made.
 final class ShowFace: LiveView {
     var lanes = LiveLanes("showViewLanes", hasHits: false) { didSet { if lanes != oldValue { needsDisplay = true } } }
@@ -67,7 +67,7 @@ final class ShowFace: LiveView {
         let code = document.timecode(at: position).description
         let wide = Self.write(code, in: top, size: 7 * unit, weight: .medium, align: .right)
         Self.write(
-            document.song?[.name] ?? "",
+            document.track?[.name] ?? "",
             in: CGRect(x: top.minX, y: top.minY, width: top.width - wide - edge, height: top.height),
             size: 7 * unit, weight: .medium, colour: quiet)
 
@@ -140,7 +140,7 @@ final class ShowFace: LiveView {
         let position = document.transport.position
         let now = Upcoming(in: document, at: position, lanes: lanes, count: 1)
         return [
-            document.song?[.name], now.section?.label,
+            document.track?[.name], now.section?.label,
             now.cues.first.map { "\($0.name) in \(Upcoming.countdown($0.seconds - position))" },
         ].compactMap { $0 }.joined(separator: ", ")
     }

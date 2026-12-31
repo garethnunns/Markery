@@ -27,15 +27,15 @@ import Testing
 }
 
 /// Two hits, going round, with a gap after the first.
-private func stacked() -> SongSheet {
-    var sheet = SongSheet(name: "Song")
+private func stacked() -> TrackSheet {
+    var sheet = TrackSheet(name: "Song")
     sheet.length = Ticks(seconds: 20)
-    func hit(_ name: String, _ time: Double, _ length: Double, fade: Double = 0.2) -> SongSheet.Marker {
-        var hit = SongSheet.Marker(name: name, time: Ticks(seconds: time), length: Ticks(seconds: length))
+    func hit(_ name: String, _ time: Double, _ length: Double, fade: Double = 0.2) -> TrackSheet.Marker {
+        var hit = TrackSheet.Marker(name: name, time: Ticks(seconds: time), length: Ticks(seconds: length))
         hit.fades.fadeOut = Ticks(seconds: fade)
         return hit
     }
-    var lane = SongSheet.Lane(
+    var lane = TrackSheet.Lane(
         name: "Bass",
         markers: [
             hit("", 1, 0.5), hit("High", 2, 1, fade: 0), hit("", 3, 0.5, fade: 0.21), hit("High", 4, 0.5, fade: 0),
@@ -96,9 +96,9 @@ private func stacked() -> SongSheet {
 
 @Test func namesAreAsGrandMA3KeepsThem() {
     #expect(GrandMA3.tidy("Me, You & \"us\"?\n(Live)") == "Me You  'us' (Live)" && GrandMA3.tidy(" ... ") == "")
-    let lane = SongSheet.Lane(
+    let lane = TrackSheet.Lane(
         name: "Q", markers: [.init(name: "?!", time: Ticks(0)), .init(name: "...", time: Ticks(9))])
-    var sheet = SongSheet(name: "One")
+    var sheet = TrackSheet(name: "One")
     sheet.lanes = [lane]
     #expect(GrandMA3.tracks(sheet, sections: false, styles: ["Q": .cues])[0].newCues.map(\.name) == ["!", "Cue 2"])
 }
@@ -189,7 +189,7 @@ private func stacked() -> SongSheet {
 
 /// Against a grandMA3 that's only for testing: it adds things, and takes them
 /// away again.
-@Test(.enabled(if: ProcessInfo.processInfo.environment["MASON"] != nil)) func aSongGoesToGrandMA3() async throws {
+@Test(.enabled(if: ProcessInfo.processInfo.environment["MASON"] != nil)) func aTrackGoesToGrandMA3() async throws {
     let address = ProcessInfo.processInfo.environment["MASON"]!
     let desk = try GrandMA3(address: address)
     let mark = "Markery, test \(Int(Date().timeIntervalSince1970))"

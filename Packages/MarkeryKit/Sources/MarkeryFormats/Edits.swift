@@ -1,18 +1,18 @@
 import Foundation
 import MarkeryModel
 
-/// What's to go to a video editor, beside the song itself.
+/// What's to go to a video editor, beside the track itself.
 public struct EditSettings {
     /// Of the video, or what most people use.
     public var width = 1920
     public var height = 1080
     public var hasSections = true
     /// Where each stem's file is for the other program, or nil to leave it out.
-    public var path: (SongSheet.Stem) -> URL?
+    public var path: (TrackSheet.Stem) -> URL?
     /// A clear picture, for Premiere to show the lanes with.
     public var clear: URL?
 
-    public init(path: @escaping (SongSheet.Stem) -> URL?) { self.path = path }
+    public init(path: @escaping (TrackSheet.Stem) -> URL?) { self.path = path }
 }
 
 /// A lane as a video editor has it: on whole frames, with one marker in each.
@@ -30,12 +30,12 @@ struct EditLane {
         var level: Double
         var curve: Levels.Curve
     }
-    var lane: SongSheet.Lane
+    var lane: TrackSheet.Lane
     var marks: [Mark] = []
     var keys: [Key] = []
 
-    /// `last` is where the song ends, as nothing can be after that.
-    init(_ lane: SongSheet.Lane, rate: TimecodeRate, last: Int64) {
+    /// `last` is where the track ends, as nothing can be after that.
+    init(_ lane: TrackSheet.Lane, rate: TimecodeRate, last: Int64) {
         self.lane = lane
         let half = Ticks(rate.ticksPerFrame / 2)
         func frame(_ time: Ticks) -> Int64 { Timecode(at: time + half, rate: rate).frame }
@@ -70,7 +70,7 @@ struct EditLane {
     }
 }
 
-extension SongSheet {
+extension TrackSheet {
     /// The nearest of some colours that a program has, by how they look (in
     /// Oklab) and more by hue than by how light they are: by their red, green
     /// and blue, a light red is nearer to orange.
@@ -101,8 +101,8 @@ extension SongSheet {
 
 // MARK: Lyrics
 
-extension SongSheet {
-    /// As subtitles, which are counted from the start of the song. A line goes
+extension TrackSheet {
+    /// As subtitles, which are counted from the start of the track. A line goes
     /// when the next one comes.
     public var subtitles: String {
         func text(_ time: Ticks) -> String {
@@ -117,14 +117,14 @@ extension SongSheet {
 
 // MARK: Premiere
 
-extension SongSheet {
+extension TrackSheet {
     /// Premiere's own marker colours.
     static let premiereColours = [
         "#718637", "#D22C36", "#AF8BB1", "#E96F24", "#D0A12B", "#FFFFFF", "#428DFC", "#19F4D6",
     ]
 
     /// A sequence, in the XML that Premiere and others import from Final Cut
-    /// Pro 7: the song's stems on tracks of their own, and the markers on the
+    /// Pro 7: the track's stems on tracks of their own, and the markers on the
     /// sequence.
     public func premiere(_ settings: EditSettings) -> String {
         let rate = rate ?? .fps25
@@ -351,7 +351,7 @@ struct XML {
 
 // MARK: After Effects
 
-extension SongSheet {
+extension TrackSheet {
     /// Its labels as they come, in order from 1.
     static let afterEffectsLabels = [
         "#B53838", "#E4D84C", "#A9CBC7", "#E5BCC9", "#A9A9CA", "#E7C19E", "#B3C7B3", "#677DE0", "#4AA44C", "#8E2C9A",
@@ -383,7 +383,7 @@ extension SongSheet {
         var isMuted: Bool
         /// In decibels.
         var level: Double
-        /// Where in the song it starts, where in the file, and for how long, in
+        /// Where in the track it starts, where in the file, and for how long, in
         /// seconds.
         var time: Double
         var from: Double
@@ -411,7 +411,7 @@ extension SongSheet {
 
     /// A script that makes a comp: the sections are its markers, each lane is a
     /// null with markers of its own and a slider that follows its fades, and the
-    /// stems are layers. Run in a project that has the song from before, it
+    /// stems are layers. Run in a project that has the track from before, it
     /// changes what's there, so what's been tied to the nulls still is.
     public func afterEffects(_ settings: EditSettings) throws -> String {
         let rate = rate ?? .fps25
@@ -473,10 +473,10 @@ extension SongSheet {
             lanes: layers, files: files)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        let song = String(decoding: try encoder.encode(comp), as: UTF8.self)
+        let track = String(decoding: try encoder.encode(comp), as: UTF8.self)
         // Nothing in it but plain characters, whatever encoding it's read as.
-        let plain = song.utf16.map { $0 < 128 ? String(UnicodeScalar(UInt8($0))) : Self.escaped($0) }.joined()
-        return Self.script.replacing("$SONG$", with: plain, maxReplacements: 1)
+        let plain = track.utf16.map { $0 < 128 ? String(UnicodeScalar(UInt8($0))) : Self.escaped($0) }.joined()
+        return Self.script.replacing("$TRACK$", with: plain, maxReplacements: 1)
     }
 
     private static func escaped(_ unit: UInt16) -> String {
@@ -490,7 +490,7 @@ extension SongSheet {
         // a lane, use thisComp.layer("Kick").effect("Level")("Slider") in an expression:
         // it's from 0 to 100.
         (function () {
-            var song = $SONG$;
+            var track = $TRACK$;
             var missing = [];
             var GREEN = 9;
 
@@ -577,34 +577,34 @@ extension SongSheet {
                 return layer;
             }
 
-            app.beginUndoGroup("Import " + song.name + " from Markery");
+            app.beginUndoGroup("Import " + track.name + " from Markery");
             try {
                 if (!app.project) { app.newProject(); }
                 var comp = null;
                 var was = {};
                 for (var p = 1; p <= app.project.numItems; p++) {
                     var one = app.project.item(p);
-                    if (song.id && one instanceof CompItem && one.comment === tag(song.id)) { comp = one; }
+                    if (track.id && one instanceof CompItem && one.comment === tag(track.id)) { comp = one; }
                 }
                 var folder;
                 if (comp) {
                     folder = comp.parentFolder;
-                    if (comp.duration < song.length) { comp.duration = song.length; }
+                    if (comp.duration < track.length) { comp.duration = track.length; }
                     for (var w = 1; w <= comp.numLayers; w++) {
                         var layer = comp.layer(w);
                         if (layer.comment.indexOf("Markery ") === 0) { was[layer.comment] = layer; }
                     }
                 } else {
-                    folder = app.project.items.addFolder(song.name);
-                    comp = app.project.items.addComp(song.name, song.width, song.height, 1, song.length, song.rate);
+                    folder = app.project.items.addFolder(track.name);
+                    comp = app.project.items.addComp(track.name, track.width, track.height, 1, track.length, track.rate);
                     comp.parentFolder = folder;
-                    comp.comment = tag(song.id);
+                    comp.comment = tag(track.id);
                 }
-                if (song.isDrop) { comp.dropFrame = true; }
-                comp.displayStartTime = song.start;
+                if (track.isDrop) { comp.dropFrame = true; }
+                comp.displayStartTime = track.start;
                 var imported = {};
-                for (var f = song.files.length - 1; f >= 0; f--) {
-                    var about = song.files[f];
+                for (var f = track.files.length - 1; f >= 0; f--) {
+                    var about = track.files[f];
                     if (about.id && was[tag(about.id)]) { continue; }
                     var item = imported[about.path];
                     if (!item) {
@@ -631,8 +631,8 @@ extension SongSheet {
                         }
                     }
                 }
-                for (var l = song.lanes.length - 1; l >= 0; l--) {
-                    var lane = song.lanes[l];
+                for (var l = track.lanes.length - 1; l >= 0; l--) {
+                    var lane = track.lanes[l];
                     var layer = lane.id ? was[tag(lane.id)] : null;
                     if (!layer) {
                         layer = nothing(comp, lane.name, lane.label);
@@ -642,13 +642,13 @@ extension SongSheet {
                     mark(layer.property("Marker"), lane.marks, layer.startTime);
                     follow(layer, lane, layer.startTime);
                 }
-                if (song.lyrics.length > 0) {
-                    var id = song.id ? song.id + " lyrics" : "";
-                    sing(comp, song.lyrics, id ? was[tag(id)] : null).comment = tag(id);
+                if (track.lyrics.length > 0) {
+                    var id = track.id ? track.id + " lyrics" : "";
+                    sing(comp, track.lyrics, id ? was[tag(id)] : null).comment = tag(id);
                 }
-                if (song.sections.length > 0) {
+                if (track.sections.length > 0) {
                     // a comp's own markers came later than layers'
-                    mark(comp.markerProperty || nothing(comp, "Sections", 0).property("Marker"), song.sections, 0);
+                    mark(comp.markerProperty || nothing(comp, "Sections", 0).property("Marker"), track.sections, 0);
                 }
                 comp.openInViewer();
             } finally {

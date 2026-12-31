@@ -40,8 +40,7 @@ import SwiftUI
         /// Main's pair of outputs on each device it has played on.
         var pairs: [String: Int] = [:]
         var stems: [String: Route] = [:]
-        /// Nil in what was saved before there was one.
-        var metronome: Metronome?
+        var metronome = Metronome()
     }
 
     private var saved: Saved {
@@ -87,7 +86,7 @@ import SwiftUI
     }
 
     var metronome: Metronome {
-        get { saved.metronome ?? .init() }
+        get { saved.metronome }
         set { if newValue != metronome { saved.metronome = newValue } }
     }
 

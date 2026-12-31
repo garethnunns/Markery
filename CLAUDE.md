@@ -25,7 +25,7 @@ Run `/pull` in full before anything else, unless it has already been run this se
 - `scripts/verify` passes before a commit. A change to the engine is also played with `scripts/swift run -c release playback-soak --minutes 1`, and for 30 minutes before a release.
 - Until 1.0.0 the file format can change, and the only projects are Gareth's: a change to it comes with a script that converts them, run on this Mac with a copy kept of each. Nothing in the app knows of older formats, names or settings: when something changes, it changes everywhere, and what it was goes.
 - Work goes on a branch, merged once GitHub's checks pass.
-- In the app and its docs, a **track** is one piece of music and its whole timeline, and the files in it are its **stems**. A recording of a whole show is a **show record**. The code and the file format are older than that: there, a track is a `song` and a stem is a `track`.
+- In the app and its docs, a **track** is one piece of music and its whole timeline, and the files in it are its **stems**. A recording of a whole show is a **show record**. The code and the file format say the same.
 - Once the app has been installed during a session (`/install`), install it again after each change that follows, as soon as the checks pass, without being asked.
 - A release needs `docs/release-notes/<version>.md`.
 - Commit messages are short, to the point and witty if possible, with all the detail in the body; one that changes the version has it in its subject (`Fonts all the way down; 0.2.0`). Commit messages never carry a `Co-Authored-By` line, or any other attribution to Claude, and neither do pull requests, their comments or reviews: no "Generated with Claude Code".

@@ -2,11 +2,11 @@ import Foundation
 
 /// Something that can be shown beside the timeline.
 enum Panel: String, Codable, CaseIterable {
-    case songs, markers, notes, stem, lyrics, video, versions, history, show, waterfall
+    case tracks, markers, notes, stem, lyrics, video, versions, history, show, waterfall
 
     var name: String {
         switch self {
-        case .songs: "Tracks"
+        case .tracks: "Tracks"
         case .markers: "Markers"
         case .notes: "Notes"
         case .stem: "Details"
@@ -21,7 +21,7 @@ enum Panel: String, Codable, CaseIterable {
 
     var icon: String {
         switch self {
-        case .songs: "sidebar.left"
+        case .tracks: "sidebar.left"
         case .markers: "list.bullet"
         case .notes: "note.text"
         case .stem: "slider.horizontal.3"
@@ -59,7 +59,7 @@ struct Layout: Codable, Equatable {
         }
     }
 
-    var left = Dock(panels: [.songs], size: 230, shares: [1])
+    var left = Dock(panels: [.tracks], size: 230, shares: [1])
     var right = Dock(size: 380)
     var bottom = Dock(size: 240)
     /// Where the ones that are closed were.
@@ -100,8 +100,8 @@ struct Layout: Codable, Equatable {
     mutating func show(_ panel: Panel) {
         guard !shows(panel) else { return }
         if let was = closedOwn?.first(where: { $0.panel == panel }) { return move(panel, toWindow: was.frame) }
-        let edge = homes[panel.rawValue] ?? (panel == .songs ? .left : .right)
-        insert(panel, at: edge, panel == .songs ? 0 : self[edge].panels.count)
+        let edge = homes[panel.rawValue] ?? (panel == .tracks ? .left : .right)
+        insert(panel, at: edge, panel == .tracks ? 0 : self[edge].panels.count)
     }
 
     mutating func hide(_ panel: Panel) {
@@ -280,7 +280,7 @@ struct Layout: Codable, Equatable {
             name: "Timeline Only",
             layout: {
                 var layout = Layout()
-                layout.hide(.songs)
+                layout.hide(.tracks)
                 return layout
             }()),
     ]

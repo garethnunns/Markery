@@ -16,12 +16,12 @@ struct Dragged {
 
 extension Lane {
     /// Hits that go on and off, and can repeat, rather than markers.
-    var isStack: Bool { item[.isStack] == true }
+    var isStack: Bool { item[.holds] == .hits }
 }
 
 /// Cue stacks, and the patterns in them.
 extension Document {
-    /// All that comes up in this song, repeats too, in order of time.
+    /// All that comes up in this track, repeats too, in order of time.
     var played: [Marker] {
         repeats.isEmpty ? markers : (markers + repeats).sorted { ($0.time, $0.id) < ($1.time, $1.id) }
     }
@@ -33,7 +33,7 @@ extension Document {
 
     func addStack() {
         var (id, changes) = newLane(name: "Cue Stack")
-        changes[0] = changes[0].setting(.isStack, true)
+        changes[0] = changes[0].setting(.holds, .hits)
         keep(id)
         edit("Add cue stack", changes)
         if project[id] != nil { (chosenLane, laneToName) = (id, id) }
@@ -46,7 +46,7 @@ extension Document {
         guard isStack != lane.isStack else { return }
         edit(
             isStack ? "Make \(lane.name) a cue stack" : "Make \(lane.name) a marker lane",
-            [Change(lane.id).setting(.isStack, isStack ? true : nil)])
+            [Change(lane.id).setting(.holds, isStack ? .hits : nil)])
     }
 
     // MARK: Making them
@@ -100,12 +100,12 @@ extension Document {
     /// Makes the chosen hits a pattern, that goes round twice unless it's said
     /// where it ends.
     func repeatChosen(to end: Ticks? = nil) {
-        guard let song, let new = newPattern else { return }
+        guard let track, let new = newPattern else { return }
         var pattern = new
         pattern.end = end ?? Patterns([new], tempo).end(of: new, after: 2)
         // not dragged far enough to repeat anything
         guard pattern.end > new.end else { return }
-        edit("Repeat \(name(of: pattern))", [pattern.setting(Change(new: .pattern).setting(.song, song.id))])
+        edit("Repeat \(name(of: pattern))", [pattern.setting(Change(new: .pattern).setting(.track, track.id))])
     }
 
     private func name(of pattern: Pattern) -> String { lanes.first { $0.id == pattern.lane }?.name ?? "pattern" }
@@ -153,14 +153,14 @@ extension Document {
 
     /// Adds a hit that's on from one moment to another, and chooses it.
     func addHit(from: Ticks, to: Ticks, in lane: String) {
-        guard let song, canEdit, to > from else { return }
+        guard let track, canEdit, to > from else { return }
         let length = max(Ticks(seconds: 0.02), to - from)
         let time = placeInPattern(from, in: lane)
         if let there = markers.first(where: { $0.lane == lane && $0.time == time }) {
             chosenMarkers = [there.id]
             return setLength(length, of: [there.id])
         }
-        let hit = Change(new: .marker).setting(.song, song.id).setting(.lane, lane).setting(.time, time)
+        let hit = Change(new: .marker).setting(.track, track.id).setting(.lane, lane).setting(.time, time)
             .setting(.length, length)
         edit("Add hit", [hit])
         if markers.contains(where: { $0.id == hit.id }) { chosenMarkers = [hit.id] }
@@ -194,7 +194,7 @@ extension Document {
     /// Leaves one time round out. What's after the break plays the same.
     func leaveOut(_ round: Int, of pattern: Pattern) {
         let rounds = patterns.rounds(of: pattern)
-        guard let song, rounds.indices.contains(round), round > 0 || pattern.plays != nil else { return }
+        guard let track, rounds.indices.contains(round), round > 0 || pattern.plays != nil else { return }
         let next = round + 1 < rounds.count ? rounds[round + 1] : nil
         var changes: [Change] = []
         if round == 0 {
@@ -205,7 +205,7 @@ extension Document {
                 let rest = Pattern(
                     id: "", lane: pattern.lane, time: next, length: pattern.length, end: pattern.end,
                     plays: pattern.plays ?? pattern.id)
-                changes.append(rest.setting(Change(new: .pattern).setting(.song, song.id)))
+                changes.append(rest.setting(Change(new: .pattern).setting(.track, track.id)))
             }
         }
         edit("Leave a break in \(name(of: pattern))", changes)
@@ -213,7 +213,7 @@ extension Document {
 
     /// Once more from the playhead, to be dragged out from there.
     func playAgain(_ pattern: Pattern) {
-        guard let song else { return }
+        guard let track else { return }
         let first = patterns.first(of: pattern)
         var time = Ticks(seconds: transport.position)
         if let line = tempo.nearest(to: time.seconds, .beats(1)), snaps, snapsTo(.beats) {
@@ -221,7 +221,7 @@ extension Document {
         }
         var new = Pattern(id: "", lane: first.lane, time: time, length: first.length, end: time, plays: first.id)
         new.end = patterns.end(of: new, after: 1)
-        edit("Repeat \(name(of: pattern))", [new.setting(Change(new: .pattern).setting(.song, song.id))])
+        edit("Repeat \(name(of: pattern))", [new.setting(Change(new: .pattern).setting(.track, track.id))])
     }
 
     /// Whether there's room for it once more at the playhead.
@@ -243,14 +243,14 @@ extension Document {
 
     /// Makes markers of the repeats, to be changed one at a time.
     func separate(_ pattern: Pattern) {
-        guard let song else { return }
+        guard let track else { return }
         let gone = removing(pattern)
         let ids = Set(gone.map(\.id))
         let hits = patterns.repeats(
             of: markers.map { ($0.id, $0.lane, $0.time, $0.length > 0 ? Ticks(seconds: $0.length) : nil) })
         let new = hits.filter { ids.contains($0.pattern) }.compactMap { hit -> Change? in
             guard let item = project[hit.marker] else { return nil }
-            return OwnFades(item).setting(Change(new: .marker)).setting(.song, song.id).setting(.lane, item[.lane])
+            return OwnFades(item).setting(Change(new: .marker)).setting(.track, track.id).setting(.lane, item[.lane])
                 .setting(.time, hit.time).setting(.length, hit.length).setting(.name, item[.name])
                 .setting(.number, item[.number]).setting(.note, item[.note]).setting(.colour, item[.colour])
                 .setting(.sends, item[.sends])

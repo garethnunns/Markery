@@ -6,8 +6,8 @@ import Testing
 
 @testable import Markery
 
-@MainActor private func take(_ document: Document, _ urls: [URL], into song: Item? = nil) async throws {
-    document.offer(urls, to: song)
+@MainActor private func take(_ document: Document, _ urls: [URL], into track: Item? = nil) async throws {
+    document.offer(urls, to: track)
     try await wait { document.isScanning }
 }
 
@@ -24,21 +24,21 @@ private func longer(_ url: URL) throws {
     #expect(document.plan == nil && document.error == nil)
 }
 
-@MainActor @Test func aSongGoesOutAndComesBack() async throws {
+@MainActor @Test func aTrackGoesOutAndComesBack() async throws {
     _ = NSApplication.shared
-    try await withDocument { document, songs in
+    try await withDocument { document, tracks in
         // the same silence twice would only be kept once
-        try longer(songs.appending(path: "One/Kick.wav"))
-        try await take(document, [songs.appending(path: "One")])
+        try longer(tracks.appending(path: "One/Kick.wav"))
+        try await take(document, [tracks.appending(path: "One")])
         try await finish(document)
         document.addMarker(at: 0.1)
         document.addMarker(at: 0.3)
         document.addSection(at: 0)
         document.setStartTimecode("01:00:00:00")
-        let first = try #require(document.song)
+        let first = try #require(document.track)
 
         // the audio goes beside it, under its own names
-        let out = songs.deletingLastPathComponent().appending(path: "Out/One.rpp")
+        let out = tracks.deletingLastPathComponent().appending(path: "Out/One.rpp")
         try FileManager.default.createDirectory(
             at: out.deletingLastPathComponent().appending(path: "One Audio"), withIntermediateDirectories: true)
         let own = out.deletingLastPathComponent().appending(path: "One Audio/Kick.wav")
@@ -49,13 +49,13 @@ private func longer(_ url: URL) throws {
         #expect(there == ["Bass.wav", "Kick 2.wav", "Kick.wav"], "written twice, kept once")
         #expect(try Data(contentsOf: own) == Data("somebody's own".utf8))
 
-        // with audio it's a song of its own
+        // with audio it's a track of its own
         try await take(document, [out])
-        let song = try #require(document.plan?.songs.first)
-        #expect(document.unreadable.isEmpty && song.existing == nil && song.stems.count == 2)
-        #expect(song.parts.isSuperset(of: [.markers, .sections, .start]))
+        let track = try #require(document.plan?.tracks.first)
+        #expect(document.unreadable.isEmpty && track.existing == nil && track.stems.count == 2)
+        #expect(track.parts.isSuperset(of: [.markers, .sections, .start]))
         try await finish(document)
-        let new = try #require(document.song)
+        let new = try #require(document.track)
         #expect(new.id != first.id && new[.startTimecode] == first[.startTimecode])
         #expect(document.stems.map(\.name) == ["Bass", "Kick"] && document.stems.allSatisfy { $0.url != nil })
         #expect(document.markers.map { ($0.time.seconds * 1_000).rounded() } == [100, 300])
@@ -65,27 +65,28 @@ private func longer(_ url: URL) throws {
     }
 }
 
-@MainActor @Test func aTableGoesIntoTheSongThatIsOpen() async throws {
+@MainActor @Test func aTableGoesIntoTheTrackThatIsOpen() async throws {
     _ = NSApplication.shared
-    try await withDocument { document, songs in
-        try await take(document, [songs.appending(path: "One")])
+    try await withDocument { document, tracks in
+        try await take(document, [tracks.appending(path: "One")])
         try await finish(document)
         document.addMarker(at: 0.1)
-        let song = try #require(document.song)
-        let table = songs.deletingLastPathComponent().appending(path: "Cues.csv")
+        let track = try #require(document.track)
+        let table = tracks.deletingLastPathComponent().appending(path: "Cues.csv")
         try document.exportTable(to: table, .seconds)
 
         // the same again adds nothing
         try await take(document, [table])
-        #expect(document.plan?.songs.first?.existing == song.id && document.plan?.songs.first?.stems.isEmpty == true)
+        #expect(document.plan?.tracks.first?.existing == track.id && document.plan?.tracks.first?.stems.isEmpty == true)
         try await finish(document)
         #expect(document.markers.count == 1)
 
         try Data("Name,Start,Lane\nGo,0.2,Video\nStop,0.4,Video\n".utf8).write(to: table)
         try await take(document, [table])
-        document.plan?.songs[0].replaces = true
+        document.plan?.tracks[0].replaces = true
         try await finish(document)
-        #expect(document.song?.id == song.id && document.markers.map(\.time) == [0.2, 0.4].map { Ticks(seconds: $0) })
+        #expect(
+            document.track?.id == track.id && document.markers.map(\.time) == [0.2, 0.4].map { Ticks(seconds: $0) })
         #expect(document.lanes.map(\.name) == ["Cues", "Video"] && document.undoLabel == "Import markers")
         document.undo()
         #expect(document.markers.count == 1)
@@ -96,12 +97,12 @@ private func longer(_ url: URL) throws {
     }
 }
 
-@MainActor @Test func aSongGoesToAVideoEditor() async throws {
+@MainActor @Test func aTrackGoesToAVideoEditor() async throws {
     let layout = Layouts.shared.last
     defer { Layouts.shared.last = layout }
-    try await withDocument { document, songs in
-        try await writeVideo(songs.appending(path: "One/Film.mov"), frames: 10)
-        document.offer([songs.appending(path: "One")])
+    try await withDocument { document, tracks in
+        try await writeVideo(tracks.appending(path: "One/Film.mov"), frames: 10)
+        document.offer([tracks.appending(path: "One")])
         try await wait { document.isScanning }
         document.performImport()
         try await wait { document.isImporting || document.transport.isLoading }
@@ -110,7 +111,7 @@ private func longer(_ url: URL) throws {
         document.addLane()
         document.addMarker(inLane: 1, at: 0.2)
         document.addLyric()
-        let folder = songs.appending(path: "Out")
+        let folder = tracks.appending(path: "Out")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appending(path: "One.xml")
         let first = Set([document.lanes[0].id])
@@ -135,7 +136,7 @@ private func longer(_ url: URL) throws {
 }
 
 @MainActor @Test func stemsGoToAnyProgram() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         let sound = document.stems.filter { !$0.isVideo }
         let late = try #require(sound.first)
         let clip = try #require(late.clip)
@@ -162,8 +163,8 @@ private func longer(_ url: URL) throws {
 }
 
 @MainActor @Test func anotherProjectGivesWhatsAsked() async throws {
-    try await withDocument { document, songs in
-        let folder = songs.deletingLastPathComponent()
+    try await withDocument { document, tracks in
+        let folder = tracks.deletingLastPathComponent()
         let other = try ProjectFile.create(
             at: folder.appending(path: "Last year.markery"), name: "Last year", person: "bob",
             memory: folder.appending(path: "elsewhere"))
@@ -172,9 +173,9 @@ private func longer(_ url: URL) throws {
             [
                 Change(new: .lane, id: "lx").setting(.name, "Lighting").setting(.order, "1"),
                 Change(new: .lane, id: "spare").setting(.name, "Spare").setting(.order, "2"),
-                Change(new: .song, id: "a").setting(.name, "Lanterns"),
-                Change(new: .song, id: "b").setting(.name, "Paper"),
-                Change(new: .marker, id: "m").setting(.song, "a").setting(.lane, "lx").setting(
+                Change(new: .track, id: "a").setting(.name, "Lanterns"),
+                Change(new: .track, id: "b").setting(.name, "Paper"),
+                Change(new: .marker, id: "m").setting(.track, "a").setting(.lane, "lx").setting(
                     .time, Ticks(seconds: 1)),
             ])
         document.offer([other.url])
@@ -182,7 +183,7 @@ private func longer(_ url: URL) throws {
 
         // the lanes that are used are ticked until somebody says
         var choice = ProjectImportSheet.Choice()
-        choice.songs = ["a"]
+        choice.tracks = ["a"]
         #expect(choice.taking(from: other.project).lanes == ["lx"])
         choice.lanes["spare"] = true
         choice.parts.remove(.markers)
@@ -191,11 +192,11 @@ private func longer(_ url: URL) throws {
 
         document.take(choice.taking(from: other.project), from: other) { #expect($0 != nil) }
         try await wait { document.isImporting }
-        #expect(document.song?[.name] == "Lanterns" && document.markers.count == 1)
+        #expect(document.track?[.name] == "Lanterns" && document.markers.count == 1)
         #expect(document.lanes.map(\.name) == ["Lighting", "Spare"] && document.hiddenLanes.isEmpty)
         #expect(document.rows(in: document.lists[0]).count == 1)
         document.undo()
-        #expect(document.song == nil && document.lanes.isEmpty)
+        #expect(document.track == nil && document.lanes.isEmpty)
 
         document.exchange = nil
         document.offer(project: document.url)

@@ -202,18 +202,19 @@ struct PrintedCues {
 extension Document {
     /// What's printed of some tracks: these lanes, and the notes if they're
     /// wanted.
-    func printed(_ songs: [Item], lanes chosen: LiveLanes, hasNotes: Bool) -> PrintedCues {
+    func printed(_ tracks: [Item], lanes chosen: LiveLanes, hasNotes: Bool) -> PrintedCues {
         let shown = Set(lanes.filter(chosen.has).map(\.id))
         let rate = frameRate
         return PrintedCues(
             project: name,
-            tracks: songs.map { song in
-                let length = song.id == self.song?.id ? self.length : stems(of: song).map(\.end).max() ?? 0
-                let sheet = SongSheet(song, version: version(of: song), in: project, length: Ticks(seconds: length)) {
+            tracks: tracks.map { track in
+                let length = track.id == self.track?.id ? self.length : stems(of: track).map(\.end).max() ?? 0
+                let sheet = TrackSheet(track, version: version(of: track), in: project, length: Ticks(seconds: length))
+                {
                     _ in nil
                 }
                 let grid = TempoMap(sheet.tempo)
-                let start = song[.startTimecode].flatMap { Timecode($0, rate: rate) } ?? Timecode(frame: 0, rate: rate)
+                let start = track[.startTimecode].flatMap { Timecode($0, rate: rate) } ?? Timecode(frame: 0, rate: rate)
                 func code(_ time: Ticks) -> String {
                     Timecode(frame: start.frame + Timecode(at: time + Ticks(1), rate: rate).frame, rate: rate)
                         .description
@@ -242,7 +243,7 @@ extension Document {
                     }
                 }
                 if hasNotes {
-                    rows += project.all(.note, of: .song, song.id).map(Note.init).filter { !$0.text.isEmpty }.map {
+                    rows += project.all(.note, of: .track, track.id).map(Note.init).filter { !$0.text.isEmpty }.map {
                         note in
                         (
                             note.time ?? Ticks(-1),
@@ -256,7 +257,7 @@ extension Document {
                     grid.isEmpty
                     ? nil : grid.bpm(at: 0).map { "\($0.formatted(.number.precision(.fractionLength(0...2)))) bpm" }
                 return PrintedCues.Track(
-                    name: song[.name] ?? "Untitled",
+                    name: track[.name] ?? "Untitled",
                     about: ["Starts at \(start)", length > 0 ? clock(length) : nil, tempo].compactMap { $0 }
                         .joined(separator: "   "),
                     // as they were for ones at the same time: a section, its cues, then notes
@@ -277,9 +278,9 @@ struct PrintSheet: View {
     @State private var pages = Data()
 
     private var list: Item? { document.currentList }
-    private var songs: [Item] {
-        if printsList, let list { return document.rows(in: list).map(\.song) }
-        return document.song.map { [$0] } ?? []
+    private var tracks: [Item] {
+        if printsList, let list { return document.rows(in: list).map(\.track) }
+        return document.track.map { [$0] } ?? []
     }
 
     var body: some View {
@@ -334,11 +335,11 @@ struct PrintSheet: View {
     }
 
     private var name: String {
-        ((printsList ? list?[.name] : document.song?[.name]) ?? document.name) + " Cues"
+        ((printsList ? list?[.name] : document.track?[.name]) ?? document.name) + " Cues"
     }
 
     private func layOut() {
-        pages = document.printed(songs, lanes: lanes, hasNotes: hasNotes).pdf(on: NSPrintInfo.shared.paperSize)
+        pages = document.printed(tracks, lanes: lanes, hasNotes: hasNotes).pdf(on: NSPrintInfo.shared.paperSize)
     }
 
     private func printPages() {

@@ -1,6 +1,6 @@
 import Foundation
 
-/// What a clip plays: a file, or the part of a longer one that's this song's.
+/// What a clip plays: a file, or the part of a longer one that's this track's.
 public struct MediaPart: Hashable, Sendable {
     /// One of the two sides something can be played on.
     public enum Side: String, Sendable { case left, right }
@@ -10,7 +10,7 @@ public struct MediaPart: Hashable, Sendable {
     public var start = Ticks(0)
     /// How much of it there is, or nil for the rest of the file.
     public var length: Ticks?
-    /// Where in the song it starts.
+    /// Where in the track it starts.
     public var time = Ticks(0)
     /// Nil for both.
     public var side: Side?
@@ -32,11 +32,11 @@ public struct MediaPart: Hashable, Sendable {
             time: max(Ticks(0), clip?[.time] ?? Ticks(0)), side: side, channels: clip?[.fileChannels])
     }
 
-    /// Where in the file the song starts. It's below zero for one that comes in
-    /// later than the song does.
+    /// Where in the file the track starts. It's below zero for one that comes in
+    /// later than the track does.
     public var offset: Ticks { start - time }
 
-    /// Where in the song it ends, for a file of this length.
+    /// Where in the track it ends, for a file of this length.
     public func end(of file: Ticks) -> Ticks {
         let left = max(Ticks(0), file - start)
         return time + min(left, length ?? left)
@@ -58,7 +58,7 @@ extension Field where T == [Int] {
 }
 
 extension Project {
-    /// Where in its song a clip ends. Nil if its file's length isn't known.
+    /// Where in its track a clip ends. Nil if its file's length isn't known.
     public func end(of clip: Item) -> Ticks? {
         guard let length = clip[.media].flatMap({ self[$0] })?[.length] else { return nil }
         return MediaPart(URL(filePath: "/"), clip: clip).end(of: length)

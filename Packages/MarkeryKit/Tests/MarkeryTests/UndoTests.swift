@@ -8,7 +8,7 @@ import Testing
 /// chain: the window itself has an undo that isn't the project's.
 @MainActor @Test func theMenuUndoesWhatWasDone() async throws {
     _ = NSApplication.shared
-    try await withSong { document in
+    try await withTrack { document in
         document.addMarker(at: 0.1)
         let project = ProjectWindow(document, showsPanels: false) { _ in }
         let window = try #require(project.window as? PlayingWindow)

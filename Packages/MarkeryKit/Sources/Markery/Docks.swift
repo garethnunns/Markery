@@ -206,21 +206,21 @@ struct PanelContent: View {
 
     @ViewBuilder private var content: some View {
         switch panel {
-        case .songs: SongList(document: document)
-        case .markers: if document.song != nil { MarkerList(document: document) } else { none }
+        case .tracks: TrackList(document: document)
+        case .markers: if document.track != nil { MarkerList(document: document) } else { none }
         case .history: HistoryPanel(document: document)
-        case .video: if document.song != nil { VideoPanel(document: document) } else { none }
+        case .video: if document.track != nil { VideoPanel(document: document) } else { none }
         case .versions:
-            if document.song != nil {
+            if document.track != nil {
                 VersionsPanel(document: document) { document.asksForVersion += 1 }
             } else {
                 none
             }
-        case .notes: if document.song != nil { NotesPanel(document: document) } else { none }
-        case .lyrics: if document.song != nil { LyricsPanel(document: document) } else { none }
-        case .show: if document.song != nil { ShowPanel(document: document) } else { none }
-        case .waterfall: if document.song != nil { WaterfallPanel(document: document) } else { none }
-        case .stem: if document.song != nil { StemPanel(document: document) } else { none }
+        case .notes: if document.track != nil { NotesPanel(document: document) } else { none }
+        case .lyrics: if document.track != nil { LyricsPanel(document: document) } else { none }
+        case .show: if document.track != nil { ShowPanel(document: document) } else { none }
+        case .waterfall: if document.track != nil { WaterfallPanel(document: document) } else { none }
+        case .stem: if document.track != nil { StemPanel(document: document) } else { none }
         }
     }
 

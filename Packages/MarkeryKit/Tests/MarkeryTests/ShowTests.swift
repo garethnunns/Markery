@@ -74,41 +74,41 @@ private func record(in folder: URL) throws {
         [sound[96_000..<(36 * 48_000)].map { $0 * 0.4 + Float.random(in: -0.02...0.02) }])
 }
 
-/// A show of two songs that are in the project: One is played second. A desk
+/// A show of two tracks that are in the project: One is played second. A desk
 /// has it on two files with the timecode on a third, and somebody's camera was
 /// started two seconds later.
 @MainActor func withShow(_ body: @MainActor (Document, URL) async throws -> Void) async throws {
     let layout = Layouts.shared.last
     defer { Layouts.shared.last = layout }
-    try await withDocument { document, songs in
-        let folder = songs.deletingLastPathComponent()
+    try await withDocument { document, tracks in
+        let folder = tracks.deletingLastPathComponent()
         try await Task.detached { try record(in: folder) }.value
         document.offer([folder.appending(path: "In/First.wav"), folder.appending(path: "In/Second.wav")])
         try await wait { document.isScanning }
         document.performImport()
         try await wait { document.isImporting }
-        for (place, song) in document.plainSongs.enumerated() {
-            document.edit("Start", [Change(song.id).setting(.startTimecode, "0\(place + 1):00:00:00")])
+        for (place, track) in document.plainTracks.enumerated() {
+            document.edit("Start", [Change(track.id).setting(.startTimecode, "0\(place + 1):00:00:00")])
         }
 
         let show = folder.appending(path: "Night One")
         document.offer([show])
         try await wait { document.isScanning }
         document.plan?.join()
-        document.plan?.songs[0].isShow = true
-        document.plan?.songs[0].name = "Night One"
-        let stems = try #require(document.plan?.songs[0].stems)
+        document.plan?.tracks[0].isShow = true
+        document.plan?.tracks[0].name = "Night One"
+        let stems = try #require(document.plan?.tracks[0].stems)
         #expect(stems.map(\.side) == [nil, .left, .right, nil] && stems[0].stemType == StemType.timecode.id)
         document.performImport()
         try await wait { document.isImporting || document.isLiningUp || document.transport.isLoading }
-        #expect(document.error == nil && document.isShow && document.song?[.name] == "Night One")
+        #expect(document.error == nil && document.isShow && document.track?[.name] == "Night One")
         try await body(document, folder)
     }
 }
 
 @MainActor @Test func aShowIsLinedUpAndSplit() async throws {
     try await withShow { document, folder in
-        let show = try #require(document.song)
+        let show = try #require(document.track)
         let camera = try #require(document.stems.first { $0.name == "Camera" })
         #expect(abs(camera.start - 2) < 0.01 && camera.part?.start == Ticks(0), "\(camera.start)")
         #expect(document.stems.filter { $0.name != "Camera" }.allSatisfy { $0.start == 0 && !$0.isPart })
@@ -116,21 +116,21 @@ private func record(in folder: URL) throws {
         document.addLane()
         document.addMarker(at: 5)
         document.addMarker(at: 25)
-        let songs = await document.findSongs(by: .timecode)
-        #expect(songs.map(\.name) == ["Second", "First"])
-        #expect(songs.map { ($0.start.seconds * 100).rounded() / 100 } == [3, 18])
-        #expect(abs(songs[0].end.seconds - 16) < 0.1, "until its timecode stops, as there's nothing till the next")
+        let tracks = await document.findTracks(by: .timecode)
+        #expect(tracks.map(\.name) == ["Second", "First"])
+        #expect(tracks.map { ($0.start.seconds * 100).rounded() / 100 } == [3, 18])
+        #expect(abs(tracks[0].end.seconds - 16) < 0.1, "until its timecode stops, as there's nothing till the next")
 
-        document.splitShow(into: songs, named: "Night One", runsOn: 5, takesMarkers: true)
+        document.splitShow(into: tracks, named: "Night One", runsOn: 5, takesMarkers: true)
         #expect(document.undoLabel == "Split Night One into tracks" && document.error == nil)
-        #expect(document.sections.map(\.name) == ["Second", "First"] && document.song?.id == show.id)
+        #expect(document.sections.map(\.name) == ["Second", "First"] && document.track?.id == show.id)
 
-        // into the second song, at the same moment
+        // into the second track, at the same moment
         document.transport.seek(to: 20)
         #expect(document.otherSide == "First")
-        document.goBetweenShowAndSong()
+        document.goBetweenShowAndTrack()
         try await wait { document.transport.isLoading }
-        let first = try #require(document.song)
+        let first = try #require(document.track)
         #expect(first[.name] == "First" && abs(document.transport.position - 2) < 0.01)
         #expect(document.versions.count == 2 && first[.version] != document.version(of: first), "it's only listened to")
         #expect(
@@ -143,21 +143,21 @@ private func record(in folder: URL) throws {
         #expect(document.markers.map { ($0.time.seconds * 10).rounded() / 10 } == [7])
         for stem in document.timecode { await document.readTimecode(of: stem) }
         #expect(document.ltcStart?.description == "01:00:00:00")
-        #expect(document.song(at: 3_605)?.song.id == first.id, "timecode is for the song, not the show")
+        #expect(document.track(at: 3_605)?.track.id == first.id, "timecode is for the song, not the show")
 
         // and back
-        document.goBetweenShowAndSong()
+        document.goBetweenShowAndTrack()
         try await wait { document.transport.isLoading }
-        #expect(document.song?.id == show.id && abs(document.transport.position - 20) < 0.01)
+        #expect(document.track?.id == show.id && abs(document.transport.position - 20) < 0.01)
 
         // again, once it's been moved: they're put right, not added
         let versions = document.project.all(.version).count
-        let again = await document.findSongs(by: .sections)
-        #expect(again.map(\.existing) == songs.map(\.existing))
+        let again = await document.findTracks(by: .sections)
+        #expect(again.map(\.existing) == tracks.map(\.existing))
         document.splitShow(into: again, named: "Night One", runsOn: 0, takesMarkers: true)
         #expect(document.project.all(.version).count == versions && document.sections.count == 2)
         // and by timecode, which doesn't say which section it was
-        document.splitShow(into: songs, named: "Night One", runsOn: 5, takesMarkers: true)
+        document.splitShow(into: tracks, named: "Night One", runsOn: 5, takesMarkers: true)
         #expect(document.project.all(.version).count == versions && document.sections.count == 2)
         for _ in 0..<3 { document.undo() }
         #expect(document.sections.isEmpty && document.project.all(.version).count == versions - 2)
@@ -174,17 +174,17 @@ private func record(in folder: URL) throws {
         document.place(try stem(), at: 0)
         #expect(try stem().isPart == false)
 
-        // songs the project hasn't got
+        // tracks the project hasn't got
         document.addSection(at: 0)
         document.addSection(at: 20)
-        var found = await document.findSongs(by: .sections)
+        var found = await document.findTracks(by: .sections)
         #expect(found.map(\.existing) == [nil, nil] && found.map(\.name) == ["Section 1", "Section 2"])
         found[1].name = "Encore"
         found[0].isOn = false
         document.splitShow(into: found, named: "Night One", runsOn: 30, takesMarkers: false)
-        let encore = try #require(document.plainSongs.first { $0[.name] == "Encore" })
-        document.choose(song: encore)
+        let encore = try #require(document.plainTracks.first { $0[.name] == "Encore" })
+        document.choose(track: encore)
         #expect(document.stems.count == 4 && document.versions.count == 1 && abs(document.length - 20) < 0.01)
-        #expect(document.stems.first { $0.name == "Mix L-0101" }?.track[.side] == .left)
+        #expect(document.stems.first { $0.name == "Mix L-0101" }?.item[.side] == .left)
     }
 }

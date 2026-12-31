@@ -25,7 +25,7 @@ struct Block {
     bool waits;  // the timeline stays where it is
 };
 
-struct Track {
+struct Stem {
     std::atomic<float> gain{1};
     std::atomic<int> output{0};
     float current = 1;  // the audio thread's own, on its way to `gain`
@@ -39,7 +39,7 @@ uint64_t packLTC(int output, int rate, int startFrame) {
 }  // namespace
 
 struct MKEngine {
-    const int sampleRate, trackCount, outputCount;
+    const int sampleRate, stemCount, outputCount;
     const uint32_t ringBlocks;
     const size_t blockSize;
     const double ticksPerFrame;
@@ -47,7 +47,7 @@ struct MKEngine {
 
     std::vector<float> audio;
     std::vector<Block> blocks;
-    std::vector<Track> tracks;
+    std::vector<Stem> stems;
     std::vector<Strip> strips;
     std::atomic<uint32_t> written{0}, read{0};
     std::atomic<uint32_t> generation{0};
@@ -76,10 +76,10 @@ struct MKEngine {
     std::atomic<uint64_t> renders{0};
     std::atomic<float> peak{0};
 
-    MKEngine(int rate, int tracks, int outputs, int ring)
-        : sampleRate(rate), trackCount(tracks), outputCount(outputs), ringBlocks(uint32_t(ring)),
-          blockSize(size_t(tracks) * 2 * MK_BLOCK_FRAMES), ticksPerFrame(AudioGetHostClockFrequency() / rate), step(1.0f / (0.005f * float(rate))),
-          audio(blockSize * size_t(ring)), blocks(size_t(ring)), tracks(size_t(tracks)),
+    MKEngine(int rate, int stems, int outputs, int ring)
+        : sampleRate(rate), stemCount(stems), outputCount(outputs), ringBlocks(uint32_t(ring)),
+          blockSize(size_t(stems) * 2 * MK_BLOCK_FRAMES), ticksPerFrame(AudioGetHostClockFrequency() / rate), step(1.0f / (0.005f * float(rate))),
+          audio(blockSize * size_t(ring)), blocks(size_t(ring)), stems(size_t(stems)),
           strips(size_t(outputs + 1) / 2) {
         size_t length = 1;
         while (length <= size_t(rate)) length *= 2;  // a second, and round it with a mask
@@ -115,32 +115,32 @@ void MKEngine::mix(float *const *outputs, int at, int frames, const float *block
         return direction > 0 ? std::min(value, target) : std::max(value, target);
     };
 
-    for (int t = 0; t < trackCount; t++) {
-        Track &track = tracks[size_t(t)];
-        const float wanted = track.gain.load(relaxed);
-        const int output = track.output.load(relaxed);
+    for (int t = 0; t < stemCount; t++) {
+        Stem &stem = stems[size_t(t)];
+        const float wanted = stem.gain.load(relaxed);
+        const int output = stem.output.load(relaxed);
         const float *left = block + size_t(t) * 2 * MK_BLOCK_FRAMES + offset;
         const float *right = left + MK_BLOCK_FRAMES;
-        if (output < 0 || (wanted == 0 && track.current == 0)) {
-            track.current = wanted;
+        if (output < 0 || (wanted == 0 && stem.current == 0)) {
+            stem.current = wanted;
             continue;
         }
         const bool alone = ltcOutput == output || ltcOutput == output + 1;
         if (alone) {
             const int other = ltcOutput == output ? output + 1 : output;
             float *out = other < outputCount ? outputs[other] + at : nullptr;
-            float gain = track.current;
+            float gain = stem.current;
             for (int i = 0; i < frames; i++) {
                 gain += std::clamp(wanted - gain, -step, step);
                 const float g = gain * (from == target ? target : fade(i));
                 if (out) out[i] += (left[i] + right[i]) * 0.5f * g;
             }
-            track.current = gain;
+            stem.current = gain;
             continue;
         }
         float *outLeft = outputs[output] + at;
         float *outRight = output + 1 < outputCount ? outputs[output + 1] + at : nullptr;
-        float gain = track.current;
+        float gain = stem.current;
         const bool steady = gain == wanted && from == target;
         for (int i = 0; i < frames; i++) {
             float g = gain;
@@ -151,7 +151,7 @@ void MKEngine::mix(float *const *outputs, int at, int frames, const float *block
             outLeft[i] += left[i] * g;
             if (outRight) outRight[i] += right[i] * g;
         }
-        track.current = gain;
+        stem.current = gain;
     }
     if (from != target) transport = fade(frames - 1);
 }
@@ -202,11 +202,11 @@ void MKEngine::finish(float *const *outputs, int frames, int ltcOutput) {
     }
 }
 
-MKEngine *mk_create(int sampleRate, int tracks, int outputs, int ringBlocks) {
-    if (sampleRate <= 0 || tracks < 1 || tracks > MK_MAX_TRACKS || outputs < 1 || outputs > MK_MAX_OUTPUTS ||
+MKEngine *mk_create(int sampleRate, int stems, int outputs, int ringBlocks) {
+    if (sampleRate <= 0 || stems < 1 || stems > MK_MAX_STEMS || outputs < 1 || outputs > MK_MAX_OUTPUTS ||
         ringBlocks < 2)
         return nullptr;
-    return new (std::nothrow) MKEngine(sampleRate, tracks, outputs, ringBlocks);
+    return new (std::nothrow) MKEngine(sampleRate, stems, outputs, ringBlocks);
 }
 
 void mk_destroy(MKEngine *e) { delete e; }
@@ -234,14 +234,14 @@ uint32_t mk_flush(MKEngine *e) { return e->generation.fetch_add(1, std::memory_o
 
 void mk_set_playing(MKEngine *e, bool playing) { e->playing.store(playing, relaxed); }
 
-void mk_set_track_gain(MKEngine *e, int track, float gain) {
-    if (track >= 0 && track < e->trackCount) e->tracks[size_t(track)].gain.store(gain, relaxed);
+void mk_set_stem_gain(MKEngine *e, int stem, float gain) {
+    if (stem >= 0 && stem < e->stemCount) e->stems[size_t(stem)].gain.store(gain, relaxed);
 }
 
 // Changing output while playing jumps rather than fades.
-void mk_set_track_output(MKEngine *e, int track, int output) {
-    if (track >= 0 && track < e->trackCount)
-        e->tracks[size_t(track)].output.store(output < e->outputCount ? std::max(output, -1) : -1, relaxed);
+void mk_set_stem_output(MKEngine *e, int stem, int output) {
+    if (stem >= 0 && stem < e->stemCount)
+        e->stems[size_t(stem)].output.store(output < e->outputCount ? std::max(output, -1) : -1, relaxed);
 }
 
 void mk_set_ltc(MKEngine *e, int output, int rate, int startFrame, float level) {

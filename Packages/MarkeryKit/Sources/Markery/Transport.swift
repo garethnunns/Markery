@@ -3,17 +3,17 @@ import MarkeryEngine
 import MarkeryModel
 import Observation
 
-/// Plays the song that's chosen.
+/// Plays the track that's chosen.
 @MainActor @Observable final class Transport {
     private struct Source: Equatable {
-        var song: String?
+        var track: String?
         var parts: [MediaPart]
         var silence = 0.0
         var rig: Rig?
     }
 
     private(set) var isPlaying = false
-    /// The song's files are being opened.
+    /// The track's files are being opened.
     private(set) var isLoading = false
     /// Why it stopped, or can't start.
     private(set) var problem: String?
@@ -41,11 +41,11 @@ import Observation
     /// watched, or the window would be laid out again each time.
     @ObservationIgnored private var seen = 0.0
     @ObservationIgnored private var player: Player?
-    @ObservationIgnored private var source = Source(song: nil, parts: [], rig: nil)
+    @ObservationIgnored private var source = Source(track: nil, parts: [], rig: nil)
     @ObservationIgnored private var stems: [Document.Stem] = []
     @ObservationIgnored private var silence = 0.0
     /// The stems being played, in the player's order.
-    @ObservationIgnored private var tracks: [String] = []
+    @ObservationIgnored private var loaded: [String] = []
     @ObservationIgnored private var hasOutput = false
     /// What it plays on, if that's more than one device.
     @ObservationIgnored private var joined: JoinedDevice?
@@ -55,7 +55,7 @@ import Observation
     @ObservationIgnored private var stopped = 0
     @ObservationIgnored private var timer: Timer?
 
-    /// The timecode at the start of the song.
+    /// The timecode at the start of the track.
     @ObservationIgnored var start = Timecode(frame: 0, rate: .fps25) {
         didSet { if start != oldValue { sendTimecode() } }
     }
@@ -131,10 +131,10 @@ import Observation
     // MARK: Loading
 
     /// `silence` is how long a track with nothing in it is, in seconds.
-    func load(_ stems: [Document.Stem], song: String?, silence: Double = 0) {
+    func load(_ stems: [Document.Stem], track: String?, silence: Double = 0) {
         self.stems = stems
-        self.silence = stems.isEmpty && song != nil ? silence : 0
-        reload(song: song)
+        self.silence = stems.isEmpty && track != nil ? silence : 0
+        reload(track: track)
     }
 
     func refreshDevices() {
@@ -153,28 +153,29 @@ import Observation
         if let lost { problem = "\(lost.name) was disconnected." }
     }
 
-    private func reload(song: String? = nil) {
-        let song = song ?? source.song
+    private func reload(track: String? = nil) {
+        let track = track ?? source.track
         let new = Source(
-            song: stems.isEmpty && silence == 0 ? nil : song, parts: stems.compactMap(\.part), silence: silence,
+            track: stems.isEmpty && silence == 0 ? nil : track, parts: stems.compactMap(\.part), silence: silence,
             rig: rig)
         guard new != source else { return setMix() }
         // The Mac's output changing doesn't interrupt what's playing.
-        if isPlaying, new.song == source.song, new.parts == source.parts, new.silence == source.silence, chosen == nil,
+        if isPlaying, new.track == source.track, new.parts == source.parts, new.silence == source.silence,
+            chosen == nil,
             let was = source.rig, was.main != device, was.devices.allSatisfy(devices.contains)
         {
             return setMix()
         }
-        // another song starts from its beginning, wherever the last one was
-        let at = new.song != source.song ? 0 : isPlaying ? position : resting
+        // another track starts from its beginning, wherever the last one was
+        let at = new.track != source.track ? 0 : isPlaying ? position : resting
         // Another version of what's playing: this one carries on until it's
         // ready, so they can be compared.
         let isSwap =
-            isPlaying && player != nil && new.song == source.song && new.rig == source.rig
+            isPlaying && player != nil && new.track == source.track && new.rig == source.rig
             && !(new.parts.isEmpty && silence == 0)
         // With another device to play on as well, or one fewer, it carries on
         // after a moment.
-        let carriesOn = isPlaying && new.song == source.song && new.rig?.main == source.rig?.main
+        let carriesOn = isPlaying && new.track == source.track && new.rig?.main == source.rig?.main
         source = new
         if !isSwap {
             letGo()
@@ -219,9 +220,9 @@ import Observation
             }
             switch result {
             case .failure(let error): problem = "This track can't be played: \(error)"
-            case .success((let player, let tracks)):
+            case .success((let player, let loaded)):
                 self.player = player
-                self.tracks = tracks
+                self.loaded = loaded
                 length = player.map { Double($0.length) / Double($0.sampleRate) } ?? 0
                 if player == nil { problem = "None of this track's files can be played." }
                 setUpOutputs()
@@ -242,7 +243,7 @@ import Observation
         isPlaying = false
         playsWhenLoaded = false
         hasOutput = false
-        tracks = []
+        loaded = []
         scrub = nil
         if let player {
             out.letGo(of: player)
@@ -269,7 +270,7 @@ import Observation
             output: rig.output(pair * 2, of: click.pair == nil ? nil : click.device))
     }
 
-    /// From well before the start of the song, for a count-in.
+    /// From well before the start of the track, for a count-in.
     private func setClicks() {
         guard let player else { return }
         let lines = tempo.isEmpty ? [] : tempo.lines(from: -Self.longestCount, to: length, .beats(1))
@@ -280,7 +281,7 @@ import Observation
     private static let longestCount = 60.0
 
     /// How long a count-in to somewhere is, in seconds: the beats of the bars
-    /// just before it, so that the song comes in on the next one.
+    /// just before it, so that the track comes in on the next one.
     func countIn(to seconds: Double) -> Double {
         let bars = routes.metronome.bars
         guard bars > 0, let signature = tempo.signature(at: seconds) else { return 0 }
@@ -293,15 +294,15 @@ import Observation
     /// Straight to the engine, for while a fader is moving. `gain` is before
     /// the stem's trim.
     func setGain(_ gain: Double, of stem: Document.Stem) {
-        guard let track = tracks.firstIndex(of: stem.id), let player else { return }
+        guard let channel = loaded.firstIndex(of: stem.id), let player else { return }
         // Timecode carries on whatever is soloed.
         let isAlone = stems.contains { $0.isSolo && !$0.isTimecode }
         let isHeard = !stem.isMuted && (stem.isTimecode || stem.isSolo || !isAlone)
         let (output, level) = place(of: stem)
-        player.setGain(isHeard ? Float(gain * stem.trim * level) : 0, track: track)
+        player.setGain(isHeard ? Float(gain * stem.trim * level) : 0, stem: channel)
         // Not played at all if the device hasn't got the output, rather than
         // turning up somewhere it wasn't sent.
-        player.setOutput(output, track: track)
+        player.setOutput(output, stem: channel)
     }
 
     /// Which of the rig's outputs a stem plays on, and what its level is
@@ -461,7 +462,7 @@ import Observation
         player.seek(to: Int64((resting * Double(player.sampleRate)).rounded()))
     }
 
-    /// The same for a song that may not have loaded yet.
+    /// The same for a track that may not have loaded yet.
     func begin(at seconds: Double, plays: Bool) {
         if isLoading {
             (resting, seen, playsWhenLoaded) = (seconds, seconds, plays)
@@ -472,7 +473,7 @@ import Observation
         }
     }
 
-    /// Notices the end of the song, or a file that has gone.
+    /// Notices the end of the track, or a file that has gone.
     private func check() {
         guard isPlaying, let player else { return }
         let status = player.status

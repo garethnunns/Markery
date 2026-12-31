@@ -10,11 +10,11 @@ import Testing
 private let fade = 240
 
 @Test func mixesTracksToTheirOutputs() {
-    let bench = Bench(tracks: 3, outputs: 6)
-    mk_set_track_output(bench.engine, 0, 0)
-    mk_set_track_output(bench.engine, 1, 0)
-    mk_set_track_output(bench.engine, 2, 4)
-    bench.feed(at: 0) { track, _ in [0.1, 0.2, 0.4][track] }
+    let bench = Bench(stems: 3, outputs: 6)
+    mk_set_stem_output(bench.engine, 0, 0)
+    mk_set_stem_output(bench.engine, 1, 0)
+    mk_set_stem_output(bench.engine, 2, 4)
+    bench.feed(at: 0) { stem, _ in [0.1, 0.2, 0.4][stem] }
     mk_set_playing(bench.engine, true)
     let out = bench.render(512)
     for (output, level) in [0.3, -0.3, 0, 0, 0.4, -0.4].enumerated() {
@@ -28,7 +28,7 @@ private let fade = 240
     var heard: [Float] = []
     mk_set_playing(bench.engine, true)
     heard += bench.render(1_000)[0]
-    mk_set_track_gain(bench.engine, 0, 0.25)
+    mk_set_stem_gain(bench.engine, 0, 0.25)
     heard += bench.render(1_000)[0]
     mk_set_playing(bench.engine, false)
     heard += bench.render(1_000)[0]
@@ -218,8 +218,8 @@ private func render(_ player: Player, frames: Int) async throws -> [Float] {
     defer { try? FileManager.default.removeItem(at: url) }
     let player = try Player(stems: [url], sampleRate: 48_000, outputs: 2, readAhead: 0.2)
     defer { player.close() }
-    player.setGain(0, track: 0)
-    // four to a second, and a bar before the song too
+    player.setGain(0, stem: 0)
+    // four to a second, and a bar before the track too
     player.setClicks((-4..<4).map { .init(position: Int64($0) * 12_000, isBar: $0 % 4 == 0) })
     player.setMetronome(gain: 0.5, lead: 1, output: 0)
     player.setLoop(0..<24_000)
@@ -232,7 +232,7 @@ private func render(_ player: Player, frames: Int) async throws -> [Float] {
     }
     // from the first, as there can be silence before the files are being read
     let first = try #require(starts.first)
-    // they're quieter with the song, so are noticed a moment later
+    // they're quieter with the track, so are noticed a moment later
     #expect(starts.count >= 9 && starts.enumerated().allSatisfy { abs($1 - first - $0 * 12_000) < 8 }, "\(starts)")
     #expect(heard[..<(first + 47_000)].map(abs).max()! > 1.5 * heard[(first + 47_900)...].map(abs).max()!)
     #expect(player.status.underruns == 0)

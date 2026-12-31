@@ -1,7 +1,7 @@
 import Accelerate
 import MarkeryModel
 
-/// The tempo of a song, and where its bars start.
+/// The tempo of a track, and where its bars start.
 public struct FoundTempo: Equatable, Sendable {
     public struct Change: Equatable, Sendable {
         /// On a beat, in seconds.
@@ -265,7 +265,7 @@ public struct BeatFinder {
         return line
     }
 
-    /// One tempo for all of the song, if it has one.
+    /// One tempo for all of the track, if it has one.
     private func steady(_ beats: [Beat], _ periods: [Double]) -> [FoundTempo.Change]? {
         // The one it's at for longest, then just where near that the most of
         // what starts is in time.
@@ -275,7 +275,7 @@ public struct BeatFinder {
             let (one, two, four) = (sum(perSecond), sum(2 * perSecond), sum(4 * perSecond))
             return one.size + two.size + four.size
         }
-        // Fine enough that the ends of the song are within a sixteenth of a turn.
+        // Fine enough that the ends of the track are within a sixteenth of a turn.
         let step = 1 / (64 * max(length, 10))
         let reach = Int((0.025 * near / step).rounded(.up))
         var best = (rate: near, strength: 0.0)
@@ -482,7 +482,7 @@ public struct BeatFinder {
 
     /// With one ramp in place of steps that go the same way, where the beats are
     /// as close to it. Only between two tempos: one that's still changing as the
-    /// song starts or ends stays as steps.
+    /// track starts or ends stays as steps.
     private func ramped(_ changes: [FoundTempo.Change], _ beats: [Beat]) -> [FoundTempo.Change] {
         var changes = changes
         var from = 0
@@ -632,7 +632,7 @@ public struct BeatFinder {
             let first = sums.indices.max { sums[$0] < sums[$1] }!
             return (first, sums[first])
         }
-        /// How like itself the song is, that many beats on.
+        /// How like itself the track is, that many beats on.
         func like(_ beats: Int) -> Double {
             guard score.count > beats + 4 else { return 0 }
             return [kicks, snares, score].reduce(0) {

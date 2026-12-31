@@ -4,7 +4,7 @@ import Testing
 @testable import MarkeryModel
 
 @MainActor @Test func theProjectIsShownAsItWas() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         document.addLane()
         document.addMarker(at: 0.1)
         let added = try #require(document.history.last)
@@ -25,20 +25,20 @@ import Testing
         #expect(document.markers.map(\.time.seconds) == [0.2] && document.canEdit)
 
         document.look(at: added)
-        document.goBack(to: added, onlySong: true)
+        document.goBack(to: added, onlyTrack: true)
         #expect(document.looking == nil && document.markers.map(\.time.seconds) == [0.1])
         document.undo()
         #expect(document.markers.map(\.time.seconds) == [0.2])
         #expect(PastEdit.all(document.history).dropFirst().first?.isUndone == true)
         // lyrics found meanwhile are for how it is now
         document.look(at: added)
-        document.setLyrics(Lyrics.lines([HeardWord("Oh", 0, 1)]), of: try #require(document.song?.id))
+        document.setLyrics(Lyrics.lines([HeardWord("Oh", 0, 1)]), of: try #require(document.track?.id))
         #expect(document.looking == nil && document.lyrics.count == 1 && document.error == nil)
     }
 }
 
 @MainActor @Test func editsAreSaidInWords() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         document.addLane()
         document.addMarker(at: 0.1)
         let marker = document.markers[0]
@@ -56,7 +56,7 @@ import Testing
 }
 
 @MainActor @Test func oneOfTwoTheSameCanBeUndone() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         document.addLane()
         document.addMarker(at: 0.1)
         document.addMarker(at: 0.3)

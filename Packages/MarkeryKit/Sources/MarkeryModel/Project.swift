@@ -2,7 +2,7 @@ import Foundation
 
 /// The kinds of thing a project holds. docs/format.md has what each is.
 public enum Kind: String, Sendable {
-    case project, person, list, item, song, version, track, clip, media, stemType, lane, marker, section, tempo, note,
+    case project, person, list, item, track, version, stem, clip, media, stemType, lane, marker, section, tempo, note,
         lyric, pattern
 }
 
@@ -33,9 +33,9 @@ extension Field where T == String {
     public static var sample: Self { .init("sample") }
     // ids of other things
     public static var list: Self { .init("list") }
-    public static var song: Self { .init("song") }
-    public static var version: Self { .init("version") }
     public static var track: Self { .init("track") }
+    public static var version: Self { .init("version") }
+    public static var stem: Self { .init("stem") }
     public static var media: Self { .init("media") }
     public static var stemType: Self { .init("stemType") }
     public static var lane: Self { .init("lane") }
@@ -84,17 +84,29 @@ extension Field where T == Bool {
     public static var ramp: Self { .init("ramp") }
     public static var linear: Self { .init("linear") }
     public static var done: Self { .init("done") }
-    /// A lane of hits that go on and off, rather than markers.
-    public static var isStack: Self { .init("stack") }
     public static var ordersDrums: Self { .init("ordersDrums") }
     public static var removed: Self { .init("removed") }
+}
+
+extension Field where T == LaneHolds {
+    /// What a lane has in it, if not markers.
+    public static var holds: Self { .init("holds") }
+}
+
+/// What a lane can have in it instead of markers.
+public enum LaneHolds: String, Sendable, FieldValue {
+    /// Hits that go on and off: a cue stack.
+    case hits
+
+    public init?(field: Value) { self.init(rawValue: String(field: field) ?? "") }
+    public var field: Value { .string(rawValue) }
 }
 
 extension Field where T == TimecodeRate {
     public static var frameRate: Self { .init("frameRate") }
 }
 
-/// One thing in a project: a song, a marker. Each field remembers which edit
+/// One thing in a project: a track, a marker. Each field remembers which edit
 /// set it, so that edits can arrive in any order.
 public struct Item: Identifiable, Sendable {
     public let id: String
@@ -134,7 +146,7 @@ public struct Project: Sendable {
     /// All of a kind that haven't been removed, in no order.
     public func all(_ kind: Kind) -> [Item] { items.values.filter { $0.kind == kind && !$0.isRemoved } }
 
-    /// Those of a kind that belong to something: a song's markers.
+    /// Those of a kind that belong to something: a track's markers.
     public func all(_ kind: Kind, of parent: Field<String>, _ id: String) -> [Item] {
         let id = Value.string(id)
         return items.values.filter { $0.fields[parent.name]?.value == id && $0.kind == kind && !$0.isRemoved }

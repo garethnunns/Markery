@@ -1,7 +1,7 @@
 import Accelerate
 import Foundation
 
-/// Where one version of a song's audio is the same as another, going by how
+/// Where one version of a track's audio is the same as another, going by how
 /// loud each is from moment to moment.
 public struct VersionComparison: Equatable, Sendable {
     /// Part of the new version.

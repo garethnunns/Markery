@@ -6,7 +6,7 @@ import Testing
 @testable import Markery
 @testable import MarkeryModel
 
-/// Hears the same thing in all songs, the first word of it until `finish` has something in it.
+/// Hears the same thing in all tracks, the first word of it until `finish` has something in it.
 private func pretend(_ words: [HeardWord], finish: AsyncStream<Void>? = nil) -> Transcriber {
     Transcriber(
         languages: { [Locale(identifier: "en_GB")] },
@@ -20,7 +20,7 @@ private func pretend(_ words: [HeardWord], finish: AsyncStream<Void>? = nil) -> 
 private let heard = [HeardWord("Hold", 0.02, 0.1), HeardWord("the", 0.1, 0.2), HeardWord("light", 0.2, 0.3)]
 
 @MainActor @Test func lyricsAreFoundAndChanged() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         document.transcriber = nil
         #expect(!document.canTranscribe)
         let (finish, finishing) = AsyncStream.makeStream(of: Void.self)
@@ -89,18 +89,18 @@ private let heard = [HeardWord("Hold", 0.02, 0.1), HeardWord("the", 0.1, 0.2), H
 }
 
 @MainActor @Test func linesAndWordsAreDragged() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         document.transport.seek(to: 0.1)
         document.addLyric()
         let id = try #require(document.lyrics.first?.id)
         #expect(document.lyricToEdit == id && document.lyrics[0].text == "New line")
-        document.setLyrics([], of: document.song!.id)
+        document.setLyrics([], of: document.track!.id)
         document.setLyrics(
             [
                 LyricLine([HeardWord("Hold", 0.1, 0.15), HeardWord("on", 0.2, 0.3)]),
                 LyricLine([HeardWord("now", 0.4, 0.45)]),
             ],
-            of: document.song!.id)
+            of: document.track!.id)
         let strip = LyricsView(document)
         strip.frame = NSRect(x: 0, y: 0, width: 1_000, height: LyricsView.height)
         document.view.resize(1_000)
@@ -142,18 +142,18 @@ private let heard = [HeardWord("Hold", 0.02, 0.1), HeardWord("the", 0.1, 0.2), H
     }
 }
 
-@MainActor @Test func songsAreTranscribedOnceTheyAreImported() async throws {
-    try await withDocument { document, songs in
+@MainActor @Test func tracksAreTranscribedOnceTheyAreImported() async throws {
+    try await withDocument { document, tracks in
         document.transcriber = pretend(heard)
-        document.offer([songs])
+        document.offer([tracks])
         try await wait { document.isScanning }
-        document.plan?.songs[0].transcribes = true
-        document.plan?.songs[2].transcribes = true
+        document.plan?.tracks[0].transcribes = true
+        document.plan?.tracks[2].transcribes = true
         document.performImport()
         try await wait { document.isImporting }
         try await wait { document.transcribing != nil }
-        let found = document.project.all(.song).sorted(by: .name).map {
-            document.project.all(.lyric, of: .song, $0.id).count
+        let found = document.project.all(.track).sorted(by: .name).map {
+            document.project.all(.lyric, of: .track, $0.id).count
         }
         #expect(found.reduce(0, +) == 2 && document.lyricQueue.isEmpty)
     }

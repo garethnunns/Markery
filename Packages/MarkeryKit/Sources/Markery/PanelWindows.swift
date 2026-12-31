@@ -24,7 +24,7 @@ final class PanelWindow: PlayingWindow {
         menu.frame.size = menu.fittingSize
         more.view = menu
         addTitlebarAccessoryViewController(more)
-        playOrPause = { [weak document = project.project] in document?.playOrPauseSong() }
+        playOrPause = { [weak document = project.project] in document?.playOrPauseTrack() }
     }
 
     override var canBecomeMain: Bool { false }

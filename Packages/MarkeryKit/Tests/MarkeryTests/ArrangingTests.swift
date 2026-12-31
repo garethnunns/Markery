@@ -6,7 +6,7 @@ import Testing
 @testable import Markery
 
 @MainActor @Test func lanesGoWhereTheyAreDragged() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         document.foldsDrums = false
         let kick = try #require(document.stems.first { $0.type?.id == "kick" })
         let kickType = try #require(document.stemTypes.first { $0.id == "kick" })
@@ -40,7 +40,7 @@ import Testing
 
 /// A bleep and a riser, say, that are no type Markery knows.
 @MainActor @Test func lanesGoWithStemsThatHaveNoType() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         document.setType(nil, of: document.stems)
         let stems = document.stemRows.flatMap(\.stems)
         let last = try #require(stems.last)
@@ -57,7 +57,7 @@ import Testing
         document.link(document.lanes[0], to: last)
         #expect(place() == .stem(last.id) && document.lanes[0].colour == lane.colour)
         // and it's still with it once that has another name, or a type
-        document.rename(last.track, to: "Riser")
+        document.rename(last.item, to: "Riser")
         #expect(place() == .stem(last.id) && document.project[lane.id]?[.below] == "stem:Riser")
         document.setType(document.stemTypes.first { $0.id == "synth" }, of: [last])
         #expect(place() == .stem(last.id))
@@ -77,7 +77,7 @@ import Testing
 }
 
 @MainActor @Test func stemsGoWhereTheyAreDragged() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         document.foldsDrums = false
         let shown = { document.stemRows.flatMap { $0.stems.map(\.id) } }
         let before = shown()
@@ -102,10 +102,10 @@ import Testing
 
 /// On the rows as they're laid out.
 @MainActor @Test func theLineIsWhereItLands() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         document.foldsDrums = false
         for _ in 0..<3 { document.addLane() }
-        let host = NSHostingView(rootView: SongView(document: document, song: document.song!))
+        let host = NSHostingView(rootView: TrackView(document: document, track: document.track!))
         let window = NSWindow(
             contentRect: NSRect(x: -5_000, y: 0, width: 900, height: 700), styleMask: [], backing: .buffered,
             defer: false)
@@ -134,14 +134,14 @@ import Testing
 
 /// In a window too short for all the rows.
 @MainActor @Test func mainStaysAtTheTop() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         document.foldsDrums = false
         let main = try #require(document.stems.last { !$0.isTimecode })
         let other = try #require(document.stems.first { !$0.isTimecode && $0.id != main.id })
         document.setType(.main, of: [main])
         #expect(document.stemRows.first?.id == main.id)
         let lane = try #require(document.addLane())
-        let host = NSHostingView(rootView: SongView(document: document, song: document.song!))
+        let host = NSHostingView(rootView: TrackView(document: document, track: document.track!))
         let window = NSWindow(
             contentRect: NSRect(x: -5_000, y: 0, width: 900, height: 250), styleMask: [], backing: .buffered,
             defer: false)
@@ -179,8 +179,8 @@ import Testing
 
 /// The ruler's row has a sign in it that's only there while something's soloed.
 @MainActor @Test func theRulerIsOverTheTimeline() async throws {
-    try await withSong { document in
-        let host = NSHostingView(rootView: SongView(document: document, song: document.song!))
+    try await withTrack { document in
+        let host = NSHostingView(rootView: TrackView(document: document, track: document.track!))
         let window = NSWindow(
             contentRect: NSRect(x: -5_000, y: 0, width: 900, height: 700), styleMask: [], backing: .buffered,
             defer: false)
@@ -196,13 +196,13 @@ import Testing
             let ruler = try #require(all.first { $0 is RulerView })
             let tempo = try #require(all.first { $0 is TempoView })
             let (over, under) = (ruler.convert(ruler.bounds, to: nil), tempo.convert(tempo.bounds, to: nil))
-            #expect(over.minX == SongView.headerWidth && over.minX == under.minX && over.width == under.width)
+            #expect(over.minX == TrackView.headerWidth && over.minX == under.minX && over.width == under.width)
         }
     }
 }
 
 @MainActor @Test func theListAndSectionsFollow() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         for time in 0..<40 { document.addMarker(at: Double(time) * 0.01) }
         document.addSection(at: 0)
         document.addSection(at: 0.2)
@@ -228,7 +228,7 @@ import Testing
 }
 
 @MainActor @Test func aStemCanBeDuplicated() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         let (first, was) = (document.stems[0], document.stems)
         document.edit(
             "Set up",
@@ -258,7 +258,7 @@ import Testing
 }
 
 @MainActor @Test func stemsCanBeTallerOrShorter() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         let was = document.stemSize
         defer { document.stemSize = was }
         let heights = [0, 0.25, 0.5, 1].map { size in
@@ -274,7 +274,7 @@ import Testing
 }
 
 @MainActor @Test func aSectionIsFeltAsItIsPassed() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         document.addSection(at: 0.2)
         #expect(document.isSectionStart(between: 0.1, and: 0.3) && document.isSectionStart(between: 0.3, and: 0.1))
         #expect(document.isSectionStart(between: 0.1, and: 0.2) && !document.isSectionStart(between: 0.2, and: 0.3))

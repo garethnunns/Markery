@@ -173,7 +173,7 @@ extension Transcriber {
             })
     }
 
-    /// Where they are in the song.
+    /// Where they are in the track.
     private static func words(of piece: Range<Int>, in file: URL) throws -> [HeardWord] {
         let from = Double(piece.lowerBound) / Double(rate)
         let to = Double(piece.upperBound) / Double(rate)

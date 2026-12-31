@@ -2,7 +2,7 @@
 
 Markery is for marking up tracks before a show. You import a track, set its beat grid, mark where things happen, and send that to grandMA3, Reaper or a table, with timecode to match.
 
-![A track with its stems, sections and markers](images/song.png)
+![A track with its stems, sections and markers](images/track.png)
 
 ## Getting started
 

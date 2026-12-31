@@ -92,7 +92,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         host.sizingOptions = []
         window.contentViewController = host
         window.contentMinSize = NSSize(width: 820, height: 420)
-        window.playOrPause = { [weak project] in project?.playOrPauseSong() }
+        window.playOrPause = { [weak project] in project?.playOrPauseTrack() }
         window.toolbarStyle = .unified
         window.setContentSize(NSSize(width: 1200, height: 720))
         window.center()
@@ -134,7 +134,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func nextSection(_ sender: Any?) { project.goToSection(1) }
     @objc func previousSection(_ sender: Any?) { project.goToSection(-1) }
     @objc func addNote(_ sender: Any?) { project.askForNote() }
-    @objc func toggleSongs(_ sender: Any?) { project.layout.toggle(.songs) }
+    @objc func toggleTracks(_ sender: Any?) { project.layout.toggle(.tracks) }
     @objc func toggleMarkers(_ sender: Any?) { project.layout.toggle(.markers) }
     @objc func showMedia(_ sender: Any?) {
         if media == nil {
@@ -149,7 +149,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             window.title = "Media - \(project.name)"
             window.isReleasedWhenClosed = false
             window.project = self
-            window.playOrPause = { [weak project] in project?.playOrPauseSong() }
+            window.playOrPause = { [weak project] in project?.playOrPauseTrack() }
             window.center()
             media = window
         }
@@ -165,12 +165,12 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func toggleVersions(_ sender: Any?) { project.layout.toggle(.versions) }
     @objc func switchVersion(_ sender: Any?) { project.switchVersion() }
     @objc func addVersion(_ sender: Any?) {
-        guard let song = project.song else { return }
-        choose("Add") { [project] in project.offer($0, to: song, asVersion: true) }
+        guard let track = project.track else { return }
+        choose("Add") { [project] in project.offer($0, to: track, asVersion: true) }
     }
     @objc func splitShow(_ sender: Any?) { project.splitsShow = true }
     @objc func lineUp(_ sender: Any?) { project.lineUp() }
-    @objc func goBetween(_ sender: Any?) { project.goBetweenShowAndSong() }
+    @objc func goBetween(_ sender: Any?) { project.goBetweenShowAndTrack() }
     @objc func toggleHistory(_ sender: Any?) { project.layout.toggle(.history) }
     @objc func useLayout(_ item: NSMenuItem) {
         if let named = Layouts.shared.all.first(where: { $0.name == item.title }) { project.layout = named.layout }
@@ -236,14 +236,14 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             return project.redoLabel != nil
         case #selector(playOrPause(_:)):
             item.title = project.transport.isPlaying ? "Pause" : "Play"
-            return project.song != nil
+            return project.track != nil
         case #selector(goToStart(_:)), #selector(nextMarker(_:)), #selector(previousMarker(_:)),
             #selector(nextSection(_:)), #selector(previousSection(_:)),
             #selector(zoomIn(_:)), #selector(zoomOut(_:)), #selector(zoomToFit(_:)):
-            return project.song != nil
+            return project.track != nil
         case #selector(addMarker(_:)), #selector(addSection(_:)), #selector(addNote(_:)),
             #selector(tapTempo(_:)), #selector(addTempo(_:)):
-            return project.song != nil && project.canEdit
+            return project.track != nil && project.canEdit
         case #selector(snapMarkers(_:)), #selector(snapMarkersToBeats(_:)), #selector(snapMarkersToHalves(_:)):
             return project.canEdit && !project.tempo.isEmpty && !project.chosenMarkers.isEmpty
         case #selector(toggleSnapping(_:)):
@@ -260,10 +260,10 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         case #selector(addToLane(_:)):
             let lane = project.lanes.indices.contains(item.tag) ? project.lanes[item.tag] : nil
             item.title = lane?.name ?? "Lane \(item.tag + 1)"
-            return lane != nil && project.song != nil && project.canEdit
+            return lane != nil && project.track != nil && project.canEdit
         case #selector(toggleLoop(_:)):
             item.state = project.transport.loop == nil ? .off : .on
-            return project.song != nil
+            return project.track != nil
         case #selector(toggleMetronome(_:)):
             item.state = Routes.shared.metronome.isOn ? .on : .off
             return true
@@ -275,32 +275,32 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             return project.canLock
         case #selector(toggleNotes(_:)):
             item.title = project.layout.shows(.notes) ? "Hide Notes" : "Show Notes"
-            return project.song != nil
+            return project.track != nil
         case #selector(toggleLyrics(_:)):
             item.title = project.layout.shows(.lyrics) ? "Hide Lyrics" : "Show Lyrics"
-            return project.song != nil
+            return project.track != nil
         case #selector(findLyrics(_:)): return project.canAskForLyrics
         case #selector(toggleStem(_:)):
             item.title = project.layout.shows(.stem) ? "Hide Details" : "Show Details"
-            return project.song != nil
+            return project.track != nil
         case #selector(toggleMarkers(_:)):
             item.title = project.layout.shows(.markers) ? "Hide Marker List" : "Show Marker List"
-            return project.song != nil
-        case #selector(toggleSongs(_:)):
-            item.title = project.layout.shows(.songs) ? "Hide Tracks" : "Show Tracks"
+            return project.track != nil
+        case #selector(toggleTracks(_:)):
+            item.title = project.layout.shows(.tracks) ? "Hide Tracks" : "Show Tracks"
             return true
         case #selector(toggleVideo(_:)):
             item.title = project.layout.shows(.video) ? "Hide Video" : "Show Video"
-            return project.song != nil
+            return project.track != nil
         case #selector(toggleShowView(_:)):
             item.title = project.layout.shows(.show) ? "Hide Show View" : "Open Show View"
-            return project.song != nil
+            return project.track != nil
         case #selector(toggleWaterfall(_:)):
             item.title = project.layout.shows(.waterfall) ? "Hide Waterfall" : "Show Waterfall"
-            return project.song != nil
+            return project.track != nil
         case #selector(toggleVersions(_:)):
             item.title = project.layout.shows(.versions) ? "Hide Versions" : "Show Versions"
-            return project.song != nil
+            return project.track != nil
         case #selector(splitShow(_:)): return project.isShow && project.canEdit && !project.isImporting
         case #selector(lineUp(_:)): return project.canLineUp
         case #selector(goBetween(_:)):
@@ -309,7 +309,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             return name != nil
         case #selector(switchVersion(_:)): return project.versions.count > 1
         case #selector(addVersion(_:)):
-            return project.song != nil && project.canEdit && !project.isImporting && project.plan == nil
+            return project.track != nil && project.canEdit && !project.isImporting && project.plan == nil
         case #selector(toggleHistory(_:)):
             item.title = project.layout.shows(.history) ? "Hide History" : "Show History"
             return true
@@ -319,7 +319,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             return named != nil
         case #selector(toggleEmptyLanes(_:)):
             item.title = project.showsEmptyLanes ? "Hide Empty Lanes" : "Show Empty Lanes"
-            return project.song != nil
+            return project.track != nil
         case #selector(followPlayhead(_:)):
             item.state = project.followsPlayhead ? .on : .off
             return true
@@ -332,7 +332,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         case #selector(printCues(_:)), #selector(exportReaper(_:)), #selector(exportStems(_:)),
             #selector(exportPremiere(_:)),
             #selector(exportAfterEffects(_:)):
-            return project.song != nil
+            return project.track != nil
         case #selector(exportTable(_:)), #selector(sendToGrandMA3(_:)):
             return !project.markers.isEmpty || !project.sections.isEmpty || !project.lyrics.isEmpty
         case #selector(newTrack(_:)), #selector(importFiles(_:)), #selector(importFromReaper(_:)),

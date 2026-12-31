@@ -77,7 +77,7 @@ private func run(_ start: Double, _ end: Double, _ first: String) -> TimecodeRun
     TimecodeRun(start: start, end: end, first: Timecode(first, rate: .fps25)!, fps: 25)
 }
 
-@Test func timecodeIsInTheSongsTime() {
+@Test func timecodeIsInTheTracksTime() {
     let runs = [run(10, 50, "01:00:00:00"), run(60, 90, "02:00:00:00")]
     let url = URL(filePath: "/")
     let own = TimecodeRun.runs(runs, in: MediaPart(url, start: Ticks(seconds: 20), length: Ticks(seconds: 45)))
@@ -87,9 +87,9 @@ private func run(_ start: Double, _ end: Double, _ first: String) -> TimecodeRun
     #expect(late[0].start == 15 && late[0].offset == runs[0].offset - 125)
 }
 
-@Test func songsAreFoundByTheirTimecode() {
+@Test func tracksAreFoundByTheirTimecode() {
     let known = ["01", "02", "03", "05"].map {
-        ShowSong.Known(id: $0, name: "Song \($0)", start: Timecode("\($0):00:00:00", rate: .fps25), length: 100)
+        ShowTrack.Known(id: $0, name: "Song \($0)", start: Timecode("\($0):00:00:00", rate: .fps25), length: 100)
     }
     let runs = [
         // a false start, then all of it
@@ -99,12 +99,12 @@ private func run(_ start: Double, _ end: Double, _ first: String) -> TimecodeRun
         // one the project hasn't got, and one only just started
         run(240, 300, "09:00:00:00"), run(310, 315, "05:00:00:00"),
     ]
-    let found = ShowSong.find(in: runs, of: known, length: 400)
+    let found = ShowTrack.find(in: runs, of: known, length: 400)
     #expect(found.map(\.existing) == ["02", "01", nil] && found.map(\.isOn) == [true, true, false])
     #expect(found.map(\.start.seconds) == [30, 130, 240])
     #expect(found.map(\.end.seconds) == [130, 230, 300] && found[2].timecode?.description == "09:00:00:00")
     // a clock that ran all the way through
-    #expect(ShowSong.find(in: [run(0, 400, "19:30:00:00")], of: known, length: 400).isEmpty)
+    #expect(ShowTrack.find(in: [run(0, 400, "19:30:00:00")], of: known, length: 400).isEmpty)
 }
 
 @Test func recordingsAreLinedUp() throws {
@@ -159,6 +159,6 @@ private func run(_ start: Double, _ end: Double, _ first: String) -> TimecodeRun
     let scan = await MediaScan([obs])
     let start = try #require(scan.files.first?.start)
     #expect(start.source == .ltc && Timecode(at: start.time, rate: .fps25).description == "03:00:00:00")
-    let stems = ImportPlan(files: scan.files).songs.flatMap(\.stems)
+    let stems = ImportPlan(files: scan.files).tracks.flatMap(\.stems)
     #expect(stems.map(\.channels) == [[2], [1]] && stems.map(\.stemType) == ["main", StemType.timecode.id])
 }

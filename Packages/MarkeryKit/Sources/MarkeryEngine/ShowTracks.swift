@@ -1,8 +1,8 @@
 import Foundation
 import MarkeryModel
 
-extension ShowSong {
-    /// A song that could be in a show.
+extension ShowTrack {
+    /// A track that could be in a show.
     public struct Known: Sendable {
         public var id: String
         public var name: String
@@ -15,30 +15,30 @@ extension ShowSong {
         }
     }
 
-    /// The least there can be of a song for it to have been played, in seconds.
+    /// The least there can be of a track for it to have been played, in seconds.
     private static let least = 10.0
 
-    /// Finds the songs of a show by the timecode that ran for each. Timecode
-    /// that's none of theirs could be a song that isn't in the project.
-    public static func find(in runs: [TimecodeRun], of songs: [Known], length: Double) -> [ShowSong] {
-        var found: [(song: ShowSong, ends: Double)] = []
+    /// Finds the tracks of a show by the timecode that ran for each. Timecode
+    /// that's none of theirs could be a track that isn't in the project.
+    public static func find(in runs: [TimecodeRun], of tracks: [Known], length: Double) -> [ShowTrack] {
+        var found: [(track: ShowTrack, ends: Double)] = []
         var used = [Double](repeating: 0, count: runs.count)
-        for song in songs {
-            guard let start = song.start, song.length > 0 else { continue }
+        for track in tracks {
+            guard let start = track.start, track.length > 0 else { continue }
             var best: (run: Int, at: Double, much: Double)?
             for (place, run) in runs.enumerated() {
                 let at = run.seconds(at: Timecode(at: start.time, rate: run.first.rate))
-                let much = min(run.end, at + song.length) - max(run.start, at)
+                let much = min(run.end, at + track.length) - max(run.start, at)
                 // one that was started again is where the most of it is
                 if much > best?.much ?? 0 { best = (place, at, much) }
             }
-            guard let best, best.much >= min(least, song.length / 2) else { continue }
+            guard let best, best.much >= min(least, track.length / 2) else { continue }
             used[best.run] += best.much
             found.append(
                 (
-                    ShowSong(
-                        name: song.name, existing: song.id, start: Ticks(seconds: best.at), end: Ticks(0),
-                        timecode: start), best.at + song.length
+                    ShowTrack(
+                        name: track.name, existing: track.id, start: Ticks(seconds: best.at), end: Ticks(0),
+                        timecode: start), best.at + track.length
                 ))
         }
         let isAnyone = !found.isEmpty
@@ -49,20 +49,20 @@ extension ShowSong {
             }
             found.append(
                 (
-                    ShowSong(
+                    ShowTrack(
                         name: "", start: Ticks(seconds: run.start), end: Ticks(0), timecode: run.first, isOn: !isAnyone),
                     run.end
                 ))
         }
-        found.sort { $0.song.start < $1.song.start }
+        found.sort { $0.track.start < $1.track.start }
         return found.indices.map { place in
-            var song = found[place].song
-            // it's still that song while its timecode runs on
-            let run = runs.last { $0.start <= max(song.start.seconds, 0) + 1 && $0.end > song.start.seconds }
-            let next = place + 1 < found.count ? found[place + 1].song.start.seconds : length
-            song.end = Ticks(seconds: min(next, length, max(found[place].ends, runs.count > 1 ? run?.end ?? 0 : 0)))
-            if song.name.isEmpty { song.name = "Track \(place + 1)" }
-            return song
+            var track = found[place].track
+            // it's still that track while its timecode runs on
+            let run = runs.last { $0.start <= max(track.start.seconds, 0) + 1 && $0.end > track.start.seconds }
+            let next = place + 1 < found.count ? found[place + 1].track.start.seconds : length
+            track.end = Ticks(seconds: min(next, length, max(found[place].ends, runs.count > 1 ? run?.end ?? 0 : 0)))
+            if track.name.isEmpty { track.name = "Track \(place + 1)" }
+            return track
         }
     }
 }

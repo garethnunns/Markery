@@ -5,7 +5,7 @@ import Testing
 @testable import Markery
 
 @MainActor @Test func lanesMarkersAndSectionsSendCues() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         let lane = try #require(document.addLane())
         document.addMarker(at: 0.2, in: lane)
         document.addMarker(at: 0.1, in: lane)

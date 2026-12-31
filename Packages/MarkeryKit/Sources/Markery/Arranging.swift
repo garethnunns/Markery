@@ -149,7 +149,7 @@ import SwiftUI
 
 extension Document {
     /// What a lane's `below` says to be somewhere, or nil if none would put it
-    /// there. Lanes are the same in all songs, so it goes by the stem's type,
+    /// there. Lanes are the same in all tracks, so it goes by the stem's type,
     /// or by its name if it has none or isn't the first of its type.
     func beside(_ place: LanePlace) -> String? {
         switch place {
@@ -181,14 +181,14 @@ extension Document {
             }
             edit("Move \(lane.name)", [change])
         case (.stem(let id), .drum(let next)):
-            guard let song, let kit = stemRows.first(where: { $0.id == "drums" })?.stems,
+            guard let track, let kit = stemRows.first(where: { $0.id == "drums" })?.stems,
                 let moved = kit.first(where: { $0.id == id }), next != id
             else { return }
             var order = kit.map(\.id).filter { $0 != id }
             order.insert(id, at: order.firstIndex { $0 == next } ?? order.count)
             guard order != kit.map(\.id) else { return }
             let changes = sorted(stemRows.flatMap { $0.id == "drums" ? order : $0.stems.map(\.id) })
-            edit("Move \(moved.name)", changes + [Change(song.id).setting(.ordersDrums, true)])
+            edit("Move \(moved.name)", changes + [Change(track.id).setting(.ordersDrums, true)])
         case (.stem, .row(let next)), (.drums, .row(let next)):
             var rows = stemRows
             let key = { (row: Arranger.Row) -> String in if case .stem(let id) = row { id } else { "drums" } }

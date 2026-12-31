@@ -11,7 +11,7 @@ public struct HeardWord: Equatable, Sendable {
     }
 }
 
-/// A line of a song's lyrics. Its words are split at spaces.
+/// A line of a track's lyrics. Its words are split at spaces.
 public struct LyricLine: Equatable, Sendable {
     public var text: String
     public var start: Double
@@ -163,7 +163,7 @@ public enum Lyrics {
         let words = lines.flatMap(\.self)
         guard !words.isEmpty else { return [] }
         let places = match(words.map(plain), heard.map { plain($0.text) })
-        // By their letters, as any song has "the" in it.
+        // By their letters, as any track has "the" in it.
         let found = zip(words, places).reduce(0) { $0 + ($1.1 == nil ? 0 : $1.0.count) }
         guard found * 4 >= words.reduce(0, { $0 + $1.count }) else { return nil }
 

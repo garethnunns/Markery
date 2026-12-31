@@ -1,7 +1,7 @@
 import Foundation
 import MarkeryModel
 
-/// Sends a song to grandMA3 as a timecode with a track for each lane, through
+/// Sends a track to grandMA3 as a timecode with a track for each lane, through
 /// MAson (https://github.com/garethnunns/MAson) running in it.
 public struct GrandMA3: Sendable {
     public struct About: Decodable, Equatable, Sendable {
@@ -15,9 +15,9 @@ public struct GrandMA3: Sendable {
 
     /// What a lane becomes.
     public enum Style: String, CaseIterable, Sendable {
-        /// A cue for each marker, in a sequence for the song and lane.
+        /// A cue for each marker, in a sequence for the track and lane.
         case cues
-        /// One cue fired by each marker, in a sequence all songs share: a kick.
+        /// One cue fired by each marker, in a sequence all tracks share: a kick.
         case hits
         /// A cue for each different hit, and one after it that releases what's
         /// in it: a cue stack.
@@ -62,7 +62,7 @@ public struct GrandMA3: Sendable {
         public var oldEvents = 0
         public var tracks: [Track] = []
         /// For its marker track.
-        public var sections: [SongSheet.Section] = []
+        public var sections: [TrackSheet.Section] = []
         var change = TimecodeChange()
     }
 
@@ -100,14 +100,14 @@ public struct GrandMA3: Sendable {
 
     public func about() async throws -> About { try await get("info") }
 
-    /// Looks up what's there. Things are matched by name, so sending a song
+    /// Looks up what's there. Things are matched by name, so sending a track
     /// again changes what was sent before. A slot is 1 to 8, or 0 for the
     /// selected one.
     ///
-    /// `sections` makes the sections a sequence too, named after the song.
+    /// `sections` makes the sections a sequence too, named after the track.
     /// `lyrics` makes them one of their own, with a cue for each line.
     public func plan(
-        _ sheet: SongSheet, sections: Bool, lyrics: Bool = false, styles: [String: Style], slot: Int
+        _ sheet: TrackSheet, sections: Bool, lyrics: Bool = false, styles: [String: Style], slot: Int
     ) async throws -> Plan {
         let name = Self.tidy(sheet.name)
         async let info = about()
@@ -147,13 +147,13 @@ public struct GrandMA3: Sendable {
 
     /// The sections, and the lanes that have a style, with their cues and events.
     static func tracks(
-        _ sheet: SongSheet, sections: Bool, lyrics: Bool = false, styles: [String: Style]
+        _ sheet: TrackSheet, sections: Bool, lyrics: Bool = false, styles: [String: Style]
     ) -> [Track] {
         var master: [Track] = []
         if sections, !sheet.sections.isEmpty {
             let own = sheet.sections.map { CueNumber.read($0.number) == nil ? "" : $0.number }
             let markers = zip(sheet.sections, CueNumber.fill(own)).map { section, number in
-                var marker = SongSheet.Marker(number: number, name: section.name, time: section.time)
+                var marker = TrackSheet.Marker(number: number, name: section.name, time: section.time)
                 marker.fades.fadeIn = section.fadeIn
                 return marker
             }
@@ -169,15 +169,15 @@ public struct GrandMA3: Sendable {
             // a lane can be called that too
             var name = lyricsSequence(of: sheet.name)
             if lanes.contains(where: { $0.sequence.lowercased() == name.lowercased() }) { name += " Sung" }
-            let lines = sheet.lyrics.map { SongSheet.Marker(name: $0.text, time: $0.time) }
-            sung = [track(of: .init(name: SongSheet.lyricsName, markers: lines), .cues, sequence: name)]
+            let lines = sheet.lyrics.map { TrackSheet.Marker(name: $0.text, time: $0.time) }
+            sung = [track(of: .init(name: TrackSheet.lyricsName, markers: lines), .cues, sequence: name)]
         }
         return master + lanes + sung
     }
 
-    static func lyricsSequence(of song: String) -> String { tidy("\(song) \(SongSheet.lyricsName)") }
+    static func lyricsSequence(of track: String) -> String { tidy("\(track) \(TrackSheet.lyricsName)") }
 
-    private static func track(of lane: SongSheet.Lane, _ style: Style, sequence: String) -> Track {
+    private static func track(of lane: TrackSheet.Lane, _ style: Style, sequence: String) -> Track {
         let markers = lane.markers.sorted { $0.time < $1.time }
         var track = Track(lane: lane.name, sequence: sequence)
         switch style {
@@ -200,7 +200,7 @@ public struct GrandMA3: Sendable {
     }
 
     /// The cue that turns a hit off is numbered after it: 1.5 for 1.
-    private static func stack(_ hits: [SongSheet.Marker], of lane: SongSheet.Lane, in track: inout Track) {
+    private static func stack(_ hits: [TrackSheet.Marker], of lane: TrackSheet.Lane, in track: inout Track) {
         // the same number is the same cue, and so are ones that look the same.
         // Fades in beats aren't quite the same length each time if the tempo
         // drifts, and that isn't worth another cue.
@@ -208,7 +208,7 @@ public struct GrandMA3: Sendable {
             let (a, b) = (a?.seconds ?? 0, b?.seconds ?? 0)
             return abs(a - b) <= max(0.02, max(a, b) * 0.15)
         }
-        func isSame(_ a: SongSheet.Marker, _ b: SongSheet.Marker) -> Bool {
+        func isSame(_ a: TrackSheet.Marker, _ b: TrackSheet.Marker) -> Bool {
             let (one, other) = (CueNumber.read(a.number), CueNumber.read(b.number))
             if one != nil || other != nil { return one == other }
             let (up, down) = (a.fades.over(lane.fades), b.fades.over(lane.fades))

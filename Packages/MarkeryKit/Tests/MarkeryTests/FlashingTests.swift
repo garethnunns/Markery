@@ -37,7 +37,7 @@ import Testing
     #expect(LaneMarkers.strength(room: 5) == 0)
     #expect(LaneMarkers.strength(room: 14) == 0.5)
     #expect(LaneMarkers.strength(room: .infinity) == 1)
-    try await withSong { document in
+    try await withTrack { document in
         document.addLane()
         document.addLane()
         document.view.resize(500)
@@ -71,7 +71,7 @@ import Testing
 }
 
 @MainActor @Test func passingAMarkerLightsItsLane() async throws {
-    try await withSong { document in
+    try await withTrack { document in
         document.addLane()
         document.addLane()
         document.view.resize(500)
@@ -98,7 +98,7 @@ import Testing
         #expect(lit(name) == 1)
         lanes.flash(document.markers)
         #expect(lit(lanes) == 2)
-        // it stays on its marker as the song moves under it
+        // it stays on its marker as the track moves under it
         let flash = try #require(lanes.layer?.sublayers?.first { $0.animation(forKey: "fade") != nil })
         #expect(abs(flash.frame.minX - 92) < 0.01)
         document.view.zoom(2)

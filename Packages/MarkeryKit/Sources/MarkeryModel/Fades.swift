@@ -48,7 +48,7 @@ public enum FadeLength: Hashable, Sendable {
 
     public var isBeats: Bool { if case .beats = self { true } else { false } }
 
-    /// What a song with no beat grid is taken to be at.
+    /// What a track with no beat grid is taken to be at.
     public static let usualTempo = 120.0
 
     public func time(at bpm: Double?) -> Ticks {
@@ -123,7 +123,7 @@ public struct OwnFades: Hashable, Sendable {
     }
 }
 
-/// How far up a lane is through a song, as the fewest places that say so: to
+/// How far up a lane is through a track, as the fewest places that say so: to
 /// draw, or to be keyframes.
 public struct Levels: Equatable, Sendable {
     public enum Curve: Sendable { case hold, linear, eased }

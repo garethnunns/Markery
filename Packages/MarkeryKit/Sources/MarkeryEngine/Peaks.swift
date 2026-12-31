@@ -19,11 +19,11 @@ public struct Peaks: Sendable {
     /// In seconds.
     public private(set) var length: Double
     private let perSecond: Double
-    /// Where in the file the song starts, and what's played of it, in seconds.
+    /// Where in the file the track starts, and what's played of it, in seconds.
     private var offset = 0.0
     private var played = 0..<Double.infinity
 
-    /// Of a song's part of the file.
+    /// Of a track's part of the file.
     public func of(_ part: MediaPart) -> Peaks {
         var peaks = self
         peaks.offset = part.offset.seconds

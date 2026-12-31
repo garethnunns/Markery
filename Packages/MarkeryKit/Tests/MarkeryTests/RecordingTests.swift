@@ -28,12 +28,12 @@ func aRealShowIsLinedUp() async throws {
         document.offer(files)
         try await wait { document.isScanning }
         document.plan?.join()
-        let count = document.plan?.songs[0].stems.count ?? 0
-        for index in 0..<count { document.plan?.songs[0].stems[index].copies = false }
-        document.plan?.songs[0].isShow = true
-        let stems = document.plan?.songs[0].stems ?? []
+        let count = document.plan?.tracks[0].stems.count ?? 0
+        for index in 0..<count { document.plan?.tracks[0].stems[index].copies = false }
+        document.plan?.tracks[0].isShow = true
+        let stems = document.plan?.tracks[0].stems ?? []
         say(
-            "scanned \(files.count) files: types \(stems.map { $0.stemType ?? "none" }), sides \(stems.map { $0.side?.rawValue ?? "-" }), start '\(document.plan?.songs[0].start ?? "")'"
+            "scanned \(files.count) files: types \(stems.map { $0.stemType ?? "none" }), sides \(stems.map { $0.side?.rawValue ?? "-" }), start '\(document.plan?.tracks[0].start ?? "")'"
         )
         document.performImport()
         try await wait { document.isImporting }
@@ -49,11 +49,11 @@ func aRealShowIsLinedUp() async throws {
         let runs = document.timecode.compactMap(document.timecodeRuns(of:)).flatMap { $0 }
         say("\(runs.count) runs of timecode")
         for run in runs { print("RECORDING run", run.start.rounded(), (run.end - run.start).rounded(), run.first) }
-        let found = await document.findSongs(by: .timecode)
+        let found = await document.findTracks(by: .timecode)
         say("\(found.count) tracks found, \(found.count(where: \.isOn)) on")
         document.splitShow(into: found, named: "Night One", runsOn: 30, takesMarkers: true)
         say(
-            "split into \(document.plainSongs.count), \(document.sections.count) sections, error \(document.error != nil)"
+            "split into \(document.plainTracks.count), \(document.sections.count) sections, error \(document.error != nil)"
         )
     }
 }

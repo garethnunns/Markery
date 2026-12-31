@@ -8,7 +8,7 @@ struct Chroma {
     let rate: Double
     /// From C, each adding up to 1, or nothing in silence.
     var notes: [[Float]] = []
-    /// Of the bass alone, for the whole song.
+    /// Of the bass alone, for the whole track.
     var bass = [Float](repeating: 0, count: 12)
 
     init(_ sound: Sound) throws {
@@ -67,7 +67,7 @@ struct Chroma {
     }
 }
 
-/// What key a song is in, most likely first.
+/// What key a track is in, most likely first.
 public struct Keys: Sendable {
     public struct Match: Sendable {
         public let key: Key

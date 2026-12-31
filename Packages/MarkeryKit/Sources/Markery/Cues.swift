@@ -2,12 +2,12 @@ import MarkeryEngine
 import MarkeryModel
 import SwiftUI
 
-/// What's sent to other programs as a song plays.
+/// What's sent to other programs as a track plays.
 extension Document {
     /// What the sections send, unless one has its own.
     var sectionsSend: String { project.all(.project).first?[.sends] ?? "" }
 
-    /// The song's, in order of time. A section goes before a marker in the same
+    /// The track's, in order of time. A section goes before a marker in the same
     /// place.
     var timedCues: [TimedCue] {
         let lanes = Dictionary(lanes.map { ($0.id, $0) }) { first, _ in first }
@@ -35,7 +35,7 @@ extension Document {
             .map(\.element)
     }
 
-    /// Those in this song that need a cue number, or one that MIDI can send,
+    /// Those in this track that need a cue number, or one that MIDI can send,
     /// and so aren't sent.
     func unsent(in lane: Lane, sending text: String) -> Int {
         markers.count { marker in

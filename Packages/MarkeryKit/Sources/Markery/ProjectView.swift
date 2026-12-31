@@ -18,15 +18,15 @@ struct ProjectView: View {
             Docks(document: document) {
                 detail.frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
-                    // onto a song, they're its stems
+                    // onto a track, they're its stems
                     .dropDestination(for: URL.self) { urls, _ in
-                        document.offer(urls, to: document.song)
+                        document.offer(urls, to: document.track)
                         return true
                     }
             }
         }
-        .navigationTitle(document.song?[.name] ?? document.name)
-        .navigationSubtitle(document.song == nil ? "" : document.name)
+        .navigationTitle(document.track?[.name] ?? document.name)
+        .navigationSubtitle(document.track == nil ? "" : document.name)
         .toolbar { toolbar }
         .onChange(of: document.asksForVersion) { chooseVersion() }
         .sheet(isPresented: Binding(get: { document.plan != nil }, set: { if !$0 { document.cancelImport() } })) {
@@ -61,10 +61,10 @@ struct ProjectView: View {
     }
 
     @ViewBuilder private var detail: some View {
-        if let song = document.song {
-            // Kept from song to song: a new one each time takes far longer.
-            SongView(document: document, song: song)
-        } else if document.project.all(.song).isEmpty {
+        if let track = document.track {
+            // Kept from track to track: a new one each time takes far longer.
+            TrackView(document: document, track: track)
+        } else if document.project.all(.track).isEmpty {
             ContentUnavailableView {
                 Label("Drop Tracks or Stems Here", systemImage: "waveform.badge.plus")
             } description: {
@@ -121,8 +121,8 @@ struct ProjectView: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         let transport = document.transport
         ToolbarItem(placement: .navigation) {
-            Toggle("Tracks", systemImage: Panel.songs.icon, isOn: shows(.songs)).help(
-                "The tracks and lists", as: #selector(ProjectWindow.toggleSongs(_:)))
+            Toggle("Tracks", systemImage: Panel.tracks.icon, isOn: shows(.tracks)).help(
+                "The tracks and lists", as: #selector(ProjectWindow.toggleTracks(_:)))
         }
         ToolbarItemGroup(placement: .principal) {
             Button("Go to Start", systemImage: "backward.end.fill") { transport.seek(to: 0) }.help(
@@ -141,7 +141,7 @@ struct ProjectView: View {
                 isOn: Binding(get: { transport.loop != nil }, set: { _ in document.toggleLoop() })
             )
             .help("Go round the section or markers you've chosen", as: #selector(ProjectWindow.toggleLoop(_:)))
-            .disabled(document.song == nil)
+            .disabled(document.track == nil)
         }
         ToolbarItem(placement: .principal) {
             Clock(document: document).frame(width: ClockView.size.width, height: ClockView.size.height)

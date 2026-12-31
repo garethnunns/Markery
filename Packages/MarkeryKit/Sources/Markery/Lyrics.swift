@@ -3,7 +3,7 @@ import MarkeryEngine
 import MarkeryModel
 import Observation
 
-/// A line of the song's lyrics.
+/// A line of the track's lyrics.
 struct Lyric: Identifiable {
     let id: String
     let text: String
@@ -106,10 +106,10 @@ extension Lyric {
     }
 }
 
-/// A song whose words are being written down. It carries on if another song is
+/// A track whose words are being written down. It carries on if another track is
 /// chosen.
 @MainActor @Observable final class Transcribing {
-    let song: String
+    let track: String
     let name: String
     /// Asked for with an import.
     let isAutomatic: Bool
@@ -121,31 +121,33 @@ extension Lyric {
     @ObservationIgnored fileprivate var heard = 0
     @ObservationIgnored fileprivate var work: Task<Void, Never>?
 
-    fileprivate init(_ song: Item, isAutomatic: Bool) {
-        (self.song, name, self.isAutomatic) = (song.id, song[.name] ?? "this track", isAutomatic)
+    fileprivate init(_ track: Item, isAutomatic: Bool) {
+        (self.track, name, self.isAutomatic) = (track.id, track[.name] ?? "this track", isAutomatic)
     }
 }
 
 extension Document {
     /// What to listen to: the vocals if there are any, or else all of it.
-    func voices(in song: Item) -> [Stem] {
-        let stems = stems(of: song).filter { !$0.isTimecode && $0.url != nil }
+    func voices(in track: Item) -> [Stem] {
+        let stems = stems(of: track).filter { !$0.isTimecode && $0.url != nil }
         let voices = stems.filter { ["vocals", "backing-vocals"].contains($0.type?.id) }
         if !voices.isEmpty { return voices }
-        // The song itself rather than what was split from it.
-        let whole = stems.filter(\.isWhole)
+        // The track itself rather than what was split from it.
+        let whole = stems.filter(\.isMain)
         return whole.isEmpty ? stems : whole
     }
 
     /// All that could be listened to.
-    func audible(in song: Item) -> [Stem] { stems(of: song).filter { !$0.isTimecode && !$0.isVideo && $0.url != nil } }
+    func audible(in track: Item) -> [Stem] {
+        stems(of: track).filter { !$0.isTimecode && !$0.isVideo && $0.url != nil }
+    }
 
     var canTranscribe: Bool { transcriber != nil && canAskForLyrics }
 
     /// Whisper can be fetched from the sheet that asks.
     var canAskForLyrics: Bool {
         !(transcriber == nil && LyricFinders.shared.choices.isEmpty) && canEdit && !isImporting && transcribing == nil
-            && song.map { !voices(in: $0).isEmpty } == true
+            && track.map { !voices(in: $0).isEmpty } == true
     }
 
     /// What's sung is in this, on this Mac.
@@ -155,30 +157,30 @@ extension Document {
     }
 
     /// With the words somebody has already, it only works out when they're
-    /// sung. Takes the place of any lyrics the song has.
+    /// sung. Takes the place of any lyrics the track has.
     func transcribe(_ text: String? = nil, from stems: [Stem]? = nil) {
-        if let song, canTranscribe { transcribe(song, text, from: stems, isAutomatic: false) }
+        if let track, canTranscribe { transcribe(track, text, from: stems, isAutomatic: false) }
     }
 
     /// Starts on the next that's waiting. One that's being split waits for its
     /// vocals.
     func transcribeNext() {
         guard transcribing == nil, !isImporting, transcriber != nil else { return }
-        let splitting = Set(splitQueue.compactMap { project[$0]?[.song] } + [self.splitting?.song].compactMap(\.self))
+        let splitting = Set(splitQueue.compactMap { project[$0]?[.track] } + [self.splitting?.track].compactMap(\.self))
         guard let place = lyricQueue.firstIndex(where: { !splitting.contains($0) }) else { return }
-        let song = project[lyricQueue.remove(at: place)]
-        if let song, !song.isRemoved, !voices(in: song).isEmpty {
-            transcribe(song, nil, isAutomatic: true)
+        let track = project[lyricQueue.remove(at: place)]
+        if let track, !track.isRemoved, !voices(in: track).isEmpty {
+            transcribe(track, nil, isAutomatic: true)
         } else {
             transcribeNext()
         }
     }
 
-    func transcribe(_ song: Item, _ text: String?, from stems: [Stem]? = nil, isAutomatic: Bool) {
+    func transcribe(_ track: Item, _ text: String?, from stems: [Stem]? = nil, isAutomatic: Bool) {
         guard let transcriber else { return }
-        let transcribing = Transcribing(song, isAutomatic: isAutomatic)
+        let transcribing = Transcribing(track, isAutomatic: isAutomatic)
         self.transcribing = transcribing
-        let files = (stems ?? voices(in: song)).compactMap(\.part).map { (part: $0, gain: 1.0) }
+        let files = (stems ?? voices(in: track)).compactMap(\.part).map { (part: $0, gain: 1.0) }
         let language = Self.lyricLanguage
         let progress = { @MainActor @Sendable (done: Double?) in transcribing.progress = done }
         let show = { @MainActor @Sendable (lines: [LyricLine], heard: Int) in
@@ -215,9 +217,9 @@ extension Document {
             defer { readLyrics() }
             switch result {
             case .success(let lines?) where !lines.isEmpty:
-                setLyrics(lines, of: song.id)
+                setLyrics(lines, of: track.id)
                 cancelTranscribing()
-            case .success where isAutomatic: cancelTranscribing()  // plenty of songs have none
+            case .success where isAutomatic: cancelTranscribing()  // plenty of tracks have none
             case .success(nil): transcribing.problem = "Those words aren't what's sung in \(transcribing.name)."
             case .success: transcribing.problem = "No words were heard in \(transcribing.name)."
             case .failure(Transcriber.Problem.language):
@@ -239,33 +241,33 @@ extension Document {
 
     // MARK: The lines
 
-    /// The song's, or those heard so far while it's being transcribed.
+    /// The track's, or those heard so far while it's being transcribed.
     func readLyrics() {
-        guard let song else {
+        guard let track else {
             lyrics = []
             return
         }
-        if let transcribing, transcribing.song == song.id, !transcribing.lines.isEmpty {
+        if let transcribing, transcribing.track == track.id, !transcribing.lines.isEmpty {
             lyrics = transcribing.lines.enumerated().map { Lyric($1, place: $0) }
             return
         }
-        lyrics = project.all(.lyric, of: .song, song.id).compactMap { Lyric($0) }.sorted {
+        lyrics = project.all(.lyric, of: .track, track.id).compactMap { Lyric($0) }.sorted {
             ($0.time, $0.id) < ($1.time, $1.id)
         }
     }
 
     /// Not while they're only what's been heard so far.
     var canEditLyrics: Bool { canEdit && !isHearingLyrics }
-    var isHearingLyrics: Bool { transcribing.map { $0.song == song?.id && !$0.lines.isEmpty } ?? false }
+    var isHearingLyrics: Bool { transcribing.map { $0.track == track?.id && !$0.lines.isEmpty } ?? false }
 
-    func setLyrics(_ lines: [LyricLine], of song: String) {
+    func setLyrics(_ lines: [LyricLine], of track: String) {
         returnToNow()
-        let old = project.all(.lyric, of: .song, song)
+        let old = project.all(.lyric, of: .track, track)
         edit(
             old.isEmpty ? "Add lyrics" : "Replace lyrics",
             old.map { .remove($0.id) }
                 + lines.map { line in
-                    Change(new: .lyric).setting(.song, song).setting(.text, line.text)
+                    Change(new: .lyric).setting(.track, track).setting(.text, line.text)
                         .setting(.time, Ticks(seconds: line.start))
                         .setting(.length, Ticks(seconds: line.end - line.start))
                         .setting(.words, line.words.map { Ticks(seconds: $0) })
@@ -322,14 +324,14 @@ extension Document {
 
     /// A line at the playhead, to type over.
     func addLyric() {
-        guard canEditLyrics, let song else { return }
+        guard canEditLyrics, let track else { return }
         returnToNow()
         let start = transport.position
         let next = lyrics.map(\.time.seconds).filter { $0 > start }.min() ?? max(length, start + 0.5)
         let place = Lyric.Place(start: start, end: max(start + 0.2, min(start + 2, next)), words: [])
         let text = "New line"
         let time = Ticks(seconds: start)
-        let line = Change(new: .lyric).setting(.song, song.id).setting(.text, text).setting(.time, time)
+        let line = Change(new: .lyric).setting(.track, track.id).setting(.text, text).setting(.time, time)
             .setting(.length, Ticks(seconds: place.end) - time)
             .setting(.words, starts(Lyric.spread(text, over: place, was: []), from: time))
         edit("Add line of lyrics", [line])

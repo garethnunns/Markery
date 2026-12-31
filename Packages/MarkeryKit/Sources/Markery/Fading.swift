@@ -87,7 +87,7 @@ struct FadeFields: View {
     @Binding var fades: OwnFades
     /// What a marker has if it doesn't say, or nil for a lane's own.
     var lane: OwnFades?
-    /// How fast the song is there, to give a fade in beats.
+    /// How fast the track is there, to give a fade in beats.
     var bpm: Double?
     /// A section only comes in.
     var isSection = false

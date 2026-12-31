@@ -4,14 +4,14 @@ import MarkeryFormats
 import MarkeryModel
 import UniformTypeIdentifiers
 
-/// Songs to and from other programs' files.
+/// Tracks to and from other programs' files.
 extension Document {
     static let sheetTypes = ["rpp", "csv", "tsv", "txt"]
     static func isSheet(_ url: URL) -> Bool { sheetTypes.contains(url.pathExtension.lowercased()) }
 
     /// Reads Reaper projects and tables, then shows what they'd add.
-    func offer(sheets urls: [URL], to song: Item?) {
-        var sheets: [SongSheet] = []
+    func offer(sheets urls: [URL], to track: Item?) {
+        var sheets: [TrackSheet] = []
         for url in urls {
             do { sheets.append(try read(url)) } catch FormatError.unreadable(let why) {
                 error = "\(url.lastPathComponent) couldn't be read. \(why)"
@@ -21,24 +21,24 @@ extension Document {
                 return
             }
         }
-        offer(sheets, to: song ?? self.song)
+        offer(sheets, to: track ?? self.track)
     }
 
-    private func read(_ url: URL) throws -> SongSheet {
+    private func read(_ url: URL) throws -> TrackSheet {
         let data = try Data(contentsOf: url)
         // Excel still writes them in the Mac's or Windows' old ways.
         guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1252) else {
             throw FormatError.unreadable("It isn't text.")
         }
-        if url.pathExtension.lowercased() == "rpp" { return try SongSheet(reaper: text, at: url) }
-        return try SongSheet(
+        if url.pathExtension.lowercased() == "rpp" { return try TrackSheet(reaper: text, at: url) }
+        return try TrackSheet(
             csv: text, name: url.deletingPathExtension().lastPathComponent, rate: frameRate, grid: tempo)
     }
 
-    /// The song that's chosen, to write, with the version that's playing.
-    var sheet: SongSheet? {
-        song.map { song in
-            SongSheet(song, version: version(of: song), in: project, length: Ticks(seconds: length)) { media in
+    /// The track that's chosen, to write, with the version that's playing.
+    var sheet: TrackSheet? {
+        track.map { track in
+            TrackSheet(track, version: version(of: track), in: project, length: Ticks(seconds: length)) { media in
                 stems.first { $0.media?.id == media.id }?.url
             }
         }
@@ -54,7 +54,7 @@ extension Document {
 
     /// Copies the files that are kept in this project, where another program
     /// wouldn't find them, and answers where they are from the folder it's in.
-    func copyAudio(of sheet: SongSheet, beside url: URL) throws -> [URL: String] {
+    func copyAudio(of sheet: TrackSheet, beside url: URL) throws -> [URL: String] {
         let folder = url.deletingPathExtension().lastPathComponent + " Audio"
         let there = url.deletingLastPathComponent().appending(path: folder)
         var used: Set<String> = []
@@ -64,7 +64,7 @@ extension Document {
             let plain = Self.fileName(stem.name)
             var name = "\(plain).\(stem.url.pathExtension)"
             var count = 1
-            // One that's there already may be this song's from the last time,
+            // One that's there already may be this track's from the last time,
             // which will do, or somebody's own, which is left alone.
             func isTaken() -> Bool {
                 let path = there.appending(path: name).path
@@ -91,9 +91,9 @@ extension Document {
     }
 
     /// Writes a file for each stem's sound, in a new folder in this one. They
-    /// all start where the song does, so they line up in any other program.
+    /// all start where the track does, so they line up in any other program.
     func exportStems(in place: URL) async throws -> URL {
-        let plain = Self.fileName((song?[.name] ?? "Track") + " Stems")
+        let plain = Self.fileName((track?[.name] ?? "Track") + " Stems")
         let names = [plain] + (2...999).map { "\(plain) \($0)" }
         let folder = names.lazy.map { place.appending(path: $0) }
             .first { !FileManager.default.fileExists(atPath: $0.path) }!
@@ -145,9 +145,9 @@ extension ProjectWindow {
         _ type: String, _ accessory: NSView? = nil, named name: String? = nil,
         _ write: @escaping (URL) async throws -> Void
     ) {
-        guard let window, let song = project.song else { return }
+        guard let window, let track = project.track else { return }
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "\(name ?? song[.name] ?? "Track").\(type)"
+        panel.nameFieldStringValue = "\(name ?? track[.name] ?? "Track").\(type)"
         panel.allowedContentTypes = [UTType(filenameExtension: type) ?? .data]
         panel.prompt = "Export"
         panel.accessoryView = accessory
@@ -167,7 +167,7 @@ extension ProjectWindow {
     @objc func exportReaper(_ sender: Any?) { save("rpp") { [project] in try project.exportReaper(to: $0) } }
 
     @objc func exportStems(_ sender: Any?) {
-        guard let window, project.song != nil else { return }
+        guard let window, project.track != nil else { return }
         let panel = NSOpenPanel()
         (panel.canChooseFiles, panel.canChooseDirectories, panel.canCreateDirectories) = (false, true, true)
         panel.message = "Choose where to put the folder of stems."

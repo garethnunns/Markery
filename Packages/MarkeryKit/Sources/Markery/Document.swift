@@ -7,30 +7,26 @@ import UniformTypeIdentifiers
 /// One open project: what its window shows, and all the changes it can make.
 @MainActor @Observable final class Document {
     struct Row: Identifiable {
-        /// The list item's, as a song can be in a list twice, or the song's own.
+        /// The list item's, as a track can be in a list twice, or the track's own.
         let id: String
-        let song: Item
+        let track: Item
     }
 
     struct Stem: Identifiable {
-        let track: Item
+        let item: Item
         let type: Item?
         let media: Item?
         let clip: Item?
         let state: ProjectFile.MediaState
 
-        var id: String { track.id }
-        var name: String { track[.name] ?? "Untitled" }
-        /// Markery's own for the types it starts with, as older projects have
-        /// what they were before.
-        var icon: String {
-            type.flatMap { type in StemType.all.first { $0.id == type.id }?.icon ?? type[.icon] } ?? "waveform"
-        }
-        /// Its type's, which is the same in all songs, or its own with no type.
-        var colour: String { type?[.colour] ?? track[.colour] ?? Colours.plain }
+        var id: String { item.id }
+        var name: String { item[.name] ?? "Untitled" }
+        var icon: String { type?[.icon] ?? "waveform" }
+        /// Its type's, which is the same in all tracks, or its own with no type.
+        var colour: String { type?[.colour] ?? item[.colour] ?? Colours.plain }
         var url: URL? { if case .found(let url) = state { url } else { nil } }
         /// What it plays of its file.
-        var part: MediaPart? { url.map { MediaPart($0, clip: clip, side: track[.side]) } }
+        var part: MediaPart? { url.map { MediaPart($0, clip: clip, side: item[.side]) } }
         /// Which of the file's channels, or nil for the usual ones.
         var channels: [Int]? { clip?[.fileChannels] }
         /// What a waveform or timecode that's been read is kept under.
@@ -38,28 +34,27 @@ import UniformTypeIdentifiers
             (media?.id ?? "") + (channels.map { " " + $0.map(String.init).joined(separator: "-") } ?? "")
         }
         var start: Double { max(0, clip?[.time]?.seconds ?? 0) }
-        /// Where in the song it ends, in seconds, if the file's length is known.
+        /// Where in the track it ends, in seconds, if the file's length is known.
         var end: Double {
             guard let length = media?[.length] else { return 0 }
             return MediaPart(URL(filePath: "/"), clip: clip).end(of: length).seconds
         }
-        /// It's a part of a longer file, or doesn't start when the song does.
+        /// It's a part of a longer file, or doesn't start when the track does.
         var isPart: Bool { clip?[.mediaStart] != nil || clip?[.length] != nil || (clip?[.time]?.value ?? 0) > 0 }
         var isVideo: Bool { media?.isVideo == true && !isTimecode }
         /// It has a row of its own, above the music.
         var isTimecode: Bool { type?.id == StemType.timecode.id }
-        /// It could be all of the music, rather than a part of it.
-        var isWhole: Bool { StemType.isWhole(type?.id) }
+        /// It's all of the music, rather than a part of it.
         var isMain: Bool { type?.id == StemType.main.id }
         /// Soloing it unmutes it, for as long as it's soloed.
-        var isMuted: Bool { track[.muted] == true && (isTimecode || !isSolo) }
-        var isSolo: Bool { track[.solo] == true }
-        var gain: Double { track[.gain] ?? 1 }
+        var isMuted: Bool { item[.muted] == true && (isTimecode || !isSolo) }
+        var isSolo: Bool { item[.solo] == true }
+        var gain: Double { item[.gain] ?? 1 }
         /// How much louder its file is made first, to match others.
         var trim: Double { clip?[.trim] ?? 1 }
         /// The first of its own pair of outputs, from 0, on what Main plays on.
         /// Nil goes where its type does.
-        var output: Int? { track[.output].flatMap(Int.init).map { max(0, $0 - 1) } }
+        var output: Int? { item[.output].flatMap(Int.init).map { max(0, $0 - 1) } }
     }
 
     let url: URL
@@ -81,9 +76,9 @@ import UniformTypeIdentifiers
     private(set) var timecodeRuns: [String: [TimecodeRun]] = [:]
     let transport: Transport
 
-    /// The part of the song that's on screen.
+    /// The part of the track that's on screen.
     let view = Viewport()
-    /// The lanes, which all songs share, and this song's markers in order of
+    /// The lanes, which all tracks share, and this track's markers in order of
     /// time.
     private(set) var lanes: [Lane] = []
     private(set) var markers: [Marker] = []
@@ -127,7 +122,7 @@ import UniformTypeIdentifiers
     func setSnaps(_ isOn: Bool, to target: SnapTarget) {
         if isOn { snapsNotTo.remove(target) } else { snapsNotTo.insert(target) }
     }
-    private(set) var sections: [SongSection] = []
+    private(set) var sections: [TrackSection] = []
     var chosenSection: String? { didSet { if chosenSection != nil { (chosenMarkers, chosenTempo) = ([], nil) } } }
     /// The one the playhead is in.
     private(set) var sectionHere: String?
@@ -136,7 +131,7 @@ import UniformTypeIdentifiers
         let here = sections.last { $0.time.seconds <= seconds + 0.001 }?.id
         if here != sectionHere { sectionHere = here }
     }
-    /// The whole song's first, then in order of time.
+    /// The whole track's first, then in order of time.
     private(set) var notes: [Note] = []
     var chosenNote: String?
     /// The lyrics, in order of time.
@@ -159,7 +154,7 @@ import UniformTypeIdentifiers
     }
     @ObservationIgnored private var ownTranscriber: Transcriber??
     var transcribing: Transcribing?
-    /// The songs to find them for next, by their ids.
+    /// The tracks to find them for next, by their ids.
     var lyricQueue: [String] = []
     /// The panels round the timeline. It's for this Mac, not the project.
     var layout = Layouts.shared.last { didSet { if layout != oldValue { Layouts.shared.last = layout } } }
@@ -189,10 +184,10 @@ import UniformTypeIdentifiers
     var lastLoop: Range<Double>?
     /// The lane new markers go in.
     var chosenLane: String?
-    /// Lanes that have had something in since this song was opened, or that were
+    /// Lanes that have had something in since this track was opened, or that were
     /// made or shown, so that one doesn't go as its last marker does.
     private var keptLanes: Set<String> = []
-    /// Whether lanes with nothing in for this song are shown.
+    /// Whether lanes with nothing in for this track are shown.
     var showsEmptyLanes = UserDefaults.standard.bool(forKey: "showsEmptyLanes") {
         didSet {
             UserDefaults.standard.set(showsEmptyLanes, forKey: "showsEmptyLanes")
@@ -203,7 +198,7 @@ import UniformTypeIdentifiers
     /// A lane that has just been made, for its name to be typed.
     var laneToName: String?
 
-    var selection: String? { didSet { if selection != oldValue { songChanged() } } }
+    var selection: String? { didSet { if selection != oldValue { trackChanged() } } }
     var error: String?
 
     /// Looking through files that were dropped, before the plan is shown.
@@ -225,9 +220,9 @@ import UniformTypeIdentifiers
     var exchange: Exchange?
     /// The project that's being taken from.
     @ObservationIgnored var other: ProjectFile?
-    /// What's been heard in the song, before it's used.
+    /// What's been heard in the track, before it's used.
     var finding: Finding?
-    /// A stem that's being split, whichever song is chosen.
+    /// A stem that's being split, whichever track is chosen.
     var splitting: Splitting?
     /// The one the sheet that asks what to split it into is for.
     var splitAsked: Stem?
@@ -247,7 +242,7 @@ import UniformTypeIdentifiers
         problems = file.problems
         isLocked = Self.locked.contains(url.standardizedFileURL.path)
         selection = lists.lazy.flatMap { self.rows(in: $0) }.first?.id ?? loose.first?.id
-        songChanged()
+        trackChanged()
         view.follows = followsPlayhead
         transport.moved = { [view] in view.reveal($0) }
     }
@@ -290,41 +285,43 @@ import UniformTypeIdentifiers
         if isImporting { importing?.cancel() } else { file.close() }
     }
 
-    func playOrPauseSong() { if song != nil { transport.toggle() } }
+    func playOrPauseTrack() { if track != nil { transport.toggle() } }
 
-    // MARK: Songs
+    // MARK: Tracks
 
     var lists: [Item] { project.all(.list).sorted(by: .order) }
 
     func rows(in list: Item) -> [Row] {
         project.all(.item, of: .list, list.id).sorted(by: .order).compactMap { item in
-            guard let song = item[.song].flatMap({ project[$0] }), song.kind == .song, !song.isRemoved else {
+            guard let track = item[.track].flatMap({ project[$0] }), track.kind == .track, !track.isRemoved else {
                 return nil
             }
-            return Row(id: item.id, song: song)
+            return Row(id: item.id, track: track)
         }
     }
 
-    /// Songs in no list.
+    /// Tracks in no list.
     var loose: [Row] {
-        let listed = Set(lists.flatMap { rows(in: $0) }.map(\.song.id))
-        return project.all(.song).filter { !listed.contains($0.id) }.sorted(by: .name).map { Row(id: $0.id, song: $0) }
+        let listed = Set(lists.flatMap { rows(in: $0) }.map(\.track.id))
+        return project.all(.track).filter { !listed.contains($0.id) }.sorted(by: .name).map {
+            Row(id: $0.id, track: $0)
+        }
     }
 
-    /// The song that's chosen.
-    var song: Item? { selection.flatMap(song(of:)) }
+    /// The track that's chosen.
+    var track: Item? { selection.flatMap(track(of:)) }
 
-    func song(of row: String) -> Item? {
+    func track(of row: String) -> Item? {
         let item = project[row]
-        let song = item?.kind == .item ? item?[.song].flatMap { project[$0] } : item
-        return song?.isRemoved == false && item?.isRemoved == false ? song : nil
+        let track = item?.kind == .item ? item?[.track].flatMap { project[$0] } : item
+        return track?.isRemoved == false && item?.isRemoved == false ? track : nil
     }
 
     /// Nothing at all takes it off.
-    func setArtist(_ artist: String, of song: Item) {
+    func setArtist(_ artist: String, of track: Item) {
         let artist = artist.trimmingCharacters(in: .whitespaces)
-        guard artist != song[.artist] ?? "" else { return }
-        edit("Change artist", [Change(song.id).setting(.artist, artist.isEmpty ? nil : artist)])
+        guard artist != track[.artist] ?? "" else { return }
+        edit("Change artist", [Change(track.id).setting(.artist, artist.isEmpty ? nil : artist)])
     }
 
     func rename(_ item: Item, to name: String) {
@@ -332,10 +329,10 @@ import UniformTypeIdentifiers
         guard !name.isEmpty else { return }
         var changes = [Change(item.id).setting(.name, name)]
         // Lanes that go with a stem of that name stay with it, unless another
-        // song still has one.
+        // track still has one.
         let old = item[.name] ?? ""
         let isOld = { (name: String?) in name?.localizedCaseInsensitiveCompare(old) == .orderedSame }
-        if item.kind == .track, !project.all(.track).contains(where: { $0.id != item.id && isOld($0[.name]) }) {
+        if item.kind == .stem, !project.all(.stem).contains(where: { $0.id != item.id && isOld($0[.name]) }) {
             changes += lanes.filter { isOld($0.item[.below].flatMap(Self.stemName)) }
                 .map { Change($0.id).setting(.below, "stem:" + name) }
         }
@@ -345,7 +342,7 @@ import UniformTypeIdentifiers
     func remove(_ item: Item) { edit("Remove \(item[.name] ?? "")", [.remove(item.id)]) }
 
     func duplicate(_ stem: Stem) {
-        guard canEdit, let made = project.duplicating(track: stem.id) else { return }
+        guard canEdit, let made = project.duplicating(stem: stem.id) else { return }
         edit("Duplicate \(stem.name)", made.changes)
         if let new = stems.first(where: { $0.id == made.id }) { choose(new) }
     }
@@ -363,14 +360,14 @@ import UniformTypeIdentifiers
             last = Order.between(last, next)
             changes.append(Change(row.id).setting(.order, last))
         }
-        edit(moved.count == 1 ? "Move \(rows[first].song[.name] ?? "")" : "Move \(moved.count) tracks", changes)
+        edit(moved.count == 1 ? "Move \(rows[first].track[.name] ?? "")" : "Move \(moved.count) tracks", changes)
     }
 
     // MARK: Stems
 
-    /// How long the song is, in seconds, going by what's been read of it.
+    /// How long the track is, in seconds, going by what's been read of it.
     var length: Double {
-        max(transport.length, stems.map(\.end).max() ?? silence(in: song))
+        max(transport.length, stems.map(\.end).max() ?? silence(in: track))
     }
 
     func set<T: FieldValue>(_ field: Field<T>, _ value: T?, of stem: Stem, _ label: String) {
@@ -448,7 +445,7 @@ import UniformTypeIdentifiers
         if chosenStems == [stem.id], let lane = lane(under: stem) { chosenLane = lane.id }
     }
 
-    /// A type's colour is the same in all songs, and its lanes go with it.
+    /// A type's colour is the same in all tracks, and its lanes go with it.
     func setColour(_ colour: String, of stems: [Stem]) {
         let types = Set(stems.compactMap { $0.type?.id })
         let ids = types.sorted() + stems.filter { $0.type == nil }.map(\.id)
@@ -559,7 +556,7 @@ import UniformTypeIdentifiers
         let kit = stems.enumerated().filter { place($0.element) != nil }
             .sorted { (place($0.element)!, $0.offset) < (place($1.element)!, $1.offset) }.map(\.element)
         // in the order of a kit, until they're put in another
-        let isOwn = song?[.ordersDrums] == true
+        let isOwn = track?[.ordersDrums] == true
         guard kit.count > 1 else { return stems.map(StemGroup.stem) }
         var hasKit = false
         return stems.compactMap { stem in
@@ -579,21 +576,18 @@ import UniformTypeIdentifiers
     }
 
     /// A lane is under the first stem of the type it's linked to. A drum the
-    /// song has no stem for is under the drums. With neither it's at the top.
+    /// track has no stem for is under the drums. With neither it's at the top.
     /// One that's been put somewhere else is there.
     func place(of lane: Lane) -> LanePlace { place(of: lane, below: lane.item[.below]) }
 
     func place(of lane: Lane, below: String?) -> LanePlace {
-        if below == "untyped" {
-            return stems.first { !$0.isTimecode && $0.isWhole }.map { .stem($0.id) } ?? .top
-        }
         let named = below.flatMap(Self.stemName)
         if let named, let stem = stem(called: named) {
             let isFolded =
                 foldsDrums && stemRows.contains { $0.id == "drums" && $0.stems.contains { $0.id == stem.id } }
             return isFolded ? .drums : .stem(stem.id)
         }
-        // in a song with no stem of that name, it's with its type
+        // in a track with no stem of that name, it's with its type
         guard let type = (named == nil ? below : nil) ?? lane.item[.stemType], type != "top" else { return .top }
         let isDrum = StemType.kit.contains(type)
         let isGrouped = stemRows.contains { if case .drums = $0 { true } else { false } }
@@ -616,10 +610,10 @@ import UniformTypeIdentifiers
         lanes.filter { !hiddenLanes.contains($0.id) && self.place(of: $0) == place }
     }
 
-    /// Those with nothing in for this song, unless they've been asked for.
+    /// Those with nothing in for this track, unless they've been asked for.
     var hiddenLanes: Set<String> { showsEmptyLanes ? [] : Set(lanes.map(\.id)).subtracting(keptLanes) }
 
-    /// With none to be seen it stays as it was, for a new song's first marker.
+    /// With none to be seen it stays as it was, for a new track's first marker.
     private func chooseShownLane() {
         let hidden = hiddenLanes
         if let chosen = chosenLane, !hidden.contains(chosen), lanes.contains(where: { $0.id == chosen }) { return }
@@ -630,7 +624,7 @@ import UniformTypeIdentifiers
         }
     }
 
-    /// Its lane is shown from now on, until another song is.
+    /// Its lane is shown from now on, until another track is.
     func keep(_ lane: String) { keptLanes.insert(lane) }
 
     func show(_ lane: Lane) {
@@ -660,7 +654,7 @@ import UniformTypeIdentifiers
     /// Mutes or solos some stems together, or undoes that if they all are.
     func toggle(_ field: Field<Bool>, of stems: [Stem], as name: String, _ on: String, _ off: String) {
         let isMute = field == .muted
-        let isOn = stems.allSatisfy { isMute ? $0.isMuted : $0.track[field] == true }
+        let isOn = stems.allSatisfy { isMute ? $0.isMuted : $0.item[field] == true }
         edit(
             "\(isOn ? off : on) \(name)",
             stems.map { stem in
@@ -696,7 +690,7 @@ import UniformTypeIdentifiers
         peaks[stem.source].map { $0.of(MediaPart(URL(filePath: "/"), clip: stem.clip)) }
     }
 
-    /// The timecode in a stem, by where it is in the song.
+    /// The timecode in a stem, by where it is in the track.
     func timecodeRuns(of stem: Stem) -> [TimecodeRun]? {
         timecodeRuns[stem.source].map { TimecodeRun.runs($0, in: MediaPart(URL(filePath: "/"), clip: stem.clip)) }
     }
@@ -708,45 +702,45 @@ import UniformTypeIdentifiers
         timecodeRuns[stem.source] = runs
     }
 
-    /// A version being listened to, rather than the song's own.
+    /// A version being listened to, rather than the track's own.
     @ObservationIgnored var versionHeard: String?
     /// The one that was heard before it.
     @ObservationIgnored var versionBefore: String?
     var comparing: Comparing?
-    /// Asking which songs are where in a show.
+    /// Asking which tracks are where in a show.
     var splitsShow = false
     var isLiningUp = false
-    func reloadSong() { songChanged() }
+    func reloadTrack() { trackChanged() }
     func state(of media: Item) -> ProjectFile.MediaState { file.find(media) }
     func linked(_ media: Item) -> URL? { file.linked(media) }
     func relinked(_ media: Item, to url: URL) throws -> Change? { try file.relink(media, to: url) }
     func url(of media: Item) -> URL? { if case .found(let url) = file.find(media) { url } else { nil } }
     func waveform(of media: Item, channels: [Int]?) -> URL? { file.waveform(of: media, channels: channels) }
 
-    func stems(of song: Item) -> [Stem] {
-        let version = version(of: song)
+    func stems(of track: Item) -> [Stem] {
+        let version = version(of: track)
         let clips = Dictionary(
-            project.all(.clip, of: .version, version).map { ($0[.track], $0) }
+            project.all(.clip, of: .version, version).map { ($0[.stem], $0) }
         ) { first, _ in first }
         // A stem with nothing in this version isn't missing if it's in another.
-        let others = project.versions(of: song.id).filter { $0.id != version }
-        let elsewhere = Set(others.flatMap { project.all(.clip, of: .version, $0.id) }.compactMap { $0[.track] })
-        return project.all(.track, of: .song, song.id).sorted(by: .order).compactMap { track in
-            if clips[track.id] == nil, elsewhere.contains(track.id) { return nil }
-            let media = clips[track.id]?[.media].flatMap { project[$0] }
+        let others = project.versions(of: track.id).filter { $0.id != version }
+        let elsewhere = Set(others.flatMap { project.all(.clip, of: .version, $0.id) }.compactMap { $0[.stem] })
+        return project.all(.stem, of: .track, track.id).sorted(by: .order).compactMap { stem in
+            if clips[stem.id] == nil, elsewhere.contains(stem.id) { return nil }
+            let media = clips[stem.id]?[.media].flatMap { project[$0] }
             return Stem(
-                track: track, type: track[.stemType].flatMap { project[$0] }, media: media, clip: clips[track.id],
+                item: stem, type: stem[.stemType].flatMap { project[$0] }, media: media, clip: clips[stem.id],
                 state: media.map(file.find) ?? .missing)
         }
     }
 
-    private func songChanged() {
-        let song = song
+    private func trackChanged() {
+        let track = track
         let given = Set(StemType.all.map(\.id))
         ownTypes = project.all(.stemType).filter { !given.contains($0.id) }.sorted(by: .order).compactMap(StemType.init)
-        let isAnother = song?.id != shown
+        let isAnother = track?.id != shown
         if isAnother {
-            shown = song?.id
+            shown = track?.id
             chosenMarkers = []
             keptLanes = []
             chosenStems = []
@@ -768,39 +762,39 @@ import UniformTypeIdentifiers
             view.fit()
         }
         let soloed = Set(stems.filter(\.isSolo).map(\.id))
-        stems = song.map(stems(of:)) ?? []
+        stems = track.map(stems(of:)) ?? []
         if !isAnother { expandSoloed(from: soloed, to: Set(stems.filter(\.isSolo).map(\.id))) }
         let gone = chosenStems.subtracting(stems.map(\.id))
         if !gone.isEmpty { chosenStems.subtract(gone) }
-        // first, or the timeline is as long as the last song
+        // first, or the timeline is as long as the last track
         transport.start = startTimecode
-        transport.load(stems, song: song?.id, silence: silence(in: song))
-        readMarkers(of: song)
+        transport.load(stems, track: track?.id, silence: silence(in: track))
+        readMarkers(of: track)
     }
 
     /// How long a track with no audio is: room for all that's in it, in whole
     /// minutes so that it seldom changes.
-    private func silence(in song: Item?) -> Double {
-        guard let song else { return 0 }
+    private func silence(in track: Item?) -> Double {
+        guard let track else { return 0 }
         let last =
-            [Kind.marker, .section, .note, .tempo, .lyric, .pattern].flatMap { project.all($0, of: .song, song.id) }
+            [Kind.marker, .section, .note, .tempo, .lyric, .pattern].flatMap { project.all($0, of: .track, track.id) }
             .map { max(($0[.time]?.seconds ?? 0) + ($0[.length]?.seconds ?? 0), $0[.end]?.seconds ?? 0) }.max() ?? 0
         return max(300, ((last + 30) / 60).rounded(.up) * 60)
     }
 
-    private func readSections(of song: Item?) {
-        guard let song else {
+    private func readSections(of track: Item?) {
+        guard let track else {
             (sections, notes, lyrics) = ([], [], [])
             return
         }
-        let starts = project.all(.section, of: .song, song.id).compactMap { item in item[.time].map { (item, $0) } }
+        let starts = project.all(.section, of: .track, track.id).compactMap { item in item[.time].map { (item, $0) } }
             .sorted { ($0.1, $0.0.id) < ($1.1, $1.0.id) }
         let numbers = CueNumber.fill(starts.map { $0.0[.number] ?? "" })
         sections = starts.enumerated().map { place, start in
             let next = place + 1 < starts.count ? starts[place + 1].1 : Ticks(seconds: length)
-            return SongSection(item: start.0, number: numbers[place], time: start.1, end: max(start.1, next))
+            return TrackSection(item: start.0, number: numbers[place], time: start.1, end: max(start.1, next))
         }
-        notes = project.all(.note, of: .song, song.id).map(Note.init).sorted {
+        notes = project.all(.note, of: .track, track.id).map(Note.init).sorted {
             ($0.time ?? Ticks(-1), $0.id) < ($1.time ?? Ticks(-1), $1.id)
         }
         readLyrics()
@@ -808,7 +802,7 @@ import UniformTypeIdentifiers
     }
 
     private func workOutRepeats() {
-        let found = song.map { project.all(.pattern, of: .song, $0.id).compactMap(Pattern.init) } ?? []
+        let found = track.map { project.all(.pattern, of: .track, $0.id).compactMap(Pattern.init) } ?? []
         if found.isEmpty, patterns.all.isEmpty, dragged?.pattern == nil { return }
         let known = Set(lanes.map(\.id))
         patterns = Patterns(
@@ -835,16 +829,16 @@ import UniformTypeIdentifiers
         }
     }
 
-    private func readMarkers(of song: Item?) {
-        let map = TempoMap(song.map { project.all(.tempo, of: .song, $0.id).compactMap(Tempo.init) } ?? [])
+    private func readMarkers(of track: Item?) {
+        let map = TempoMap(track.map { project.all(.tempo, of: .track, $0.id).compactMap(Tempo.init) } ?? [])
         if map != tempo { tempo = map }
         transport.tempo = map
         let colours = project.laneColours
         lanes = project.all(.lane).sorted(by: .order).map { Lane(item: $0, colour: colours[$0.id] ?? Colours.plain) }
         let known = Set(lanes.map(\.id))
         markers =
-            song.map { song in
-                project.all(.marker, of: .song, song.id).compactMap { item in
+            track.map { track in
+                project.all(.marker, of: .track, track.id).compactMap { item in
                     // One whose lane hasn't synced yet waits for it, and one
                     // whose lane was removed went with it.
                     guard let time = item[.time], let lane = item[.lane], known.contains(lane) else { return nil }
@@ -857,7 +851,7 @@ import UniformTypeIdentifiers
         chooseShownLane()
         workOutRepeats()
         if let chosen = chosenTempo, !tempo.points.contains(where: { $0.id == chosen }) { chosenTempo = nil }
-        readSections(of: song)
+        readSections(of: track)
         transport.cues = timedCues
         // Room to see one that's past the end of the audio.
         let last = max(played.last?.time.seconds ?? 0, sections.last?.time.seconds ?? 0)
@@ -926,16 +920,17 @@ import UniformTypeIdentifiers
         project = looking.map(file.project(after:)) ?? file.project
         history = file.edits
         problems = file.problems
-        songChanged()
+        trackChanged()
     }
 
     static func say(_ error: Error) -> String {
         switch error as? ProjectError {
+        case .tooOld: "This was made by an older Markery, which saved projects another way."
         case .notAProject: "This isn't a Markery project, or part of it is missing."
         case .readOnly: "This project was made with a newer Markery, so it can't be changed here."
         case .cannotBeWritten: "The change couldn't be saved."
         case .mediaIsMissing: "The file couldn't be found."
-        case .noSuchSong: "The track has been removed."
+        case .noSuchTrack: "The track has been removed."
         case nil: error.localizedDescription
         }
     }
@@ -943,8 +938,8 @@ import UniformTypeIdentifiers
     // MARK: Importing
 
     /// Looks through files and folders, then shows what they'd add. With a
-    /// song, they're taken to be its stems.
-    func offer(_ urls: [URL], to song: Item? = nil, asVersion: Bool = false) {
+    /// track, they're taken to be its stems.
+    func offer(_ urls: [URL], to track: Item? = nil, asVersion: Bool = false) {
         guard !isScanning, !isImporting, plan == nil, !urls.isEmpty else { return }
         guard canEdit else {
             if isLocked { NSSound.beep() } else if looking == nil { error = Self.say(ProjectError.readOnly) }
@@ -952,7 +947,7 @@ import UniformTypeIdentifiers
         }
         if let other = urls.first(where: Self.isProject) { return offer(project: other) }
         let sheets = urls.filter { Self.isSheet($0) }
-        guard sheets.isEmpty else { return offer(sheets: sheets, to: song) }
+        guard sheets.isEmpty else { return offer(sheets: sheets, to: track) }
         isScanning = true
         Task {
             let scan = await MediaScan(urls)
@@ -962,10 +957,10 @@ import UniformTypeIdentifiers
                 return
             }
             var plan = ImportPlan(files: scan.files, own: ownTypes)
-            if let song {
+            if let track {
                 plan.join()
-                plan.songs[0].existing = song.id
-                match(&plan.songs[0], asVersion: asVersion)
+                plan.tracks[0].existing = track.id
+                match(&plan.tracks[0], asVersion: asVersion)
             }
             unreadable = scan.unreadable
             plan.fillStarts(in: project)
@@ -980,13 +975,13 @@ import UniformTypeIdentifiers
         set { UserDefaults.standard.set(newValue, forKey: "normalisesImports") }
     }
 
-    /// Gives all of a song's stems the one trim, so they keep their balance.
+    /// Gives all of a track's stems the one trim, so they keep their balance.
     nonisolated private static func normalised(_ plan: ImportPlan) async throws -> ImportPlan {
         var plan = plan
         try await withThrowingTaskGroup(of: (Int, Float).self) { group in
-            for (place, song) in plan.songs.enumerated() {
+            for (place, track) in plan.tracks.enumerated() {
                 group.addTask {
-                    let peaks = try song.heard.map { stems -> Float in
+                    let peaks = try track.heard.map { stems -> Float in
                         do {
                             return try MediaPart.peak(of: stems.map { ($0.part, Float($0.gain * ($0.trim ?? 1))) })
                         } catch is AudioError {
@@ -998,10 +993,10 @@ import UniformTypeIdentifiers
             }
             for try await (place, peak) in group where peak > 0.0001 {
                 let trim = min(1 / Double(peak), pow(10, trims.upperBound / 20))
-                for stem in plan.songs[place].stems.indices
-                where plan.songs[place].stems[stem].stemType != StemType.timecode.id {
-                    let now = (plan.songs[place].stems[stem].trim ?? 1) * trim
-                    plan.songs[place].stems[stem].trim = abs(now - 1) < 0.0005 ? nil : now
+                for stem in plan.tracks[place].stems.indices
+                where plan.tracks[place].stems[stem].stemType != StemType.timecode.id {
+                    let now = (plan.tracks[place].stems[stem].trim ?? 1) * trim
+                    plan.tracks[place].stems[stem].trim = abs(now - 1) < 0.0005 ? nil : now
                 }
             }
         }
@@ -1009,41 +1004,41 @@ import UniformTypeIdentifiers
     }
 
     /// Finds what each stem is a new version of, and whether they all are.
-    func match(_ planned: inout ImportPlan.Song, asVersion: Bool = false) {
+    func match(_ planned: inout ImportPlan.Track, asVersion: Bool = false) {
         planned.match(in: project)
         planned.into = planned.existing.flatMap { project[$0] }.map(version(of:))
         let isVersion = asVersion || planned.looksLikeVersion
-        planned.version = planned.existing.flatMap { song in
-            isVersion && planned.sheet == nil ? .init(name: project.nextVersion(of: song)) : nil
+        planned.version = planned.existing.flatMap { track in
+            isVersion && planned.sheet == nil ? .init(name: project.nextVersion(of: track)) : nil
         }
     }
 
-    /// The same, when another song is chosen for it in the sheet.
-    func rematch(_ planned: inout ImportPlan.Song) {
+    /// The same, when another track is chosen for it in the sheet.
+    func rematch(_ planned: inout ImportPlan.Track) {
         match(&planned)
         planned.start = plan?.start(of: planned, own: planned.existing.flatMap { project[$0] }) ?? ""
     }
 
     /// Looks for the audio of what's been read from another program, then shows
     /// it all.
-    func offer(_ sheets: [SongSheet], to song: Item?) {
+    func offer(_ sheets: [TrackSheet], to track: Item?) {
         guard !isScanning, !isImporting, plan == nil, !sheets.isEmpty else { return }
         isScanning = true
         Task {
-            var plan = ImportPlan(songs: [])
+            var plan = ImportPlan(tracks: [])
             unreadable = []
             for sheet in sheets {
                 let scan = await MediaScan(sheet.stems.map(\.url))
                 unreadable += scan.unreadable
-                // With audio of its own it's a song of its own. One of several
-                // goes with the song of its name.
-                let same = self.song(named: sheet.name)
-                plan.songs +=
+                // With audio of its own it's a track of its own. One of several
+                // goes with the track of its name.
+                let same = self.track(named: sheet.name)
+                plan.tracks +=
                     ImportPlan(
                         sheet: sheet, files: scan.files,
-                        into: sheet.stems.isEmpty ? (sheets.count == 1 ? song : same) : nil,
+                        into: sheet.stems.isEmpty ? (sheets.count == 1 ? track : same) : nil,
                         own: ownTypes
-                    ).songs
+                    ).tracks
             }
             isScanning = false
             plan.fillStarts(in: project)
@@ -1055,7 +1050,7 @@ import UniformTypeIdentifiers
     /// What's asked for from outside isn't remembered for the next.
     func performImport(isRemote: Bool = false, then: @escaping @MainActor (Edit?) -> Void = { _ in }) {
         guard let plan, !isImporting else { return then(nil) }
-        let before = Set(project.all(.song).map(\.id))
+        let before = Set(project.all(.track).map(\.id))
         if !isRemote { Self.normalisesImports = plan.normalises }
         perform(plan) { [self] edit in
             self.plan = nil
@@ -1063,26 +1058,26 @@ import UniformTypeIdentifiers
             guard let edit else { return }
             let rows: [Row] = lists.flatMap { self.rows(in: $0) } + loose
             let added =
-                rows.first { !before.contains($0.song.id) }
-                ?? rows.first { $0.song.id == plan.songs.first?.existing }
+                rows.first { !before.contains($0.track.id) }
+                ?? rows.first { $0.track.id == plan.tracks.first?.existing }
             if let added { selection = added.id }
-            if plan.songs.count == 1, plan.songs[0].version != nil {
+            if plan.tracks.count == 1, plan.tracks[0].version != nil {
                 // the new one, with the one before to go back to
-                (versionBefore, versionHeard) = (plan.songs[0].into, nil)
+                (versionBefore, versionHeard) = (plan.tracks[0].into, nil)
                 layout.show(.versions)
             }
-            if plan.songs.contains(where: { $0.stems.contains(where: \.file.isVideo) }) { layout.show(.video) }
+            if plan.tracks.contains(where: { $0.stems.contains(where: \.file.isVideo) }) { layout.show(.video) }
             // They were added in the order they're in the plan.
-            let tracks = edit.set.filter { $0.fields["kind"] == .string(Kind.track.rawValue) }.map(\.id)
-            let wholes = plan.songs.flatMap { song in song.added.map { song.splits && $0.id == song.whole?.id } }
-            splitQueue += zip(tracks, wholes).filter(\.1).map(\.0)
-            let sung = plan.songs.flatMap { song in song.added.map { _ in song.transcribes } }
-            for song in zip(tracks, sung).filter(\.1).compactMap({ project[$0.0]?[.song] })
-            where !lyricQueue.contains(song) { lyricQueue.append(song) }
+            let stems = edit.set.filter { $0.fields["kind"] == .string(Kind.stem.rawValue) }.map(\.id)
+            let wholes = plan.tracks.flatMap { track in track.added.map { track.splits && $0.id == track.whole?.id } }
+            splitQueue += zip(stems, wholes).filter(\.1).map(\.0)
+            let sung = plan.tracks.flatMap { track in track.added.map { _ in track.transcribes } }
+            for track in zip(stems, sung).filter(\.1).compactMap({ project[$0.0]?[.track] })
+            where !lyricQueue.contains(track) { lyricQueue.append(track) }
             splitNext()
             transcribeNext()
             // a camera and a desk weren't started together
-            if song?[.show] == true, plan.songs.count == 1, plan.songs[0].sheet == nil { lineUp() }
+            if track?[.show] == true, plan.tracks.count == 1, plan.tracks[0].sheet == nil { lineUp() }
         }
     }
 

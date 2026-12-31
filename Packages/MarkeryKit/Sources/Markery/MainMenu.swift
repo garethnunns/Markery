@@ -145,7 +145,7 @@ private final class MenuBar: NSMenu {
                 item("Show Empty Lanes", #selector(ProjectWindow.toggleEmptyLanes(_:))),
                 .separator(),
                 layouts,
-                item("Show Tracks", #selector(ProjectWindow.toggleSongs(_:)), "s", [.command, .control]),
+                item("Show Tracks", #selector(ProjectWindow.toggleTracks(_:)), "s", [.command, .control]),
                 item("Show Marker List", #selector(ProjectWindow.toggleMarkers(_:)), "m", [.command, .option]),
                 item("Show Notes", #selector(ProjectWindow.toggleNotes(_:)), "n", [.command, .option]),
                 item("Show Lyrics", #selector(ProjectWindow.toggleLyrics(_:)), "l", [.command, .option]),

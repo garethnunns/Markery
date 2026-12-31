@@ -48,19 +48,19 @@ extension SplitPart {
 }
 
 /// A stem being split into the ones inside it, then what came of it until
-/// that's added or left. It carries on if another song is chosen.
+/// that's added or left. It carries on if another track is chosen.
 @MainActor @Observable final class Splitting {
     struct Part: Identifiable {
         let part: SplitPart
         let file: MediaFile
         /// Makes up for its peaks having been brought down.
         let gain: Double
-        /// The song hasn't really got one.
+        /// The track hasn't really got one.
         let isEmpty: Bool
         var id: String { part.rawValue }
     }
 
-    let song: String
+    let track: String
     let stem: Document.Stem
     fileprivate(set) var progress = 0.0
     fileprivate(set) var parts: [Part]?
@@ -74,14 +74,14 @@ extension SplitPart {
     fileprivate let folder: URL
     @ObservationIgnored fileprivate var work: Task<Void, Never>?
 
-    fileprivate init(_ stem: Document.Stem, of song: String, isAutomatic: Bool) {
-        (self.stem, self.song, self.isAutomatic) = (stem, song, isAutomatic)
+    fileprivate init(_ stem: Document.Stem, of track: String, isAutomatic: Bool) {
+        (self.stem, self.track, self.isAutomatic) = (stem, track, isAutomatic)
         folder = FileManager.default.temporaryDirectory.appending(path: "Markery stems \(UUID().uuidString)")
     }
 }
 
 extension Document {
-    /// Writes a file for each part of a song into a folder.
+    /// Writes a file for each part of a track into a folder.
     typealias Splitter =
         @Sendable (URL, [SplitPart], URL, @escaping @Sendable (Double) -> Void) async throws
         -> [SplitStem]
@@ -97,9 +97,9 @@ extension Document {
 
     nonisolated static let modelSplitter: Splitter? = {
         guard let models = splitModels else { return nil }
-        return { song, parts, folder, progress in
+        return { track, parts, folder, progress in
             let splitter = try await MarkeryStems.Splitter(models: models, stems: parts)
-            return try await splitter.split(song, into: folder, progress: progress)
+            return try await splitter.split(track, into: folder, progress: progress)
         }
     }()
 
@@ -108,10 +108,10 @@ extension Document {
     }
 
     /// The one the menu means: the one that's chosen, or the only one that
-    /// could be a whole song.
+    /// could be a whole track.
     var stemToSplit: Stem? {
         let chosen = stems.filter { chosenStems.contains($0.id) }
-        let whole = stems.filter(\.isWhole)
+        let whole = stems.filter(\.isMain)
         let stem = chosen.isEmpty ? (whole.count == 1 ? whole[0] : stems.count == 1 ? stems[0] : nil) : chosen[0]
         return chosen.count < 2 ? stem.flatMap { canSplit($0) ? $0 : nil } : nil
     }
@@ -120,21 +120,21 @@ extension Document {
     func splitNext() {
         guard splitting == nil, !isImporting else { return }
         while !splitQueue.isEmpty {
-            let track = splitQueue.removeFirst()
-            guard let song = project[track]?[.song].flatMap({ project[$0] }), !song.isRemoved,
-                let stem = stems(of: song).first(where: { $0.id == track }), canSplit(stem)
+            let id = splitQueue.removeFirst()
+            guard let track = project[id]?[.track].flatMap({ project[$0] }), !track.isRemoved,
+                let stem = stems(of: track).first(where: { $0.id == id }), canSplit(stem)
             else { continue }
-            return split(stem, into: SplitPart.last, of: song, isAutomatic: true)
+            return split(stem, into: SplitPart.last, of: track, isAutomatic: true)
         }
     }
 
     func split(_ stem: Stem, into parts: Set<SplitPart>) {
-        if let song { split(stem, into: parts, of: song, isAutomatic: false) }
+        if let track { split(stem, into: parts, of: track, isAutomatic: false) }
     }
 
-    private func split(_ stem: Stem, into parts: Set<SplitPart>, of song: Item, isAutomatic: Bool) {
+    private func split(_ stem: Stem, into parts: Set<SplitPart>, of track: Item, isAutomatic: Bool) {
         guard canSplit(stem), let splitter, let source = stem.part, !parts.isEmpty else { return }
-        let splitting = Splitting(stem, of: song.id, isAutomatic: isAutomatic)
+        let splitting = Splitting(stem, of: track.id, isAutomatic: isAutomatic)
         self.splitting = splitting
         let folder = splitting.folder
         let name = source.url.lastPathComponent
@@ -231,7 +231,7 @@ extension Document {
         cancelSplitting()
     }
 
-    /// Adds the ones that are chosen to the song they came from.
+    /// Adds the ones that are chosen to the track they came from.
     func addSplit() {
         guard let splitting, let parts = splitting.parts, !isImporting else { return }
         returnToNow()
@@ -239,21 +239,21 @@ extension Document {
         let chosen = parts.filter { splitting.chosen.contains($0.id) }
         guard !chosen.isEmpty else { return }
         // It's as it is now: its level could have been changed since.
-        let track = project[source.id].flatMap { $0.isRemoved ? nil : $0 }
-        let trim = project[splitting.song].flatMap { song in
-            self.stems(of: song).first { $0.id == source.id }?.clip?[.trim]
+        let was = project[source.id].flatMap { $0.isRemoved ? nil : $0 }
+        let trim = project[splitting.track].flatMap { track in
+            self.stems(of: track).first { $0.id == source.id }?.clip?[.trim]
         }
         let stems = chosen.map { part in
             var stem = ImportPlan.Stem(
                 file: part.file, name: part.part.name, stemType: part.part.type, copies: true,
-                gain: (track?[.gain] ?? 1) * part.gain, isMuted: !splitting.playsNew, output: track?[.output])
+                gain: (was?[.gain] ?? 1) * part.gain, isMuted: !splitting.playsNew, output: was?[.output])
             stem.trim = trim
             return stem
         }
-        var song = ImportPlan.Song(existing: splitting.song, stems: stems)
-        song.into = project[splitting.song].map(version(of:))
-        if splitting.playsNew, let track { song.mutes = [track.id] }
-        perform(ImportPlan(songs: [song], label: "Split \(source.name)")) { [self] edit in
+        var track = ImportPlan.Track(existing: splitting.track, stems: stems)
+        track.into = project[splitting.track].map(version(of:))
+        if splitting.playsNew, let was { track.mutes = [was.id] }
+        perform(ImportPlan(tracks: [track], label: "Split \(source.name)")) { [self] edit in
             // left there to try again if it couldn't be added
             if edit != nil { cancelSplitting() }
         }
@@ -356,8 +356,9 @@ struct SplittingBar: View {
 
     @ViewBuilder private func found(_ parts: [Splitting.Part]) -> some View {
         let empty = parts.filter(\.isEmpty)
-        let inSong = document.song?.id == splitting.song ? "" : " in \(document.project[splitting.song]?[.name] ?? "")"
-        Text("\(splitting.stem.name)\(inSong)").fontWeight(.semibold)
+        let inTrack =
+            document.track?.id == splitting.track ? "" : " in \(document.project[splitting.track]?[.name] ?? "")"
+        Text("\(splitting.stem.name)\(inTrack)").fontWeight(.semibold)
         Button("\(parts.count - empty.count) stems found") { showsParts = true }
             .popover(isPresented: $showsParts, arrowEdge: .top) { list(parts) }
             .help("Choose which to add")

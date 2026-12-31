@@ -70,10 +70,10 @@ struct ReaperChunk {
 }
 
 /// Reaper projects. `.claude/LEARNINGS.md` has what each line means.
-extension SongSheet {
+extension TrackSheet {
     /// Reads a project saved in Reaper. Files its tracks play are looked for
     /// beside `file`, and only told of if they're whole: one item on a track,
-    /// from the start of the song.
+    /// from the start of the track.
     public init(
         reaper text: String, at file: URL, exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }
     )
@@ -199,11 +199,11 @@ extension SongSheet {
     mutating func sortByName() {
         let names = lanes.flatMap(\.markers).map(\.name)
         let first = Dictionary(grouping: names.filter { $0.contains("_") }) { $0.prefix { $0 != "_" } }
-        // What the song's called for short, if most of them start with it.
-        let song = first.max { ($0.value.count, $1.key) < ($1.value.count, $0.key) }
+        // What the track's called for short, if most of them start with it.
+        let track = first.max { ($0.value.count, $1.key) < ($1.value.count, $0.key) }
             .flatMap { Set($0.value).count > 1 && $0.value.count * 2 > names.count ? $0.key + "_" : nil }
         func short(_ name: String) -> String {
-            song.map { name.hasPrefix($0) ? String(name.dropFirst($0.count)) : name } ?? name
+            track.map { name.hasPrefix($0) ? String(name.dropFirst($0.count)) : name } ?? name
         }
 
         if sections.isEmpty,
@@ -334,7 +334,7 @@ extension SongSheet {
         tempo = points
     }
 
-    /// Gives back where the song starts in Reaper's time, going by its audio.
+    /// Gives back where the track starts in Reaper's time, going by its audio.
     private mutating func readReaperTracks(_ project: ReaperChunk, beside file: URL, _ exists: (URL) -> Bool) -> Double
     {
         let folder = file.deletingLastPathComponent()
@@ -397,7 +397,7 @@ extension SongSheet {
             stem.isSolo = isSolo || around.contains(where: \.isSolo)
             found.append((stem, items[0].first("POSITION")?.number(1) ?? 0))
         }
-        // Where most of them start is the start of the song.
+        // Where most of them start is the start of the track.
         let starts = Dictionary(grouping: found) { ($0.position * 1000).rounded() }
         let begins = starts.max { ($0.value.count, -$0.key) < ($1.value.count, -$1.key) }
         let origin = begins?.value.first?.position ?? 0
@@ -407,7 +407,7 @@ extension SongSheet {
             if time >= Ticks(0) {
                 stem.time = time.seconds < 0.001 ? Ticks(0) : time
             } else {
-                // what's before the start of the song isn't in it
+                // what's before the start of the track isn't in it
                 stem.mediaStart = stem.mediaStart - time
                 stem.length = stem.length + time
                 if stem.length <= Ticks(0) { return nil }
@@ -426,7 +426,7 @@ extension SongSheet {
         return origin
     }
 
-    /// For a song that starts part way along.
+    /// For a track that starts part way along.
     private mutating func move(back by: Ticks) {
         guard by > Ticks(0) else { return }
         start = (start ?? Ticks(0)) + by
@@ -611,7 +611,7 @@ extension SongSheet {
 /// The project that's open in Reaper, through its own web interface
 /// (Preferences > Control/OSC/Web). Only its markers and regions can be read.
 public enum ReaperWeb {
-    public static func read(host: String, port: Int) async throws -> SongSheet {
+    public static func read(host: String, port: Int) async throws -> TrackSheet {
         guard let url = URL(string: "http://\(host):\(port)/_/MARKER;REGION;TRANSPORT") else {
             throw FormatError.unreadable("\(host) isn't an address.")
         }
@@ -622,17 +622,17 @@ public enum ReaperWeb {
         return try sheet(from: String(decoding: data, as: UTF8.self))
     }
 
-    static func sheet(from text: String) throws -> SongSheet {
+    static func sheet(from text: String) throws -> TrackSheet {
         guard text.contains("MARKER_LIST") else {
             throw FormatError.unreadable("What's at that address isn't Reaper's web interface.")
         }
-        var sheet = SongSheet(name: "Reaper")
-        var markers: [(id: Int, marker: SongSheet.Marker)] = []
+        var sheet = TrackSheet(name: "Reaper")
+        var markers: [(id: Int, marker: TrackSheet.Marker)] = []
         var regions: [(time: Ticks, id: Int)] = []
         for line in text.split(whereSeparator: \.isNewline) {
             let words = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
             func colour(_ place: Int) -> String? {
-                place < words.count ? SongSheet.colour(fromReaper: words[place]) : nil
+                place < words.count ? TrackSheet.colour(fromReaper: words[place]) : nil
             }
             if words[0] == "MARKER", words.count >= 4, let time = Double(words[3]) {
                 markers.append(

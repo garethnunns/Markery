@@ -1,12 +1,12 @@
 # The project format
 
-**It can change until 1.0.0, and projects already made will still open.** It's written down so that other programs, and Markery on the web and Windows, can open the same projects.
+**It can change until 1.0.0, and Markery only opens the format it saves.** It's written down so that other programs, and Markery on the web and Windows, can open the same projects.
 
 A project is a folder ending in `.markery`, which the Mac shows as one file:
 
 ```
 Show.markery/
-  project.json                  {"format": 1, "id": "<uuid>"}
+  project.json                  {"format": 2, "id": "<uuid>"}
   history/<writer>/0001.jsonl   the edits
   media/<sha256>.<extension>    audio and video copied into the project
   waveforms/<sample>.peaks      what to draw for each file, linked ones too
@@ -46,41 +46,39 @@ There's no separate way to add or remove. Setting fields on a new `id`, with its
 
 ## What's in a project
 
-Lengths and moments are whole numbers of ticks, 705,600,000 a second, from the start of the song. Colours are `#RRGGBB`. `order` is text that sorts by its bytes, from `0` to `9` then `a` to `z` and never ending in `0`, so something can be put between two others without changing either.
-
-The names here are older than the app's: a `song` is what the app calls a track, and a `track` is one of its stems.
+Lengths and moments are whole numbers of ticks, 705,600,000 a second, from the start of the track. Colours are `#RRGGBB`. `order` is text that sorts by its bytes, from `0` to `9` then `a` to `z` and never ending in `0`, so something can be put between two others without changing either.
 
 | Kind | Fields |
 | --- | --- |
 | `project` | `name`, `frameRate` (`24`, `25`, `29.97df` or `30`, as text; 25 if left out), `sends`: what the sections send. Its `id` is the one in `project.json`. |
 | `person` | `name` |
 | `list` | `name`, `order` |
-| `item` | `list`, `song`, `order`: a song's place in a list. A song can be in several. |
-| `song` | `name`, `artist`, `startTimecode` (`01:00:00:00`, or midnight if left out; if the frame rate has changed and it has no such frame, the first of that second), `key` (`C`, or `F#m` for F sharp minor), `version` (the one in use), `ordersDrums`: the drums are in the order of their tracks, rather than in Markery's order for a kit, `show`: it's [a recording of a whole show](#shows) |
-| `version` | `song`, `name`, `order` |
-| `track` | `song`, `name`, `stemType`, `order`, `gain` (1 is as recorded, 0.5 is half), `muted`, `solo`, `output` (the first of the pair it plays on, counted from 1, as text; left out, it goes wherever that Mac sends its `stemType`, which is with Main unless it's been changed), `colour` (only used without a `stemType`, whose colour it has otherwise), `side` (`left` or `right`, for a file that's one side of a pair; both if left out) |
-| `clip` | `track`, `version`, `media`, `time`, `trim`: what a track plays in one version of the song. `time` is where in the song it starts, `mediaStart` where in the file, and `length` how much it plays, or the rest of it if that's left out. `fileChannels` is a list of which of the file's channels it plays, counted from 1: one, or a left and a right. It's the first two if left out. `trim` is how much louder the file is made, before the track's `gain`: 2 is twice, and it's 1 if left out. A track with a clip in another version and none in this one isn't part of it. |
+| `item` | `list`, `track`, `order`: a track's place in a list. A track can be in several. |
+| `track` | `name`, `artist`, `startTimecode` (`01:00:00:00`, or midnight if left out; if the frame rate has changed and it has no such frame, the first of that second), `key` (`C`, or `F#m` for F sharp minor), `version` (the one in use), `ordersDrums`: the drums are in the order of their stems, rather than in Markery's order for a kit, `show`: it's [a recording of a whole show](#shows) |
+| `version` | `track`, `name`, `order` |
+| `stem` | `track`, `name`, `stemType`, `order`, `gain` (1 is as recorded, 0.5 is half), `muted`, `solo`, `output` (the first of the pair it plays on, counted from 1, as text; left out, it goes wherever that Mac sends its `stemType`, which is with Main unless it's been changed), `colour` (only used without a `stemType`, whose colour it has otherwise), `side` (`left` or `right`, for a file that's one side of a pair; both if left out) |
+| `clip` | `stem`, `version`, `media`, `time`, `trim`: what a stem plays in one version of the track. `time` is where in the track it starts, `mediaStart` where in the file, and `length` how much it plays, or the rest of it if that's left out. `fileChannels` is a list of which of the file's channels it plays, counted from 1: one, or a left and a right. It's the first two if left out. `trim` is how much louder the file is made, before the stem's `gain`: 2 is twice, and it's 1 if left out. A stem with a clip in another version and none in this one isn't part of it. |
 | `media` | `name` (as imported), `extension`, `size` in bytes, `sample`, `sha256` if copied, `path` if linked, `length`, `sampleRate`, `channels` |
-| `stemType` | `name`, `icon` (an SF Symbol, or `snare`, which Markery draws), `colour`, `order`. The ones Markery starts with have the same `id` in all projects (`kick`, `backing-vocals`), so two people adding Kick add the same one. They're added when first used. |
-| `lane` | `name`, `colour`, `stemType`, `order`, `sends`, `stack`, and its [fades](#fades): shared by the whole project, so Kick is the same lane in each song. One with a `stemType` is shown with the stem of that type and in its colour, a little lighter or darker for each after the first, whatever its own `colour` says. `below` puts it somewhere other than with its stem: under the first stem of the type with that `id`, under the stem with a name (`stem:Riser`, in capitals or not), or at the top (`top`). In a song with no stem of that name it's with its `stemType`, if it has one. Older projects can also have `untyped`: under the first stem with no type. |
-| `marker` | `song`, `lane`, `time`, `length`, `name`, `number`, `note`, `colour`, `sends` and [fades](#fades) (the lane's, if left out) |
-| `pattern` | `song`, `lane`, `time`, `length`, `end`, `pattern`: see [patterns](#patterns) |
-| `section` | `song`, `time`, `number`, `name`, `colour`: lasts until the next. `number` is its cue number. One with none has the next whole number after the one before, or one between if that's taken (3.5). `sends` is the project's, if left out. `fadeIn` is how long it takes to come in. In a show, `plays` is the song it is and `version` the one of that song's versions that plays this part of the recording. |
-| `tempo` | `song`, `time`, `bpm`, `ramp`, `beats`, `unit`: see [the beat grid](#the-beat-grid) |
-| `lyric` | `song`, `time`, `length`, `text`, `words`: a line of the lyrics. `words` is a list of when each word starts, counted from `time`, with one for each word of `text` split at spaces. If it's left out, or there are more or fewer, it isn't known. |
-| `note` | `song`, `time` (left out for the whole song), `text`, `done` |
+| `stemType` | `name`, `icon` (an SF Symbol, or `snare`, which Markery draws), `colour`, `order`. The ones Markery starts with have the same `id` in all projects (`kick`, `backing-vocals`), so two people adding Kick add the same one. They're added when first used. A stem that's all of the music is `main`. One with no type is a part that Markery has no name for. |
+| `lane` | `name`, `colour`, `stemType`, `order`, `sends`, `holds`, and its [fades](#fades): shared by the whole project, so Kick is the same lane in each track. One with a `stemType` is shown with the stem of that type and in its colour, a little lighter or darker for each after the first, whatever its own `colour` says. `below` puts it somewhere other than with its stem: under the first stem of the type with that `id`, under the stem with a name (`stem:Riser`, in capitals or not), or at the top (`top`). In a track with no stem of that name it's with its `stemType`, if it has one. |
+| `marker` | `track`, `lane`, `time`, `length`, `name`, `number`, `note`, `colour`, `sends` and [fades](#fades) (the lane's, if left out) |
+| `pattern` | `track`, `lane`, `time`, `length`, `end`, `pattern`: see [patterns](#patterns) |
+| `section` | `track`, `time`, `number`, `name`, `colour`: lasts until the next. `number` is its cue number. One with none has the next whole number after the one before, or one between if that's taken (3.5). `sends` is the project's, if left out. `fadeIn` is how long it takes to come in. In a show, `plays` is the track it is and `version` the one of that track's versions that plays this part of the recording. |
+| `tempo` | `track`, `time`, `bpm`, `ramp`, `beats`, `unit`: see [the beat grid](#the-beat-grid) |
+| `lyric` | `track`, `time`, `length`, `text`, `words`: a line of the lyrics. `words` is a list of when each word starts, counted from `time`, with one for each word of `text` split at spaces. If it's left out, or there are more or fewer, it isn't known. |
+| `note` | `track`, `time` (left out for the whole track), `text`, `done` |
 
 ### Shows
 
-A song with `show` is a recording of a whole show. Its sections can say which songs they are, with `plays` and `version`. That version's clips play the same media as the show's, from further into it, and can go on past the end of the section. Nothing is cut: how far apart the two are is worked out from where each plays the same file.
+A track with `show` is a recording of a whole show. Its sections can say which tracks they are, with `plays` and `version`. That version's clips play the same media as the show's, from further into it, and can go on past the end of the section. Nothing is cut: how far apart the two are is worked out from where each plays the same file.
 
 ### Fades
 
-`fadeIn` and `fadeOut` are how long a fade takes, on a lane or a marker: a number of beats, such as `{"beats": 0.5}`, or a length of time. Beats go by the tempo where the marker is, so the same lane fades faster in a faster song, and at 120 beats a minute in a song with no tempo. What a marker has comes up from its `time` over `fadeIn`, stays up until its `length` has passed since it started, and goes down over `fadeOut`. If the next marker in the lane comes first, that one carries on from how far up it was. Each fade is eased at both ends, `3x² - 2x³`, unless `linear` is true. A marker's own `false` is for one that's eased in a lane that's linear, and its own 0 for one with no fade in a lane that has one.
+`fadeIn` and `fadeOut` are how long a fade takes, on a lane or a marker: a number of beats, such as `{"beats": 0.5}`, or a length of time. Beats go by the tempo where the marker is, so the same lane fades faster in a faster track, and at 120 beats a minute in a track with no tempo. What a marker has comes up from its `time` over `fadeIn`, stays up until its `length` has passed since it started, and goes down over `fadeOut`. If the next marker in the lane comes first, that one carries on from how far up it was. Each fade is eased at both ends, `3x² - 2x³`, unless `linear` is true. A marker's own `false` is for one that's eased in a lane that's linear, and its own 0 for one with no fade in a lane that has one.
 
 ### Patterns
 
-A lane with `stack` is a cue stack: its markers are hits that go on and off. One with no `length` lasts half a beat, counted as fades are. A hit's fades are inside its `length`: it starts to go `fadeOut` before the end, and has gone by then. If there isn't room for both, it comes up first.
+A lane whose `holds` is `hits` is a cue stack: its markers are hits that go on and off. One with no `length` lasts half a beat, counted as fades are. A hit's fades are inside its `length`: it starts to go `fadeOut` before the end, and has gone by then. If there isn't room for both, it comes up first.
 
 A `pattern` is a stretch of a lane that repeats. The markers from its `time` for its `length` are the first time round. They come round again, one `length` after another, until `end`, which can be part way through. The repeats aren't in the project: they're worked out from the markers. A marker at the very end of the first time round isn't in it.
 
@@ -90,7 +88,7 @@ A `pattern` is a stretch of a lane that repeats. The markers from its `time` for
 
 ### The beat grid
 
-A song's `tempo`s, in order of `time`, make its grid. The first is the start of bar 1, and before it the beats carry on backwards at the same speed.
+A track's `tempo`s, in order of `time`, make its grid. The first is the start of bar 1, and before it the beats carry on backwards at the same speed.
 
 - **`bpm`** is quarter notes a minute whatever the time signature, from 10 to 999. In 6/8 at 120, there are 240 beats a minute.
 - **`ramp`** moves the tempo in a straight line over time to the next one's `bpm`, arriving at its `time`. Without it, the tempo changes there.
@@ -122,7 +120,7 @@ A file is copied into `media`, or linked where it is with a `path`. A project ca
 - **`path`** is from the folder the project is in (`../Stems/Kick.wav`), so both can be moved together. A file on another drive has its whole path, which only finds it on a computer where the drive has the same name.
 - **A copy is used before a link**, if there are both.
 - **`sample`** is the SHA-256 of three pieces of 1,048,576 bytes: from the start, from half the size (rounded down), and the end. For a file no longer than the three, it's the SHA-256 of all of it. With `size` it tells whether a linked file has changed, and finds one that has moved, without reading a recording of a whole show from end to end.
-- **One recording can be in many songs**: each has a clip that plays its own part of it.
+- **One recording can be in many tracks**: each has a clip that plays its own part of it.
 
 ### Waveforms
 
@@ -148,4 +146,4 @@ Nothing here is a server, but the history is made so that one can hold it as ano
 - A gap in `n`, or media that isn't there, is shown as missing. Nothing is removed because of it.
 - Two copies of a file made by a sync service ("conflicted copy") are both read: the same writer and `n` is the same edit.
 - Kinds and fields this version doesn't know are kept, and written back as they were.
-- A higher `format` than the app knows opens to look at, not to change.
+- A higher `format` than the app knows opens to look at, not to change. A lower one doesn't open.

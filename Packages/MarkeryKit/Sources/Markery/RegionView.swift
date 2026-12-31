@@ -49,7 +49,7 @@ final class RegionView: SeekingView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        // Its ends are kept just out of sight, so a song that's zoomed in on
+        // Its ends are kept just out of sight, so a track that's zoomed in on
         // isn't a layer a mile long.
         let start = max(view.x(range.lowerBound), -20)
         let end = min(view.x(range.upperBound), bounds.width + 20)
