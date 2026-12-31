@@ -174,17 +174,22 @@ struct GrandMA3Sheet: View {
 
     private var lanes: [Lane] {
         let used = Set(document.markers.map(\.lane))
-        return document.lanes.filter { used.contains($0.id) }
+        return document.lanes.filter { used.contains($0.id) || !document.curves[$0.id, default: []].isEmpty }
     }
 
     private func style(_ lane: Lane) -> String {
+        if lane.isCurve { return styles[lane.id + " curve"] ?? "fader" }
         // apart, as it may have been a marker lane when it was chosen
         if lane.isStack { return styles[lane.id + " stack"] ?? "stack" }
         return styles[lane.id] ?? (StemType.kit.contains(lane.item[.stemType] ?? "") ? "hits" : "cues")
     }
 
     private var chosen: [String: GrandMA3.Style] {
-        Dictionary(lanes.compactMap { lane in GrandMA3.Style(rawValue: style(lane)).map { (lane.name, $0) } }) { $1 }
+        Dictionary(
+            lanes.compactMap { lane in
+                GrandMA3.Style(rawValue: style(lane)).map { (lane.isCurve ? lane.name + " (curve)" : lane.name, $0) }
+            }
+        ) { $1 }
     }
 
     var body: some View {
@@ -215,13 +220,17 @@ struct GrandMA3Sheet: View {
                             selection: Binding(
                                 get: { style(lane) },
                                 set: {
-                                    styles[lane.isStack ? lane.id + " stack" : lane.id] = $0
+                                    styles[lane.id + (lane.isCurve ? " curve" : lane.isStack ? " stack" : "")] = $0
                                     UserDefaults.standard.set(styles, forKey: "grandMA3Lanes")
                                 })
                         ) {
-                            if lane.isStack { Text("Hits and offs").tag("stack") }
-                            Text("A cue for each marker").tag("cues")
-                            Text("One cue, for all tracks").tag("hits")
+                            if lane.isCurve {
+                                Text("A Temp fader, for all tracks").tag("fader")
+                            } else {
+                                if lane.isStack { Text("Hits and offs").tag("stack") }
+                                Text("A cue for each marker").tag("cues")
+                                Text("One cue, for all tracks").tag("hits")
+                            }
                             Text("Leave out").tag("none")
                         } label: {
                             Label {
@@ -231,7 +240,7 @@ struct GrandMA3Sheet: View {
                             }
                         }
                     }
-                    if lanes.isEmpty { Text("This track has no markers.").foregroundStyle(.secondary) }
+                    if lanes.isEmpty { Text("This track has no markers or curves.").foregroundStyle(.secondary) }
                 }
                 Section("What it will do") {
                     if let problem {
@@ -312,7 +321,7 @@ struct GrandMA3Sheet: View {
             lines.append("Replace the \(count(plan.oldEvents, "event")) that these lanes fire in it")
         }
         for track in plan.tracks {
-            let events = count(track.events.count, "event")
+            let events = count(track.events.count, track.events.contains { $0.level != nil } ? "fader move" : "event")
             if let number = track.number {
                 var parts = [events]
                 if !track.newCues.isEmpty { parts.append(count(track.newCues.count, "new cue")) }

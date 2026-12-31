@@ -11,9 +11,10 @@ public struct GrandMA3: Sendable {
         public var allowed: [String: Bool]
 
         public func allows(_ what: String) -> Bool { allowed[what] == true }
+        func isAtLeast(_ other: String) -> Bool { version.compare(other, options: .numeric) != .orderedAscending }
     }
 
-    /// What a lane becomes.
+    /// What a lane becomes, by its `styleKey`.
     public enum Style: String, CaseIterable, Sendable {
         /// A cue for each marker, in a sequence for the track and lane.
         case cues
@@ -22,6 +23,9 @@ public struct GrandMA3: Sendable {
         /// A cue for each different hit, and one after it that releases what's
         /// in it: a cue stack.
         case stack
+        /// The Temp fader of a sequence all tracks share, which goes where the
+        /// curve does: that's on while it's up at all, and off at 0.
+        case fader
     }
 
     /// What will be sent for a lane.
@@ -38,7 +42,9 @@ public struct GrandMA3: Sendable {
         }
         public struct Event: Equatable, Sendable {
             public var time: Double
-            public var cue: Double
+            public var cue: Double?
+            /// Where the Temp fader is by then, from 0 to 100, in place of a cue.
+            public var level: Double?
         }
         public var lane: String
         public var sequence: String
@@ -114,14 +120,20 @@ public struct GrandMA3: Sendable {
         async let timecodes: Timecodes = get("timecodes")
         async let sequences: Sequences = get("sequences")
         let there = try await timecodes.timecodes.first { $0.name == name }
+        let about = try await info
         let known = try await sequences.sequences
 
-        var plan = Plan(show: try await info.show, timecode: name, number: there?.no)
+        var plan = Plan(show: about.show, timecode: name, number: there?.no)
         plan.change = TimecodeChange(
             name: name, offsetSeconds: sheet.start?.seconds ?? 0, slot: slot,
             durationSeconds: sheet.length.seconds, frameReadout: Self.readout(sheet.rate))
         plan.sections = sheet.sections
         for var track in Self.tracks(sheet, sections: sections, lyrics: lyrics, styles: styles) {
+            // an older one takes them for events that fire the next cue
+            if track.events.contains(where: { $0.level != nil }), !about.isAtLeast("0.10.0") {
+                throw Failure(
+                    errorDescription: "Curves need a newer version of MAson in grandMA3: 0.10.0 or later.")
+            }
             if let sequence = known.first(where: { $0.name == track.sequence }) {
                 track.number = sequence.no
                 let own: Sequence = try await get("sequences/\(sequence.no)")
@@ -159,9 +171,15 @@ public struct GrandMA3: Sendable {
             }
             master = [track(of: .init(name: "Sections", markers: markers), .cues, sequence: tidy(sheet.name))]
         }
+        // a curve is only ever a fader, and nothing else is
+        let names = Set(sheet.lanes.filter { $0.curve.isEmpty }.map { $0.name.lowercased() })
         let lanes = sheet.lanes.compactMap { lane -> Track? in
-            guard let style = styles[lane.name], !lane.markers.isEmpty else { return nil }
-            let name = style == .hits ? lane.name : "\(sheet.name) \(lane.name)"
+            guard !lane.isEmpty, let style = styles[lane.styleKey], lane.curve.isEmpty == (style != .fader) else {
+                return nil
+            }
+            var name = style == .hits || style == .fader ? lane.name : "\(sheet.name) \(lane.name)"
+            // markers can be called that too
+            if style == .fader, names.contains(name.lowercased()) { name += " Fader" }
             return track(of: lane, style, sequence: tidy(name))
         }
         var sung: [Track] = []
@@ -195,9 +213,21 @@ public struct GrandMA3: Sendable {
                 track.events.append(.init(time: marker.time.seconds, cue: number))
             }
         case .stack: stack(markers, of: lane, in: &track)
+        case .fader:
+            track.newCues = [cue(1, tidy(lane.name), Fades())]
+            // grandMA3 goes straight from one level to the next, and stays at
+            // the last
+            let lines = lane.curve.lines(within: 0.005)
+            if let first = lines.first, first.time > 0 {
+                track.events.append(.init(time: 0, level: level(first.value)))
+            }
+            track.events += lines.map { .init(time: $0.time, level: level($0.value)) }
         }
         return track
     }
+
+    /// To the hundredth, as grandMA3 has it.
+    private static func level(_ value: Double) -> Double { (value * 10_000).rounded() / 100 }
 
     /// The cue that turns a hit off is numbered after it: 1.5 for 1.
     private static func stack(_ hits: [TrackSheet.Marker], of lane: TrackSheet.Lane, in track: inout Track) {
@@ -348,7 +378,13 @@ public struct GrandMA3: Sendable {
                 let some = track.events[start..<min(start + 500, track.events.count)]
                 let _: Ignored = try await send(
                     "POST", "timecodes/\(timecode)/tracks/\(key)/events",
-                    ["events": some.map { NewEvent(timeSeconds: $0.time, cue: $0.cue) }])
+                    [
+                        "events": some.map {
+                            NewEvent(
+                                timeSeconds: $0.time, cue: $0.cue, value: $0.level,
+                                fader: $0.level == nil ? nil : "temp")
+                        }
+                    ])
             }
         }
         if !plan.sections.isEmpty {
@@ -436,7 +472,9 @@ public struct GrandMA3: Sendable {
     }
     private struct NewEvent: Encodable {
         var timeSeconds: Double
-        var cue: Double
+        var cue: Double?
+        var value: Double?
+        var fader: String?
     }
     private struct NewMarker: Encodable {
         var timeSeconds: Double
@@ -476,4 +514,10 @@ public struct GrandMA3: Sendable {
                 errorDescription: "What's at that address isn't MAson, or it's a version Markery doesn't know.")
         }
     }
+}
+
+extension TrackSheet.Lane {
+    /// What its style is kept under. A curve can have the same name as a lane
+    /// of markers.
+    public var styleKey: String { curve.isEmpty ? name : name + " (curve)" }
 }

@@ -279,4 +279,15 @@ func aTempoThatRamps(_ slow: Double, _ fast: Double, _ count: Int) throws {
         Sound([Float](repeating: 0, count: 20 * 44_100) + samples[..<Int(rate)], rate: rate))
     let quiet = late.curve(mix: 0, detail: 0.5).points.filter { $0.time < Ticks(seconds: 19) }
     #expect(quiet.count == 1, "\(quiet)")
+    // and what a split leaves of the other stems is nothing, not a little
+    var random = SystemRandomNumberGenerator()
+    let gap = (0..<Int(rate) * 3).map { _ in Float.random(in: -0.003...0.003, using: &random) }
+    let sung = Array(samples[(Int(rate) * 2)...])
+    let split = try Contour(Sound(sung + gap + sung, rate: rate))
+    for (mix, detail) in [(0.0, 0.0), (0, 0.35), (0, 1), (0.5, 0.5), (1, 0.6)] {
+        let curve = split.curve(mix: mix, detail: detail)
+        for time in stride(from: 1.8, to: 3.2, by: 0.05) {
+            #expect(curve.value(at: time) == 0, "\(mix) \(detail) at \(time)")
+        }
+    }
 }

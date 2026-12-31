@@ -261,7 +261,7 @@ extension TrackSheet {
         Set(
             Part.allCases.filter {
                 switch $0 {
-                case .markers: markerCount > 0
+                case .markers: lanes.contains { !$0.isEmpty }
                 case .sections: !sections.isEmpty
                 case .tempo: !tempo.isEmpty
                 case .lyrics: !lyrics.isEmpty
@@ -306,15 +306,18 @@ extension TrackSheet {
             if replacing { changes += there.map { .remove($0.id) } }
             var last = project.all(.lane).compactMap { $0[.order] }.max()
             for _ in made { last = Order.between(last, nil) }
-            for lane in lanes where !lane.markers.isEmpty {
+            for lane in lanes where !lane.isEmpty {
+                let isCurve = !lane.curve.isEmpty
+                // one of each can have the same name
+                let key = lane.name.lowercased() + (isCurve ? "\n" : "")
                 let known = project.all(.lane).sorted(by: .order).first {
-                    $0[.holds] != .curve
+                    ($0[.holds] == .curve) == isCurve
                         && ($0[.name] ?? "").localizedCaseInsensitiveCompare(lane.name) == .orderedSame
                 }
                 let id: String
                 if let known {
                     id = known.id
-                } else if let new = made[lane.name.lowercased()] {
+                } else if let new = made[key] {
                     id = new
                 } else {
                     last = Order.between(last, nil)
@@ -324,10 +327,23 @@ extension TrackSheet {
                         ? Colours.lanes[(project.all(.lane).count + made.count) % Colours.lanes.count].1 : nil
                     let new = lane.fades.setting(Change(new: .lane)).setting(.name, lane.name).setting(.order, last)
                         .setting(.stemType, type).setting(.colour, type == nil ? lane.colour ?? colour : nil)
-                        .setting(.holds, lane.isStack ? .hits : nil)
+                        .setting(.holds, isCurve ? .curve : lane.isStack ? .hits : nil)
                     changes.append(new)
-                    made[lane.name.lowercased()] = new.id
+                    made[key] = new.id
                     id = new.id
+                }
+                if isCurve {
+                    // two curves in one lane would be neither of them
+                    let points = project.all(.point, of: .track, track).filter { $0[.lane] == id }
+                    guard replacing || points.isEmpty else { continue }
+                    changes += points.map { .remove($0.id) }
+                    changes += lane.curve.points.compactMap { point in
+                        var point = point
+                        point.time = point.time + shift
+                        guard point.time >= Ticks(0) else { return nil }
+                        return point.setting(Change(new: .point).setting(.track, track).setting(.lane, id))
+                    }
+                    continue
                 }
                 let own = replacing ? [] : there.filter { $0[.lane] == id }
                 for marker in lane.markers {

@@ -174,8 +174,9 @@ final class CurveView: TimelinePart {
 
     // MARK: Where things are
 
+    /// Above the top of a curve. 0 is the lane's bottom edge.
     private static let margin = 5.0
-    private var room: Double { max(1, bounds.height - 1 - 2 * Self.margin) }
+    private var room: Double { max(1, bounds.height - 1 - Self.margin) }
     func y(_ value: Double) -> Double { Self.margin + (1 - value) * room }
     private func value(_ y: Double) -> Double { min(1, max(0, 1 - (y - Self.margin) / room)) }
 
@@ -306,7 +307,9 @@ final class CurveView: TimelinePart {
                 }
             }
             let size = isChosen ? 8.0 : 6.0
-            let box = CGRect(x: at.x - size / 2, y: at.y - size / 2, width: size, height: size)
+            // whole, even where the line is on the lane's edge
+            let middle = min(at.y, bounds.height - 1 - size / 2)
+            let box = CGRect(x: at.x - size / 2, y: middle - size / 2, width: size, height: size)
             context.setFillColor(isChosen ? label : colour)
             context.fillEllipse(in: box)
             context.setStrokeColor(NSColor.windowBackgroundColor.cgColor)

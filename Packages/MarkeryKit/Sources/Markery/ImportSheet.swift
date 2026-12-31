@@ -274,7 +274,10 @@ private struct SheetParts: View {
 
     private func name(_ part: TrackSheet.Part) -> String {
         switch part {
-        case .markers: sheet.markerCount == 1 ? "1 marker" : "\(sheet.markerCount) markers"
+        case .markers:
+            [
+                (sheet.markerCount, "marker"), (sheet.lanes.count { !$0.curve.isEmpty }, "curve"),
+            ].filter { $0.0 > 0 }.map { "\($0.0) \($0.1)\($0.0 == 1 ? "" : "s")" }.joined(separator: ", ")
         case .sections: sheet.sections.count == 1 ? "1 section" : "\(sheet.sections.count) sections"
         case .tempo: "Beat grid"
         case .lyrics: sheet.lyrics.count == 1 ? "1 line of lyrics" : "\(sheet.lyrics.count) lines of lyrics"

@@ -256,7 +256,7 @@ To have one follow a synth or a voice, right-click its stem and choose **Curve f
 
 Pitch works best on one note at a time, such as a lead, a bass or a voice. Chords are less sure.
 
-A curve goes to After Effects as it is, and to Premiere and Reaper as straight lines close to it. It can be sent as it plays too: see [MIDI and OSC cues](#midi-and-osc-cues). It isn't sent to grandMA3 with the markers yet, but OSC can move a fader there.
+A curve goes to After Effects as it is, and to Premiere and Reaper as straight lines close to it. It can be sent as it plays too: see [MIDI and OSC cues](#midi-and-osc-cues). In [grandMA3](#grandma3) it moves a sequence's Temp fader.
 
 ### Markers from a stem
 
@@ -371,7 +371,7 @@ Markery sends tracks to grandMA3 through [MAson](https://github.com/garethnunns/
 
 1. Choose **File > Send to grandMA3…** and type the console's address. It's `127.0.0.1` for onPC on the same Mac.
 2. Choose the timecode slot it follows.
-3. Choose what each lane becomes. **A cue for each marker** gives the lane a sequence for this track. **Hits and offs**, for a [cue stack](#cue-stacks-and-patterns), gives it a sequence with a cue for each different hit, and an Off cue after it that releases what's in the hit over its fade out. This needs MAson 0.9.0 or later. **One cue, for all tracks** suits something that happens over and over, like a kick: each marker fires the same cue.
+3. Choose what each lane becomes. **A cue for each marker** gives the lane a sequence for this track. **Hits and offs**, for a [cue stack](#cue-stacks-and-patterns), gives it a sequence with a cue for each different hit, and an Off cue after it that releases what's in the hit over its fade out. This needs MAson 0.9.0 or later. **One cue, for all tracks** suits something that happens over and over, like a kick: each marker fires the same cue. A [curve](#curves) is **A Temp fader, for all tracks**: it gets a sequence with one cue, for you to put the look in. The sequence comes on as the curve leaves 0, goes as far up as the curve does, and is off again at 0. This needs MAson 0.10.0 or later.
 4. Read what it will do, then click **Send**.
 
 Cues have the [fades](#fades) of their markers, and sections their fade in. If the track has lyrics, they can have a sequence of their own, with a cue for each line.
@@ -385,6 +385,7 @@ To bring tracks in, choose **File > Import from grandMA3…** and tick the timec
 - The sequence with the timecode's own name becomes the sections. If there isn't one, its Marker track does.
 - The other sequences it fires become lanes, with their cues' names, numbers and fades. One that Markery sent the lyrics as becomes lyrics again.
 - A sequence with one cue is taken as something that's hit, so its markers have no names.
+- A Temp or master fader that moves becomes a curve.
 
 A timecode goes into the track with the same name if there is one, or is a new track. You can change that before it's added.
 
