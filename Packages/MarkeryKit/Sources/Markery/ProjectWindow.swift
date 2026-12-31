@@ -19,6 +19,12 @@ class PlayingWindow: NSWindow {
         if let typing { typing.redo() } else { project?.redo(sender) }
     }
 
+    /// The menus work the project from any of its windows.
+    override func supplementalTarget(forAction action: Selector, sender: Any?) -> Any? {
+        if let project, project.responds(to: action) { return project }
+        return super.supplementalTarget(forAction: action, sender: sender)
+    }
+
     private var typing: UndoManager? { firstResponder is NSText ? firstResponder?.undoManager : nil }
 
     override func validateMenuItem(_ item: NSMenuItem) -> Bool {
@@ -62,6 +68,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     private let closed: (ProjectWindow) -> Void
     private var timer: Timer?
     private(set) var panels: PanelWindows?
+    private var media: PlayingWindow?
 
     /// `showsPanels` is for tests, which put nothing on the screen.
     init(_ project: Document, showsPanels: Bool = true, closed: @escaping (ProjectWindow) -> Void) {
@@ -106,6 +113,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     func windowWillClose(_ notification: Notification) {
         timer?.invalidate()
         panels?.close()
+        media?.close()
         project.close()
         closed(self)
     }
@@ -127,6 +135,25 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func addNote(_ sender: Any?) { project.askForNote() }
     @objc func toggleSongs(_ sender: Any?) { project.layout.toggle(.songs) }
     @objc func toggleMarkers(_ sender: Any?) { project.layout.toggle(.markers) }
+    @objc func showMedia(_ sender: Any?) {
+        if media == nil {
+            let window = PlayingWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 760, height: 440),
+                styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+            let host = NSHostingController(rootView: MediaList(document: project))
+            host.sizingOptions = []
+            window.contentViewController = host
+            window.setContentSize(NSSize(width: 760, height: 440))
+            window.contentMinSize = NSSize(width: 520, height: 240)
+            window.title = "Media - \(project.name)"
+            window.isReleasedWhenClosed = false
+            window.project = self
+            window.playOrPause = { [weak project] in project?.playOrPauseSong() }
+            window.center()
+            media = window
+        }
+        media?.makeKeyAndOrderFront(nil)
+    }
     @objc func toggleLyrics(_ sender: Any?) { project.layout.toggle(.lyrics) }
     @objc func findLyrics(_ sender: Any?) { project.asksForLyrics = true }
     @objc func toggleNotes(_ sender: Any?) { project.layout.toggle(.notes) }

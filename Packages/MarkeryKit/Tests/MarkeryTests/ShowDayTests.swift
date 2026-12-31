@@ -69,3 +69,51 @@ import Testing
         #expect(view.ahead == WaterfallView.ahead.upperBound)
     }
 }
+
+@MainActor @Test func mediaIsListedCollectedAndFoundAgain() async throws {
+    try await withDocument { document, songs in
+        document.offer([songs.appending(path: "Two.wav"), songs.appending(path: "Three.wav")])
+        try await wait { document.isScanning }
+        for song in document.plan!.songs.indices {
+            for stem in document.plan!.songs[song].stems.indices {
+                document.plan!.songs[song].stems[stem].copies = false
+            }
+        }
+        document.performImport()
+        try await wait { document.isImporting }
+        #expect(document.mediaRows().map(\.place) == [.linked, .linked])
+        #expect(document.mediaRows().map(\.used) == ["Three", "Two"])
+        // on the same disk it takes no more room
+        #expect(document.room(for: document.mediaRows()) == 0)
+
+        // one that has gone is found again, if it's the same
+        let moved = songs.appending(path: "Moved")
+        try FileManager.default.createDirectory(at: moved, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: songs.appending(path: "Two.wav"), to: moved.appending(path: "Two.wav"))
+        var row = try #require(document.mediaRows().last)
+        #expect(row.place == .missing && row.isLost && !row.canCollect)
+        document.relink(row, to: songs.appending(path: "One/Kick.wav"))
+        // the made-up songs are all silence, so only the size and what's in it count
+        #expect(document.mediaRows().last?.place == .linked)
+        document.undo()
+        document.relink([row], in: songs)
+        #expect(document.mediaRows().last?.url?.lastPathComponent == "Two.wav")
+
+        let other = songs.appending(path: "Other.wav")
+        try Data(repeating: 1, count: 100).write(to: other)
+        document.relink(row, to: other)
+        #expect(document.error != nil)
+        document.error = nil
+
+        let before = document.history.count
+        document.collect(document.mediaRows())
+        try await wait { document.isImporting }
+        #expect(document.mediaRows().map(\.place) == [.copied, .copied] && document.history.count == before + 1)
+        try FileManager.default.removeItem(at: moved)
+        #expect(document.mediaRows().map(\.place) == [.copied, .copied])
+        document.undo()
+        row = try #require(document.mediaRows().last)
+        #expect(row.place == .missing)
+        #expect(!Document.isOnline(songs.appending(path: "Three.wav")))
+    }
+}

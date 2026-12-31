@@ -23,6 +23,14 @@ You can keep a project in Dropbox, Google Drive or on a shared drive, and more t
 
 Audio is copied into the project when you import it, and video is linked to where it is. You can choose for each file. If a linked file goes missing, the stem says so, and nothing is removed.
 
+### Media
+
+**Window > Media** (⇧⌘M) lists all the files the project plays: which tracks they're in, their sizes, and whether they're in the project, linked, not downloaded yet, or missing.
+
+To give somebody the whole project, or take it to another Mac, click **Copy All In…** to copy the linked files into it. Right-click a file to copy only that one, or to show it in Finder.
+
+If files have moved, click **Look in a Folder…** and choose somewhere they might be: it looks in the folders inside too. For one file, right-click it and choose **Find File…**. Only the same file will do. One that has changed is a [new version](#new-versions-of-a-track).
+
 ## Tracks and lists
 
 A track is one piece of music and its timeline. What plays in it are its stems: the main mix, the instruments, or a video.

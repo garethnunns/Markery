@@ -169,6 +169,7 @@ private final class MenuBar: NSMenu {
                 item("Minimise", #selector(NSWindow.performMiniaturize(_:)), "m"),
                 item("Zoom", #selector(NSWindow.performZoom(_:))),
                 item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
+                item("Media", #selector(ProjectWindow.showMedia(_:)), "m", [.command, .shift]),
                 .separator(),
                 item("Bring All to Front", #selector(NSApplication.arrangeInFront(_:))),
             ])

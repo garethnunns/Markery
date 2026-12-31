@@ -705,6 +705,9 @@ import UniformTypeIdentifiers
     var splitsShow = false
     var isLiningUp = false
     func reloadSong() { songChanged() }
+    func state(of media: Item) -> ProjectFile.MediaState { file.find(media) }
+    func linked(_ media: Item) -> URL? { file.linked(media) }
+    func relinked(_ media: Item, to url: URL) throws -> Change? { try file.relink(media, to: url) }
     func url(of media: Item) -> URL? { if case .found(let url) = file.find(media) { url } else { nil } }
     func waveform(of media: Item, channels: [Int]?) -> URL? { file.waveform(of: media, channels: channels) }
 
