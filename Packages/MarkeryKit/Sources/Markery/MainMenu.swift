@@ -11,12 +11,19 @@ private final class MenuBar: NSMenu {
 }
 
 @MainActor enum MainMenu {
+    private static func updates() -> NSMenuItem {
+        let updates = item("Check for Updates…", #selector(Updates.check(_:)))
+        updates.target = Updates.shared
+        return updates
+    }
+
     static func make() -> NSMenu {
         let main = MenuBar()
         add(
             "Markery", to: main,
             [
                 item("About Markery", #selector(AppDelegate.openAbout(_:))),
+                updates(),
                 .separator(),
                 item("Settings…", #selector(AppDelegate.showSettings(_:)), ","),
                 .separator(),

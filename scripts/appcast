@@ -1,0 +1,25 @@
+#!/bin/sh
+# Writes dist/appcast.xml, which tells copies of Markery about the version in
+# dist, with its release notes. SPARKLE_KEY is the key that signs it, or it's
+# looked for in the Keychain. For another address: scripts/appcast <where the
+# disk image will be>.
+set -e
+cd "$(dirname "$0")/.."
+version=$(plutil -extract CFBundleShortVersionString raw App/Info.plist)
+from=${1:-https://github.com/garethnunns/markery/releases/download/v$version}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cp -c "dist/Markery-$version.dmg" "$work/"
+cp "docs/release-notes/$version.md" "$work/Markery-$version.md"
+tools=Packages/MarkeryKit/.build-release/artifacts/sparkle/Sparkle/bin
+# only the tool that made the key can read it without macOS asking
+if [ -z "$SPARKLE_KEY" ]; then
+    (umask 077 && "$tools/generate_keys" --account markery -x "$work/key" >/dev/null)
+    SPARKLE_KEY=$(cat "$work/key")
+    rm "$work/key"
+fi
+printf %s "$SPARKLE_KEY" | "$tools/generate_appcast" --ed-key-file - -o "$work/appcast.xml" --download-url-prefix "${from%/}/" \
+    --embed-release-notes --link https://markery.app --maximum-deltas 0 "$work"
+grep -q 'sparkle:edSignature' "$work/appcast.xml"
+cp "$work/appcast.xml" dist/
+echo dist/appcast.xml

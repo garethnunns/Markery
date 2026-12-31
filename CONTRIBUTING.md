@@ -37,6 +37,8 @@ scripts/swift run -c release timeline-spike --seconds 20
 
 It also builds [whisper.cpp](https://github.com/ggml-org/whisper.cpp) the first time, for finding lyrics, which needs CMake (`brew install cmake`). Without the app, `MARKERY_WHISPER="$(scripts/whisper)"` says where it is. Its model isn't in the app: Markery fetches it when it's asked to.
 
+Markery updates itself with [Sparkle](https://sparkle-project.org). `scripts/appcast` writes the feed that tells it there's a new version, signed with a key that only the releases have. An app you've built has the same version as the last release, so it isn't offered that one.
+
 `playback-soak` plays made-up stems with its output muted, while it blocks the main thread on purpose, and says if anything dropped out. `--device` picks an output by name.
 
 ## Ground rules

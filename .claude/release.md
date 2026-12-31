@@ -1,6 +1,6 @@
 # Making a release
 
-What `/patch`, `/minor` and `/major` do, once they have said how the version goes up. Pushing the tag is what publishes it: the Release workflow runs the checks, builds the app, and puts `Markery-<version>.dmg` on GitHub with `docs/release-notes/<version>.md` as its notes. It isn't signed or notarised yet, so the README says how to open it the first time: once there's a Developer ID, that's added to `scripts/dmg`, and those words come out.
+What `/patch`, `/minor` and `/major` do, once they have said how the version goes up. Pushing the tag is what publishes it: the Release workflow runs the checks, builds the app, and puts `Markery-<version>.dmg` on GitHub with `docs/release-notes/<version>.md` as its notes. `appcast.xml` goes with it, which tells copies of Markery that there's an update: they look at `markery.app/version`, which leads to the latest release's. It's signed with `SPARKLE_KEY`, a secret of the repository, whose other half is in `App/Info.plist`. It isn't signed or notarised yet, so the README says how to open it the first time: once there's a Developer ID, that's added to `scripts/dmg`, and those words come out.
 
 1. **Start from GitHub's.** On `main`, up to date (`git pull --ff-only`). Say what is uncommitted, and leave out anything temporary.
 2. **Set the new version**, `CFBundleShortVersionString` in `App/Info.plist`. The workflow refuses a tag that doesn't match it.

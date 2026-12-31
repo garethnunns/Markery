@@ -37,6 +37,10 @@
 			<array><string>public.audiovisual-content</string><string>public.folder</string></array>
 		</dict>
 	</array>
+	<key>SUFeedURL</key><string>https://markery.app/version</string>
+	<key>SUPublicEDKey</key><string>D1dDzR0YOC0WblQByFedMt8UpNnqJ8V6nmVkQCpjyXE=</string>
+	<key>SURequireSignedFeed</key><true/>
+	<key>SUVerifyUpdateBeforeExtraction</key><true/>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>

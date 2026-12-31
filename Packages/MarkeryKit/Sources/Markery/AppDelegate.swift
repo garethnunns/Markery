@@ -51,6 +51,10 @@ extension UTType {
         TimecodeIn.shared.start()
         Controls.shared.front = TimecodeIn.shared.front
         NDIOutput.shared.start(TimecodeIn.shared.front)
+        Updates.shared.isBusy = { [unowned self] in
+            windows.contains { $0.project.isLocked || $0.project.transport.isPlaying }
+        }
+        Updates.shared.start()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
