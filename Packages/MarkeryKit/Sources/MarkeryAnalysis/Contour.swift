@@ -187,13 +187,29 @@ extension Contour {
                 places.append(to)
             }
         }
-        // in lengths, so that a long one isn't looked through from end to end each time
-        var from = 0
-        while from < wanted.count - 1 {
-            let to = wanted.count - 1 - from < 1_500 ? wanted.count - 1 : from + 1_000
-            add(from, to)
-            from = to
+        // Nothing is nothing: what follows it, such as a light, would be left on
+        // by the least bit more. So it's there for all of a silence.
+        var silences: [ClosedRange<Int>] = []
+        for at in wanted.indices where wanted[at] == 0 {
+            slopes[at] = 0
+            if let last = silences.last, last.upperBound == at - 1 {
+                silences[silences.count - 1] = last.lowerBound...at
+            } else {
+                silences.append(at...at)
+            }
         }
+        // in lengths, so that a long one isn't looked through from end to end each time
+        func follow(to end: Int) {
+            while places.last! < end {
+                let from = places.last!
+                add(from, end - from < 1_500 ? end : from + 1_000)
+            }
+        }
+        for silence in silences where silence.count > 10 {
+            follow(to: silence.lowerBound)
+            if places.last! < silence.upperBound { places.append(silence.upperBound) }
+        }
+        follow(to: wanted.count - 1)
         // nor any along the middle of a flat stretch, such as a silence
         var kept = [0]
         for (index, place) in places.enumerated().dropFirst() {
@@ -248,6 +264,7 @@ extension Contour {
         let reached = Int((Self.rate * (0.3 * pow(1 - detail, 1.5) + 0.03)).rounded())
         var mixed = level.indices.map { (1 - mix) * level[$0] + mix * height[$0] * there[$0] }
         for _ in 0..<2 { mixed = smoothed(mixed, before: reached, after: reached) }
-        return mixed.map { min(1, max(0, $0)) }
+        // what's left of the other stems in a gap isn't this one playing
+        return mixed.map { min(1, max(0, ($0 - 0.03) / 0.97)) }
     }
 }

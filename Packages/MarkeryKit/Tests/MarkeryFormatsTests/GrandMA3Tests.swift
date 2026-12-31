@@ -81,6 +81,49 @@ private func stacked() -> TrackSheet {
     #expect(Set(own.newCues.map(\.number)).count == own.newCues.count)
 }
 
+private func curved() -> TrackSheet {
+    var sheet = TrackSheet(name: "Song")
+    sheet.length = Ticks(seconds: 20)
+    var lane = TrackSheet.Lane(name: "Lead")
+    lane.curve = Curve([
+        .init(time: Ticks(seconds: 1), value: 0), .init(time: Ticks(seconds: 3), value: 0.7555),
+        .init(
+            time: Ticks(seconds: 6), value: 0, handleIn: .init(time: Ticks(seconds: -1.5), value: 0)),
+    ])
+    sheet.lanes = [lane]
+    return sheet
+}
+
+@Test func curvesMoveFaders() throws {
+    var sheet = curved()
+    let styles: [String: GrandMA3.Style] = ["Lead (curve)": .fader]
+    let track = try #require(GrandMA3.tracks(sheet, sections: false, styles: styles).first)
+    #expect(track.sequence == "Lead" && track.newCues == [.init(number: 1, name: "Lead")])
+    // it's where the curve starts until then
+    #expect(
+        track.events.prefix(3) == [
+            .init(time: 0, level: 0), .init(time: 1, level: 0), .init(time: 3, level: 75.55),
+        ])
+    #expect(track.events.last == .init(time: 6, level: 0) && track.events.count > 5)
+    for (a, b) in zip(track.events, track.events.dropFirst()) where b.time > a.time {
+        let middle = sheet.lanes[0].curve.value(at: (a.time + b.time) / 2)! * 100
+        #expect(abs(middle - (a.level! + b.level!) / 2) < 0.6)
+    }
+    // with markers of the same name, it's apart from them
+    sheet.lanes.append(.init(name: "Lead", markers: [.init(name: "", time: Ticks(0))]))
+    let both = GrandMA3.tracks(sheet, sections: false, styles: styles.merging(["Lead": .hits]) { $1 })
+    #expect(both.map(\.sequence) == ["Lead Fader", "Lead"])
+}
+
+@Test func anOldMAsonIsntSentFaders() throws {
+    func about(_ version: String) throws -> GrandMA3.About {
+        try JSONDecoder().decode(
+            GrandMA3.About.self, from: Data(#"{"version": "\#(version)", "grandMA3": "2.4", "allowed": {}}"#.utf8))
+    }
+    #expect(try !about("0.9.0").isAtLeast("0.10.0") && about("0.10.0").isAtLeast("0.10.0"))
+    #expect(try about("1.0.0").isAtLeast("0.10.0"))
+}
+
 @Test func lyricsHaveASequence() {
     var sheet = sample()
     sheet.lyrics = sung
@@ -159,6 +202,22 @@ private func stacked() -> TrackSheet {
     #expect(lighting.map(\.length?.seconds) == [nil, 2], "until it's turned off")
     #expect(sheet.lanes[1].fades.fadeOut?.seconds == 0.4 && sheet.lanes[1].markers.map(\.time.seconds) == [1, 1.5])
     #expect(sheet.lanes[1].markers.allSatisfy { $0.name.isEmpty && $0.number.isEmpty && $0.fades.isNone })
+
+    // a fader's moves are a curve, without the event that turned it on
+    let moving: [String: GrandMA3.ReadEvents] = try json(
+        """
+        {"1.4": {"events": [{"timeSeconds": 0, "token": "Go+", "cue": {"number": 1, "name": "Kick"}},
+                            {"timeSeconds": 0, "token": "FaderMaster", "fader": "master", "value": 0},
+                            {"timeSeconds": 4, "token": "FaderMaster", "fader": "master", "value": 75.5}]}}
+        """)
+    let curve = GrandMA3.sheet(timecode, events: moving, sequences: sequences)
+    #expect(curve.lanes.count == 1 && curve.lanes[0].name == "Kick" && curve.lanes[0].markers.isEmpty)
+    #expect(curve.lanes[0].curve.points.map(\.value) == [0, 0.755])
+    let project = Project()
+    var lanes: [String: String] = [:]
+    let track = Change(new: .track)
+    let changes = curve.changes(for: track.id, in: project, taking: [.markers], replacing: false, lanes: &lanes)
+    #expect(curve.parts.contains(.markers) && changes.count == 3, "a lane and two points")
 
     // with no cue list of its own, the marker track says
     let bare = GrandMA3.sheet(timecode, events: events.filter { $0.key == "1.1" }, sequences: [:])
@@ -316,6 +375,34 @@ private func existing(_ macro: GrandMA3.Macro) -> GrandMA3.Existing {
         // the second was cut off by the third
         let lengths = back.lanes[0].markers.map { $0.length.map { ($0.seconds * 10).rounded() / 10 } }
         #expect(lengths == [0.5, nil, 0.5, 0.5])
+    } catch { failure = error }
+    let left = try? await desk.plan(sheet, sections: false, styles: styles, slot: 1)
+    for path in [left?.number.map { "Timecodes/\($0)" }, left?.tracks.first?.number.map { "Sequences/\($0)" }] {
+        guard let path else { continue }
+        let _: GrandMA3.Ignored = try await desk.send(
+            "DELETE", "show/DataPools/1/\(path)", GrandMA3.Nothing?.none)
+    }
+    if let failure { throw failure }
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["MASON"] != nil)) func aCurveGoesToGrandMA3() async throws {
+    let desk = try GrandMA3(address: ProcessInfo.processInfo.environment["MASON"]!)
+    var sheet = curved()
+    let stamp = Int(Date().timeIntervalSince1970)
+    sheet.name = "Markery test curve \(stamp)"
+    sheet.lanes[0].name = "Markery test lead \(stamp)"
+    let styles = [sheet.lanes[0].styleKey: GrandMA3.Style.fader]
+    var failure: (any Error)?
+    do {
+        try await desk.send(desk.plan(sheet, sections: false, styles: styles, slot: 1))
+        let again = try await desk.plan(sheet, sections: false, styles: styles, slot: 1)
+        #expect(again.oldEvents == again.tracks[0].events.count && again.tracks[0].newCues.isEmpty)
+        try await desk.send(again)
+        let back = try await desk.read(try #require(again.number))
+        #expect(back.lanes.map(\.name) == [sheet.lanes[0].name] && back.lanes[0].markers.isEmpty)
+        for time in stride(from: 0, through: 7, by: 0.1) {
+            #expect(abs(back.lanes[0].curve.value(at: time)! - sheet.lanes[0].curve.value(at: time)!) < 0.007)
+        }
     } catch { failure = error }
     let left = try? await desk.plan(sheet, sections: false, styles: styles, slot: 1)
     for path in [left?.number.map { "Timecodes/\($0)" }, left?.tracks.first?.number.map { "Sequences/\($0)" }] {

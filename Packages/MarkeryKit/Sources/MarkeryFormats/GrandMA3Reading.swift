@@ -41,6 +41,9 @@ extension GrandMA3 {
             var timeSeconds: Double?
             var token: String?
             var cue: Cue?
+            /// Of one that moves a fader: where to, from 0 to 100, and which.
+            var value: Double?
+            var fader: String?
             /// Of one in the marker track.
             var name: String?
             var durationSeconds: Double?
@@ -113,7 +116,7 @@ extension GrandMA3 {
         let sung = names.first { name in timecode.tracks?.contains { $0.target?.name == name } == true }
         for track in timecode.tracks ?? [] {
             guard let all = events[track.key]?.events.filter({ $0.timeSeconds != nil }), !all.isEmpty else { continue }
-            let sorted = all.sorted { $0.timeSeconds! < $1.timeSeconds! }
+            var sorted = all.sorted { $0.timeSeconds! < $1.timeSeconds! }
             guard let target = track.target else {
                 marked += sorted.map {
                     let time = Ticks(seconds: $0.timeSeconds!)
@@ -125,6 +128,17 @@ extension GrandMA3 {
                 others += 1
                 continue
             }
+            let moves = sorted.filter { $0.value != nil && ["temp", "master"].contains($0.fader) }
+            sorted.removeAll { $0.value != nil }
+            if !moves.isEmpty {
+                var curve = TrackSheet.Lane(name: target.name ?? track.name ?? "Sequence \(no)")
+                curve.curve = Curve(
+                    moves.map { .init(time: Ticks(seconds: $0.timeSeconds!), value: min(1, max(0, $0.value! / 100))) })
+                sheet.lanes.append(curve)
+                // what turned it on
+                if sorted.count == 1, sorted[0].timeSeconds! <= moves[0].timeSeconds! { continue }
+            }
+            guard !sorted.isEmpty else { continue }
             let cues = sequences[no]?.cues ?? []
             let isLyrics = target.name == sung
             // those that only turn off what's before them, as `stack` makes
