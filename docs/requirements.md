@@ -135,7 +135,7 @@ LiveEdit, CuePilot and CuePoints need sample files to work from: nobody has look
 
 | What | Where it's got to |
 | --- | --- |
-| A demo project in the app that shows as much of it as can be, with music that can be given to anybody | Done: a rock track, an acoustic one and an electronic one in 7/4, by Josh Woodward and WangleLine, all CC BY 4.0. It's downloaded from **Help > Demo Project…**, so that the app and its updates stay small. |
+| A demo project in the app that shows as much of it as can be, with music that can be given to anybody | Done: two songs by Josh Woodward (CC BY 3.0) and an electronic track in 7/4 by WangleLine (CC BY 4.0), each with its mix and its stems. It's downloaded from **Help > Demo Project…**, so that the app and its updates stay small. |
 | A short walkthrough of that project | Later, once the app isn't changing so much |
 | Saying when there's a new version, and installing it | Wanted next, with Sparkle. It doesn't need Apple's signing: it checks updates against a key of our own. |
 | Bug reports and ideas sent from the app, without an account, as public issues on GitHub. It asks after a crash. Somebody who wants a reply emails, with a log the app can save. | Done, once markery.app has its key |

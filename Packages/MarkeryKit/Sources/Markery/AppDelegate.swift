@@ -133,7 +133,7 @@ extension UTType {
         if let demo { return demo.makeKeyAndOrderFront(nil) }
         let panel = NSSavePanel()
         panel.title = "Demo Project"
-        panel.message = "Where to keep the demo project. It's a 47 MB download."
+        panel.message = "Where to keep the demo project. It's a 57 MB download."
         panel.prompt = "Download"
         panel.nameFieldStringValue = "Markery Demo"
         panel.allowedContentTypes = [.markeryProject]

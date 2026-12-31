@@ -43,6 +43,6 @@ scripts/verify   # runs the checks
 
 Stems are split by [markery-stems](https://github.com/garethnunns/markery-stems), which can be used without Markery. It runs [MVSEP's 53-stem model](https://github.com/ZFTurbo/Music-Source-Separation-Training), by Roman Solovyev. Both are MIT, and their licences are in the app. Lyrics can be found by [Whisper](https://github.com/openai/whisper), run by [whisper.cpp](https://github.com/ggml-org/whisper.cpp): both are MIT, and the licence is in the app too. Updates are found and installed by [Sparkle](https://sparkle-project.org), which is MIT.
 
-The demo project isn't under the AGPL: its music is *After the Flames* and *Orbit* by [Josh Woodward](https://www.joshwoodward.com), split into stems, and *Curse of the Sun* by WangleLine, with its stems put together in fewer, all [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The demo project isn't under the AGPL: its music is *20/20* and *Together On Our Own* by [Josh Woodward](https://www.joshwoodward.com), split into stems, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), and *Curse of the Sun* by WangleLine, with its stems put together in fewer, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 Markery can send over NDI® if it's already on your Mac. NDI's library isn't open source, and isn't part of Markery. NDI® is a registered trademark of Vizrt NDI AB: [ndi.video](https://ndi.video).
