@@ -12,7 +12,9 @@ import Observation
         var rig: Rig?
     }
 
-    private(set) var isPlaying = false
+    private(set) var isPlaying = false {
+        didSet { if isPlaying != oldValue { OtherMusic.shared.set(self, isPlaying: isPlaying) } }
+    }
     /// The track's files are being opened.
     private(set) var isLoading = false
     /// Why it stopped, or can't start.
