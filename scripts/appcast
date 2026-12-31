@@ -6,7 +6,7 @@
 set -e
 cd "$(dirname "$0")/.."
 version=$(plutil -extract CFBundleShortVersionString raw App/Info.plist)
-from=${1:-https://github.com/garethnunns/markery/releases/download/v$version}
+from=${1:-https://github.com/garethnunns/Markery/releases/download/v$version}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp -c "dist/Markery-$version.dmg" "$work/"

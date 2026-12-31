@@ -5,7 +5,7 @@ import SwiftUI
 @MainActor @Observable final class DemoProject {
     /// One for each format of the project file. `theDemoIsMade` makes it.
     static let published = Fetch(
-        source: URL(string: "https://github.com/garethnunns/markery/releases/download/demo-2/Markery.Demo.zip")!,
+        source: URL(string: "https://github.com/garethnunns/Markery/releases/download/demo-2/Markery.Demo.zip")!,
         sha256: "a650a81d9f3f9625696a47b77902b6b3c2caed03c2c70251bd0d653d942166ea")
 
     /// How much of it has arrived.

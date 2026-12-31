@@ -7,6 +7,7 @@ What somebody carrying on needs that isn't in the code. `docs/requirements.md` i
 1. Signing and notarising, once there's a Developer ID: `scripts/dmg`, then take the words about **Open Anyway** out of the README.
 2. The help's pictures are of what `demo-project` makes, with a bass cue stack added, taken through remote control: take them again if the window changes much.
 3. A Lead Vocal split on its own comes out about twice as loud as it is in the Vocals it's part of (fitted on two songs, at 0.50 and 0.52): check with more, then turn it down in `markery-stems`.
+4. Try [all-in-one](https://github.com/mir-aidj/all-in-one) against Find Sections: its code and weights are MIT, and it names sections from separated stems, which we have. It would have to be converted to Core ML. SongFormer can't be used, as the MuQ weights it needs are non-commercial.
 
 ## Only Gareth can do
 

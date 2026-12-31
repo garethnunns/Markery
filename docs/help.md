@@ -552,7 +552,7 @@ Other apps and AI assistants on your Mac can read a project, play it and mark it
 
 Other computers have a setting of their own there. A password is optional. If you set one, choose what they can still do without it, such as **Read and control**, and the rest needs the password.
 
-[How to use it](https://github.com/garethnunns/markery/blob/main/docs/api.md) has the commands.
+[How to use it](https://github.com/garethnunns/Markery/blob/main/docs/api.md) has the commands.
 
 An assistant sees what it asks for, so think about whose music and show it is first.
 
