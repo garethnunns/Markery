@@ -178,13 +178,15 @@ private func times(_ markers: [Marker]) -> [Double] { markers.map { ($0.time.sec
             document.view.fit()
         }
         fit()
-        @MainActor func drag(_ from: Double, _ to: Double, _ flags: NSEvent.ModifierFlags = []) throws {
+        @MainActor func drag(
+            _ from: Double, _ to: Double, _ flags: NSEvent.ModifierFlags = [], y: Double = 18
+        ) throws {
             for (kind, x) in [(NSEvent.EventType.leftMouseDown, from), (.leftMouseDragged, to), (.leftMouseUp, to)] {
                 if kind == .leftMouseDragged, from == to { continue }
                 fit()
                 let event = try #require(
                     NSEvent.mouseEvent(
-                        with: kind, location: view.convert(NSPoint(x: x, y: 18), to: nil), modifierFlags: flags,
+                        with: kind, location: view.convert(NSPoint(x: x, y: y), to: nil), modifierFlags: flags,
                         timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
                         pressure: 1))
                 switch kind {
@@ -221,9 +223,66 @@ private func times(_ markers: [Marker]) -> [Double] { markers.map { ($0.time.sec
         #expect(document.patterns.all.map(\.end.seconds) == [10] && document.repeats.count == 6)
         try drag(x(10) + 10, x(6) + 10)
         #expect(document.patterns.all.map(\.end.seconds) == [6])
+        // fades by the corners of a hit, which are there before it has any
+        document.chosenMarkers = [document.markers[0].id]
+        try drag(x(2.5) - 1, x(3), y: 12)
+        #expect(document.markers.map { OwnFades($0.item).fadeOut } == [.beats(1), nil])
+        #expect(abs(document.markers[0].length - 0.5) < 0.001, "it's on for as long as it was")
+        try drag(x(2) + 3, x(2.25), y: 12)
+        #expect(OwnFades(document.markers[0].item) == OwnFades(fadeIn: .beats(0.5), fadeOut: .beats(1)))
+        try drag(x(2.25), x(2.9), y: 12)
+        #expect(OwnFades(document.markers[0].item).fadeIn == .beats(1), "up by the time it goes off")
+        document.useFadesForLane(document.markers[0])
+        #expect(OwnFades(document.lanes[0].item) == OwnFades(fadeIn: .beats(1), fadeOut: .beats(1)))
+        #expect(document.markers.allSatisfy { OwnFades($0.item) == OwnFades() })
+        document.undo()
+        // of all that are chosen, only the one that's dragged
+        document.chosenMarkers = Set(document.markers.map(\.id))
+        try drag(x(3), x(2.75), y: 23)
+        #expect(document.markers.map { OwnFades($0.item).fadeOut } == [.beats(0.5), .beats(0.5)])
+        #expect(document.markers.map { OwnFades($0.item).fadeIn } == [.beats(1), nil])
         // Shift still chooses
         try drag(x(1), x(3.6), .shift)
         #expect(document.markers.count == 2 && document.chosenMarkers.count == 2)
+    }
+}
+
+@MainActor @Test func theTimelineMovesAlongAtItsEdge() async throws {
+    try await withKicks { document in
+        document.repeatChosen()
+        let snaps = document.snaps
+        document.snaps = false
+        defer { document.snaps = snaps }
+        let view = LanesView(document)
+        let window = NSWindow(
+            contentRect: NSRect(x: -5_000, y: 0, width: 500, height: 30), styleMask: [], backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        defer { window.contentView = nil }
+        document.view.resize(500)
+        document.view.length = 60
+        document.view.fit()
+        document.view.zoom(12, at: 0)
+        #expect(document.view.start == 0 && abs(document.view.x(4) - 400) < 0.1)
+        @MainActor func event(_ kind: NSEvent.EventType, _ x: Double) throws -> NSEvent {
+            try #require(
+                NSEvent.mouseEvent(
+                    with: kind, location: view.convert(NSPoint(x: x, y: 4), to: nil), modifierFlags: [], timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        view.mouseDown(with: try event(.leftMouseDown, 400))
+        view.mouseDragged(with: try event(.leftMouseDragged, 450))
+        view.scrollAtEdge()
+        #expect(document.view.start == 0, "not near enough")
+        let out = try event(.leftMouseDragged, 540)
+        view.mouseDragged(with: out)
+        for _ in 0..<20 { view.scrollAtEdge() }
+        let start = document.view.start
+        #expect(start > 2)
+        #expect(abs((document.dragged?.pattern?.end.seconds ?? 0) - (start + 5.4)) < 0.05, "still under the pointer")
+        view.mouseUp(with: out)
+        #expect(abs(document.patterns.all[0].end.seconds - start - 5.4) < 0.05)
     }
 }
 

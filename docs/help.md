@@ -168,6 +168,7 @@ A marker can fade in and out: a snare's flash, and how long it takes to go.
 - The markers on the timeline change as you type. A marker with nothing typed has its lane's.
 - Fades are eased at both ends. Choose **Linear** for one speed all the way.
 - The shape is drawn on the timeline. Click a marker and drag the dots at the ends of its fades to change them. They snap as markers do.
+- Drag anything in a lane to the edge of the timeline, and the timeline moves along.
 
 It comes up from the marker, stays up for the marker's length, then goes. If the next marker comes first, that one takes over. A section can fade in too: double-click it.
 
@@ -181,6 +182,7 @@ A lane holds either markers or a cue stack. A cue stack is for things that go on
 
 Once it repeats, there's a button at its end to do the same: click it for once more, or drag it to make the pattern longer or shorter. You can press **R** instead of clicking **Repeat**.
 
+- To fade a hit, click it and drag the dots at its top corners: the left one for how it comes up, and the right one for how long it takes to go. If you've chosen several, they all change. Right-click it and choose **Use Its Fades for the Lane** to have the rest the same.
 - The first time round is the one you edit, and the paler repeats follow it. Dragging a hit in a repeat moves the same hit in all of them, and one you add to a repeat goes in them all.
 - Drag a pattern by the bar along its top to move it.
 
