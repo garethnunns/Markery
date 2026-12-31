@@ -25,6 +25,7 @@ Markery has only just been started, so please open an issue to talk something th
 ```sh
 scripts/verify                            # everything, its parts side by side
 scripts/app                               # builds dist/Markery.app
+scripts/dmg                               # that, in a disk image, as releases are
 scripts/swift test --filter LTC           # some of the tests
 scripts/swift run -c release playback-soak --minutes 1
 scripts/swift run -c release timeline-spike --seconds 20
