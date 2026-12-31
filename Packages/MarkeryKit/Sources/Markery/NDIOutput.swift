@@ -195,10 +195,10 @@ struct NDISettings: View {
                     Text("NDI has to be on this Mac: [download NDI Tools](https://ndi.video/tools/), which is free.")
                     Text("NDI® is a registered trademark of Vizrt NDI AB. [ndi.video](https://ndi.video)")
                 }
-                .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                .settingsNote()
             }
         }
-        .formStyle(.grouped).frame(width: 540).fixedSize(horizontal: false, vertical: true)
+        .formStyle(.grouped).frame(width: 520).fixedSize(horizontal: false, vertical: true)
     }
 }
 

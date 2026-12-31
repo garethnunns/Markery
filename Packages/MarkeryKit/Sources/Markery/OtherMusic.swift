@@ -188,8 +188,7 @@ struct OtherMusicSettings: View {
                 music.problem
                     ?? "They go back to where they were when it stops. macOS asks you to allow it the first time."
             )
-            .font(.callout).foregroundStyle(music.problem == nil ? Color.secondary : .orange)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .settingsNote(music.problem == nil ? .secondary : .orange)
         }
     }
 }

@@ -156,7 +156,7 @@ struct OutputPanel: View {
             Text("EQ")
         } footer: {
             Text("Kept on this Mac, for \(device.name). Timecode isn't changed by any of it.")
-                .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                .settingsNote()
         }
     }
 

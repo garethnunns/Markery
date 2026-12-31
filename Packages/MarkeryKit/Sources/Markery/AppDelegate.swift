@@ -195,8 +195,8 @@ extension UTType {
 
     @objc func showSettings(_ sender: Any?) {
         if settings == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
-            window.title = "Settings"
+            let window = NSWindow(contentViewController: settingsPages())
+            window.toolbarStyle = .preference
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
             window.center()

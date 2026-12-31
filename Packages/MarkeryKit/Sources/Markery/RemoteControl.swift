@@ -14,7 +14,7 @@ enum RemoteLevel: String, CaseIterable, Comparable, Sendable {
 
     var name: String {
         switch self {
-        case .off: "Off"
+        case .off: "Do nothing"
         case .read: "Read only"
         case .control: "Read and control"
         case .change: "Read, control and make changes"
@@ -253,8 +253,7 @@ struct NetworkSettings: View {
                         Button("Remove") { remote.setPassword(nil) }
                     }
                     Picker("Without it they can", selection: open) {
-                        Text("Do nothing").tag(RemoteLevel.off)
-                        ForEach([RemoteLevel.read, .control].filter { $0 <= remote.network }, id: \.self) {
+                        ForEach([RemoteLevel.off, .read, .control].filter { $0 <= remote.network }, id: \.self) {
                             Text($0.name).tag($0)
                         }
                     }
@@ -267,7 +266,7 @@ struct NetworkSettings: View {
                         ? "Anyone on the same network can do this."
                         : "The password isn't hidden from others on the network, so don't use one you use elsewhere."
                 )
-                .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                .settingsNote()
             }
         }
     }
@@ -288,13 +287,10 @@ struct NetworkSettings: View {
     }
 }
 
-/// Light or dark, remote control, and how lyrics are found.
+/// Light or dark, other music, how lyrics are found, and updates.
 struct GeneralSettings: View {
-    @Bindable var remote = RemoteControl.shared
     @Bindable var looks = Looks.shared
-    @State private var hasCopied = false
     @State private var language = Document.lyricLanguage.identifier
-    private let command = "claude mcp add --transport http markery http://localhost:\(RemoteControl.port)/mcp"
 
     var body: some View {
         Form {
@@ -305,7 +301,31 @@ struct GeneralSettings: View {
                 .pickerStyle(.segmented)
             }
             OtherMusicSettings()
+            if !LyricFinders.shared.choices.isEmpty {
+                Section {
+                    LyricFinderRows()
+                    LyricLanguageRows(language: $language, transcriber: LyricFinders.shared.transcriber)
+                        .onChange(of: language) { Document.lyricLanguage = Locale(identifier: language) }
+                } header: {
+                    Text("Lyrics")
+                } footer: {
+                    Text("Download what you need before you're somewhere without internet.").settingsNote()
+                }
+            }
             UpdateSettings()
+        }
+        .formStyle(.grouped).frame(width: 520).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// What other programs and computers can do.
+struct RemoteSettings: View {
+    @Bindable var remote = RemoteControl.shared
+    @State private var hasCopied = false
+    private let command = "claude mcp add --transport http markery http://localhost:\(RemoteControl.port)/mcp"
+
+    var body: some View {
+        Form {
             Section {
                 Picker("Programs on this Mac can", selection: $remote.level) {
                     ForEach(RemoteLevel.allCases, id: \.self) { Text($0.name).tag($0) }
@@ -324,28 +344,11 @@ struct GeneralSettings: View {
                         .help(command)
                     }
                 }
-            } header: {
-                Text("Remote Control")
             } footer: {
-                Text(
-                    "For programs on this Mac over HTTP, and AI assistants over MCP."
-                )
-                .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                Text("For programs on this Mac over HTTP, and AI assistants over MCP.").settingsNote()
             }
             NetworkSettings()
-            if !LyricFinders.shared.choices.isEmpty {
-                Section {
-                    LyricFinderRows()
-                    LyricLanguageRows(language: $language, transcriber: LyricFinders.shared.transcriber)
-                        .onChange(of: language) { Document.lyricLanguage = Locale(identifier: language) }
-                } header: {
-                    Text("Lyrics")
-                } footer: {
-                    Text("Download what you need before you're somewhere without internet.")
-                        .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
         }
-        .formStyle(.grouped).frame(width: 480).fixedSize(horizontal: false, vertical: true)
+        .formStyle(.grouped).frame(width: 520).fixedSize(horizontal: false, vertical: true)
     }
 }

@@ -1,6 +1,6 @@
 # Remote control
 
-Other programs can read a project, play it and mark it up, on the same Mac or from other computers. It's off until you turn it on in **Markery > Settings**, where you choose how much each of those can do: read only, read and control, or make changes too.
+Other programs can read a project, play it and mark it up, on the same Mac or from other computers. It's off until you turn it on in **Markery > Settings**, under **Remote Control**, where you choose how much each of those can do: read only, read and control, or make changes too.
 
 ## Over HTTP
 
