@@ -544,6 +544,14 @@ Other computers have a setting of their own there. A password is optional. If yo
 
 An assistant sees what it asks for, so think about whose music and show it is first.
 
+## Bugs and ideas
+
+**Help > Report a Bug…** and **Help > Suggest a Feature…** send what you type to Markery's page on GitHub. You don't need an account. **Sent with it** shows what goes too: Markery's version, your version of macOS and which Mac you have. If Markery closed unexpectedly, it asks when you next open it, and adds where in the code it happened.
+
+Reports are public, with your name if you give it, so leave out anything about a show that isn't. Nothing is sent until you click **Send**.
+
+If you'd like a reply, email [support@generativenoise.com](mailto:support@generativenoise.com) instead. **Save Log…** makes a file to attach, with recent errors and crashes. It can have the names of your files in it, so it isn't sent with a report.
+
 ## Shortcuts
 
 <!-- shortcuts -->
