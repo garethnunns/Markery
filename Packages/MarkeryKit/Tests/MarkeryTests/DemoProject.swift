@@ -21,8 +21,8 @@ func theDemoIsMade() async throws {
     let document = Document(file)
     defer { document.close() }
     let demo = Demo(document: document, folder: folder)
-    try await demo.flames()
-    try await demo.orbit()
+    try await demo.twenty()
+    try await demo.together()
     try await demo.curse()
     demo.finish()
     #expect(document.problems.isEmpty)
@@ -40,26 +40,43 @@ func theDemoIsMade() async throws {
     }
 
     /// Imports a folder of stems as a track, with its beat grid and sections.
+    /// Its mix is what's heard, as it is after Markery splits one. `short` is a
+    /// bar with only that many beats.
     private func track(
         _ name: String, by artist: String, at code: String, bpm: Double, first: Double, beats: Int = 4, key: String,
+        from files: String? = nil, short: (bar: Int, beats: Int)? = nil,
         types: [String: String] = [:], _ parts: [Part]
     ) async throws {
-        document.offer([folder.appending(path: name)])
+        document.offer([folder.appending(path: files ?? name)])
         try await wait { document.isScanning }
         document.performImport()
         try await wait { document.isImporting }
         let track = try #require(document.track?.id)
-        #expect(document.track?[.name] == name)
         for (stem, type) in types {
             document.setType(document.stemTypes.first { $0.id == type }, of: document.stems.filter { $0.name == stem })
         }
         document.edit(
             "Set up \(name)",
             [
-                Change(track).setting(.artist, artist).setting(.startTimecode, code).setting(.key, key),
+                Change(track).setting(.name, name).setting(.artist, artist).setting(.startTimecode, code).setting(
+                    .key, key),
                 Change(new: .tempo).setting(.track, track).setting(.time, Ticks(seconds: first)).setting(.bpm, bpm)
                     .setting(.beats, beats).setting(.unit, 4),
             ])
+        if let short {
+            let tempo = document.tempo
+            let start = try #require(tempo.seconds(bar: short.bar, beat: 1))
+            let ends = [(start, short.beats), (start + Double(short.beats) * 60 / bpm, beats)]
+            document.edit(
+                "Shorten a bar",
+                ends.map { time, beats in
+                    Change(new: .tempo).setting(.track, track).setting(.time, Ticks(seconds: time)).setting(.bpm, bpm)
+                        .setting(.beats, beats).setting(.unit, 4)
+                })
+        }
+        let (mix, stems) = (document.stems.filter(\.isMain), document.stems.filter { !$0.isMain })
+        #expect(mix.count == 1)
+        document.edit("Mute the stems", stems.map { Change($0.id).setting(.muted, true) })
         document.edit(
             "Add sections",
             parts.map { part in
@@ -94,9 +111,7 @@ func theDemoIsMade() async throws {
     }
 
     private func time(_ bar: Int, _ beat: Double = 1) -> Ticks {
-        let point = document.tempo.points[0]
-        let beats = Double((bar - 1) * (point.signature?.beats ?? 4)) + beat - 1
-        return max(Ticks(0), point.time + Ticks(seconds: beats * 60 / point.bpm))
+        Ticks(seconds: max(0, document.tempo.seconds(bar: bar, beat: beat) ?? 0))
     }
 
     private func lane(_ name: String, colour: Int, holds: LaneHolds? = nil, fades: OwnFades = .init()) -> String {
@@ -140,61 +155,78 @@ func theDemoIsMade() async throws {
         document.edit("Follow \(name)", changes)
     }
 
-    /// What Markers from Transients does, for the lows of the drums.
-    private func kicks(in name: String) async throws {
+    /// What Markers from Transients does, into the lane of the same name. With
+    /// `fills`, only the second and fourth beats are kept outside those bars.
+    private func hits(in name: String, sensitivity: Double = 0.35, fills: [Int]? = nil) async throws {
         let stem = try #require(document.stems.first { $0.name == name })
-        document.findTransients(in: [stem], name: name, type: "drums")
+        document.findTransients(in: [stem], name: name, type: stem.type?.id)
         try await wait { document.finding?.isLooking == true }
         let finding = try #require(document.finding)
-        finding.part = .low
-        finding.lane = nil
-        print("\(document.track?[.name] ?? ""): \(finding.times.count) kicks")
+        finding.sensitivity = sensitivity
+        finding.fading = .none
+        finding.lane = document.lanes.first { $0.name == name }?.id
         document.useFinding()
+        let new = document.markers.filter { document.chosenMarkers.contains($0.id) }
         document.chosenMarkers = []
+        guard let fills else { return }
+        let ghosts = new.filter { marker in
+            let place = document.tempo.quarters(at: marker.time.seconds)
+            let (bar, beat) = (Int(place / 4 + 0.05) + 1, place.truncatingRemainder(dividingBy: 4))
+            return !fills.contains(bar) && min(abs(beat - 1), abs(beat - 3)) > 0.2
+        }
+        document.edit("Leave out the ghost notes", ghosts.map { .remove($0.id) })
     }
 
-    func flames() async throws {
+    func twenty() async throws {
         try await track(
-            "After the Flames", by: "Josh Woodward", at: "01:00:00:00", bpm: 158, first: 0.0393, key: "G",
-            [
-                .init(bar: 1, name: "Verse 1", colour: 0), .init(bar: 15, name: "Chorus 1", colour: 1),
-                .init(bar: 31, name: "Break", colour: 2), .init(bar: 37, name: "Verse 2", colour: 0),
-                .init(bar: 51, name: "Chorus 2", colour: 1), .init(bar: 67, name: "Break 2", colour: 2),
-                .init(bar: 73, name: "Bridge", colour: 3), .init(bar: 91, name: "Solo", colour: 4),
-                .init(bar: 104, name: "Chorus 3", colour: 1), .init(bar: 120, name: "Outro", colour: 5),
-            ])
-        let cues = lane("Cues", colour: 5)
-        mark(
-            cues,
-            [
-                (1, 1, "House out", 0), (7, 1, "Band up", 0), (15, 1, "Chorus look", 0), (31, 1, "Colour change", 0),
-                (37, 1, "Verse look", 0), (51, 1, "Chorus look", 0), (73, 1, "Blue wash", 0), (91, 1, "Solo spot", 0),
-                (104, 1, "Everything", 0), (120, 1, "Slow fade", 0),
-            ])
-        try await kicks(in: "Drums")
-        try await follow("Vocals", called: "Vocal Level", pitch: 0, detail: 0.35)
-        note("Music: After the Flames by Josh Woodward, CC BY 4.0. Split into stems by Markery.")
-        note("Guitar solo: who's on the followspot?", bar: 91)
-    }
-
-    func orbit() async throws {
-        try await track(
-            "Orbit", by: "Josh Woodward", at: "01:05:00:00", bpm: 94, first: 1.0731, key: "Eb",
+            "20/20", by: "Josh Woodward", at: "01:00:00:00", bpm: 80, first: 0.1791, key: "C#m", from: "20-20",
             [
                 .init(bar: 1, name: "Intro", colour: 5), .init(bar: 2, name: "Verse 1", colour: 0),
-                .init(bar: 10, name: "Refrain 1", colour: 1), .init(bar: 18, name: "Break", colour: 2),
-                .init(bar: 20, name: "Verse 2", colour: 0), .init(bar: 28, name: "Refrain 2", colour: 1),
-                .init(bar: 37, name: "Verse 3", colour: 0), .init(bar: 45, name: "Refrain 3", colour: 1),
-                .init(bar: 53, name: "Outro", colour: 5),
+                .init(bar: 18, name: "Chorus 1", colour: 1), .init(bar: 23, name: "Verse 2", colour: 0),
+                .init(bar: 39, name: "Chorus 2", colour: 1), .init(bar: 43, name: "Instrumental", colour: 4),
+                .init(bar: 50, name: "Verse 3", colour: 0), .init(bar: 58, name: "Chorus 3", colour: 1),
+                .init(bar: 62, name: "Chorus 4", colour: 1), .init(bar: 68, name: "Outro", colour: 5),
             ])
         mark(
-            lane("Cues", colour: 5),
+            lane("Creative", colour: 5),
             [
-                (1, 1, "One lamp", 0), (10, 1, "Warm up", 0), (20, 1, "Stars", 0), (28, 1, "Warm up", 0),
-                (45, 1, "All the lamps", 0), (53, 1, "Back to one", 0),
+                (1, 1, "Straight in on the fill", 0), (2, 1, "Low and warm", 0), (18, 1, "Open out", 0),
+                (23, 1, "Band up", 0), (39, 1, "Wide, with backing vocals", 0), (43, 1, "Colour chase", 0),
+                (50, 1, "Down to the singer", 0), (58, 1, "Open out", 0), (62, 1, "Everything", 0),
+                (68, 1, "Slow fade", 0),
             ])
+        try await hits(in: "Kick")
+        try await hits(in: "Snare", sensitivity: 0.6, fills: [1, 17, 22, 38, 49, 57, 61, 67])
+        try await follow("Vocals", called: "Vocal Level", pitch: 0, detail: 0.35)
+        note("Music: 20/20 by Josh Woodward, CC BY 3.0. Split into stems by Markery.")
+        note("Toms lead into nearly all the sections: a bump on each?", bar: 17)
+    }
+
+    func together() async throws {
+        try await track(
+            "Together On Our Own", by: "Josh Woodward", at: "01:05:00:00", bpm: 84, first: 0.24, key: "G",
+            short: (77, 2),
+            [
+                .init(bar: 1, name: "Verse 1", colour: 0), .init(bar: 20, name: "Chorus 1", colour: 1),
+                .init(bar: 28, name: "Drums In", colour: 2), .init(bar: 30, name: "Verse 2", colour: 0),
+                .init(bar: 49, name: "Chorus 2", colour: 1), .init(bar: 57, name: "Bridge", colour: 3),
+                .init(bar: 65, name: "Verse 3", colour: 0), .init(bar: 78, name: "Build", colour: 4),
+                .init(bar: 85, name: "Chorus 3", colour: 1), .init(bar: 93, name: "Chorus 4", colour: 1),
+                .init(bar: 101, name: "Outro", colour: 5),
+            ])
+        mark(
+            lane("Creative", colour: 5),
+            [
+                (1, 1, "One lamp", 0), (20, 1, "Stars", 0), (28, 1, "Band up", 0), (30, 1, "Amber wash", 0),
+                (49, 1, "Stars, wider", 0), (57, 1, "Gold", 0), (65, 1, "Back to one lamp", 0),
+                (78, 1, "Full band", 0), (85, 1, "Stars and band", 0), (93, 1, "Everything", 0),
+                (101, 1, "Fade to black", 0),
+            ])
+        try await hits(in: "Kick")
+        try await hits(in: "Snare")
         try await follow("Guitar", called: "Guitar Level", pitch: 0, detail: 0.3)
-        note("Music: Orbit by Josh Woodward, CC BY 4.0. Split into stems by Markery.")
+        note("Music: Together On Our Own by Josh Woodward, CC BY 3.0. Split into stems by Markery.")
+        note("A bar of two beats, then the band's back in", bar: 77)
     }
 
     func curse() async throws {
@@ -205,23 +237,35 @@ func theDemoIsMade() async throws {
                 .init(bar: 1, name: "Blips", colour: 5), .init(bar: 9, name: "Piano", colour: 0),
                 .init(bar: 25, name: "Lead", colour: 1), .init(bar: 33, name: "Drums", colour: 2),
                 .init(bar: 41, name: "Riser", colour: 3), .init(bar: 45, name: "Drop", colour: 4),
-                .init(bar: 65, name: "Piano Alone", colour: 0), .init(bar: 93, name: "Outro", colour: 5),
+                .init(bar: 65, name: "Piano Solo", colour: 0), .init(bar: 93, name: "Outro", colour: 5),
             ])
         mark(
-            lane("Cues", colour: 5),
+            lane("Creative", colour: 5),
             [
                 (1, 1, "Pixels", 0), (9, 1, "Sunrise", 0), (25, 1, "Lasers", 0), (41, 1, "Strobe build", 0),
                 (45, 1, "Drop", 0), (65, 1, "Blackout", 0), (93, 1, "Haze", 0),
             ])
-        // seven beats as four and three, once, and then as far as the drop goes
-        let floor = lane("Floor Lamps", colour: 7, holds: .hits, fades: OwnFades(fadeOut: .beats(0.5)))
-        mark(floor, [(45, 1, "", 1), (45, 3, "", 1), (45, 5, "", 0.5), (45, 6, "", 0.5), (45, 7, "", 0.5)])
+        // The low drum is on the one, then goes round in sixes over the sevens
+        // of the drop. The high one is on the odd beats, then on all of them.
+        func hit(_ place: Int, from bar: Int) -> (bar: Int, beat: Double, name: String, beats: Double) {
+            (bar + place / 7, Double(place % 7 + 1), "", 0)
+        }
+        let kick = [0, 14, 28, 42, 49, 56].map { hit($0, from: 33) }
+        mark(lane("Kick", colour: 7), kick + stride(from: 0, to: 98, by: 6).map { hit($0, from: 45) })
+        let snare = (0..<56).filter { [2, 4, 6].contains($0 % 7) }.map { hit($0, from: 33) }
+        mark(lane("Snare", colour: 0), snare + (0..<98).filter { $0 % 6 > 0 }.map { hit($0, from: 45) })
+        // one bar of blips, a third of a beat late on the even ones, that goes
+        // round until the drop ends
+        let blips = lane("Blips", colour: 6, holds: .hits, fades: OwnFades(fadeOut: .beats(0.5)))
+        let late = 1 / 3.0
+        let beats: [Double] = [1, 2 + late, 3, 4 + late, 5, 6 + late, 7]
+        mark(blips, beats.map { (bar: 1, beat: $0, name: "", beats: 0.5) })
         if let track = document.track?.id {
             document.edit(
                 "Repeat",
                 [
-                    Change(new: .pattern).setting(.track, track).setting(.lane, floor).setting(.time, time(45))
-                        .setting(.length, time(46) - time(45)).setting(.end, time(61))
+                    Change(new: .pattern).setting(.track, track).setting(.lane, blips).setting(.time, time(1))
+                        .setting(.length, time(2) - time(1)).setting(.end, time(60, 5))
                 ])
         }
         try await follow("Lead", called: "Lead Pitch", pitch: 1, detail: 0.6)
@@ -233,7 +277,7 @@ func theDemoIsMade() async throws {
     /// Another list, and the first track in front.
     func finish() {
         let tracks = document.rows(in: document.lists[0]).map(\.track)
-        document.addList("Acoustic Set", with: tracks.filter { $0[.name] == "Orbit" })
+        document.addList("Short Set", with: tracks.filter { $0[.name] != "Together On Our Own" })
         document.choose(track: tracks[0])
     }
 }

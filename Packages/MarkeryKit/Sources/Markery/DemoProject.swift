@@ -6,7 +6,7 @@ import SwiftUI
     /// One for each format of the project file. `theDemoIsMade` makes it.
     static let published = Fetch(
         source: URL(string: "https://github.com/garethnunns/markery/releases/download/demo-2/Markery.Demo.zip")!,
-        sha256: "c22348ddc242508bd9e95897501eddcd6926ee32300b56b1e06068a5093d0069")
+        sha256: "a650a81d9f3f9625696a47b77902b6b3c2caed03c2c70251bd0d653d942166ea")
 
     /// How much of it has arrived.
     private(set) var fetched = 0.0
