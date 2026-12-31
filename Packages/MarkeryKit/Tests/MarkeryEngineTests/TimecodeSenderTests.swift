@@ -111,6 +111,21 @@ private func play(
     #expect(stream.messages(at: 3).isEmpty)
 }
 
+/// Woken this late as a track starts, it either sends the first timecode or
+/// waits for the next, two frames on: it never sends one that's out of date.
+@Test(arguments: [(0.0, 0), (0.003, 0), (0.005, 2), (0.03, 2)])
+func aLateStartGoesFromTheNextTimecode(late: Double, first: Int64) {
+    var stream = TimecodeStream()
+    stream.clock.add(.init(seconds: 0, host: 1, isPlaying: true))
+    var quarters: [UInt8] = []
+    var now = 1 + late
+    while now < 1.5 {
+        for case .quarter(let byte) in stream.messages(at: now) { quarters.append(byte) }
+        now = max(now + 0.0001, stream.next(after: now) ?? 2)
+    }
+    #expect(decode(quarters).first?.frame == first)
+}
+
 @Test func packetsAreAsTheStandardsSay() {
     let code = Timecode("10:51:36:07", rate: .fps30)!
     #expect(code.artNet == [0x41, 0x72, 0x74, 0x2D, 0x4E, 0x65, 0x74, 0, 0, 0x97, 0, 14, 0, 0, 7, 36, 51, 10, 3])
@@ -221,7 +236,10 @@ private func play(
         if source != nil {
             #expect(sender.problem == nil)
             let codes = decode(hearing.sync { heard })
-            #expect(codes.count > 6 && codes.first?.description == "01:00:00:00")
+            let first = Timecode("01:00:00:00", rate: .fps25)!.frame
+            // a slow computer can wake it too late for the first
+            #expect(codes.count > 6 && codes.first.map { [0, 2].contains($0.frame - first) } == true, "\(codes)")
+            #expect(zip(codes, codes.dropFirst()).allSatisfy { $0.frame < $1.frame }, "\(codes)")
         }
         #expect(got.first == "1:0:0:0" && Set(got).count == got.count)
     }
