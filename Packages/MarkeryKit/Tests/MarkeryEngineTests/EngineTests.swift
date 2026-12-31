@@ -41,6 +41,19 @@ private let fade = 240
     #expect(!mk_status(bench.engine).playing)
 }
 
+@Test func aMutedStemIsStillMeasured() {
+    let bench = Bench(stems: 2, ring: 32)
+    for block in 0..<4 { bench.feed(at: Int64(block * 512)) { stem, _ in stem == 0 ? 0.5 : -0.25 } }
+    mk_set_stem_gain(bench.engine, 0, 0)
+    mk_set_stem_output(bench.engine, 1, -1)
+    #expect(mk_take_stem_peak(bench.engine, 0) == 0)
+    mk_set_playing(bench.engine, true)
+    _ = bench.render(1_000)
+    #expect(mk_take_stem_peak(bench.engine, 0) == 0.5 && mk_take_stem_peak(bench.engine, 1) == 0.25)
+    #expect(mk_take_stem_peak(bench.engine, 0) == 0, "it starts again once it's taken")
+    #expect(mk_take_stem_peak(bench.engine, 2) == 0)
+}
+
 @Test func blocksOfAnyLengthJoinWithoutAGap() {
     let bench = Bench(ring: 32)
     // a loop of 700 samples, which no block or render length divides

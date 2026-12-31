@@ -141,7 +141,7 @@ For another screen, drag a panel right out of the window, or choose **Move to It
 
 **View > Open Show View** shows the track, its timecode, the section and what's next, with a countdown to it. The bigger the panel, the bigger it's drawn, so give it a window of its own on another screen and make that full screen. Cue stacks and drums aren't counted down to unless you choose them, from the button in its corner.
 
-**View > Show Waterfall** has what's coming moving down to a red line, which is now. The sections and each lane have a column. Scroll or pinch to see more or less of it at once.
+**View > Show Waterfall** runs down the page: a red line near the top is now, and what's coming is below it, moving up. The sections and each lane have a column. Scroll or pinch to see more or less of it at once.
 
 Both can go to other screens on the network over NDI®. Turn them on in **NDI** in **Markery > Settings…**, and they're there to choose in anything that takes NDI, as **Markery Show View** and **Markery Waterfall**. They're 1080p, with the lanes and zoom chosen in the panels, which don't have to be open. There's a preview of each in the same place. NDI has to be installed on this Mac: [download NDI Tools](https://ndi.video/tools/), which is free.
 

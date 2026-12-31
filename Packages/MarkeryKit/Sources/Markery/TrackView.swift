@@ -376,7 +376,13 @@ private struct DrumsRow: View {
                 }
                 .disabled(!document.canEdit)
             }
-            .padding(.horizontal, 10).frame(width: TrackView.headerWidth)
+            .padding(.horizontal, 10).frame(width: TrackView.headerWidth).frame(maxHeight: .infinity)
+            .overlay(alignment: .bottom) {
+                if document.foldsDrums {
+                    Meter(document: document, stems: stems, colour: Colours.stem("drums") ?? Colours.plain)
+                        .frame(height: 2).padding(.horizontal, 10).padding(.bottom, 1)
+                }
+            }
             .arranges(.drums, in: document, isButton: true)
             ZStack {
                 if document.foldsDrums {
@@ -442,6 +448,12 @@ private struct StemRow: View {
         HStack(spacing: 0) {
             header.padding(.leading, isInGroup ? 26 : 10).padding(.trailing, 10)
                 .frame(width: TrackView.headerWidth).frame(maxHeight: .infinity)
+                .overlay(alignment: .bottom) {
+                    if isShort, !stem.isTimecode {
+                        Meter(document: document, stems: [stem], colour: stem.colour).frame(height: 2)
+                            .padding(.leading, isInGroup ? 26 : 10).padding(.trailing, 10).padding(.bottom, 1)
+                    }
+                }
                 .background(isChosen ? AnyShapeStyle(.selection.opacity(0.35)) : AnyShapeStyle(.clear))
                 .contentShape(Rectangle())
                 .onTapGesture { document.choose(stem, NSEvent.modifierFlags) }
@@ -477,22 +489,7 @@ private struct StemRow: View {
         }
     }
 
-    private var fader: some View {
-        Slider(
-            value: Binding(
-                get: { moving ?? Fader.travel(for: stem.gain) },
-                set: {
-                    moving = $0
-                    document.transport.setGain(Fader.gain(at: $0), of: stem)
-                }), in: 0...1
-        ) { isMoving in
-            guard !isMoving, let place = moving else { return }
-            document.set(.gain, Fader.gain(at: place), of: stem, "Change level of")
-            moving = nil
-        }
-        .controlSize(.mini)
-        .accessibilityLabel("Level of \(stem.name)")
-    }
+    private var fader: some View { StemFader(document: document, stem: stem, moving: $moving) }
 
     private var fullHeader: some View {
         VStack(alignment: .leading, spacing: 6) {

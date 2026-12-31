@@ -58,13 +58,14 @@ import Testing
         ])
 }
 
-@MainActor @Test func theWaterfallFallsToTheLine() async throws {
+@MainActor @Test func theWaterfallRunsDownThePage() async throws {
     try await withTrack { document in
         document.addMarker(at: 0.4)
         let view = WaterfallView(document)
         view.frame = NSRect(x: 0, y: 0, width: 400, height: 500)
         #expect(view.columns.count == 1)
-        #expect(view.y(0.4, at: 0) < view.y(0.4, at: 0.2) && view.y(0.4, at: 0.4) == view.line)
+        #expect(view.y(0.4, at: 0) > view.y(0.4, at: 0.2) && view.y(0.4, at: 0.4) == view.line)
+        #expect(view.line < 250 && view.y(view.ahead, at: 0) <= 500, "most of it is for what's next")
         let was = view.ahead
         defer { view.zoom(was / view.ahead) }
         view.zoom(1000)
