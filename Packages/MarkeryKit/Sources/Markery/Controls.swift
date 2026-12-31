@@ -429,3 +429,30 @@ struct ControlSettings: View {
         port = String(controls.settings.port)
     }
 }
+
+/// As tall as what's in it, up to a limit. A form past that scrolls.
+struct AtMost: SwiftUI.Layout {
+    let height: Double
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let size = subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) ?? .zero
+        return CGSize(width: size.width, height: min(size.height, height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+extension View {
+    /// For a form that drops down from the toolbar: no taller than there's room
+    /// for under it, or the bottom couldn't be reached.
+    func scrollsPastScreen() -> some View {
+        var room = 600.0
+        if let window = NSApp?.mainWindow, let screen = window.screen {
+            let toolbar = window.convertToScreen(window.contentLayoutRect).maxY
+            room = max(300, toolbar - screen.visibleFrame.minY - 30)
+        }
+        return AtMost(height: room) { self }
+    }
+}

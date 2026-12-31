@@ -150,7 +150,8 @@ extension UTType {
         settings?.makeKeyAndOrderFront(nil)
     }
 
-    @objc func showHelp(_ sender: Any?) { HelpWindow.shared.makeKeyAndOrderFront(nil) }
+    /// Not `showHelp`, which NSApplication has too and is asked first.
+    @objc func openHelp(_ sender: Any?) { HelpWindow.shared.makeKeyAndOrderFront(nil) }
 
     static func show(_ text: String, title: String) {
         let alert = NSAlert()

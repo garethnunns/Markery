@@ -43,6 +43,8 @@ Measured with `timeline-spike`: 16 waveforms and 2,000 markers, 1600 by 860 poin
 - SwiftUI has a `Section` and a `TimelineView` of its own, so ours are `SongSection` and `TimelinePart`.
 
 - A `Canvas` in a `TimelineView` isn't drawn again when only what its closure works out has changed: the playhead stood still until it was paused. It's an `NSView` with a display link now.
+- `NSApplication` has a `showHelp:` of its own, and is asked before the app's delegate: a menu item with that action says "Help isn't available". Don't give the delegate a method the application already has.
+- A `Form` with `fixedSize` in a popover is as tall as what's in it, even past the screen, and then can't be scrolled to its end. `scrollsPastScreen()` holds it to the room there is.
 - A SwiftUI `.toolbar` takes ten items at most. The eleventh is "extra argument in call", nowhere near the item: put two in a `ToolbarItemGroup`.
 - Text that changes in the toolbar, as a SwiftUI view, lays out the toolbar and the window each time. A clock 30 times a second took over a whole core, and 5% as an `NSView` that's always the same size. Measure with `getrusage`, and `sample` to see where it goes.
 

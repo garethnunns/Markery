@@ -21,7 +21,7 @@ To test against grandMA3, run `GrandMA3Tests` with `MASON=127.0.0.1:8089`: it ad
 
 ## Not tried yet
 
-- The show view, waterfall, media window, lane templates, metronome and cue sheet by hand in the app: only the tests, and pictures drawn off screen. Nothing has been on real paper, and the metronome hasn't been on an output of its own.
+- The show view, waterfall, media window, lane templates, metronome and cue sheet by hand in the app: only the tests, and pictures drawn off screen. A cue sheet hasn't been printed, and the metronome hasn't been on an output of its own.
 - NDI on another computer or a real screen: only a small receiver on this Mac. A signed app will need the entitlement to load a library signed by somebody else.
 - grandMA3's macros from a real console to a Mac: only onPC on the same one
 - Importing from a real project: only made-up ones

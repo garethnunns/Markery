@@ -83,7 +83,7 @@ struct TimecodePanel: View {
                 }
             }
         }
-        .formStyle(.grouped).frame(width: 380).fixedSize(horizontal: false, vertical: true)
+        .formStyle(.grouped).frame(width: 380).scrollsPastScreen()
         .onAppear {
             start = document.startTimecode.description
             address = out.settings.address

@@ -327,6 +327,9 @@ import Testing
     _ = NSApplication.shared
     let menu = MainMenu.make()
     #expect(NSApp.helpMenu != nil)
+    // One that NSApplication has too would never get to ours.
+    let help = NSApp.helpMenu?.items.first { $0.title == "Markery Help" }
+    #expect(help?.action.map { NSApp.responds(to: $0) } == false)
     let keys = [
         #selector(ProjectWindow.playOrPause(_:)), #selector(ProjectWindow.zoomIn(_:)),
         #selector(ProjectWindow.toggleStem(_:)), #selector(ProjectWindow.addSection(_:)),

@@ -92,7 +92,7 @@ struct OutputPanel: View {
             RoutesSection(transport: transport, types: types)
             if let device = shownDevice { setup(of: device) }
         }
-        .formStyle(.grouped).frame(width: 540).fixedSize(horizontal: false, vertical: true)
+        .formStyle(.grouped).frame(width: 540).scrollsPastScreen()
         .onChange(of: transport.device) { (device, pair) = (nil, nil) }
     }
 
