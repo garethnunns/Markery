@@ -139,6 +139,10 @@ MAson's own `.claude/LEARNINGS.md` has grandMA3's quirks. What Markery has neede
 - A letter that isn't in English can be split across two tokens, so what it writes isn't always proper UTF-8 and has to be mended before it's read as JSON.
 - Turbo took 4 to 9 seconds for a minute of song, where Apple's took 1.4.
 
+## The screen off or locked
+
+- `NSAnimationContext` animations don't move on, so an animated scroll stays where it was. Go straight there when the window's `occlusionState` hasn't got `.visible`, which also covers a test's window that's never shown.
+
 ## Mouse events in tests
 
 - Events made up and given to `NSWindow.sendEvent` never reach SwiftUI's gestures in a window that isn't on the screen, nor start a drag in a list or table. A test that does that passes or fails whatever the code does: call what the gesture calls instead. An AppKit view's own mouse methods can be called.

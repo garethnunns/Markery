@@ -6,15 +6,14 @@ import Testing
 @testable import Markery
 @testable import MarkeryModel
 
-/// Hears the same thing in all songs.
-private func pretend(_ words: [HeardWord]) -> Transcriber {
+/// Hears the same thing in all songs, the first word of it until `finish` has something in it.
+private func pretend(_ words: [HeardWord], finish: AsyncStream<Void>? = nil) -> Transcriber {
     Transcriber(
         languages: { [Locale(identifier: "en_GB")] },
         work: { _, _, progress, soFar in
             progress(0.5)
             soFar(Array(words.prefix(1)))
-            // long enough for a test to see it
-            try await Task.sleep(for: .milliseconds(100))
+            if let finish { for await _ in finish { break } }
             return words
         })
 }
@@ -24,7 +23,8 @@ private let heard = [HeardWord("Hold", 0.02, 0.1), HeardWord("the", 0.1, 0.2), H
     try await withSong { document in
         document.transcriber = nil
         #expect(!document.canTranscribe)
-        document.transcriber = pretend(heard)
+        let (finish, finishing) = AsyncStream.makeStream(of: Void.self)
+        document.transcriber = pretend(heard, finish: finish)
         #expect(document.canTranscribe && document.lyrics.isEmpty)
         document.askForLyrics(from: document.stems[0])
         #expect(document.asksForLyrics && document.stemToTranscribe == document.stems[0].id)
@@ -38,6 +38,7 @@ private let heard = [HeardWord("Hold", 0.02, 0.1), HeardWord("the", 0.1, 0.2), H
         document.removeLyrics()
         document.addLyric()
         #expect(document.undoLabel != "Add line of lyrics" && document.sheet?.lyrics.isEmpty == true)
+        finishing.finish()
         try await wait { document.transcribing != nil }
         #expect(document.lyrics.map(\.text) == ["Hold the light"] && document.undoLabel == "Add lyrics")
         let line = document.lyrics[0]

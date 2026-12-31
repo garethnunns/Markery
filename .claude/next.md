@@ -39,7 +39,7 @@ To test against grandMA3, run `GrandMA3Tests` with `MASON=127.0.0.1:8089`: it ad
 - Main's level from a real MIDI fader or an OSC tablet
 - Our LTC into a console or Reaper, and reading LTC recorded off a real machine
 - Dragging files in from Finder by hand
-- Two hours of playback with the Mac sleeping part way, before 0.1
-- Following real LTC, MTC or Art-Net: only the tests and made-up timecode have been. A 30-minute soak had no dropouts (30 December 2026).
+- The Mac sleeping part way through playback, before 0.1. Two hours awake had no dropouts: 16 made-up stems and LTC, muted, on a MacBook Pro's own speakers (30 December 2026).
+- Following real LTC, MTC or Art-Net: only the tests and made-up timecode have been.
 
 60 of Gareth's real Reaper projects were read without an error, up to 2,998 markers in 62 ms. Ask where they are: they're real shows, so only counts and errors come out of them.

@@ -345,7 +345,9 @@ final class MarkerTableKeeper: NSObject, NSTableViewDataSource, NSTableViewDeleg
         let wanted = row.midY - seen.height / 3 - clip.contentInsets.top
         let last = max(0, table.bounds.height - seen.height)
         let to = NSPoint(x: seen.minX, y: min(max(-clip.contentInsets.top, wanted), last))
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        // Animations don't run with the screen off or locked, which would leave the list behind.
+        let isSeen = table.window?.occlusionState.contains(.visible) == true
+        if !isSeen || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             clip.setBoundsOrigin(to)
         } else {
             NSAnimationContext.runAnimationGroup {

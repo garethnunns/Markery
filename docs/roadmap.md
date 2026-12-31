@@ -13,7 +13,7 @@ What's being built, in order. Plans change: this is the current one. [Requiremen
 - [x] Timecode out: LTC, MTC and Art-Net
 - [x] Reaper, grandMA3 (through [MAson](https://github.com/garethnunns/MAson)) and CSV
 - [x] Layouts to save and recall
-- [ ] The release: signing, two hours of playback with the Mac sleeping part way, and an interface with more than two outputs
+- [ ] The release: signing, the Mac sleeping part way through playback (two hours awake had no dropouts), and an interface with more than two outputs
 
 ## After that
 
