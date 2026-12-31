@@ -132,7 +132,7 @@ LiveEdit, CuePilot and CuePoints need sample files to work from: nobody has look
 
 | What | Where it's got to |
 | --- | --- |
-| A demo project in the app that shows as much of it as can be, with music that can be given to anybody | Wanted. `demo-project` makes one with made-up music, but it needs three tracks by real musicians in different styles, one with a vocal and one electronic, with a licence that lets them be shipped, stems and all. |
+| A demo project in the app that shows as much of it as can be, with music that can be given to anybody | Done: a rock track, an acoustic one and an electronic one in 7/4, by Josh Woodward and WangleLine, all CC BY 4.0. It's downloaded from **Help > Demo Project…**, so that the app and its updates stay small. |
 | A short walkthrough of that project | Later, once the app isn't changing so much |
 | Saying when there's a new version, and installing it | Wanted next, with Sparkle. It doesn't need Apple's signing: it checks updates against a key of our own. |
 

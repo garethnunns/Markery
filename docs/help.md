@@ -15,6 +15,12 @@ Markery is for marking up tracks before a show. You import a track, set its beat
 
 Anything you do can be undone with **Edit > Undo**.
 
+### The demo project
+
+**Help > Demo Project…** downloads a project that's marked up already, to look round and try things on: three tracks in their stems, with sections, cues, lyrics, cue stacks and curves. It's a 47 MB download, and you choose where to keep it. Change whatever you like in it, as you can always download another.
+
+Its music is *After the Flames* and *Orbit* by [Josh Woodward](https://www.joshwoodward.com), and *Curse of the Sun* by WangleLine, all under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Josh's have been split into stems, and WangleLine's put together in fewer.
+
 ### Updating Markery
 
 Choose **Markery > Check for Updates…**. It shows what's new, then downloads the update and opens Markery again. The first few times you open Markery it asks whether to look by itself, once a day. You can change that in **Markery > Settings…**.

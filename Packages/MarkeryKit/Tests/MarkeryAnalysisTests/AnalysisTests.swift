@@ -273,4 +273,10 @@ func aTempoThatRamps(_ slow: Double, _ fast: Double, _ count: Int) throws {
     #expect(contour.curve(mix: 0.5, detail: 0).points.count < contour.curve(mix: 0.5, detail: 1).points.count)
     let silence = try Contour(Sound([Float](repeating: 0, count: 44_100), rate: rate))
     #expect(silence.level.allSatisfy { $0 == 0 })
+    #expect(silence.curve(mix: 0.5, detail: 1).points.count == 2)
+    // one that's quiet for a while and then isn't has nothing along the quiet
+    let late = try Contour(
+        Sound([Float](repeating: 0, count: 20 * 44_100) + samples[..<Int(rate)], rate: rate))
+    let quiet = late.curve(mix: 0, detail: 0.5).points.filter { $0.time < Ticks(seconds: 19) }
+    #expect(quiet.count == 1, "\(quiet)")
 }

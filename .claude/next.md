@@ -11,6 +11,7 @@ What somebody carrying on needs that isn't in the code. `docs/requirements.md` i
 
 ## Only Gareth can do
 
+- Listen to the demo project before it's published: its sections, cues and mix were placed by measurement and its lyrics found by Whisper, and nobody has checked them by ear.
 - Back up the key that signs updates: it's in the login keychain as "Private key for signing Sparkle updates", and lost with it copies of Markery can't be updated.
 - Say whether hits and offs are how cue stacks should go to grandMA3: they're the usual way, but he wanted to look at it properly.
 - Join the Apple Developer Program: the DMG can't be signed or notarised without it.
@@ -25,7 +26,7 @@ To test against grandMA3, run `GrandMA3Tests` with `MASON=127.0.0.1:8089`: it ad
 ## Not tried yet
 
 - Updating Markery itself: a small app with the same Sparkle, key and ad-hoc signature updated, and refused an image and a feed that had been changed. The first real one is from the version after 0.2.0.
-- Curves in After Effects, Premiere and Reaper, or sent to a real fader: only what's written has been checked
+- Curves in Premiere and Reaper, or sent to a real fader: only what's written has been checked. After Effects 27 played one within 0.01% of Markery.
 - The show view, waterfall, media window, lane templates, metronome and cue sheet by hand in the app: only the tests, and pictures drawn off screen. A cue sheet hasn't been printed, and the metronome hasn't been on an output of its own.
 - NDI on another computer or a real screen: only a small receiver on this Mac. A signed app will need the entitlement to load a library signed by somebody else.
 - grandMA3's macros from a real console to a Mac: only onPC on the same one
