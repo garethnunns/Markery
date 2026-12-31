@@ -12,9 +12,16 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # each on a Mac of its own: with all of them on one, tests wait so long for a
+  # turn that they give up
   verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [lint, tests, address, threads]
+    name: ${{ matrix.check }}
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: scripts/verify
+      - run: scripts/verify ${{ matrix.check }}

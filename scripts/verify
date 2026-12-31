@@ -1,7 +1,9 @@
 #!/bin/sh
 # All the checks, side by side: each has a build folder of its own, so none
-# waits for another. Prints only what failed.
+# waits for another. Prints only what failed. Name some to only do those:
+# scripts/verify tests
 cd "$(dirname "$0")/.." || exit 1
+[ $# -gt 0 ] || set -- lint tests address threads
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
 
@@ -19,25 +21,24 @@ threads() {
     scripts/swift test -c release -Xswiftc -enable-testing --scratch-path .build-thread --sanitize thread "$@"
 }
 
-run() {
-    log="$logs/$1"
-    "$@" >"$log" 2>&1
-    echo $? >"$log.status"
-}
-run lint &
-for check in tests address threads; do run $check --skip ThisMacsMIDI & done
+for check in "$@"; do
+    (
+        if [ "$check" = lint ]; then lint; else $check --skip ThisMacsMIDI; fi >"$logs/$check" 2>&1
+        echo $? >"$logs/$check.status"
+    ) &
+done
 wait
 
 # These play in real time and time what comes out, so they need the computer to
 # themselves: GitHub's is too slow to do them with the rest.
-for check in tests address threads; do
-    [ "$(cat "$logs/$check.status")" = 0 ] || continue
+for check in "$@"; do
+    [ "$check" != lint ] && [ "$(cat "$logs/$check.status")" = 0 ] || continue
     $check --skip-build --filter ThisMacsMIDI >>"$logs/$check" 2>&1
     echo $? >"$logs/$check.status"
 done
 
 failed=0
-for check in lint tests address threads; do
+for check in "$@"; do
     if [ "$(cat "$logs/$check.status")" = 0 ]; then
         echo "✓ $check  $(awk '/Test run with/ { sub(/.*Test run with /, ""); n += $1 } END { if (n) print n, "tests" }' "$logs/$check")"
     else
