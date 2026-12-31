@@ -123,7 +123,7 @@ private struct FadeField: View {
                         Button(name) { use(.beats(count), inBeats: true) }
                     }
                     Divider()
-                    Picker("Unit", selection: Binding(get: { isBeats }, set: change)) {
+                    Picker("Unit", selection: Binding(get: { isBeats }, set: { change(toBeats: $0) })) {
                         Text("Beats").tag(true)
                         Text("Seconds").tag(false)
                     }

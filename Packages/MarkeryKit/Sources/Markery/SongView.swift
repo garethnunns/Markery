@@ -292,8 +292,10 @@ private struct HeightButton: View {
             .labelStyle(.iconOnly).buttonStyle(.borderless).help("Make the stems taller or shorter")
             .popover(isPresented: $isOpen, arrowEdge: .top) {
                 VStack(spacing: 2) {
-                    Slider(value: Binding(get: { document.stemSize }, set: set), in: 0...1) { Text("Stem height") }
-                        .labelsHidden()
+                    Slider(value: Binding(get: { document.stemSize }, set: { set($0) }), in: 0...1) {
+                        Text("Stem height")
+                    }
+                    .labelsHidden()
                     Rectangle().fill(.secondary).frame(width: 1, height: 5).accessibilityHidden(true)
                 }
                 .frame(width: 180).padding(12)
