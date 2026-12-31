@@ -276,6 +276,11 @@ void mk_set_output_band(MKEngine *e, int pair, int band, float frequency, float 
     s->bands[band].q.store(std::clamp(q, 0.1f, 20.0f), relaxed);
 }
 
+void mk_set_output_band_bell(MKEngine *e, int pair, int band, bool bell) {
+    Strip *s = strip(e, pair);
+    if (s && band >= 0 && band < MK_BANDS) s->bands[band].bell.store(bell, relaxed);
+}
+
 double mk_band_response(int sampleRate, int band, double frequency, double gain, double q, double at) {
     const Coefficients c = design(band, sampleRate, frequency, gain, q);
     const double w = 2 * M_PI * at / sampleRate;

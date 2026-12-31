@@ -29,6 +29,19 @@ extension Document {
         tempoAsked = new.id
     }
 
+    /// The tempo of a track that has one all the way through. Without a grid it
+    /// makes one, with bar 1 at the playhead.
+    func setOnlyTempo(_ bpm: Double) {
+        guard let song, tempo.points.count < 2 else { return }
+        if var point = tempo.points.first {
+            point.bpm = bpm
+            return change(point)
+        }
+        let change = Change(new: .tempo).setting(.song, song.id)
+        let start = Ticks(seconds: transport.position)
+        edit("Add beat grid", [Tempo(id: change.id, time: start, bpm: bpm, signature: .init(4, 4)).setting(change)])
+    }
+
     func removeTempo() {
         guard let chosen = tempo.points.first(where: { $0.id == chosenTempo }) else { return }
         edit(tempo.points.count == 1 ? "Remove beat grid" : "Delete tempo change", [.remove(chosen.id)])

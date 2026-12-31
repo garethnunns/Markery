@@ -116,6 +116,13 @@ extension Document {
         selection = rows.first { $0.song.id == song.id }?.id
     }
 
+    /// The track's own, so with no stem chosen.
+    func showDetails(of row: Row) {
+        selection = row.id
+        chosenStems = []
+        layout.show(.stem)
+    }
+
     /// What Delete does to a row: takes it out of the list if it's in others
     /// too, and out of the project if not.
     func delete(_ row: Row) {
@@ -147,7 +154,8 @@ struct SongList: View {
                 }
             }
         }
-        .listStyle(.sidebar)
+        // plain, as what's behind the window tints a sidebar's own background
+        .listStyle(.sidebar).scrollContentBackground(.hidden)
         .onDeleteCommand {
             let rows: [Document.Row] = document.lists.flatMap { document.rows(in: $0) } + document.loose
             if let row = rows.first(where: { $0.id == document.selection }) { document.delete(row) }
@@ -208,6 +216,7 @@ struct SongList: View {
         .contextMenu {
             Group {
                 Button("Rename") { renaming = row.id }
+                Button("Details") { document.showDetails(of: row) }
                 Menu("Add to List") {
                     let has = Set(document.lists(with: row.song).map(\.id))
                     ForEach(document.lists) { list in

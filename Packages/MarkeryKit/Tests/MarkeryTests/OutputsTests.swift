@@ -86,3 +86,20 @@ import Testing
         #expect(routes.stems["timecode"] == nil)
     }
 }
+
+@Test func eqPointsGoWhereTheyreDragged() throws {
+    let size = CGSize(width: 480, height: 170)
+    var band = OutputSetup.flat[0]
+    EQPlot.move(&band, to: EQPlot.place(of: .init(frequency: 250, gain: -7), in: size), in: size)
+    #expect(abs(band.frequency - 250) < 0.01 && abs(band.gain + 7) < 0.01 && band.q == 0.7 && !band.isBell)
+    EQPlot.move(&band, to: CGPoint(x: 9_999, y: -50), in: size)
+    #expect(band.frequency == 20_000 && band.gain == 18)
+    EQPlot.move(&band, to: CGPoint(x: -5, y: 86), in: size)
+    #expect(band.frequency == 20 && band.gain == 0, "near 0 dB is 0 dB")
+    // one saved before a shelf could be a bell
+    let old = try JSONDecoder().decode(
+        OutputSetup.Band.self, from: Data(#"{"frequency": 90, "gain": 3, "q": 0.7}"#.utf8))
+    #expect(old == .init(frequency: 90, gain: 3))
+    band.isBell = true
+    #expect(abs(band.response(at: 20, index: 0, sampleRate: 48_000) - band.gain) < 0.01)
+}

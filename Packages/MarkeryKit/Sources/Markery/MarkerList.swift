@@ -37,14 +37,14 @@ struct MarkerRow: Equatable, Identifiable {
         }
         var width: Double {
             switch self {
-            case .colour: 18
-            case .number: 42
-            case .name: 120
-            case .time: 66
-            case .timecode: 82
-            case .bar: 58
-            case .length: 50
-            case .lane: 70
+            case .colour: 14
+            case .number: 34
+            case .name: 80
+            case .time: 60
+            case .timecode: 76
+            case .bar: 50
+            case .length: 42
+            case .lane: 60
             }
         }
     }
@@ -79,7 +79,10 @@ struct MarkerRow: Equatable, Identifiable {
 
 extension Document {
     /// The markers and sections there are to list, in order of time.
-    func markerRows(markers showsMarkers: Bool, sections showsSections: Bool, matching search: String) -> [MarkerRow] {
+    /// `only` is the lanes to keep to, by id, or empty for all of them.
+    func markerRows(
+        markers showsMarkers: Bool, sections showsSections: Bool, lanes only: Set<String> = [], matching search: String
+    ) -> [MarkerRow] {
         let lanes = Dictionary(lanes.map { ($0.id, $0) }) { first, _ in first }
         let bar = { (time: Ticks) in self.tempo.text(at: time.seconds) }
         let (start, rate) = (startTimecode, frameRate)
@@ -96,7 +99,7 @@ extension Document {
             }
         }
         if showsMarkers {
-            rows += markers.map {
+            rows += markers.filter { only.isEmpty || only.contains($0.lane) }.map {
                 MarkerRow(
                     id: $0.id, colour: $0.colour ?? lanes[$0.lane]?.colour ?? Colours.plain,
                     number: $0.item[.number] ?? "", name: $0.name, time: $0.time, length: $0.length, bar: bar($0.time),
@@ -164,15 +167,18 @@ extension Document {
 struct MarkerList: View {
     let document: Document
     @State private var search = ""
+    /// Empty is all of them.
+    @State private var only: Set<String> = []
     // These are for this Mac, not the project.
     @AppStorage("listsMarkers") private var showsMarkers = true
     @AppStorage("listsSections") private var showsSections = true
 
     var body: some View {
-        let rows = document.markerRows(markers: showsMarkers, sections: showsSections, matching: search)
+        let rows = document.markerRows(markers: showsMarkers, sections: showsSections, lanes: only, matching: search)
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 TextField("Search", text: $search).textFieldStyle(.roundedBorder)
+                lanesMenu
                 Toggle("Markers", isOn: $showsMarkers)
                 Toggle("Sections", isOn: $showsSections)
             }
@@ -194,6 +200,30 @@ struct MarkerList: View {
                 }
             }
         }
+    }
+
+    /// Those with something in, and any that are chosen, to turn off again.
+    private var lanesMenu: some View {
+        let used = Set(document.markers.map(\.lane)).union(only)
+        return Menu {
+            Toggle("All Lanes", isOn: Binding(get: { only.isEmpty }, set: { _ in only = [] }))
+            Divider()
+            ForEach(document.lanes.filter { used.contains($0.id) }) { lane in
+                Toggle(
+                    lane.name,
+                    isOn: Binding(
+                        get: { only.contains(lane.id) },
+                        set: { isOn in
+                            if isOn { only.insert(lane.id) } else { only.remove(lane.id) }
+                            if isOn { showsMarkers = true }
+                        }))
+            }
+        } label: {
+            Label("Lanes", systemImage: "line.3.horizontal.decrease.circle\(only.isEmpty ? "" : ".fill")")
+                .labelStyle(.iconOnly).foregroundStyle(only.isEmpty ? AnyShapeStyle(.primary) : AnyShapeStyle(.tint))
+        }
+        .menuIndicator(.hidden).buttonStyle(.borderless).fixedSize()
+        .help("Choose which lanes are listed")
     }
 }
 
@@ -276,21 +306,22 @@ final class MarkerTableKeeper: NSObject, NSTableViewDataSource, NSTableViewDeleg
             let made = NSTableColumn(identifier: .init(column.rawValue))
             made.title = column.title
             made.width = column.width
-            made.minWidth = column == .colour ? 18 : 30
+            made.minWidth = column == .colour ? 14 : column == .name ? 60 : 30
             made.isEditable = false
             made.resizingMask =
                 column == .colour ? [] : column == .name ? [.autoresizingMask, .userResizingMask] : .userResizingMask
-            // it's there to turn on
-            made.isHidden = column == .timecode
+            // they're there to turn on: what has no name is called what its lane is
+            made.isHidden = column == .timecode || column == .lane
             made.sortDescriptorPrototype = NSSortDescriptor(key: column.rawValue, ascending: true)
             table.addTableColumn(made)
         }
-        table.autosaveName = "markers"
+        table.autosaveName = "markerColumns"
         table.autosaveTableColumns = true
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         table.allowsMultipleSelection = true
         table.usesAlternatingRowBackgroundColors = true
         table.rowHeight = 22
+        table.intercellSpacing = NSSize(width: 6, height: 0)
         table.style = .fullWidth
         table.allowsTypeSelect = false
         table.dataSource = self
@@ -377,7 +408,12 @@ final class MarkerTableKeeper: NSObject, NSTableViewDataSource, NSTableViewDeleg
         // What's being typed would be lost. It's shown once that's finished.
         given = new
         guard editing == nil else { return }
-        table.tableColumn(withIdentifier: .init(MarkerRow.Column.bar.rawValue))?.isHidden = !hasGrid
+        let bar = table.tableColumn(withIdentifier: .init(MarkerRow.Column.bar.rawValue))
+        if bar?.isHidden != !hasGrid {
+            bar?.isHidden = !hasGrid
+            // the name gives up what it takes
+            table.sizeToFit()
+        }
         let sorted = sorted(new)
         isShowing = true
         defer { isShowing = false }

@@ -234,7 +234,8 @@ public struct GrandMA3: Sendable {
             let off = ((number + gap) * 1_000).rounded() / 1_000
             offs.append(off)
             let name = [tidy(hit.name), tidy(lane.name)].first { !$0.isEmpty } ?? "Cue \(key(number))"
-            let fades = hit.fades.over(lane.fades)
+            let whole = hit.fades.over(lane.fades)
+            let fades = hit.length.map { whole.inside($0).fades } ?? whole
             var on = cue(number, name, fades)
             // one straight after another takes over from it
             on.releases = firsts.count > 1 ? true : nil
@@ -248,7 +249,9 @@ public struct GrandMA3: Sendable {
             let kind = kinds[place]
             track.events.append(.init(time: hit.time.seconds, cue: numbers[kind]))
             guard let length = hit.length else { continue }
-            let end = hit.time + max(length, Ticks(seconds: 0.01))
+            // it's gone by the end, so it goes off before that
+            let hold = hit.fades.over(lane.fades).inside(length).hold
+            let end = hit.time + max(hold, Ticks(seconds: 0.01))
             // still up when the next one comes
             if place + 1 < hits.count, hits[place + 1].time <= end + Ticks(seconds: 0.005) { continue }
             track.events.append(.init(time: end.seconds, cue: offs[kind]))

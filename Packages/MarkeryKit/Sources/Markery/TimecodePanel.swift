@@ -7,28 +7,13 @@ struct TimecodePanel: View {
     let document: Document
     @Bindable var out: TimecodeOut
     @Bindable var incoming = TimecodeIn.shared
-    @State private var start = ""
     @State private var address = ""
     @State private var ports: [String] = []
-    @FocusState private var isTyping: Bool
 
     var body: some View {
         Form {
             Section(document.song?[.name] ?? "Track") {
-                TextField("Starts at", text: $start).font(.body.monospacedDigit()).focused($isTyping)
-                    .foregroundStyle(canUse ? Color.primary : Color(hex: Colours.warning))
-                    .onSubmit(finish).onChange(of: isTyping) { if !isTyping { finish() } }
-                if let ltc = document.ltcStart, ltc != document.startTimecode {
-                    if ltc.rate == document.frameRate {
-                        Button("Use \(ltc.description) from Its LTC") {
-                            document.setStartTimecode(ltc.description)
-                            start = document.startTimecode.description
-                        }
-                    } else {
-                        Text("Its LTC starts at \(ltc.description), at \(ltc.rate.name) fps.").foregroundStyle(
-                            .secondary)
-                    }
-                }
+                StartTimecode(document: document, song: document.song?.id).id(document.song?.id)
                 Picker(
                     "Frame rate, for all tracks",
                     selection: Binding(get: { document.frameRate }, set: { document.setFrameRate($0) })
@@ -85,14 +70,11 @@ struct TimecodePanel: View {
         }
         .formStyle(.grouped).frame(width: 380).scrollsPastScreen()
         .onAppear {
-            start = document.startTimecode.description
             address = out.settings.address
         }
         .onDisappear {
-            finish()
             out.settings.address = address.trimmingCharacters(in: .whitespaces)
         }
-        .onChange(of: document.startTimecode) { start = document.startTimecode.description }
         .task {
             // things are plugged in while it's open
             while !Task.isCancelled {
@@ -117,11 +99,37 @@ struct TimecodePanel: View {
         }
     }
 
-    private var canUse: Bool { Timecode(start.trimmingCharacters(in: .whitespaces), rate: document.frameRate) != nil }
     private func pair(_ output: Int) -> String { "\(output / 2 * 2 + 1)-\(output / 2 * 2 + 2)" }
+}
+
+/// The timecode the track starts at. It's in the inspector as well.
+struct StartTimecode: View {
+    let document: Document
+    /// The track it was made for.
+    let song: String?
+    @State private var start = ""
+    @FocusState private var isTyping: Bool
+
+    var body: some View {
+        TextField("Starts at", text: $start).font(.body.monospacedDigit()).focused($isTyping)
+            .foregroundStyle(canUse ? Color.primary : Color(hex: Colours.warning))
+            .onSubmit(finish).onChange(of: isTyping) { if !isTyping { finish() } }
+            .onChange(of: document.startTimecode, initial: true) { start = document.startTimecode.description }
+            .onDisappear(perform: finish)
+        if let ltc = document.ltcStart, ltc != document.startTimecode {
+            if ltc.rate == document.frameRate {
+                Button("Use \(ltc.description) from Its LTC") { document.setStartTimecode(ltc.description) }
+            } else {
+                Text("Its LTC starts at \(ltc.description), at \(ltc.rate.name) fps.").foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var canUse: Bool { Timecode(start.trimmingCharacters(in: .whitespaces), rate: document.frameRate) != nil }
 
     private func finish() {
-        guard document.canEdit, start != document.startTimecode.description else { return }
+        // by now another track may be on screen
+        guard document.song?.id == song, document.canEdit, start != document.startTimecode.description else { return }
         if !document.setStartTimecode(start) { start = document.startTimecode.description }
     }
 }

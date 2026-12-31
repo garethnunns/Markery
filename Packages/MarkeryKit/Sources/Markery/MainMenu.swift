@@ -16,7 +16,7 @@ private final class MenuBar: NSMenu {
         add(
             "Markery", to: main,
             [
-                item("About Markery", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+                item("About Markery", #selector(AppDelegate.openAbout(_:))),
                 .separator(),
                 item("Settings…", #selector(AppDelegate.showSettings(_:)), ","),
                 .separator(),
@@ -149,7 +149,7 @@ private final class MenuBar: NSMenu {
                 item("Show Marker List", #selector(ProjectWindow.toggleMarkers(_:)), "m", [.command, .option]),
                 item("Show Notes", #selector(ProjectWindow.toggleNotes(_:)), "n", [.command, .option]),
                 item("Show Lyrics", #selector(ProjectWindow.toggleLyrics(_:)), "l", [.command, .option]),
-                item("Show Stem Details", #selector(ProjectWindow.toggleStem(_:)), "i", [.command, .option]),
+                item("Show Details", #selector(ProjectWindow.toggleStem(_:)), "i", [.command, .option]),
                 item("Show Video", #selector(ProjectWindow.toggleVideo(_:)), "v", [.command, .option]),
                 item("Open Show View", #selector(ProjectWindow.toggleShowView(_:)), "p", [.command, .option]),
                 item("Show Waterfall", #selector(ProjectWindow.toggleWaterfall(_:)), "w", [.command, .control]),

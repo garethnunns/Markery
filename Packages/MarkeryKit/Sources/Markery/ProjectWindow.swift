@@ -281,7 +281,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             return project.song != nil
         case #selector(findLyrics(_:)): return project.canAskForLyrics
         case #selector(toggleStem(_:)):
-            item.title = project.layout.shows(.stem) ? "Hide Stem Details" : "Show Stem Details"
+            item.title = project.layout.shows(.stem) ? "Hide Details" : "Show Details"
             return project.song != nil
         case #selector(toggleMarkers(_:)):
             item.title = project.layout.shows(.markers) ? "Hide Marker List" : "Show Marker List"

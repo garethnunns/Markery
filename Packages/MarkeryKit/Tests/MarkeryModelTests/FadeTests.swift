@@ -46,3 +46,12 @@ private func places(_ levels: Levels) -> [[Double]] {
     #expect(Fades(fadeOut: Ticks(0)).over(lane) == Fades(fadeIn: Ticks(seconds: 1), fadeOut: Ticks(0), isLinear: true))
     #expect(Fades().over(lane) == lane && Fades(fadeIn: Ticks(0)).isNone && !lane.isNone)
 }
+
+@Test func aHitsFadesAreInsideIt() {
+    let whole = Fades(fadeIn: Ticks(seconds: 1), fadeOut: Ticks(seconds: 2)).inside(Ticks(seconds: 5))
+    #expect(whole.hold == Ticks(seconds: 3) && whole.fades.fadeOut == Ticks(seconds: 2))
+    // with no room for both, it comes up first
+    let short = Fades(fadeIn: Ticks(seconds: 1), fadeOut: Ticks(seconds: 2)).inside(Ticks(seconds: 1.5))
+    #expect(short.hold == Ticks(seconds: 1) && short.fades.fadeOut == Ticks(seconds: 0.5))
+    #expect(Fades().inside(Ticks(seconds: 1)).hold == Ticks(seconds: 1))
+}

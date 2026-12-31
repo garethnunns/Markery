@@ -38,7 +38,7 @@ private func stacked() -> SongSheet {
     var lane = SongSheet.Lane(
         name: "Bass",
         markers: [
-            hit("", 1, 0.5), hit("High", 2, 1), hit("", 3, 0.5, fade: 0.21), hit("High", 4, 0.5),
+            hit("", 1, 0.5), hit("High", 2, 1, fade: 0), hit("", 3, 0.5, fade: 0.21), hit("High", 4, 0.5, fade: 0),
         ])
     lane.isStack = true
     sheet.lanes = [lane]
@@ -55,7 +55,17 @@ private func stacked() -> SongSheet {
     #expect(track.newCues[1].outFade == 0.2 && track.newCues[1].inFade == nil)
     // the second lasts until the third, which takes over
     #expect(track.events.map(\.cue) == [1, 1.5, 2, 1, 1.5, 2, 2.5])
-    #expect(track.events.map(\.time) == [1, 1.5, 2, 3, 3.5, 4, 4.5])
+    // and those that fade go off early enough to be gone by their ends
+    let times = track.events.map { ($0.time * 100).rounded() / 100 }
+    #expect(times == [1, 1.3, 2, 3, 3.29, 4, 4.5])
+
+    // one that fades out does, even with another straight after
+    var fading = stacked()
+    fading.lanes[0].markers[1].fades.fadeOut = Ticks(seconds: 0.2)
+    fading.lanes[0].markers[3].fades.fadeOut = Ticks(seconds: 0.2)
+    let faded = try #require(GrandMA3.tracks(fading, sections: false, styles: ["Bass": .stack]).first)
+    #expect(faded.events.map(\.cue) == [1, 1.5, 2, 2.5, 1, 1.5, 2, 2.5])
+    #expect(abs(faded.events[3].time - 2.8) < 0.001)
 
     var one = stacked()
     one.lanes[0].markers.removeAll { !$0.name.isEmpty }
@@ -304,7 +314,8 @@ private func existing(_ macro: GrandMA3.Macro) -> GrandMA3.Existing {
         #expect(back.lanes.map(\.name) == ["Bass"] && back.lanes[0].isStack)
         #expect(back.lanes[0].markers.map(\.name) == ["", "High", "", "High"])
         // the second was cut off by the third
-        #expect(back.lanes[0].markers.map(\.length?.seconds) == [0.5, nil, 0.5, 0.5])
+        let lengths = back.lanes[0].markers.map { $0.length.map { ($0.seconds * 10).rounded() / 10 } }
+        #expect(lengths == [0.5, nil, 0.5, 0.5])
     } catch { failure = error }
     let left = try? await desk.plan(sheet, sections: false, styles: styles, slot: 1)
     for path in [left?.number.map { "Timecodes/\($0)" }, left?.tracks.first?.number.map { "Sequences/\($0)" }] {

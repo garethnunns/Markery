@@ -23,12 +23,16 @@ extension Document {
 
     func ownFades(ofLane id: String) -> OwnFades { lanes.first { $0.id == id }.map { OwnFades($0.item) } ?? OwnFades() }
 
-    /// A fade that has been dragged to be this long. It's in beats if there are
-    /// some, unless it was in seconds.
-    func fadeLength(_ time: Ticks, was: FadeLength?, at place: Ticks) -> FadeLength {
-        guard was?.isBeats ?? !tempo.isEmpty else { return .time(time) }
-        let count = FadeLength.time(time).beats(at: tempo.bpm(at: place.seconds))
-        return .beats((count * 1_000).rounded() / 1_000)
+    /// A fade that has been dragged to be this long, in beats. It snaps to as
+    /// small a part of one as can be told apart, `least` being that in seconds,
+    /// or to none of them without it.
+    func fadeLength(_ time: Ticks, at place: Ticks, least: Double?) -> FadeLength {
+        let bpm = tempo.bpm(at: place.seconds)
+        let count = FadeLength.time(time).beats(at: bpm)
+        guard let least, snaps, snapsTo(.beats) else { return .beats((count * 1_000).rounded() / 1_000) }
+        let room = FadeLength.time(Ticks(seconds: least)).beats(at: bpm)
+        let step = [0.0625, 0.125, 0.25, 0.5, 1, 2].first { $0 >= room } ?? 4
+        return .beats((count / step).rounded() * step)
     }
 
     func setFades(_ fades: OwnFades, of lane: Lane) {
@@ -117,7 +121,7 @@ private struct FadeField: View {
     init(title: String, length: Binding<FadeLength?>, usual: FadeLength?, bpm: Double?) {
         (self.title, self.usual, self.bpm) = (title, usual, bpm)
         _length = length
-        let isBeats = (length.wrappedValue ?? usual)?.isBeats ?? (bpm != nil)
+        let isBeats = (length.wrappedValue ?? usual)?.isBeats ?? true
         _isBeats = State(initialValue: isBeats)
         _text = State(initialValue: length.wrappedValue.map { Self.text($0, isBeats, bpm) } ?? "")
     }

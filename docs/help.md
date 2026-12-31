@@ -79,7 +79,7 @@ Each stem has a level, mute (**M**) and solo (**S**) beside its waveform.
 - Right-click a stem and choose **Normalise** to bring its loudest moment up to 0 dB. That sets its **Trim**, in the stem's details, and leaves the level where it is. Set the trim yourself to match one track to another.
 - Right-click a stem and choose **Duplicate Stem** for another one just like it, such as to send it to other outputs or play it from a different place. Both play the same file, so it takes up no more space. Markers stay with the first.
 - Click the arrow to collapse a stem to one line. Option-click it for all of them. A collapsed stem opens out while it's soloed, unless **View > Expand Stems When Soloed** is off.
-- Click a stem's name to choose it, and Command-click or Shift-click for more. **View > Show Stem Details** has which stem they are, their colour, level, outputs and file.
+- Click a stem's name to choose it, and Command-click or Shift-click for more. **View > Show Details** has which stem they are, their colour, level, outputs and file.
 - Drag a stem by its name to move it up or down. A line shows where it will land.
 - The up and down arrow beside the zoom slider makes all the stems taller or shorter. It catches on the usual height, half way.
 - **Main** and its lanes stay at the top as you scroll through the others.
@@ -119,7 +119,7 @@ To loop any part, hold Shift and drag along the ruler. Drag the ends of a loop t
 
 ### Panels and layouts
 
-The tracks, marker list, notes, lyrics, stem details, versions, history, show view and waterfall are panels. Open and close them from the toolbar. Drag one by its heading to the left, right or bottom, or use the **⋯** menu in its heading.
+The tracks, marker list, notes, lyrics, details, versions, history, show view and waterfall are panels. Open and close them from the toolbar. Drag one by its heading to the left, right or bottom, or use the **⋯** menu in its heading.
 
 For another screen, drag a panel right out of the window, or choose **Move to Its Own Window** in its menu. The menus and shortcuts work there too. Closing that window closes the panel, and it comes back in the same place. If the screen it was on isn't plugged in, it opens on one that is.
 
@@ -131,7 +131,7 @@ For another screen, drag a panel right out of the window, or choose **Move to It
 
 **View > Show Waterfall** has what's coming moving down to a red line, which is now. The sections and each lane have a column. Scroll or pinch to see more or less of it at once.
 
-Both can go to other screens on the network over NDI®. Turn them on in **NDI** in **Markery > Settings…**, and they're there to choose in anything that takes NDI, as **Markery Show View** and **Markery Waterfall**. They're 1080p, with the lanes and zoom chosen in the panels, which don't have to be open. NDI has to be installed on this Mac: [any of its own tools](https://ndi.video/tools) does that.
+Both can go to other screens on the network over NDI®. Turn them on in **NDI** in **Markery > Settings…**, and they're there to choose in anything that takes NDI, as **Markery Show View** and **Markery Waterfall**. They're 1080p, with the lanes and zoom chosen in the panels, which don't have to be open. There's a preview of each in the same place. NDI has to be installed on this Mac: [download NDI Tools](https://ndi.video/tools/), which is free.
 
 **Playback > Show Mode** (⌃⌘L) stops anything in the project being changed, by you, a controller or another program. It still plays, goes where you click, and sends timecode and cues, and Main's level and the outputs can still be changed. It's only for this Mac, and stays on until you turn it off. It can't be turned on part way through an import, splitting stems or transcribing.
 
@@ -147,7 +147,7 @@ The grid is what markers and sections snap to, so it's worth getting right first
 - The arrows beside **Bar 1** move where the bars start. Option-click them for half a beat.
 - The time signature and key.
 
-To set it by hand, press **T** along to the music, or **B** to type a tempo at the playhead.
+To set it by hand, press **T** along to the music, or **B** to type a tempo at the playhead, which is where bar 1 starts. You can type it in **View > Show Details** too.
 
 ### When the tempo changes
 
@@ -173,7 +173,7 @@ What you drag snaps to beats, markers and sections. Hold Command to place it fre
 
 Markers go in lanes, such as one for each thing you're going to cue. Lanes are the project's, so all its tracks have the same ones.
 
-- Press **M** to add a marker to the chosen lane, or **1** to **9** for the first nine lanes. It works while the track plays.
+- Press **M** to add a marker to the chosen lane, which is the chosen stem's if you've clicked one. A stem with no lane gets one. Or press **1** to **9** for the first nine lanes. It works while the track plays.
 - Double-click a lane to add one there, and double-click a marker to edit it.
 - Drag a marker to move it, or into another lane. The arrow keys move it by a frame, or ten with Shift.
 - Drag across empty space to choose several. Shift-click adds one more.
@@ -201,7 +201,7 @@ A marker can fade in and out: a snare's flash, and how long it takes to go.
 - Type a number of beats, or choose one. The fade goes with the tempo, so it changes if the track's BPM does, and suits each track that has the lane. For a length that stays the same, choose **Seconds** in the menu beside it.
 - The markers on the timeline change as you type. A marker with nothing typed has its lane's.
 - Fades are eased at both ends. Choose **Linear** for one speed all the way.
-- The shape is drawn on the timeline. Click a marker and drag the dots at the ends of its fades to change them. They snap as markers do.
+- The shape is drawn on the timeline. Click a marker and drag the dots at the ends of its fades to change them. They snap to parts of a beat, smaller ones as you zoom in, or hold Command to put them anywhere.
 - Drag anything in a lane to the edge of the timeline, and the timeline moves along.
 
 It comes up from the marker, stays up for the marker's length, then goes. If the next marker comes first, that one takes over. A section can fade in too: double-click it.
@@ -216,7 +216,7 @@ A lane holds either markers or a cue stack. A cue stack is for things that go on
 
 Once it repeats, there's a button at its end to do the same: click it for once more, or drag it to make the pattern longer or shorter. You can press **R** instead of clicking **Repeat**.
 
-- To fade a hit, click it and drag the dots at its top corners: the left one for how it comes up, and the right one for how long it takes to go. If you've chosen several, they all change. Right-click it and choose **Use Its Fades for the Lane** to have the rest the same.
+- To fade a hit, click it and drag the dots at its top corners: the left one for how it comes up, and the right one for how it goes. Both are inside the hit, so it has gone by its end. If you've chosen several, they all change. Right-click it and choose **Use Its Fades for the Lane** to have the rest the same.
 - The first time round is the one you edit, and the paler repeats follow it. Dragging a hit in a repeat moves the same hit in all of them, and one you add to a repeat goes in them all.
 - Drag a pattern by the bar along its top to move it.
 
@@ -239,7 +239,7 @@ If the hits change pace, such as from every two beats to every beat, tick **Spli
 
 ### The marker list
 
-**View > Show Marker List** has all of the track's markers and sections. Search it, sort it, or click one to go there. It follows along as the track plays, with a line where the playhead is.
+**View > Show Marker List** has all of the track's markers and sections. Search it, sort it, choose which lanes are in it from the button beside the search, or click one to go there. It follows along as the track plays, with a line where the playhead is.
 
 ![The marker list, open beside the track](images/markers.png)
 
@@ -279,7 +279,7 @@ Press **N** to write a note at the playhead, or for the whole track. Notes show 
 
 ## Timecode
 
-Click the clock in the toolbar to set the time each track starts at, and the frame rate for all of them: 24, 25, 29.97 drop or 30.
+Each track has a time it starts at. Set it in **View > Show Details** with no stem chosen, or right-click the track and choose **Details**. It's also under the clock in the toolbar, with the frame rate for all of them: 24, 25, 29.97 drop or 30.
 
 Timecode is sent whenever the track plays, in any of these ways:
 
@@ -316,7 +316,7 @@ Each pair of outputs has:
 - A name, such as PA, which is shown wherever you choose an output.
 - **Also play**, for another pair's music as well as its own. Delay speakers can have what the PA has, with their own level and delay.
 - Its level and a delay of up to a second. The distance beside it is how far sound goes in that time.
-- A four-band EQ.
+- An EQ with four points. Drag one across for its frequency, and up or down for its gain, or double-click it for 0 dB. Under the curve you can type them in, and set how narrow it is. The first and last are shelves, and can be bells.
 
 These are kept on this Mac for each device, not in the project, as they go with the room. Timecode isn't changed by any of them, so a delay moves the music later but not the LTC.
 
@@ -411,7 +411,7 @@ You can import one too. Add it to a track that's there already, or make a new on
 
 ## Video
 
-Drop a video on a track, or import one with its stems. It's linked where it is, unless you choose to copy it. **View > Show Video** shows it, in step with the playhead as you play, jump about or drag. The panel can have [a window of its own](#panels-and-layouts) on another screen. It starts where the track does, unless you change **Starts at** in **View > Show Stem Details**.
+Drop a video on a track, or import one with its stems. It's linked where it is, unless you choose to copy it. **View > Show Video** shows it, in step with the playhead as you play, jump about or drag. The panel can have [a window of its own](#panels-and-layouts) on another screen. It starts where the track does, unless you change **Starts at** in **View > Show Details**.
 
 If the track has several, such as the content and a previs, they're side by side, in sync with one another. Choose which from the menu above them, or double-click one to show only that, and again for all of them.
 
@@ -435,7 +435,7 @@ Markers belong to the track, so they're the same in all its versions.
 A recording of a show stays in one piece, with the tracks marked along it. Each track then has its part of the recording as a version, to compare with the original.
 
 1. Import the recording: the camera's video, the desk's audio and the timecode together. If they come up as a track each, click **Make One Track** and turn on **Show record**.
-2. Files that weren't started together are lined up, by their timecode or by how they sound. **File > Line Up Recordings** does it again. To move one by hand, click its name and change **Starts at** in **View > Show Stem Details**.
+2. Files that weren't started together are lined up, by their timecode or by how they sound. **File > Line Up Recordings** does it again. To move one by hand, click its name and change **Starts at** in **View > Show Details**.
 3. Choose **File > Split Show Record into Tracks…**. It finds the tracks by the timecode that ran for each, going by the start timecodes of the tracks in the project. If there's no timecode, add a section where each track starts and choose **Sections**.
 4. Check the list and click **Split**. Tracks that are in the project get a new version, and the rest are added as new tracks.
 
@@ -445,7 +445,7 @@ Nothing is cut from the recording. Each track's part carries on into the next tr
 - **Compare**: press **V** in a track to switch between the show and the original.
 - **Split it again** after moving the sections, and the tracks' parts are put right.
 
-If the desk recorded left and right to a file each, they're played on their own sides. **Side** and **Channels** in **View > Show Stem Details** change that.
+If the desk recorded left and right to a file each, they're played on their own sides. **Side** and **Channels** in **View > Show Details** change that.
 
 In After Effects, a file with timecode beside the sound comes in with all its channels, so turn the timecode down there.
 
@@ -544,7 +544,7 @@ An assistant sees what it asks for, so think about whose music and show it is fi
 | View | Show Marker List | **⌥⌘M** |
 | View | Show Notes | **⌥⌘N** |
 | View | Show Lyrics | **⌥⌘L** |
-| View | Show Stem Details | **⌥⌘I** |
+| View | Show Details | **⌥⌘I** |
 | View | Show Video | **⌥⌘V** |
 | View | Open Show View | **⌥⌘P** |
 | View | Show Waterfall | **⌃⌘W** |

@@ -11,7 +11,7 @@ Run `/pull` in full before anything else, unless it has already been run this se
 - Nothing on the audio thread (`mk_render` and what it calls) allocates, locks, logs, touches files or calls Swift. What it shares with other threads is atomic, or goes through the ring.
 - Time is a whole number of ticks, 705,600,000 a second (`Ticks`), never a floating point number of seconds, except where another program's format wants one.
 - Timecode, in or out, follows a position and a speed, and never assumes a second of song takes a second. Following DJ players later means the speed changes as it plays, stops and goes backwards.
-- A project's history is only ever added to, and its media never changed. A change to the file format changes `docs/format.md` and its fixtures with it, and the older projects in the fixtures still open.
+- A project's history is only ever added to, and its media never changed. A change to the file format changes `docs/format.md` and its fixtures with it.
 - Something missing or unreadable (a drive gone, a file half synced) is shown as that. It never leads to anything being removed.
 - An edit is one undo step, and works out all its changes before making any.
 - grandMA3 is reached through MAson (https://github.com/garethnunns/MAson), never a plugin of our own. What Markery needs that MAson can't do is added to MAson, by MAson's own rules, and tried in grandMA3 itself.
@@ -23,7 +23,7 @@ Run `/pull` in full before anything else, unless it has already been run this se
 - Don't name other cueing or marker tools in the docs, except as something Markery imports from or exports to.
 - A new dependency has to be compatible with the AGPL and earn its place. So does a model: its weights' licence is checked, not only its code's.
 - `scripts/verify` passes before a commit. A change to the engine is also played with `scripts/swift run -c release playback-soak --minutes 1`, and for 30 minutes before a release.
-- Until 1.0.0 the file format can change, but a project somebody has made still opens.
+- Until 1.0.0 the file format can change, and the only projects are Gareth's: a change to it comes with a script that converts them, run on this Mac with a copy kept of each. Nothing in the app knows of older formats, names or settings: when something changes, it changes everywhere, and what it was goes.
 - Work goes on a branch, merged once GitHub's checks pass.
 - In the app and its docs, a **track** is one piece of music and its whole timeline, and the files in it are its **stems**. A recording of a whole show is a **show record**. The code and the file format are older than that: there, a track is a `song` and a stem is a `track`.
 - Once the app has been installed during a session (`/install`), install it again after each change that follows, as soon as the checks pass, without being asked.

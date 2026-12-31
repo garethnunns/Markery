@@ -2,16 +2,17 @@ import AppKit
 import MarkeryModel
 import SwiftUI
 
-/// The details of the stems that are chosen, to look at and change.
+/// The details of the stems that are chosen, or of the track if none are, to
+/// look at and change.
 struct StemPanel: View {
     let document: Document
 
     var body: some View {
         let stems = document.stems.filter { document.chosenStems.contains($0.id) }
-        if stems.isEmpty {
-            ContentUnavailableView(
-                "No Stem Chosen", systemImage: "slider.horizontal.3",
-                description: Text("Click a stem's name to see its details."))
+        if document.song == nil {
+            ContentUnavailableView("No Track", systemImage: "slider.horizontal.3")
+        } else if stems.isEmpty {
+            Form { track }.formStyle(.grouped)
         } else {
             Form {
                 Section(stems.count == 1 ? "Stem" : "\(stems.count) Stems") {
@@ -42,8 +43,30 @@ struct StemPanel: View {
                         .disabled(!document.canEdit)
                     file(of: stems[0])
                 }
+                track
             }
             .formStyle(.grouped)
+        }
+    }
+
+    @ViewBuilder private var track: some View {
+        if let song = document.song {
+            Section("Track") {
+                TrackText(name: "Name", saved: song[.name] ?? "") { document.rename(song, to: $0) }
+                TrackText(name: "Artist", saved: song[.artist] ?? "") { document.setArtist($0, of: song) }
+                StartTimecode(document: document, song: song.id)
+                if document.tempo.points.count > 1 {
+                    LabeledContent("BPM", value: "Changes, \(document.tempo.points.count) tempos")
+                } else {
+                    TrackText(name: "BPM", saved: document.tempo.points.first.map { $0.bpm.formatted() } ?? "") {
+                        if let bpm = TempoDetails.tempo($0) { document.setOnlyTempo(bpm) }
+                    }
+                }
+                LabeledContent("Key") { KeyMenu(document: document) }
+                LabeledContent("Length", value: clock(document.transport.length, places: 1))
+            }
+            .id(song.id)
+            .disabled(!document.canEdit)
         }
     }
 
@@ -215,6 +238,26 @@ private struct StemPlace: View {
             document.place(stem, at: isBefore ? -typed.seconds : typed.seconds)
         }
         draft = Self.text(place)
+    }
+}
+
+/// Something that's typed about the track, kept once it's finished.
+private struct TrackText: View {
+    let name: String
+    let saved: String
+    let save: (String) -> Void
+    @State private var draft = ""
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        TextField(name, text: $draft).focused($isFocused)
+            .onSubmit { isFocused = false }
+            .onChange(of: isFocused) {
+                guard !isFocused else { return }
+                if draft != saved { save(draft) }
+                draft = saved
+            }
+            .onChange(of: saved, initial: true) { draft = saved }
     }
 }
 

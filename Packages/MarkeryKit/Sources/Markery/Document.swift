@@ -320,6 +320,13 @@ import UniformTypeIdentifiers
         return song?.isRemoved == false && item?.isRemoved == false ? song : nil
     }
 
+    /// Nothing at all takes it off.
+    func setArtist(_ artist: String, of song: Item) {
+        let artist = artist.trimmingCharacters(in: .whitespaces)
+        guard artist != song[.artist] ?? "" else { return }
+        edit("Change artist", [Change(song.id).setting(.artist, artist.isEmpty ? nil : artist)])
+    }
+
     func rename(_ item: Item, to name: String) {
         let name = name.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return }
@@ -438,6 +445,7 @@ import UniformTypeIdentifiers
         }
         if keys.contains(.command) { chosenStems.formSymmetricDifference([stem.id]) } else { chosenStems = [stem.id] }
         lastStem = stem.id
+        if chosenStems == [stem.id], let lane = lane(under: stem) { chosenLane = lane.id }
     }
 
     /// A type's colour is the same in all songs, and its lanes go with it.

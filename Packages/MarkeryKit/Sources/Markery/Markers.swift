@@ -43,7 +43,7 @@ extension Document {
         keep(id)
         edit("Add lane", changes)
         guard project[id] != nil else { return nil }
-        chosenLane = id
+        work(in: id)
         return id
     }
 
@@ -121,14 +121,31 @@ extension Document {
 
     // MARK: Markers
 
+    /// Chooses a lane, and the stem it's under with it.
+    func work(in lane: String?) {
+        chosenLane = lane
+        guard let lane = lanes.first(where: { $0.id == lane }) else { return }
+        if case .stem(let id) = place(of: lane) { chosenStems = [id] } else { chosenStems = [] }
+    }
+
+    /// The first lane under a stem.
+    func lane(under stem: Stem) -> Lane? { lanes.first { place(of: $0) == .stem(stem.id) } }
+
     /// Adds a marker and chooses it. Without a lane it goes in the one that's
-    /// chosen, or a new one if there are none.
+    /// chosen, or with the stem that is, or a new one if there are none.
     func addMarker(at seconds: Double, in lane: String? = nil) {
         guard let song, !isImporting else { return }
         var time = Ticks(seconds: max(0, seconds))
         var changes: [Change] = []
         let place: String
-        if let known = lane ?? chosenLane {
+        let stem = chosenStems.count == 1 ? stems.first { chosenStems.contains($0.id) && !$0.isTimecode } : nil
+        let isUnder = { (stem: Stem) in
+            self.lanes.contains { $0.id == self.chosenLane && self.place(of: $0) == .stem(stem.id) }
+        }
+        if lane == nil, let stem, !isUnder(stem) {
+            if let own = self.lane(under: stem) { place = own.id } else { (place, changes) = newLane(with: stem) }
+            chosenLane = place
+        } else if let known = lane ?? chosenLane {
             place = known
         } else {
             (place, changes) = newLane()
@@ -145,7 +162,7 @@ extension Document {
 
     func addMarker(inLane place: Int, at seconds: Double? = nil) {
         guard lanes.indices.contains(place) else { return }
-        chosenLane = lanes[place].id
+        work(in: lanes[place].id)
         addMarker(at: seconds ?? transport.position, in: lanes[place].id)
     }
 

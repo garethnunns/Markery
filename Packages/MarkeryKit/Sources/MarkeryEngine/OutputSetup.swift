@@ -12,14 +12,25 @@ public struct OutputSetup: Codable, Equatable, Sendable {
         public var gain = 0.0
         /// How narrow it is.
         public var q = 0.7
+        /// The first or last is a bell too, rather than a shelf.
+        public var isBell = false
 
-        public init(frequency: Double, gain: Double = 0, q: Double = 0.7) {
-            (self.frequency, self.gain, self.q) = (frequency, gain, q)
+        public init(frequency: Double, gain: Double = 0, q: Double = 0.7, isBell: Bool = false) {
+            (self.frequency, self.gain, self.q, self.isBell) = (frequency, gain, q, isBell)
+        }
+
+        /// Ones saved before a shelf could be a bell still open.
+        public init(from decoder: any Decoder) throws {
+            let saved = try decoder.container(keyedBy: CodingKeys.self)
+            frequency = try saved.decode(Double.self, forKey: .frequency)
+            gain = try saved.decode(Double.self, forKey: .gain)
+            q = try saved.decode(Double.self, forKey: .q)
+            isBell = try saved.decodeIfPresent(Bool.self, forKey: .isBell) ?? false
         }
 
         /// How much it changes a frequency, in dB. `index` is which band it is.
         public func response(at hertz: Double, index: Int, sampleRate: Int) -> Double {
-            mk_band_response(Int32(sampleRate), Int32(index), frequency, gain, q, hertz)
+            mk_band_response(Int32(sampleRate), isBell ? 1 : Int32(index), frequency, gain, q, hertz)
         }
     }
 
@@ -67,6 +78,7 @@ extension Player {
         for (index, band) in setup.bands.prefix(Int(MK_BANDS)).enumerated() {
             mk_set_output_band(
                 engine, pair, Int32(index), Float(band.frequency), Float(band.gain), Float(band.q))
+            mk_set_output_band_bell(engine, pair, Int32(index), band.isBell)
         }
     }
 }

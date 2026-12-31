@@ -80,7 +80,7 @@ A song with `show` is a recording of a whole show. Its sections can say which so
 
 ### Patterns
 
-A lane with `stack` is a cue stack: its markers are hits that go on and off. One with no `length` lasts half a beat, counted as fades are.
+A lane with `stack` is a cue stack: its markers are hits that go on and off. One with no `length` lasts half a beat, counted as fades are. A hit's fades are inside its `length`: it starts to go `fadeOut` before the end, and has gone by then. If there isn't room for both, it comes up first.
 
 A `pattern` is a stretch of a lane that repeats. The markers from its `time` for its `length` are the first time round. They come round again, one `length` after another, until `end`, which can be part way through. The repeats aren't in the project: they're worked out from the markers. A marker at the very end of the first time round isn't in it.
 

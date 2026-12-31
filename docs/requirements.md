@@ -79,7 +79,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | A metronome from the beat grid, with a count-in, on outputs of its own | Done, for this Mac: with Main unless it's sent elsewhere |
 | Use several audio interfaces at once | Done, by joining them into one. Only tried with virtual ones and the Mac's speakers |
 | Set Main's level by sACN or Art-Net | Not done on purpose: a channel nobody has patched is at zero, which would silence it |
-| A router, perhaps of nodes, with EQ and delay for each output | Done, as a panel rather than nodes: a pair can also play what another does, with its own level, delay and four-band EQ |
+| A router, perhaps of nodes, with EQ and delay for each output | Done, as a panel rather than nodes: a pair can also play what another does, with its own level, delay and four-point EQ to drag about |
 | Find LTC in a file, and show its offset, again after a break or a jump | Done, for stems of the Timecode type |
 | Send LTC on any output, MTC, and Art-Net over the network for other computers to follow, with a start time for each track. 24, 25, 29.97 drop and 30. | Done, but not tried with a console |
 | Follow LTC, MTC and Art-Net | Done, but not tried with a console. It finds the track by its start time and plays along, and at another speed the playhead goes along without sound. |
@@ -126,6 +126,14 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 
 LiveEdit, CuePilot and CuePoints need sample files to work from: nobody has looked at their formats yet.
 
+## Getting started
+
+| What | Where it's got to |
+| --- | --- |
+| A demo project in the app that shows as much of it as can be, with music that can be given to anybody | Wanted. `demo-project` makes one with made-up music, but it needs three tracks by real musicians in different styles, one with a vocal and one electronic, with a licence that lets them be shipped, stems and all. |
+| A short walkthrough of that project | Later, once the app isn't changing so much |
+| Saying when there's a new version, and installing it | Wanted next, with Sparkle. It doesn't need Apple's signing: it checks updates against a key of our own. |
+
 ## On the web
 
 After 1.0, or beside it.
@@ -166,6 +174,7 @@ None has a version yet, but nothing built before then should rule them out.
 - **Lanes belong to the project**, markers to the track.
 - **The latest change wins**, field by field. The earlier one stays in the history.
 - **No Mac App Store**, as its terms sit badly with the AGPL: a notarised DMG from GitHub, updated with Sparkle.
+- **No AI-generated music** in the demo, the pictures or anything else that's shipped, as many of the musicians this is for are against it.
 - **A set list doesn't run itself.** Playback stops at the end of a track, as going straight on to the next is rarely wanted.
 - **It all works offline.** Shows are often worked on without a connection, so what the app needs is in it, or can be downloaded ahead of time.
 - **Lyrics** are tried on real tracks with both Apple's own transcription and Whisper (through whisper.cpp, which Windows can use too). If Apple's is good enough it's the default. Whisper isn't in the app, for its size: it's offered the first time lyrics are tried, and in the settings to download before going offline. Its licences were checked at their source: the code and the weights are both MIT. On a minute each of three tracks, Apple's got about as many of the words as Whisper's large and turbo models, took 1 to 2 seconds rather than 3 to 17, and nothing had to be downloaded with the app. Neither made sense of a vocal that had been chopped into samples. So Apple's is the default. Whisper's own program (7.5 MB) is in the app, and only its model is downloaded: large turbo, 574 MB, from Hugging Face, at a fixed version and checked against its hash.

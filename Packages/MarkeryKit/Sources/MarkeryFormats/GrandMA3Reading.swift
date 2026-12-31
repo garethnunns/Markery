@@ -138,7 +138,10 @@ extension GrandMA3 {
                 // the end of what's on, rather than something of its own
                 if event.token == "Off" || event.cue?.number.map(offs.contains) == true {
                     if let last = markers.indices.last, markers[last].length == nil {
-                        markers[last].length = time - markers[last].time
+                        // a hit goes on until it has faded
+                        let off = event.cue?.number.flatMap { number in cues.first { $0.number == number } }
+                        let fall = lane.isStack ? fade(off?.outFade) ?? Ticks(0) : Ticks(0)
+                        markers[last].length = time - markers[last].time + fall
                     }
                     continue
                 }

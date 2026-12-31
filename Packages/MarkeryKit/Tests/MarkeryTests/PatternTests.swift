@@ -225,22 +225,23 @@ private func times(_ markers: [Marker]) -> [Double] { markers.map { ($0.time.sec
         #expect(document.patterns.all.map(\.end.seconds) == [6])
         // fades by the corners of a hit, which are there before it has any
         document.chosenMarkers = [document.markers[0].id]
-        try drag(x(2.5) - 1, x(3), y: 12)
-        #expect(document.markers.map { OwnFades($0.item).fadeOut } == [.beats(1), nil])
-        #expect(abs(document.markers[0].length - 0.5) < 0.001, "it's on for as long as it was")
+        try drag(x(2.5) - 3, x(2.27), y: 12)
+        #expect(document.markers.map { OwnFades($0.item).fadeOut } == [.beats(0.5), nil], "to a part of a beat")
+        #expect(abs(document.markers[0].length - 0.5) < 0.001, "it's as long as it was")
         try drag(x(2) + 3, x(2.25), y: 12)
-        #expect(OwnFades(document.markers[0].item) == OwnFades(fadeIn: .beats(0.5), fadeOut: .beats(1)))
-        try drag(x(2.25), x(2.9), y: 12)
-        #expect(OwnFades(document.markers[0].item).fadeIn == .beats(1), "up by the time it goes off")
+        #expect(OwnFades(document.markers[0].item) == OwnFades(fadeIn: .beats(0.5), fadeOut: .beats(0.5)))
+        // side by side now they meet
+        try drag(x(2.25) - 4, x(2.9), y: 12)
+        #expect(OwnFades(document.markers[0].item).fadeIn == .beats(0.5), "up to where it starts to go")
         document.useFadesForLane(document.markers[0])
-        #expect(OwnFades(document.lanes[0].item) == OwnFades(fadeIn: .beats(1), fadeOut: .beats(1)))
+        #expect(OwnFades(document.lanes[0].item) == OwnFades(fadeIn: .beats(0.5), fadeOut: .beats(0.5)))
         #expect(document.markers.allSatisfy { OwnFades($0.item) == OwnFades() })
         document.undo()
         // of all that are chosen, only the one that's dragged
         document.chosenMarkers = Set(document.markers.map(\.id))
-        try drag(x(3), x(2.75), y: 23)
+        try drag(x(3.5) - 3, x(3.25), y: 12)
         #expect(document.markers.map { OwnFades($0.item).fadeOut } == [.beats(0.5), .beats(0.5)])
-        #expect(document.markers.map { OwnFades($0.item).fadeIn } == [.beats(1), nil])
+        #expect(document.markers.map { OwnFades($0.item).fadeIn } == [.beats(0.5), nil])
         // Shift still chooses
         try drag(x(1), x(3.6), .shift)
         #expect(document.markers.count == 2 && document.chosenMarkers.count == 2)

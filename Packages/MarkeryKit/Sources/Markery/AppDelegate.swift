@@ -150,6 +150,9 @@ extension UTType {
         settings?.makeKeyAndOrderFront(nil)
     }
 
+    /// Without the build's number in brackets, which is always 1.
+    @objc func openAbout(_ sender: Any?) { NSApp.orderFrontStandardAboutPanel(options: [.version: ""]) }
+
     /// Not `showHelp`, which NSApplication has too and is asked first.
     @objc func openHelp(_ sender: Any?) { HelpWindow.shared.makeKeyAndOrderFront(nil) }
 

@@ -65,7 +65,10 @@ void mk_set_output_source(MKEngine *_Nonnull engine, int pair, int source);
 /// Its EQ: band 0 is a low shelf, 1 and 2 are bells and 3 is a high shelf.
 /// `gain` is in dB.
 void mk_set_output_band(MKEngine *_Nonnull engine, int pair, int band, float frequency, float gain, float q);
-/// How much a band changes a frequency, in dB, to draw it.
+/// Makes a shelf a bell, or puts it back.
+void mk_set_output_band_bell(MKEngine *_Nonnull engine, int pair, int band, bool bell);
+/// How much a band changes a frequency, in dB, to draw it. A shelf that's been
+/// made a bell is band 1.
 double mk_band_response(int sampleRate, int band, double frequency, double gain, double q, double at);
 
 typedef struct {
