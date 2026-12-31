@@ -59,6 +59,11 @@ import Observation
     @ObservationIgnored var start = Timecode(frame: 0, rate: .fps25) {
         didSet { if start != oldValue { sendTimecode() } }
     }
+    /// The beats the metronome clicks on.
+    @ObservationIgnored var tempo = TempoMap() { didSet { if tempo != oldValue { setClicks() } } }
+    /// It was last started with a count-in, so that what's left of it isn't
+    /// heard the next time.
+    @ObservationIgnored private var hasCounted = false
     /// What to send as it plays, in order of time.
     @ObservationIgnored var cues: [TimedCue] = [] { didSet { if cues != oldValue { sendTimecode() } } }
     private let out: TimecodeOut
@@ -79,6 +84,7 @@ import Observation
     /// The others that something is sent to, connected or not.
     private var others: Set<String> {
         var names = Set(routes.stems.values.compactMap(\.device))
+        if routes.metronome.isUsed, let device = routes.metronome.device { names.insert(device) }
         if out.ltcOutput != nil, let device = out.ltcDevice { names.insert(device) }
         return names.subtracting([device?.name].compactMap(\.self))
     }
@@ -99,12 +105,17 @@ import Observation
     /// Types of stem in this track that are sent to something that isn't there.
     var lost: [(stem: String, device: String)] {
         var seen: Set<String> = []
-        return stems.compactMap { stem in
-            guard stem.output == nil, let route = routes.route(for: stem.type?.id), device(for: route) == nil,
-                seen.insert(stem.type?.id ?? "").inserted
-            else { return nil }
-            return (stem.type?[.name] ?? stem.name, route.device ?? device?.name ?? "Its output")
-        }
+        let click = routes.metronome
+        let isClickLost =
+            click.isUsed && click.pair.map { device(for: .init(device: click.device, pair: $0)) == nil } ?? false
+        let clicks = isClickLost ? [("The metronome", click.device ?? device?.name ?? "its output")] : []
+        return clicks
+            + stems.compactMap { stem in
+                guard stem.output == nil, let route = routes.route(for: stem.type?.id), device(for: route) == nil,
+                    seen.insert(stem.type?.id ?? "").inserted
+                else { return nil }
+                return (stem.type?[.name] ?? stem.name, route.device ?? device?.name ?? "Its output")
+            }
     }
 
     func routesChanged() {
@@ -214,6 +225,7 @@ import Observation
                 length = player.map { Double($0.length) / Double($0.sampleRate) } ?? 0
                 if player == nil { problem = "None of this track's files can be played." }
                 setUpOutputs()
+                setClicks()
                 setMix()
                 sendTimecode()
                 setLoop(after: nil)
@@ -247,7 +259,36 @@ import Observation
 
     // MARK: Mixing
 
-    private func setMix() { for stem in stems { setGain(stem.gain, of: stem) } }
+    private func setMix() {
+        for stem in stems { setGain(stem.gain, of: stem) }
+        guard let player, let rig = source.rig else { return }
+        let click = routes.metronome
+        let pair = click.pair ?? routes.pair(on: rig.main.name)
+        player.setMetronome(
+            gain: click.isOn ? Float(click.level) : 0, lead: Float(click.level),
+            output: rig.output(pair * 2, of: click.pair == nil ? nil : click.device))
+    }
+
+    /// From well before the start of the song, for a count-in.
+    private func setClicks() {
+        guard let player else { return }
+        let lines = tempo.isEmpty ? [] : tempo.lines(from: -Self.longestCount, to: length, .beats(1))
+        player.setClicks(
+            lines.map { .init(position: Int64(($0.seconds * Double(player.sampleRate)).rounded()), isBar: $0.isBar) })
+    }
+
+    private static let longestCount = 60.0
+
+    /// How long a count-in to somewhere is, in seconds: the beats of the bars
+    /// just before it, so that the song comes in on the next one.
+    func countIn(to seconds: Double) -> Double {
+        let bars = routes.metronome.bars
+        guard bars > 0, let signature = tempo.signature(at: seconds) else { return 0 }
+        let before = tempo.lines(from: seconds - Self.longestCount, to: seconds - 0.001, .beats(1))
+            .suffix(bars * signature.beats)
+        // a moment first, as sound fades in
+        return before.first.map { seconds - $0.seconds + 0.02 } ?? 0
+    }
 
     /// Straight to the engine, for while a fader is moving. `gain` is before
     /// the stem's trim.
@@ -363,9 +404,10 @@ import Observation
         return Double(base.numer) / Double(base.denom) / 1e9
     }()
 
-    func toggle() { if isPlaying { pause() } else { play() } }
+    func toggle() { if isPlaying { pause() } else { play(countsIn: true) } }
 
-    func play() {
+    /// `countsIn` if somebody started it, rather than timecode.
+    func play(countsIn: Bool = false) {
         guard let player, let rig = source.rig else {
             playsWhenLoaded = (!source.parts.isEmpty || silence > 0) && problem == nil
             return
@@ -384,6 +426,12 @@ import Observation
         }
         problem = nil
         seen = resting
+        let count = countsIn ? countIn(to: resting) : 0
+        if count > 0 || hasCounted {
+            let rate = Double(player.sampleRate)
+            player.seek(to: Int64((resting * rate).rounded()), lead: Int64((count * rate).rounded()))
+            hasCounted = count > 0
+        }
         player.play()
         isPlaying = true
         out.follow(player, of: self, start: start, cues: cues)

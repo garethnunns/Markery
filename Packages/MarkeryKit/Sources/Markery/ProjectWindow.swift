@@ -177,6 +177,10 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func saveLayout(_ sender: Any?) { project.savesLayout = true }
     @objc func followPlayhead(_ sender: Any?) { project.followsPlayhead.toggle() }
     @objc func toggleEmptyLanes(_ sender: Any?) { project.showsEmptyLanes.toggle() }
+    @objc func toggleMetronome(_ sender: Any?) { Routes.shared.metronome.isOn.toggle() }
+    @objc func toggleCountIn(_ sender: Any?) {
+        Routes.shared.metronome.bars = Routes.shared.metronome.bars > 0 ? 0 : 1
+    }
     @objc func toggleShowMode(_ sender: Any?) { project.lock(!project.isLocked) }
     @objc func toggleLoop(_ sender: Any?) { project.toggleLoop() }
     @objc func tapTempo(_ sender: Any?) { project.tap() }
@@ -259,6 +263,12 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         case #selector(toggleLoop(_:)):
             item.state = project.transport.loop == nil ? .off : .on
             return project.song != nil
+        case #selector(toggleMetronome(_:)):
+            item.state = Routes.shared.metronome.isOn ? .on : .off
+            return true
+        case #selector(toggleCountIn(_:)):
+            item.state = Routes.shared.metronome.bars > 0 ? .on : .off
+            return true
         case #selector(toggleShowMode(_:)):
             item.state = project.isLocked ? .on : .off
             return project.canLock

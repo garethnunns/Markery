@@ -33,6 +33,9 @@ void mk_destroy(MKEngine *_Nonnull engine);
 float *_Nullable mk_begin_block(MKEngine *_Nonnull engine);
 /// `last` stops playback once the block has played.
 void mk_commit_block(MKEngine *_Nonnull engine, int64_t position, int frames, uint32_t generation, bool last);
+/// A block that's heard while the timeline waits at `position`, for a count-in:
+/// it isn't playing yet, and there's no LTC.
+void mk_commit_wait(MKEngine *_Nonnull engine, int64_t position, int frames, uint32_t generation);
 
 // Any thread -----------------------------------------------------------------
 

@@ -163,6 +163,8 @@ private final class MenuBar: NSMenu {
                 item("Play", #selector(ProjectWindow.playOrPause(_:)), " ", []),
                 item("Go to Start", #selector(ProjectWindow.goToStart(_:)), "\r", []),
                 item("Loop", #selector(ProjectWindow.toggleLoop(_:)), "l", []),
+                item("Metronome", #selector(ProjectWindow.toggleMetronome(_:)), "c", []),
+                item("Count In", #selector(ProjectWindow.toggleCountIn(_:)), "c", .shift),
                 item("Show Mode", #selector(ProjectWindow.toggleShowMode(_:)), "l", [.command, .control]),
                 .separator(),
                 item("Switch Version", #selector(ProjectWindow.switchVersion(_:)), "v", []),

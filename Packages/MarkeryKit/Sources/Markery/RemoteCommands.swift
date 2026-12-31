@@ -359,7 +359,7 @@ extension RemoteCommand {
             }
             if let time = try document.time(in: call.arguments, of: song) { document.transport.seek(to: time.seconds) }
             if let isPlaying: Bool = try call.get("playing") {
-                if isPlaying { document.transport.play() } else { document.transport.pause() }
+                if isPlaying { document.transport.play(countsIn: true) } else { document.transport.pause() }
             }
             return .value(document.remotePlayback)
         },

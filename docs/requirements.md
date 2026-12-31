@@ -76,7 +76,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Choose one or more stems, and an inspector with their name, type, colour, level, output and file | Done |
 | Choose where Main plays, with one level and mute for it that's always in view | Done, in the toolbar, and by MIDI, OSC, HTTP and MCP |
 | Send types of stem elsewhere, above all timecode, without setting up each track | Done, for this Mac: Timecode, Click and the rest each go with Main or to outputs of their own |
-| A metronome from the beat grid, with a count-in, on outputs of its own | Next |
+| A metronome from the beat grid, with a count-in, on outputs of its own | Done, for this Mac: with Main unless it's sent elsewhere |
 | Use several audio interfaces at once | Done, by joining them into one. Only tried with virtual ones and the Mac's speakers |
 | Set Main's level by sACN or Art-Net | Not done on purpose: a channel nobody has patched is at zero, which would silence it |
 | A router, perhaps of nodes, with EQ and delay for each output | Done, as a panel rather than nodes: a pair can also play what another does, with its own level, delay and four-band EQ |

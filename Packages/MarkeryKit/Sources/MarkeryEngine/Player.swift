@@ -21,7 +21,19 @@ public final class Player: Sendable {
         public let failure: String?
     }
 
+    /// A beat for the metronome, in samples.
+    public struct Click: Equatable, Sendable {
+        public var position: Int64
+        public var isBar: Bool
+
+        public init(position: Int64, isBar: Bool) { (self.position, self.isBar) = (position, isBar) }
+    }
+
     private struct State {
+        /// In order. Those before a count-in ends are heard in it.
+        var clicks: [Click] = []
+        /// How much of a count-in there is before the next jump plays.
+        var lead: Int64 = 0
         var generation: UInt32 = 0
         /// Where to read from next, once, after a jump.
         var jump: Int64? = 0
@@ -36,6 +48,9 @@ public final class Player: Sendable {
     private let state = Mutex(State())
     private let finished = DispatchSemaphore(value: 0)
     public let sampleRate: Int
+    /// The metronome's two tracks, after the stems': along with them, and the
+    /// count-in. Nil if there's no room.
+    private let clickTrack: Int?
     /// The longest stem, in samples.
     public let length: Int64
 
@@ -44,11 +59,19 @@ public final class Player: Sendable {
     public init(stems: [MediaPart], sampleRate: Int, outputs: Int, readAhead: Double = 2, least: Double = 0) throws {
         let files = try stems.map { try AudioFile($0, sampleRate: sampleRate) }
         let blocks = max(4, Int(readAhead * Double(sampleRate)) / Int(MK_BLOCK_FRAMES))
-        guard let engine = mk_create(Int32(sampleRate), Int32(max(1, stems.count)), Int32(outputs), Int32(blocks))
+        clickTrack = stems.count + 2 <= Int(MK_MAX_TRACKS) ? stems.count : nil
+        guard
+            let engine = mk_create(
+                Int32(sampleRate), Int32(max(1, stems.count + (clickTrack == nil ? 0 : 2))), Int32(outputs),
+                Int32(blocks))
         else { throw AudioError("Couldn't make an engine for \(stems.count) stems and \(outputs) outputs", 0) }
         self.engine = engine
         self.sampleRate = sampleRate
         length = max(files.map(\.length).max() ?? 0, Int64((least * Double(sampleRate)).rounded()))
+
+        for track in stride(from: clickTrack ?? 0, to: clickTrack.map { $0 + 2 } ?? 0, by: 1) {
+            mk_set_track_gain(engine, Int32(track), 0)
+        }
 
         nonisolated(unsafe) let owned = files  // only the feeder's from here on
         let feeder = Thread { [self] in
@@ -101,9 +124,12 @@ public final class Player: Sendable {
     public func play() { mk_set_playing(engine, true) }
     public func pause() { mk_set_playing(engine, false) }
 
-    public func seek(to position: Int64) {
+    /// `lead` is how much of a count-in is heard first, with the timeline
+    /// waiting where it is.
+    public func seek(to position: Int64, lead: Int64 = 0) {
         state.withLock { s in
             s.jump = max(0, position)
+            s.lead = clickTrack == nil ? 0 : max(0, lead)
             s.generation = mk_flush(engine)
         }
     }
@@ -128,6 +154,20 @@ public final class Player: Sendable {
     /// The first of a pair of outputs, from 0, or nil for none.
     public func setOutput(_ output: Int?, track: Int) {
         mk_set_track_output(engine, Int32(track), Int32(output ?? -1))
+    }
+
+    /// Where the metronome's beats are. A count-in before the start of the song
+    /// has ones before 0.
+    public func setClicks(_ clicks: [Click]) { state.withLock { $0.clicks = clicks } }
+
+    /// `gain` is for the beats along with the song, and `lead` for the
+    /// count-in's.
+    public func setMetronome(gain: Float, lead: Float, output: Int?) {
+        guard let clickTrack else { return }
+        for (track, gain) in [(clickTrack, gain), (clickTrack + 1, lead)] {
+            setGain(gain, track: track)
+            setOutput(output, track: track)
+        }
     }
 
     /// LTC on one output, with nothing else on it, counting from `start` at the song's beginning.
@@ -158,21 +198,39 @@ public final class Player: Sendable {
     // The feeder's thread
 
     private func feed(_ files: [AudioFile]) {
+        let sounds = ClickSounds(sampleRate: sampleRate)
+        let side = Int(MK_BLOCK_FRAMES)
         var position: Int64 = 0
         var ended = false
+        /// How much of the count-in is left, and of the fade into the song after it.
+        var (lead, rise): (Int64, Int64) = (0, 0)
+        let longestRise = Int64(sampleRate / 200)
         while true {
-            let (generation, loop, jumped, stopped) = state.withLock { s in
+            let (generation, loop, jumped, stopped, clicks) = state.withLock { s in
                 let jump = s.jump
                 s.jump = nil
-                return (s.generation, s.loop, jump, s.stopped)
+                if jump != nil { lead = s.lead }
+                return (s.generation, s.loop, jump, s.stopped, s.clicks)
             }
             if stopped { return }
             if let jumped {
                 position = jumped
                 ended = false
+                rise = lead > 0 ? longestRise : 0
             }
             guard !ended, let block = mk_begin_block(engine) else {
                 Thread.sleep(forTimeInterval: 0.004)
+                continue
+            }
+
+            if lead > 0, let clickTrack {
+                let frames = min(Int64(side), lead)
+                memset(block, 0, (clickTrack + 2) * 2 * side * MemoryLayout<Float>.size)
+                sounds.write(
+                    clicks, at: position - lead, frames: Int(frames), before: position,
+                    to: block + (clickTrack + 1) * 2 * side)
+                mk_commit_wait(engine, position, Int32(frames), generation)
+                lead -= frames
                 continue
             }
 
@@ -184,6 +242,19 @@ public final class Player: Sendable {
                     let left = block + index * 2 * Int(MK_BLOCK_FRAMES)
                     try file.read(
                         at: position, frames: Int(frames), left: left, right: left + Int(MK_BLOCK_FRAMES))
+                }
+                if rise > 0 {
+                    for index in 0..<(files.count * 2) {
+                        for i in 0..<Int(min(rise, frames)) {
+                            block[index * side + i] *= Float(longestRise - rise + Int64(i)) / Float(longestRise)
+                        }
+                    }
+                    rise = max(0, rise - frames)
+                }
+                if let clickTrack {
+                    let place = block + clickTrack * 2 * side
+                    memset(place, 0, 4 * side * MemoryLayout<Float>.size)
+                    sounds.write(clicks, at: position, frames: Int(frames), to: place)
                 }
             } catch {
                 state.withLock { $0.failure = "\(error)" }

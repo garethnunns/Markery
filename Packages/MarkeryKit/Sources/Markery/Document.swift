@@ -828,6 +828,7 @@ import UniformTypeIdentifiers
     private func readMarkers(of song: Item?) {
         let map = TempoMap(song.map { project.all(.tempo, of: .song, $0.id).compactMap(Tempo.init) } ?? [])
         if map != tempo { tempo = map }
+        transport.tempo = map
         let colours = project.laneColours
         lanes = project.all(.lane).sorted(by: .order).map { Lane(item: $0, colour: colours[$0.id] ?? Colours.plain) }
         let known = Set(lanes.map(\.id))

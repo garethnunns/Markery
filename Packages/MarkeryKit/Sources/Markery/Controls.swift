@@ -80,7 +80,7 @@ extension Document {
         let at = max(0, transport.position - (transport.isPlaying ? min(max(0, late), 1) : 0))
         switch action {
         case .toggle: transport.toggle()
-        case .play: if !transport.isPlaying { transport.play() }
+        case .play: if !transport.isPlaying { transport.play(countsIn: true) }
         case .pause: transport.pause()
         case .start: transport.seek(to: 0)
         case .loop: toggleLoop()

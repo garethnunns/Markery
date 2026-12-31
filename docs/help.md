@@ -153,6 +153,14 @@ Drag a tempo to move it. To stretch the grid instead, hold Option and drag a bea
 
 If markers are on the grid already, **Move what's on the grid** takes them with it.
 
+### Metronome
+
+Press **C** to hear a click on each beat, higher at the start of a bar. **⇧C** counts in a bar before the track plays. Both are in the output button's panel too, with their level, the outputs they go to, and a count-in of two bars.
+
+The count-in goes by the bars before the playhead, so the track comes in on the next beat. The playhead waits, and timecode and cues start when the track does. There's none when Markery is following timecode, or goes round a loop.
+
+They need a beat grid. In a track with none, nothing clicks and it plays straight away.
+
 ### Snapping
 
 What you drag snaps to beats, markers and sections. Hold Command to place it freely. Press **⌥S** to turn snapping off, or choose what it snaps to in **View > Snap To**.
@@ -532,6 +540,8 @@ An assistant sees what it asks for, so think about whose music and show it is fi
 | Playback | Play | **Space** |
 | Playback | Go to Start | **Return** |
 | Playback | Loop | **L** |
+| Playback | Metronome | **C** |
+| Playback | Count In | **⇧C** |
 | Playback | Show Mode | **⌃⌘L** |
 | Playback | Switch Version | **V** |
 | Playback | Go Between Show Record and Track | **G** |

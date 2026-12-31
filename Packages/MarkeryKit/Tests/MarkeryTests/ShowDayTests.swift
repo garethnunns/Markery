@@ -152,3 +152,27 @@ import Testing
     templates.remove("Usual")
     #expect(LaneTemplates(defaults).all.isEmpty)
 }
+
+@MainActor @Test func aCountInIsTheBarsBefore() throws {
+    let name = "routes-\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    // what an earlier Markery saved, with no metronome in it
+    defaults.set(Data(#"{"level":0.5,"isMuted":false,"pairs":{},"stems":{}}"#.utf8), forKey: "routes")
+    let routes = Routes(defaults)
+    #expect(routes.level == 0.5 && routes.metronome == .init())
+    let transport = Transport(routes: routes)
+    defer { transport.close() }
+    #expect(transport.countIn(to: 4) == 0)
+    routes.metronome.bars = 1
+    #expect(transport.countIn(to: 4) == 0, "there's no beat grid")
+    transport.tempo = TempoMap([Tempo(id: "a", time: Ticks(0), bpm: 120, signature: .init(4, 4))])
+    #expect(abs(transport.countIn(to: 4) - 2.02) < 1e-9)
+    // before the first bar, it's counted back from it
+    #expect(abs(transport.countIn(to: 0) - 2.02) < 1e-9)
+    // from between two beats, it's still the grid's beats that are heard
+    #expect(abs(transport.countIn(to: 4.2) - 1.72) < 1e-9)
+    routes.metronome.bars = 2
+    #expect(abs(transport.countIn(to: 4) - 4.02) < 1e-9)
+    #expect(Routes(defaults).metronome.bars == 2)
+}

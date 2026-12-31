@@ -19,12 +19,29 @@ import SwiftUI
         var gain: Double { isMuted ? 0 : level }
     }
 
+    /// The clicks from the beat grid.
+    struct Metronome: Codable, Equatable {
+        /// Whether it's heard along with the track.
+        var isOn = false
+        /// How many bars are counted before it plays, or 0 for none.
+        var bars = 0
+        var level = 0.7
+        /// The name of a device, or nil for the one Main plays on.
+        var device: String?
+        /// Nil goes where Main does.
+        var pair: Int?
+
+        var isUsed: Bool { isOn || bars > 0 }
+    }
+
     private struct Saved: Codable {
         var level = 1.0
         var isMuted = false
         /// Main's pair of outputs on each device it has played on.
         var pairs: [String: Int] = [:]
         var stems: [String: Route] = [:]
+        /// Nil in what was saved before there was one.
+        var metronome: Metronome?
     }
 
     private var saved: Saved {
@@ -67,6 +84,11 @@ import SwiftUI
     var stems: [String: Route] {
         get { saved.stems }
         set { if newValue != saved.stems { saved.stems = newValue } }
+    }
+
+    var metronome: Metronome {
+        get { saved.metronome ?? .init() }
+        set { if newValue != metronome { saved.metronome = newValue } }
     }
 
     /// A drum goes with the drums, unless it's sent somewhere of its own.
@@ -199,7 +221,7 @@ struct RoutesSection: View {
 }
 
 /// Chooses a pair of outputs on any of the devices.
-private struct PairMenu: View {
+struct PairMenu: View {
     let transport: Transport
     let device: String?
     let pair: Int

@@ -88,6 +88,7 @@ struct OutputPanel: View {
                     Text("\(Fader.text(routes.level)) dB").monospacedDigit().frame(width: 60, alignment: .trailing)
                 }
             }
+            MetronomeSection(transport: transport)
             RoutesSection(transport: transport, types: types)
             if let device = shownDevice { setup(of: device) }
         }
