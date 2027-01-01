@@ -56,3 +56,19 @@ private let crash = """
     #expect(sent.keys.sorted() == ["crash", "details", "kind", "name", "system", "title", "version"])
     #expect(sent["kind"] == "bug")
 }
+
+@Test(arguments: [true, false]) func aCrashOpensItAgain(crashes: Bool) async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let opened = folder.appending(path: "opened").path
+    let pipe = try Reopening.watch(folder, then: ["/usr/bin/touch", opened])
+    if crashes { try Data().write(to: folder.appending(path: "Markery-1.ips")) }
+    try await Task.sleep(for: .seconds(1))
+    #expect(!FileManager.default.fileExists(atPath: opened), "not while it's still open")
+    try pipe.fileHandleForWriting.close()
+    for _ in 0..<(crashes ? 100 : 20) where !FileManager.default.fileExists(atPath: opened) {
+        try await Task.sleep(for: .milliseconds(100))
+    }
+    #expect(FileManager.default.fileExists(atPath: opened) == crashes)
+}

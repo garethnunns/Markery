@@ -14,6 +14,7 @@ extension UTType {
     private var settings: NSWindow?
     private var demo: NSWindow?
     private var report: NSWindow?
+    private var reopening: Pipe?
 
     /// Outside any project: which writer this Mac was in each.
     private static let memory = URL.applicationSupportDirectory.appending(path: "Markery/writers")
@@ -63,6 +64,11 @@ extension UTType {
                 // macOS can still be writing about it
                 try? await Task.sleep(for: .seconds(3))
                 if !Updates.shared.isBusy() { offerCrash() }
+            }
+            Task {
+                // one that crashes as it opens isn't opened again and again
+                try? await Task.sleep(for: .seconds(90))
+                reopening = try? Reopening.watch(then: ["/usr/bin/open", Bundle.main.bundlePath])
             }
         }
     }

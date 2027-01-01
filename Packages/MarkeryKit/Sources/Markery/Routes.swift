@@ -145,12 +145,8 @@ struct MainLevel: View {
                 .labelStyle(.iconOnly).buttonStyle(.borderless).frame(width: 20)
                 .foregroundStyle(routes.isMuted ? Color(hex: Colours.mute) : .secondary)
                 .help(routes.isMuted ? "Unmute" : "Mute")
-            Slider(
-                value: Binding(
-                    get: { Fader.travel(for: routes.level) }, set: { routes.level = Fader.gain(at: $0) }), in: 0...1
-            )
-            .controlSize(.small).frame(width: width).accessibilityLabel("Main level")
-            .help("Main: \(Fader.text(routes.level)) dB")
+            LevelSlider(name: "Main level", gain: $routes.level, size: .small).frame(width: width)
+                .help("Main: \(Fader.text(routes.level)) dB")
         }
     }
 
@@ -204,12 +200,7 @@ struct RoutesSection: View {
                 Label("Not connected", systemImage: "exclamationmark.triangle.fill").labelStyle(.iconOnly)
                     .symbolRenderingMode(.multicolor).help("It isn't connected")
             }
-            Slider(
-                value: Binding(
-                    get: { Fader.travel(for: now.level) }, set: { route.wrappedValue.level = Fader.gain(at: $0) }),
-                in: 0...1
-            )
-            .labelsHidden().controlSize(.small).frame(width: 80).accessibilityLabel("Level of \(type.name)")
+            LevelSlider(name: "Level of \(type.name)", gain: route.level, size: .small).frame(width: 80)
             Text(Fader.text(now.level)).font(.callout.monospacedDigit()).frame(width: 38, alignment: .trailing)
             Toggle("Mute", isOn: route.isMuted).toggleStyle(.button).controlSize(.small)
             Button("Send \(type.name) to Main", systemImage: "xmark.circle.fill") { routes.stems[type.id] = nil }

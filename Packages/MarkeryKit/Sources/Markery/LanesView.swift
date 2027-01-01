@@ -301,15 +301,35 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
         if isSmall { return }
         context.setFillColor(NSColor.labelColor.cgColor)
         context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
-        for (place, (marker, x, _)) in shown.enumerated() where !marker.label.isEmpty && !marker.isRepeat {
-            let room = place + 1 < shown.count ? shown[place + 1].x - x : .infinity
-            guard room > 16 else { continue }
+        for (place, (marker, x, _)) in shown.enumerated() {
+            let cue = document.stackCues[marker.id]
+            // one of its own is in the label already
+            let number = marker.item[.number] == nil ? cue.map { CueNumber.text($0.on) } : nil
+            let label = [number, marker.label].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+            let next = place + 1 < shown.count ? shown[place + 1].x : .infinity
+            var end = next
+            context.setAlpha(marker.isRepeat ? 0.5 : 1)
+            // where it starts to go, or after it if there's no room there
+            if let off = cue?.off.map({ line(CueNumber.text($0)) }) {
+                let hold = document.fades(of: marker).inside(Ticks(seconds: marker.length)).hold
+                let after = x + width(of: marker)
+                let goes = x + hold.seconds / view.perPoint
+                let left = after - goes > off.width + 4 && goes - x > 14 ? goes + 1 : after + 3
+                if left + off.width < next - 1 {
+                    context.textPosition = CGPoint(x: left, y: top + 21)
+                    CTLineDraw(off.line, context)
+                    end = left
+                }
+            }
+            let words = line(label)
+            guard end - x > min(words.width, 16) + 5 else { continue }
             context.saveGState()
-            context.clip(to: CGRect(x: x + 3, y: top, width: room - 5, height: rowHeight))
+            context.clip(to: CGRect(x: x + 3, y: top, width: end - x - 5, height: rowHeight))
             context.textPosition = CGPoint(x: x + 5, y: top + 21)
-            CTLineDraw(line(marker.label).line, context)
+            CTLineDraw(words.line, context)
             context.restoreGState()
         }
+        context.setAlpha(1)
     }
 
     /// Something to repeat by: at the end of a pattern, or of what the chosen

@@ -97,6 +97,8 @@ import UniformTypeIdentifiers
     private(set) var patterns = Patterns([], TempoMap())
     /// The other times round of the markers in patterns.
     private(set) var repeats: [Marker] = []
+    /// What each hit in a cue stack is numbered, by the marker's id.
+    private(set) var stackCues: [String: StackCue] = [:]
     @ObservationIgnored var dragged: Dragged? { didSet { workOutRepeats() } }
     var chosenMarkers: Set<String> = [] {
         didSet { if !chosenMarkers.isEmpty { (chosenSection, chosenTempo, chosenPoints) = (nil, nil, []) } }
@@ -866,6 +868,25 @@ import UniformTypeIdentifiers
         }
     }
 
+    /// The same numbers as grandMA3 is sent.
+    private func countStacks() {
+        var new: [String: StackCue] = [:]
+        let played = lanes.contains(where: \.isStack) ? played : []
+        for lane in lanes where lane.isStack {
+            let hits = played.filter { $0.lane == lane.id }
+            var sheet = TrackSheet.Lane(name: lane.name)
+            sheet.markers = hits.map { hit in
+                var marker = TrackSheet.Marker(
+                    number: hit.item[.number] ?? "", name: hit.name, time: hit.time,
+                    length: Ticks(seconds: hit.length))
+                (marker.fades, marker.hit) = (fades(of: hit), hit.id)
+                return marker
+            }
+            for (hit, cue) in zip(hits, sheet.stackCues) where new[hit.id] == nil { new[hit.id] = cue }
+        }
+        if new != stackCues { stackCues = new }
+    }
+
     private func readCurves(of track: Item?, in lanes: Set<String>) {
         var new: [String: [CurveDot]] = [:]
         for item in track.map({ project.all(.point, of: .track, $0.id) }) ?? [] {
@@ -900,6 +921,7 @@ import UniformTypeIdentifiers
         if !used.isSubset(of: keptLanes) { keptLanes.formUnion(used) }
         chooseShownLane()
         workOutRepeats()
+        countStacks()
         if let chosen = chosenTempo, !tempo.points.contains(where: { $0.id == chosen }) { chosenTempo = nil }
         readSections(of: track)
         transport.cues = timedCues

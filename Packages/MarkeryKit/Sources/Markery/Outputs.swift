@@ -125,12 +125,7 @@ struct OutputPanel: View {
                 .help("For more speakers with the same music")
             }
             LabeledContent("Level") {
-                Slider(
-                    value: Binding(
-                        get: { Fader.travel(for: setup.wrappedValue.level) },
-                        set: { setup.wrappedValue.level = Fader.gain(at: $0) }), in: 0...1
-                )
-                .accessibilityLabel("Level")
+                LevelSlider(name: "Level", gain: setup.level)
                 Text("\(Fader.text(setup.wrappedValue.level)) dB").monospacedDigit()
                     .frame(width: 60, alignment: .trailing)
                 Toggle("Mute", isOn: setup.isMuted).toggleStyle(.button).controlSize(.small)

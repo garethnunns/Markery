@@ -15,6 +15,8 @@ public struct TrackSheet: Hashable, Sendable {
         public var length: Ticks?
         /// Its own. What it doesn't say is its lane's.
         public var fades = Fades()
+        /// In a cue stack, which hit it is: a repeat has the same as its first.
+        public var hit = ""
 
         public init(
             number: String = "", name: String, note: String = "", colour: String? = nil, time: Ticks,
@@ -209,6 +211,7 @@ extension TrackSheet {
                     marker.fades = OwnFades(item).at(bpm)
                     if whole.fadeIn != usual.fadeIn { marker.fades.fadeIn = whole.fadeIn }
                     if whole.fadeOut != usual.fadeOut { marker.fades.fadeOut = whole.fadeOut }
+                    if lane[.holds] == .hits { marker.hit = item.id }
                     return marker
                 })
             (made.id, made.fades, made.isStack) = (lane.id, usual, lane[.holds] == .hits)

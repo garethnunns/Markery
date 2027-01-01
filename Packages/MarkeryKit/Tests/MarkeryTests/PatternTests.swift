@@ -336,3 +336,17 @@ private func times(_ markers: [Marker]) -> [Double] { markers.map { ($0.time.sec
         #expect(document.patterns.all.isEmpty && document.markers.count == 2)
     }
 }
+
+@MainActor @Test func hitsAreCounted() async throws {
+    try await withKicks { document in
+        let first = document.markers[0].id
+        document.repeatChosen()
+        let cues = document.markers.compactMap { document.stackCues[$0.id] }
+        #expect(cues.count == document.markers.count && cues.first?.on == 1)
+        let numbers = cues.flatMap { [$0.on, $0.off].compactMap(\.self) }
+        #expect(numbers == (1...numbers.count).map(Double.init), "each hit, then it going")
+        let sheet = TrackSheet(document.track!, in: document.project, length: Ticks(seconds: 60)) { _ in nil }
+        #expect(Set(sheet.lanes[0].stackCues.map(\.on)) == Set(cues.map(\.on)), "repeats have no more")
+        #expect(document.stackCues[first] == sheet.lanes[0].stackCues[0])
+    }
+}

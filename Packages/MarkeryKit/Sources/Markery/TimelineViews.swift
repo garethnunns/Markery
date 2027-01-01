@@ -343,7 +343,9 @@ final class WaveView: SeekingView {
         for zoom in Set([wanted, near]) {
             let seen = across(zoom)
             let end = Int((peaks.length / key(zoom, 0).seconds).rounded(.up))
-            for index in max(0, seen.lowerBound - 1)..<max(1, min(end, seen.upperBound + 1)) {
+            // a stem can end before what's in view begins
+            let from = max(0, seen.lowerBound - 1)
+            for index in from..<max(from, min(end, seen.upperBound + 1)) {
                 store.request(key(zoom, index), of: peaks, now: zoom == wanted && seen.contains(index))
             }
         }

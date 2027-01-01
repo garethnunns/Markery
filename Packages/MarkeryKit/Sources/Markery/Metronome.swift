@@ -32,12 +32,7 @@ struct MetronomeSection: View {
                     }
                 }
                 LabeledContent("Level") {
-                    Slider(
-                        value: Binding(
-                            get: { Fader.travel(for: click.level) },
-                            set: { routes.metronome.level = Fader.gain(at: $0) }), in: 0...1
-                    )
-                    .labelsHidden().accessibilityLabel("Metronome level")
+                    LevelSlider(name: "Metronome level", gain: $routes.metronome.level)
                     Text("\(Fader.text(click.level)) dB").monospacedDigit().frame(width: 60, alignment: .trailing)
                 }
             }
