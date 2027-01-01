@@ -149,6 +149,14 @@ public struct Project: Sendable {
         }
     }
 
+    /// As it would be with some changes made, which are in nobody's history.
+    public func with(_ changes: [Change]) -> Project {
+        var project = self
+        let last = Stamp(milliseconds: .max, counter: 0, writer: "")
+        project.apply(Edit(n: 1, at: last, by: "", label: "", undoes: nil, set: changes))
+        return project
+    }
+
     /// Something by its id, even if it has been removed.
     public subscript(_ id: String) -> Item? { items[id] }
 

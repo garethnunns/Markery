@@ -63,7 +63,7 @@ private final class MenuBar: NSMenu {
                 item("Line Up Recordings", #selector(ProjectWindow.lineUp(_:))),
                 .separator(),
                 export,
-                item("Send to grandMA3…", #selector(ProjectWindow.sendToGrandMA3(_:)), "g", [.command, .shift]),
+                item("Sync with grandMA3…", #selector(ProjectWindow.syncWithGrandMA3(_:)), "g", [.command, .shift]),
                 item("Add Macros to grandMA3…", #selector(ProjectWindow.addGrandMA3Macros(_:))),
                 .separator(),
                 item("Print Cue Sheet…", #selector(ProjectWindow.printCues(_:)), "p"),

@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 /// from the start of the track.
 public struct TrackSheet: Hashable, Sendable {
     public struct Marker: Hashable, Sendable {
+        /// In the project it's from. A pattern's repeats have more after it.
+        public var id = ""
         public var number = ""
         public var name: String
         public var note = ""
@@ -52,6 +54,8 @@ public struct TrackSheet: Hashable, Sendable {
     }
 
     public struct Section: Hashable, Sendable {
+        /// In the project it's from.
+        public var id = ""
         /// Its cue number.
         public var number = ""
         public var name: String
@@ -70,6 +74,8 @@ public struct TrackSheet: Hashable, Sendable {
     }
 
     public struct Lyric: Hashable, Sendable {
+        /// In the project it's from.
+        public var id = ""
         public var text: String
         public var time: Ticks
         public var end: Ticks
@@ -190,12 +196,14 @@ extension TrackSheet {
             let next = place + 1 < starts.count ? starts[place + 1][.time]! : max(length, time)
             var made = Section(
                 number: numbers[place], name: section[.name] ?? "", colour: section[.colour], time: time, end: next)
+            made.id = section.id
             made.fadeIn = section[.fadeIn]?.time(at: grid.bpm(at: time.seconds))
             return made
         }
         // the repeats of patterns are as good as any others
         let markers = Dictionary(grouping: project.played(in: track.id)) { $0.marker[.lane] ?? "" }
         let colours = project.laneColours
+        var repeats: [String: Int] = [:]
         lanes = project.all(.lane).sorted(by: .order).map { lane in
             let own = OwnFades(lane)
             let usual = own.at(grid.bpm(at: 0))
@@ -207,6 +215,11 @@ extension TrackSheet {
                     var marker = Marker(
                         number: item[.number] ?? "", name: item[.name] ?? "", note: item[.note] ?? "",
                         colour: item[.colour], time: time, length: length)
+                    marker.id = item.id
+                    if time != item[.time] {
+                        repeats[item.id, default: 0] += 1
+                        marker.id += "@\(repeats[item.id]!)"
+                    }
                     // where the tempo has changed, the lane's beats take another time
                     let bpm = grid.bpm(at: marker.time.seconds)
                     let whole = OwnFades(item).over(own).at(bpm)
@@ -224,7 +237,9 @@ extension TrackSheet {
         }
         lyrics = project.all(.lyric, of: .track, track.id).filter { $0[.time] != nil }.sorted(by: .time).compactMap {
             guard let text = $0[.text], !text.isEmpty, let time = $0[.time] else { return nil }
-            return Lyric(text, time: time, end: time + ($0[.length] ?? Ticks(0)))
+            var line = Lyric(text, time: time, end: time + ($0[.length] ?? Ticks(0)))
+            line.id = $0.id
+            return line
         }
         let clips = Dictionary(
             project.all(.clip, of: .version, version ?? track[.version] ?? "").map { ($0[.stem] ?? "", $0) }

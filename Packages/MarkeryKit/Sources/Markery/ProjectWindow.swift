@@ -334,7 +334,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             #selector(exportPremiere(_:)),
             #selector(exportAfterEffects(_:)):
             return project.track != nil
-        case #selector(exportTable(_:)), #selector(sendToGrandMA3(_:)):
+        case #selector(exportTable(_:)), #selector(syncWithGrandMA3(_:)):
             return !project.markers.isEmpty || !project.sections.isEmpty || !project.lyrics.isEmpty
         case #selector(newTrack(_:)), #selector(importFiles(_:)), #selector(importFromReaper(_:)),
             #selector(importFromGrandMA3(_:)), #selector(importFromProject(_:)):

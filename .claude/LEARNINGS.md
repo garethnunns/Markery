@@ -127,6 +127,8 @@ MAson's own `.claude/LEARNINGS.md` has grandMA3's quirks. What Markery has neede
 - An executor's key, and each way its encoder turns, can run a command of its own: `KeyUseCustomCommand` `Yes`, `KeyAddExecutor` `No` and `KeyCommand`, and the same with `EncoderLeft` and `EncoderRight`. With `SendOSC`, a turn sends a message for each click. A key set to `Go+` on a macro answers OK when it's pressed through MAson, and runs nothing.
 - `Assign Sequence 5 At Page 2.201` can answer OK and leave the executor empty, mostly with a lot of them in a row. Asking again a little later works, so what's there is read back (`GrandMA3Page.swift`). It also replaces what's on an executor without asking.
 - With `Send` on in an OSC line, a fader that moves sends `/14.14.1.6.<sequence>` with `FaderMaster`, `1` and the level from 0 to 100. That's all sequences' faders, and the number is the sequence's, not the executor's.
+- A cue's out fade is the same as its in fade until somebody sets it, so changing one can change both.
+- An event's `id` is its place, so deleting one moves those after it down: the last goes first.
 - A timecode event's `Top` starts its sequence again at the first cue, and needs no cue given.
 - Two tests that add sequences at the same time take each other's numbers: those run one at a time.
 - grandMA3's timecodes read out at 24, 25, 30 or 60 fps, with no 29.97. Times are in seconds, so events still land right.

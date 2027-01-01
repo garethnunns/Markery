@@ -388,23 +388,21 @@ Other apps on this Mac can listen to **Markery Cues** instead of a MIDI device. 
 
 ## grandMA3
 
-Markery sends tracks to grandMA3 through [MAson](https://github.com/garethnunns/MAson), a free plugin. Install it in grandMA3, start it, and turn on Create, Update and Delete in its window.
+Markery keeps tracks the same as they are in grandMA3 through [MAson](https://github.com/garethnunns/MAson), a free plugin. Install it in grandMA3, start it, and turn on Create, Update and Delete in its window.
 
-1. Choose **File > Send to grandMA3…** and type the console's address. It's `127.0.0.1` for onPC on the same Mac.
+1. Choose **File > Sync with grandMA3…** and type the console's address. It's `127.0.0.1` for onPC on the same Mac.
 2. Choose the timecode slot it follows.
-3. Check what the track is called there. Markery guesses, and keeps what you send in the project. It says so if another track has the same name.
+3. Check what the track is called there. Markery guesses, and keeps the names in the project once you've synced. It says so if another track has the same name.
    - **Name** is for its timecode, its page and the sequence of its sections. It's the track's, with underscores for spaces and without what grandMA3 can't have.
    - **Short name** goes before the names of its lanes, as grandMA3 only has one sequence of each name. It's the track's initials: in Holding On, Kick is `HO_Kick`. If you clear it, lanes that are one cue are shared by all your tracks, and the rest start with the track's name.
    - **First sequence** is the number its sections get. Curves come straight after, and the other lanes start 11 later: with 1001, they're 1012 and up. Numbers that are taken are passed over.
    - **Page** puts the sequences on a page, and adds it if it isn't there. The sections go on executor 201, curves after them, and the other lanes from 101. Anything that's on an executor already stays where it is.
-4. Choose what each lane becomes. **A cue for each marker** gives the lane a sequence for this track. **Hits and offs**, for a [cue stack](#cue-stacks-and-patterns), gives it a sequence numbered as the lane is: a cue for each hit, and an Off cue after it that releases what's in the hit over its fade out. One that runs straight into the next has no Off. Adding a hit in the middle moves the numbers after it, so once there are looks in those cues, give their hits cue numbers of their own. This needs MAson 0.9.0 or later. **One cue, for all tracks** suits something that happens over and over, like a kick: each marker is a Top, which starts the same cue again. With a short name it's just **One cue**. A [curve](#curves) is **A Temp fader**: it gets a sequence with one cue, for you to put the look in. The sequence comes on as the curve leaves 0, goes as far up as the curve does, and is off again at 0. This needs MAson 0.10.0 or later.
-5. Read what it will do, then click **Send**.
+4. Choose what each lane becomes. **A cue for each marker** gives the lane a sequence for this track. **Hits and offs**, for a [cue stack](#cue-stacks-and-patterns), gives it a sequence numbered as the lane is: a cue for each hit, and an Off cue after it that releases what's in the hit over its fade out. One that runs straight into the next has no Off. Hits keep their cues once they've been synced, so one you add in the middle gets the numbers after the last. This needs MAson 0.9.0 or later. **One cue, for all tracks** suits something that happens over and over, like a kick: each marker is a Top, which starts the same cue again. With a short name it's just **One cue**. A [curve](#curves) is **A Temp fader**: it gets a sequence with one cue, for you to put the look in. The sequence comes on as the curve leaves 0, goes as far up as the curve does, and is off again at 0. This needs MAson 0.10.0 or later.
+5. Read what it will do, then click **Sync**.
 
 Cues have the [fades](#fades) of their markers, and sections their fade in. If the track has lyrics, they can have a sequence of their own, with a cue for each line.
 
 grandMA3 leaves some punctuation out of names, commas and question marks among it.
-
-You can send a track again after changing it. The track's events are replaced, and your cues keep what you've programmed in them.
 
 To bring tracks in, choose **File > Import from grandMA3…** and tick the timecodes you want. Nothing in grandMA3 changes. Each timecode is a track, with the timecode it starts at:
 
@@ -415,6 +413,25 @@ To bring tracks in, choose **File > Import from grandMA3…** and tick the timec
 - If its sequences all start with the same capitals, such as `HO_Kick` and `HO_Snare`, that's taken as its short name and left out of the lanes' names.
 
 A timecode goes into the track with the same name if there is one, or is a new track. You can change that before it's added.
+
+### Changes in both
+
+Sync the track again after changing it in Markery, in grandMA3 or in both. Markery remembers how they were the last time, so it can tell which of them changed something. It lists what's different, with when it was last synced:
+
+| It was | What happens |
+| --- | --- |
+| Changed in Markery | It's sent to grandMA3 |
+| Changed in grandMA3 | It's brought to Markery |
+| Changed in both | Nothing, until you choose which to keep |
+
+Each can be sent, brought or left. What you leave is listed again next time. Changes of the same kind in a lane are together: click the arrow beside them to choose one at a time. To put something back as it was, choose the other way.
+
+- It compares the times of markers, cues and sections, their names and fades, new ones and deleted ones, curves, and the time the track starts at. Nothing else in grandMA3 is touched.
+- Deleting a marker takes its event out of the timecode. Its cue stays in the sequence, as there may be looks in it.
+- If a timecode in grandMA3 fires a sequence that isn't from Markery, it's offered as a new lane.
+- Cue numbers stay with their markers, so one you add between 3 and 4 is 3.5. In a cue stack it goes after the last.
+- Lyrics and the sections in the timecode's Marker track are only sent.
+- What's brought to Markery is one step to undo.
 
 ### Macros that control Markery
 
@@ -601,7 +618,7 @@ If you'd like a reply, email [support@generativenoise.com](mailto:support@genera
 | File | Open | **⌘O** |
 | File | Import | **⌘I** |
 | File | Reaper Project | **⇧⌘E** |
-| File | Send to grandMA3 | **⇧⌘G** |
+| File | Sync with grandMA3 | **⇧⌘G** |
 | File | Print Cue Sheet | **⌘P** |
 | File | Close | **⌘W** |
 | Markers | Add Marker | **M** |

@@ -314,16 +314,26 @@ private func curved() -> TrackSheet {
     let clock = ContinuousClock()
     print("sent in \(try await clock.measure { try await desk.send(first) })")
 
+    let sent = try await desk.plan(sheet, sections: true, lyrics: true, styles: styles, slot: 1)
+    #expect(sent.differences.isEmpty, "\(sent.differences.prefix(5))")
+    let synced = try #require(GrandMA3.synced(sent, since: nil, at: .now))
+
     // again, with one renamed, one added and one gone
     sheet.lanes[0].markers[0].name = "Blackout"
     sheet.lanes[0].markers[2].number = "4"
     sheet.lanes[0].markers[1].fades.fadeIn = Ticks(seconds: 2)
-    let second = try await desk.plan(sheet, sections: true, lyrics: true, styles: styles, slot: 1)
+    let last = sheet.lanes.count - 1
+    sheet.lanes[last].markers.remove(at: 600)
+    sheet.lanes[last].markers[3].time = Ticks(seconds: 0.16)
+    sheet.lanes[last].markers.append(.init(name: "", time: Ticks(seconds: 0.07)))
+    let second = try await desk.plan(sheet, sections: true, lyrics: true, styles: styles, slot: 1, since: synced)
     let number = try #require(second.number)
     let sequences = second.tracks.compactMap(\.number)
     print("timecode \(number), sequences \(sequences)")
-    #expect(second.oldEvents == 1_208 && sequences.count == 4 && second.tracks.allSatisfy { $0.key != nil })
-    #expect(second.tracks[1].changed.map(\.number) == [1, 2] && second.tracks[1].changed.map(\.inFade) == [0.5, 2])
+    #expect(sequences.count == 4 && second.tracks.allSatisfy { $0.key != nil })
+    #expect(second.differences.allSatisfy { $0.from == .markery })
+    let whats: [GrandMA3.Difference.What] = [.cue, .name(1), .inFade(2), .event, .time, .event]
+    #expect(second.differences.map(\.what) == whats, "\(second.differences)")
     #expect(second.tracks[1].newCues.map(\.number) == [4])
     print("sent again in \(try await clock.measure { try await desk.send(second) })")
 
@@ -335,7 +345,7 @@ private func curved() -> TrackSheet {
     #expect(events?.compactMap { $0["timeSeconds"] as? Double }.map { ($0 * 100).rounded() } == [50, 300, 1_100])
     #expect(events?.compactMap { ($0["cue"] as? [String: Any])?["name"] as? String }.first == "Blackout")
     let third = try await desk.plan(sheet, sections: true, lyrics: true, styles: styles, slot: 1)
-    #expect(third.oldEvents == 1_208 && third.tracks.allSatisfy { $0.newCues.isEmpty && $0.changed.isEmpty })
+    #expect(third.differences.isEmpty, "\(third.differences)")
     let cues = try await call("GET", "sequences/\(second.tracks[1].number!)")["cues"] as? [[String: Any]]
     #expect(cues?.compactMap { $0["inFade"] as? Double }.prefix(2) == [0.5, 2])
     #expect(cues?.compactMap { $0["outFade"] as? Double }.prefix(2) == [1.5, 1.5])
@@ -407,7 +417,7 @@ private func existing(_ macro: GrandMA3.Macro) -> GrandMA3.Existing {
     do {
         try await desk.send(desk.plan(sheet, sections: false, styles: styles, slot: 1))
         let again = try await desk.plan(sheet, sections: false, styles: styles, slot: 1)
-        #expect(again.tracks[0].newCues.isEmpty && again.tracks[0].changed.isEmpty, "nothing has changed")
+        #expect(again.tracks[0].newCues.isEmpty && again.differences.isEmpty, "nothing has changed")
         let back = try await desk.read(try #require(again.number))
         #expect(back.lanes.map(\.name) == ["Bass"] && back.lanes[0].isStack)
         #expect(back.lanes[0].markers.map(\.name) == ["", "High", "", "High"])
@@ -435,8 +445,13 @@ private func existing(_ macro: GrandMA3.Macro) -> GrandMA3.Existing {
     do {
         try await desk.send(desk.plan(sheet, sections: false, styles: styles, slot: 1))
         let again = try await desk.plan(sheet, sections: false, styles: styles, slot: 1)
-        #expect(again.oldEvents == again.tracks[0].events.count && again.tracks[0].newCues.isEmpty)
-        try await desk.send(again)
+        #expect(again.differences.isEmpty && again.tracks[0].newCues.isEmpty)
+        var points = sheet.lanes[0].curve.points
+        points[0].value = 0.3
+        sheet.lanes[0].curve = Curve(points)
+        let moved = try await desk.plan(sheet, sections: false, styles: styles, slot: 1)
+        #expect(moved.differences.map(\.what) == [.curve] && moved.differences[0].from == .both)
+        try await desk.send(moved, [moved.differences[0].id: .send])
         let back = try await desk.read(try #require(again.number))
         #expect(back.lanes.map(\.name) == [sheet.lanes[0].name] && back.lanes[0].markers.isEmpty)
         for time in stride(from: 0, through: 7, by: 0.1) {

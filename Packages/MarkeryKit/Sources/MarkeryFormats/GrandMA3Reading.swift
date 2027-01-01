@@ -38,6 +38,7 @@ extension GrandMA3 {
                 var number: Double?
                 var name: String?
             }
+            var id: String?
             var timeSeconds: Double?
             var token: String?
             var cue: Cue?

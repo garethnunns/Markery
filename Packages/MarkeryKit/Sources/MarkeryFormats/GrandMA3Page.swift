@@ -85,24 +85,13 @@ extension GrandMA3 {
                 faders[control.executor] = made.no
             }
         }
-        // grandMA3 can say OK to these and leave some out, until it's asked again
-        var left = page.new
-        for attempt in 0..<8 where !left.isEmpty {
-            if attempt > 0 { try await Task.sleep(for: .milliseconds(500)) }
-            for control in left {
-                let object =
-                    control.isFader
-                    ? faders[control.executor].map { "Sequence \($0)" } : macros[control.name].map { "Macro \($0)" }
-                guard let object else { continue }
-                try await run("Assign \(object) At Page \(page.number).\(control.executor)")
-            }
-            let there: Executors = try await get("pages/\(page.number)")
-            left = Self.page(controls, at: page.number, among: there.executors).new
+        var objects: [Int: String] = [:]
+        for control in page.new {
+            objects[control.executor] =
+                control.isFader
+                ? faders[control.executor].map { "Sequence \($0)" } : macros[control.name].map { "Macro \($0)" }
         }
-        guard left.isEmpty else {
-            let which = left.map { "\(page.number).\($0.executor)" }.formatted(.list(type: .and))
-            throw Failure(errorDescription: "grandMA3 wouldn't put anything on \(which). Try again.")
-        }
+        try await put(objects, on: page.number)
         for control in page.new {
             var does = Self.own("Key", control.press)
             if let left = control.left { does.merge(Self.own("EncoderLeft", left)) { $1 } }
