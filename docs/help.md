@@ -459,7 +459,19 @@ Do it again if your Mac's address changes, or if you delete one. grandMA3 only s
 
 **File > Export > Reaper Project…** makes a project with the track's stems, tempo, markers and sections. Lyrics are on a track called Lyrics, with an empty item for each line that shows its words. Each curve is the volume of an empty track with its name.
 
-To bring one in, import its `.RPP` file as you would a track. To read the markers of a project that's open in Reaper, choose **File > Import from Reaper…**. Reaper's web browser interface has to be on, in its settings under **Control/OSC/Web**.
+To keep a track the same here and in a project that's open in Reaper, choose **File > Sync with Reaper…** (⇧⌘R). Nothing has to be set up in Reaper, but it needs version 7.72 or later.
+
+1. Open the project in Reaper, on the same Mac.
+2. Check **Track starts at**, the timecode on Reaper's ruler where the track starts. It's worked out from the track's own timecode, and kept for next time. What's before the track or after it in Reaper is left alone.
+3. Read what's different. What changed in Markery is sent, what changed in Reaper is brought here, and what changed in both is left until you choose.
+4. Turn off any lanes you don't want synced, then click **Sync**.
+
+- Sections are regions, and each lane is a lane in Reaper's ruler with the same name. It compares times, lengths, names, colours and lanes, along with what's new and deleted.
+- The repeats of a pattern are sent, but can only be changed in Markery.
+- The beat grid, lyrics and curves aren't synced, as changing the tempo in Reaper can move what's on its tracks. Export a project for those.
+- It's one step to undo here, and one in Reaper.
+
+To bring a project in, import its `.RPP` file as you would a track. To read the markers of a project that's open in Reaper, choose **File > Import from Reaper…**. Reaper's web browser interface has to be on, in its settings under **Control/OSC/Web**.
 
 ## Stems for another program
 
@@ -618,6 +630,7 @@ If you'd like a reply, email [support@generativenoise.com](mailto:support@genera
 | File | Open | **⌘O** |
 | File | Import | **⌘I** |
 | File | Reaper Project | **⇧⌘E** |
+| File | Sync with Reaper | **⇧⌘R** |
 | File | Sync with grandMA3 | **⇧⌘G** |
 | File | Print Cue Sheet | **⌘P** |
 | File | Close | **⌘W** |

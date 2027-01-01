@@ -115,6 +115,14 @@ Worked out from Reaper 7.73's own files, and by opening ours in it:
 - An item with no source is an empty one, and shows its `<NOTES` lines, each starting with `|`.
 - A Reaper started with its own `-cfgfile` still loads the plugins in `/Library/Application Support/REAPER`, and macOS asks about the ones it doesn't trust.
 
+## Scripts in an open Reaper
+
+- An open Reaper runs a `.lua` file it's asked to open, as a document would be (`open -g -a REAPER script.lua`, or `NSWorkspace`), straight away, without asking, coming forward or adding it to its actions. Its web interface can read markers but can't add one.
+- With two open, the path of the app says which gets it, as both have the same bundle id. A copy with a `reaper.ini` beside it keeps its settings there, which is how to test without touching anyone's own. It asks for an audio device unless `coreaudiooutdevnew` is set.
+- Markers and regions keep their `GUID` when they're changed, moved, saved and undone. What `EnumProjectMarkers` calls an index is the number that's shown, and can be shared.
+- `AddRegionOrMarker` (7.72) answers with the marker, which `I_LANENUMBER` can then be set on. Setting `RULER_LANE_COUNT` adds lanes. An empty project has two without names: the first is for regions and the second for markers (`RULER_LANE_DEFAULT`).
+- `Undo_BeginBlock2` and `Undo_EndBlock2` make all of it one step, new lanes included.
+
 ## grandMA3, through MAson
 
 - An off cue that's empty leaves the hit before it up, unless its `Release` is on. Then it goes over the off cue's own out fade: neither its in fade nor the hit's fades count.

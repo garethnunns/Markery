@@ -66,7 +66,7 @@ extension Document {
     /// something since, it does nothing and answers with those.
     func sync(
         with desk: GrandMA3, _ sheet: TrackSheet, _ choices: DeskChoices, as shown: GrandMA3.Plan,
-        _ ways: [String: GrandMA3.Difference.Way], progress: @escaping @MainActor (Double) -> Void = { _ in }
+        _ ways: [String: Difference.Way], progress: @escaping @MainActor (Double) -> Void = { _ in }
     ) async throws -> (GrandMA3.Plan, isDone: Bool) {
         let now = try await plan(for: desk, sheet, choices)
         guard now == shown, let track = project[sheet.id] else { return (now, false) }
@@ -85,10 +85,44 @@ extension Document {
             choices.styles[lane.styleKey] = since?.style(of: lane.id)
         }
         let left = brought.isEmpty ? now : try await plan(for: desk, after, choices, since: since)
-        try await desk.send(left, left.ways(after: now, ways)) { done in await progress(done) }
+        try await desk.send(left, Difference.ways(for: left.differences, after: now.differences, ways)) { done in
+            await progress(done)
+        }
         let last = try await plan(for: desk, after, choices, since: since)
         let synced = GrandMA3.synced(last, since: since, at: .now)
         edit("Sync with grandMA3", brought + [sheet.desk.change(of: track.id).setting(.deskSynced, synced?.text)])
+        return (last, true)
+    }
+
+    /// Does what was chosen of the differences with the project that's open in
+    /// Reaper, as one edit in each, and answers with what's left. If they aren't
+    /// the same now, it does nothing and answers with those.
+    func syncWithReaper(
+        _ sheet: TrackSheet, leaving: Set<String>, as shown: Reaper.Plan, _ ways: [String: Difference.Way],
+        _ run: Reaper.Run
+    ) async throws -> (Reaper.Plan, isDone: Bool) {
+        let open = try await Reaper.read(run)
+        guard let track = project[sheet.id] else { return (shown, false) }
+        let since = Reaper.Synced(text: track[.reaperSynced])
+        func plan(_ sheet: TrackSheet, _ open: Reaper.Open) -> Reaper.Plan {
+            Reaper.plan(sheet, leaving: leaving, in: open, at: shown.place, since: since)
+        }
+        let now = plan(sheet, open)
+        guard now == shown else { return (now, false) }
+        // What's brought is tried on a copy, so that here it's one edit, made
+        // once Reaper has the rest.
+        let brought = Reaper.bring(now, ways, into: track.id, in: project)
+        let copy = project.with(brought)
+        let after = TrackSheet(copy[track.id] ?? track, version: version(of: track), in: copy, length: sheet.length) {
+            _ in nil
+        }
+        let left = plan(after, open)
+        let sent = try await Reaper.send(
+            left, Difference.ways(for: left.differences, after: now.differences, ways), run)
+        let last = plan(after, sent)
+        edit(
+            "Sync with Reaper",
+            brought + [Change(track.id).setting(.reaperSynced, Reaper.synced(last, since: since, at: .now).text)])
         return (last, true)
     }
 
@@ -254,6 +288,7 @@ extension ProjectWindow {
     func save(for editor: Editor, _ write: @escaping (URL) async throws -> Void) { save(editor.type, nil, write) }
 
     @objc func importFromReaper(_ sender: Any?) { project.exchange = .reaper }
+    @objc func syncWithReaper(_ sender: Any?) { project.exchange = .reaperSync }
     @objc func importFromGrandMA3(_ sender: Any?) { project.exchange = .fromGrandMA3 }
     @objc func syncWithGrandMA3(_ sender: Any?) { project.exchange = .grandMA3 }
     @objc func addGrandMA3Macros(_ sender: Any?) { project.exchange = .grandMA3Macros }

@@ -61,23 +61,23 @@ private struct Pretend {
     }
 
     /// As the sheet does it: what's brought first, then what's sent.
-    mutating func sync(_ ways: [String: GrandMA3.Difference.Way] = [:]) {
+    mutating func sync(_ ways: [String: Difference.Way] = [:]) {
         let plan = plan()
         add(GrandMA3.bring(plan, ways, into: "song", in: project))
         let second = self.plan()
-        send(second, second.ways(after: plan, ways))
+        send(second, Difference.ways(for: second.differences, after: plan.differences, ways))
         synced = GrandMA3.synced(self.plan(), since: synced, at: Date(timeIntervalSince1970: 1))
         // it's kept as text
         synced = GrandMA3.Synced(text: synced?.text)
     }
 
     /// What MAson would do.
-    private mutating func send(_ plan: GrandMA3.Plan, _ ways: [String: GrandMA3.Difference.Way]) {
+    private mutating func send(_ plan: GrandMA3.Plan, _ ways: [String: Difference.Way]) {
         for track in plan.tracks {
             var there = track.there
             var gone: [String] = []
             for one in plan.differences
-            where one.source == track.source && GrandMA3.way(of: one, ways) == .send {
+            where one.source == track.source && one.way(in: ways) == .send {
                 let own = one.ours.map { track.events[$0] }
                 let place = one.theirs.flatMap { other in
                     there.events.firstIndex { $0.id == track.there.events[other].id }
@@ -109,7 +109,7 @@ private struct Pretend {
 
 private func said(_ plan: GrandMA3.Plan) -> [String] {
     plan.differences.filter { $0.follows == nil }.map {
-        "\($0.lane): \($0.kind) in \($0.from), \($0.title), \($0.markery ?? "-"), \($0.grandMA3 ?? "-")"
+        "\($0.lane): \($0.kind) in \($0.from), \($0.title), \($0.markery ?? "-"), \($0.there ?? "-")"
     }
 }
 
@@ -141,15 +141,15 @@ private func said(_ plan: GrandMA3.Plan) -> [String] {
 
     #expect(
         Set(said(pretend.plan())) == [
-            "Sections: changed in grandMA3, Cue 2, Verse, 0:08.00, 0:08.25",
+            "Sections: changed in there, Cue 2, Verse, 0:08.00, 0:08.25",
             "Lighting: changed in markery, Cue 2, 0:11.00, 0:10.00",
             "Lighting: new in markery, Cue 2.5, Chorus, 0:15.00, -",
-            "Lighting: changed in grandMA3, Cue 1 name, Blackout, Dark",
-            "Lighting: changed in grandMA3, Cue 3, Verse fade in, 0 s, 3 s",
+            "Lighting: changed in there, Cue 1 name, Blackout, Dark",
+            "Lighting: changed in there, Cue 3, Verse fade in, 0 s, 3 s",
             "Kick: deleted in markery, Hit, -, 0:01.50",
-            "Kick: changed in grandMA3, Hit, 0:02.50, 0:02.60",
-            "Kick: deleted in grandMA3, Hit, 0:03.50, -",
-            "Kick: new in grandMA3, Hit, -, 0:30.00",
+            "Kick: changed in there, Hit, 0:02.50, 0:02.60",
+            "Kick: deleted in there, Hit, 0:03.50, -",
+            "Kick: new in there, Hit, -, 0:30.00",
         ])
     pretend.sync()
     #expect(said(pretend.plan()).isEmpty)
@@ -169,7 +169,7 @@ private func said(_ plan: GrandMA3.Plan) -> [String] {
     pretend.set("l1") { $0.setting(.fadeIn, .time(Ticks(seconds: 1))).setting(.time, Ticks(seconds: 0.5)) }
     pretend.desk["lighting"]!.cues[0].inFade = 2
     let fade = try #require(pretend.plan().differences.first { $0.from == .both })
-    #expect(fade.way == .leave && fade.markery == "1 s" && fade.grandMA3 == "2 s")
+    #expect(fade.way == .leave && fade.markery == "1 s" && fade.there == "2 s")
 
     // left, it's still asked next time, and the move has gone
     pretend.sync()
@@ -225,7 +225,7 @@ private func said(_ plan: GrandMA3.Plan) -> [String] {
     ]
     let plan = pretend.plan()
     #expect(said(plan).count == 3, "\(said(plan))")
-    #expect(plan.differences.allSatisfy { $0.from == .grandMA3 && $0.way == .bring })
+    #expect(plan.differences.allSatisfy { $0.from == .there && $0.way == .bring })
     pretend.sync()
     #expect(said(pretend.plan()).isEmpty, "\(said(pretend.plan()))")
     #expect(pretend.project["b1"]?[.length] == Ticks(seconds: 0.75))
@@ -267,7 +267,7 @@ private func said(_ plan: GrandMA3.Plan) -> [String] {
         let now = try await plan(pretend.project)
         pretend.add(GrandMA3.bring(now, [:], into: "song", in: pretend.project))
         let left = try await plan(pretend.project)
-        try await desk.send(left, left.ways(after: now, [:]))
+        try await desk.send(left, Difference.ways(for: left.differences, after: now.differences, [:]))
         let last = try await plan(pretend.project)
         #expect(said(last).isEmpty, "\(said(last))")
         synced = GrandMA3.Synced(text: GrandMA3.synced(last, since: synced, at: .now)?.text)

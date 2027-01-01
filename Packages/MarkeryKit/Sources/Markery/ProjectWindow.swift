@@ -332,7 +332,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             return true
         case #selector(printCues(_:)), #selector(exportReaper(_:)), #selector(exportStems(_:)),
             #selector(exportPremiere(_:)),
-            #selector(exportAfterEffects(_:)):
+            #selector(exportAfterEffects(_:)), #selector(syncWithReaper(_:)):
             return project.track != nil
         case #selector(exportTable(_:)), #selector(syncWithGrandMA3(_:)):
             return !project.markers.isEmpty || !project.sections.isEmpty || !project.lyrics.isEmpty

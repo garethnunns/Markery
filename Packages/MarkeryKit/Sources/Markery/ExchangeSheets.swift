@@ -173,7 +173,7 @@ struct GrandMA3Sheet: View {
     private let others: [(track: String, desk: Desk)]
     @State private var plan: GrandMA3.Plan?
     /// What's been chosen, for those where it isn't what it would be.
-    @State private var ways: [String: GrandMA3.Difference.Way] = [:]
+    @State private var ways: [String: Difference.Way] = [:]
     @State private var problem: String?
     @State private var progress: Double?
     @State private var isDone = false
@@ -347,7 +347,7 @@ struct GrandMA3Sheet: View {
     /// What's different and what it will do, at the top once it has been synced.
     @ViewBuilder private var found: some View {
         if let plan, problem == nil {
-            DifferenceSections(differences: plan.differences, ways: $ways)
+            DifferenceSections(program: "grandMA3", differences: plan.differences, ways: $ways)
         }
         Section {
             if let problem {
@@ -368,7 +368,7 @@ struct GrandMA3Sheet: View {
     }
 
     private var hasMore: Bool {
-        plan?.differences.contains { GrandMA3.way(of: $0, ways) != .leave } ?? false
+        plan?.differences.contains { $0.way(in: ways) != .leave } ?? false
     }
 
     private var choices: Document.DeskChoices {
@@ -413,8 +413,8 @@ struct GrandMA3Sheet: View {
     }
 
     /// What it does besides the differences.
-    static func lines(_ plan: GrandMA3.Plan, _ ways: [String: GrandMA3.Difference.Way]) -> [String] {
-        let sent = Set(plan.differences.filter { GrandMA3.way(of: $0, ways) == .send }.map(\.source))
+    static func lines(_ plan: GrandMA3.Plan, _ ways: [String: Difference.Way]) -> [String] {
+        let sent = Set(plan.differences.filter { $0.way(in: ways) == .send }.map(\.source))
         var lines = [plan.number.map { "It's timecode \($0), \(plan.timecode)" } ?? "Adds a timecode, \(plan.timecode)"]
         for track in plan.tracks where track.number == nil && sent.contains(track.source) {
             lines.append("Adds \(track.newNumber.map { "sequence \($0)" } ?? "a sequence"), \(track.sequence)")
@@ -436,7 +436,8 @@ struct GrandMA3Sheet: View {
 
 /// What's different, by who changed it, with what to do about each.
 struct DifferenceSections: View {
-    typealias Difference = GrandMA3.Difference
+    /// The program that it's synced with.
+    let program: String
     let differences: [Difference]
     @Binding var ways: [String: Difference.Way]
 
@@ -477,13 +478,17 @@ struct DifferenceSections: View {
         case .curve: return one.kind == .new ? "new curve" : "curve changed"
         case .start: return "Start time"
         case .markers: return "Sections in its marker track"
+        case .text: return "\(many("name")) changed"
+        case .length: return "\(many("length")) changed"
+        case .colour: return "\(many("colour")) changed"
+        case .home: return "\(count) in another lane"
         }
     }
 
     var body: some View {
         section("Changed in both", .both, "These won't be touched until you choose.")
         section("Changed in Markery", .markery)
-        section("Changed in grandMA3", .grandMA3)
+        section("Changed in \(program)", .there)
     }
 
     @ViewBuilder private func section(_ title: String, _ from: Difference.From, _ footer: String = "") -> some View {
@@ -492,10 +497,10 @@ struct DifferenceSections: View {
             Section {
                 ForEach(batches) { batch in
                     if batch.all.count == 1 {
-                        row(batch.title, batch.all, detail: Self.detail(batch.all[0]))
+                        row(batch.title, batch.all, detail: detail(batch.all[0]))
                     } else {
                         DisclosureGroup {
-                            ForEach(batch.all.prefix(100)) { one in row(one.title, [one], detail: Self.values(one)) }
+                            ForEach(batch.all.prefix(100)) { one in row(one.title, [one], detail: values(one)) }
                             if batch.all.count > 100 {
                                 Text("And \(batch.all.count - 100) more").foregroundStyle(.secondary)
                             }
@@ -512,22 +517,22 @@ struct DifferenceSections: View {
         }
     }
 
-    private static func detail(_ one: Difference) -> String {
+    private func detail(_ one: Difference) -> String {
         [.start, .lane, .markers, .curve].contains(one.what) ? values(one) : "\(one.title), \(values(one))"
     }
 
     /// What it was, then what it is.
-    static func values(_ one: Difference) -> String {
-        guard let here = one.markery, let there = one.grandMA3 else { return one.markery ?? one.grandMA3 ?? "" }
+    func values(_ one: Difference) -> String {
+        guard let here = one.markery, let there = one.there else { return one.markery ?? one.there ?? "" }
         switch one.from {
         case .markery: return "\(there) → \(here)"
-        case .grandMA3: return "\(here) → \(there)"
-        case .both: return "\(here) here, \(there) in grandMA3"
+        case .there: return "\(here) → \(there)"
+        case .both: return "\(here) here, \(there) in \(program)"
         }
     }
 
     private func row(_ title: String, _ all: [Difference], detail: String = "") -> some View {
-        let now = Set(all.map { GrandMA3.way(of: $0, ways) })
+        let now = Set(all.map { $0.way(in: ways) })
         return Picker(
             selection: Binding<Difference.Way?>(
                 get: { now.count == 1 ? now.first : nil },
@@ -535,7 +540,7 @@ struct DifferenceSections: View {
         ) {
             if now.count > 1 { Text("Mixed").tag(Difference.Way?.none) }
             if all.contains(where: { $0.ways.contains(.send) }) {
-                Text("Send to grandMA3").tag(Difference.Way?.some(.send))
+                Text("Send to \(program)").tag(Difference.Way?.some(.send))
             }
             if all.contains(where: { $0.ways.contains(.bring) }) {
                 Text("Bring to Markery").tag(Difference.Way?.some(.bring))

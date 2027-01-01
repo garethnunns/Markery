@@ -1,5 +1,6 @@
 import Foundation
 import MarkeryModel
+import SwiftUI
 import Testing
 
 @testable import Markery
@@ -69,7 +70,7 @@ func theSheetSyncsWithGrandMA3() async throws {
             document.undo()
             #expect(document.markers[1].item[.fadeIn] == nil)
             let again = try await document.plan(for: desk, sheet(), choices)
-            #expect(again.differences.map(\.from) == [.grandMA3, .grandMA3])
+            #expect(again.differences.map(\.from) == [.there, .there])
         } catch { failure = error }
         let left = try await document.plan(for: desk, sheet(), choices)
         let sequences = (others + left.tracks.compactMap(\.number)).sorted(by: >).map { "Sequences/\($0)" }
@@ -83,12 +84,12 @@ func theSheetSyncsWithGrandMA3() async throws {
 
 @MainActor @Test func differencesAreGathered() {
     func one(
-        _ id: String, _ what: GrandMA3.Difference.What, _ kind: GrandMA3.Difference.Kind, _ here: String?,
-        _ there: String?, from: GrandMA3.Difference.From = .markery, follows: String? = nil
-    ) -> GrandMA3.Difference {
-        var one = GrandMA3.Difference(
+        _ id: String, _ what: Difference.What, _ kind: Difference.Kind, _ here: String?,
+        _ there: String?, from: Difference.From = .markery, follows: String? = nil
+    ) -> Difference {
+        var one = Difference(
             id: id, source: "kick", lane: "Kick", what: what, kind: kind, from: from, title: "Hit", markery: here,
-            grandMA3: there)
+            there: there)
         one.follows = follows
         return one
     }
@@ -97,9 +98,10 @@ func theSheetSyncsWithGrandMA3() async throws {
         one("c", .event, .new, "0:02.50", nil, follows: "b"), one("d", .time, .changed, "0:03.00", "0:04.00"),
         one("e", .event, .deleted, nil, "0:05.00"), one("f", .inFade(1), .changed, "1 s", "2 s", from: .both),
     ]
+    let list = DifferenceSections(program: "grandMA3", differences: all, ways: .constant([:]))
     let batches = DifferenceSections.batches(all, from: .markery)
     #expect(batches.map(\.title) == ["Kick: 2 new", "Kick: 1 moved", "Kick: 1 deleted"])
-    #expect(DifferenceSections.values(all[3]) == "0:04.00 → 0:03.00")
+    #expect(list.values(all[3]) == "0:04.00 → 0:03.00")
     #expect(DifferenceSections.batches(all, from: .both).map(\.title) == ["Kick: 1 fade changed"])
-    #expect(DifferenceSections.values(all[5]) == "1 s here, 2 s in grandMA3")
+    #expect(list.values(all[5]) == "1 s here, 2 s in grandMA3")
 }
