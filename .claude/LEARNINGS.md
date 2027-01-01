@@ -121,6 +121,7 @@ Worked out from Reaper 7.73's own files, and by opening ours in it:
 - With two open, the path of the app says which gets it, as both have the same bundle id. A copy with a `reaper.ini` beside it keeps its settings there, which is how to test without touching anyone's own. It asks for an audio device unless `coreaudiooutdevnew` is set.
 - Markers and regions keep their `GUID` when they're changed, moved, saved and undone. What `EnumProjectMarkers` calls an index is the number that's shown, and can be shared.
 - `AddRegionOrMarker` (7.72) answers with the marker, which `I_LANENUMBER` can then be set on. Setting `RULER_LANE_COUNT` adds lanes. An empty project has two without names: the first is for regions and the second for markers (`RULER_LANE_DEFAULT`).
+- `Main_SaveProjectEx` with no options saves a copy of the project as it is, unsaved changes and all: it's still unsaved and still has its own file. The copy has the whole path of each sound.
 - `Undo_BeginBlock2` and `Undo_EndBlock2` make all of it one step, new lanes included.
 
 ## grandMA3, through MAson

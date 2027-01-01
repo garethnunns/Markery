@@ -119,7 +119,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 
 | Program | In | Out | Live | Status |
 | --- | --- | --- | --- | --- |
-| Reaper | ✓ | ✓ | ✓ | `.RPP` both ways (tracks, tempo, markers and regions), reading the markers of an open project through its web interface, and syncing markers and sections both ways with an open project, are done. Syncing needs Reaper 7.72 or later, on the same Mac. |
+| Reaper | ✓ | ✓ | ✓ | `.RPP` both ways (tracks, tempo, markers and regions), importing an open project, and syncing markers and sections both ways with an open project, are done. Syncing needs Reaper 7.72 or later, on the same Mac. |
 | grandMA3 | ✓ | ✓ | ✓ | Syncing tracks both ways through [MAson](https://github.com/garethnunns/MAson) and reading its timecodes as new tracks are done. The live link is 0.5. |
 | Another Markery project | ✓ | | | Done: whole tracks, or their markers, sections, beat grid, lyrics or notes into a track that's there, or only lanes |
 | A cue sheet, printed or as a PDF | | ✓ | | Done: a track's sections, cues, timecodes and notes, or a whole list's, for departments not running Markery |
