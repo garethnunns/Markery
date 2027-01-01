@@ -30,6 +30,8 @@ extension GrandMA3 {
             public var number: Int?
             /// A `Style`: what the lane is there.
             public var style: String?
+            /// Where it was on the page, or 0 if it wasn't.
+            public var executor: Int?
             public var cues: [Cue] = []
             public var events: [Event] = []
         }
@@ -39,11 +41,14 @@ extension GrandMA3 {
         public var timecode: Int
         public var name: String
         public var start: Double?
+        public var page: Int?
         public var tracks: [Track] = []
 
         public var date: Date { Date(timeIntervalSince1970: at) }
         /// What a lane was there, the last time.
         public func style(of lane: String) -> Style? { track(lane)?.style.flatMap(Style.init) }
+        /// What its sequence's number was.
+        public func number(of source: String) -> Int? { track(source)?.number }
         func track(_ source: String) -> Track? { tracks.first { $0.source == source } }
 
         public init?(text: String?) {
@@ -465,10 +470,16 @@ extension GrandMA3 {
         var now = Synced(at: date.timeIntervalSince1970, show: plan.show, timecode: timecode, name: plan.timecode)
         let left = Dictionary(grouping: plan.differences, by: \.source)
         now.start = plan.differences.contains { $0.what == .start } ? base?.start : plan.change.offsetSeconds
+        now.page = plan.page.flatMap { $0.isNew ? nil : $0.number }
         for track in plan.tracks where track.number != nil {
-            let (old, different) = (base?.track(track.source), left[track.source] ?? [])
+            let old = base?.track(track.source)
+            let different = (left[track.source] ?? []).filter { $0.what != .executor }
             var made = Synced.Track(source: track.source, sequence: track.found ?? track.sequence, number: track.number)
             made.style = track.style.rawValue
+            if now.page != nil {
+                let isSame = left[track.source]?.contains { $0.what == .executor } != true
+                made.executor = isSame ? track.on ?? 0 : base?.page == now.page ? old?.executor : nil
+            }
             if track.style == .fader {
                 made.events =
                     different.isEmpty ? track.events.map { .init(time: $0.time, level: $0.level) } : old?.events ?? []
@@ -662,7 +673,7 @@ extension GrandMA3 {
                     for point in Curve(points).points {
                         add(point.setting(Change(new: .point).setting(.track, track).setting(.lane, own.source)))
                     }
-                case .start, .lane, .markers, .text, .length, .colour, .home: continue
+                case .start, .executor, .lane, .markers, .text, .length, .colour, .home: continue
                 }
             }
             for (from, now) in moved {

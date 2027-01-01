@@ -53,7 +53,7 @@ public struct GrandMA3: Sendable {
             /// The marker, section or line it's from, if it's in a project.
             var from = ""
             /// It's the end of a hit, and how long that goes on for after it.
-            var isOff = false
+            public var isOff = false
             var rest = 0.0
         }
         /// What `source` is for what isn't from a lane.
@@ -82,15 +82,10 @@ public struct GrandMA3: Sendable {
         public var isMain = false
         /// The number a new one gets, if it matters.
         public var newNumber: Int?
-        /// Where it goes on the track's page, if it isn't there and there's room.
-        public var executor: Int?
-    }
-
-    /// The track's page of executors.
-    public struct Page: Equatable, Sendable {
-        public var number: Int
-        public var name: String
-        public var isNew: Bool
+        /// Which of the page's executors it goes on, or 0 for none.
+        public var executor = 0
+        /// Which it's on there.
+        public var on: Int?
     }
 
     /// What sending would do, looked up before it's done.
@@ -169,6 +164,7 @@ public struct GrandMA3: Sendable {
         async let info = about()
         async let timecodes: Timecodes = get("timecodes")
         async let sequences: Sequences = get("sequences")
+        async let page = page(for: sheet, since: synced)
         let all = try await timecodes.timecodes
         let there =
             all.first { synced != nil && $0.no == synced?.timecode && $0.name == synced?.name }
@@ -212,13 +208,8 @@ public struct GrandMA3: Sendable {
         }
         if let there { try await others(in: there.no, besides: used, sheet, since: base, &plan) }
         if let first = sheet.desk.sequence { Self.number(&plan.tracks, from: first, around: Set(known.map(\.no))) }
-        if let number = sheet.desk.page {
-            let pages: Pages = try await get("pages")
-            let there = pages.pages.first { $0.no == number }
-            plan.page = Page(number: number, name: there?.name ?? name, isNew: there == nil)
-            let on: Executors? = there == nil ? nil : try await get("pages/\(number)")
-            Self.place(&plan.tracks, among: on?.executors ?? [])
-        }
+        plan.page = try await page
+        Self.seat(&plan, kept: sheet.desk.executors, since: base)
         return plan
     }
 
@@ -335,22 +326,8 @@ public struct GrandMA3: Sendable {
         }
     }
 
-    /// The same on a page: the cue list on 201 with the faders after it, and
-    /// the rest from 101. What's on an executor already stays there.
-    static func place(_ tracks: inout [Track], among there: [Executors.Executor]) {
-        var taken = Set(there.map(\.no))
-        for place in tracks.indices {
-            if let number = tracks[place].number, there.contains(where: { $0.object?.no == number }) { continue }
-            let isAbove = tracks[place].isMain || tracks[place].style == .fader
-            let row = isAbove ? (tracks[place].isMain ? 201...215 : 202...215) : 101...190
-            guard let free = row.first(where: { !taken.contains($0) }) else { continue }
-            taken.insert(free)
-            tracks[place].executor = free
-        }
-    }
-
     /// The sections, and the lanes that have a style, with their cues and events.
-    static func tracks(
+    public static func tracks(
         _ sheet: TrackSheet, sections: Bool, lyrics: Bool = false, styles: [String: Style], since base: Synced? = nil
     ) -> [Track] {
         var master: [Track] = []
@@ -528,26 +505,15 @@ public struct GrandMA3: Sendable {
             let new: Numbered = try await send("POST", "timecodes", change)
             timecode = new.no
         }
-        var executors: [Int: Int] = [:]
+        var sequences: [String: Int] = [:]
         for (done, track) in plan.tracks.enumerated() {
             await progress(Double(done + 1) / steps)
-            let wanted = chosen[track.source] ?? []
-            if let number = track.number, let executor = track.executor { executors[executor] = number }
-            guard !wanted.isEmpty else { continue }
-            let sequence = try await send(track, wanted, to: timecode)
-            if let executor = track.executor { executors[executor] = sequence }
+            let wanted = (chosen[track.source] ?? []).filter { $0.what != .executor }
+            sequences[track.source] = track.number
+            if !wanted.isEmpty { sequences[track.source] = try await send(track, wanted, to: timecode) }
         }
-        if let page = plan.page, !executors.isEmpty {
-            if page.isNew { try await run("Store Page \(page.number) \"\(page.name)\" /NoConfirm") }
-            try await put(executors.mapValues { "Sequence \($0)" }, on: page.number)
-            for track in plan.tracks {
-                let does: [String: String] =
-                    track.style == .hits ? ["Key": "Top"] : track.style == .fader ? ["Fader": "Temp"] : [:]
-                guard let executor = track.executor, executors[executor] != nil, !does.isEmpty else { continue }
-                let _: Ignored = try await send(
-                    "PATCH", "show/DataPools/1/Pages/\(page.number)/\(executor)", ["properties": does])
-            }
-        }
+        let moving = Set(chosen.values.joined().filter { $0.what == .executor }.map(\.source))
+        try await seat(plan, sequences, moving: moving)
         for other in plan.others where chosen[other.source]?.contains(where: { $0.what == .lane }) == true {
             let _: Ignored = try await send(
                 "DELETE", "timecodes/\(timecode)/tracks/\(other.key)/events", Nothing?.none)
@@ -653,27 +619,6 @@ public struct GrandMA3: Sendable {
         }
     }
 
-    /// Puts things on a page's executors. grandMA3 can say OK to these and leave
-    /// some out, until it's asked again.
-    func put(_ objects: [Int: String], on page: Int) async throws {
-        var left = objects
-        for attempt in 0..<8 where !left.isEmpty {
-            if attempt > 0 { try await Task.sleep(for: .milliseconds(500)) }
-            for (executor, object) in left.sorted(by: { $0.key < $1.key }) {
-                try await run("Assign \(object) At Page \(page).\(executor)")
-            }
-            let there: Executors = try await get("pages/\(page)")
-            for one in there.executors {
-                guard let object = one.object, let kind = object.class, let no = object.no else { continue }
-                if left[one.no] == "\(kind) \(no)" { left[one.no] = nil }
-            }
-        }
-        guard left.isEmpty else {
-            let which = left.keys.sorted().map { "\(page).\($0)" }.formatted(.list(type: .and))
-            throw Failure(errorDescription: "grandMA3 wouldn't put anything on \(which). Try again.")
-        }
-    }
-
     func run(_ command: String) async throws {
         struct Answer: Decodable { var result: String? }
         let answer: Answer = try await send("POST", "command", ["command": command])
@@ -700,6 +645,8 @@ public struct GrandMA3: Sendable {
             }
             var no: Int
             var object: Object?
+            var key: String?
+            var faderFunction: String?
         }
         var executors: [Executor]
     }

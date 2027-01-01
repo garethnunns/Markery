@@ -10,6 +10,8 @@ public struct Difference: Identifiable, Equatable, Sendable {
     public enum Way: Sendable { case send, bring, leave }
     public enum What: Hashable, Sendable {
         case start, event, time, cue, curve, lane, markers
+        /// Where it is on the track's page in grandMA3.
+        case executor
         case name(Double)
         case inFade(Double)
         case outFade(Double)

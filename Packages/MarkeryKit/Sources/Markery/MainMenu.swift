@@ -162,6 +162,7 @@ private final class MenuBar: NSMenu {
                 item("Show Video", #selector(ProjectWindow.toggleVideo(_:)), "v", [.command, .option]),
                 item("Open Show View", #selector(ProjectWindow.toggleShowView(_:)), "p", [.command, .option]),
                 item("Show Waterfall", #selector(ProjectWindow.toggleWaterfall(_:)), "w", [.command, .control]),
+                item("Show grandMA3 Page", #selector(ProjectWindow.toggleDesk(_:)), "g", [.command, .option]),
                 item("Show Versions", #selector(ProjectWindow.toggleVersions(_:)), "v", [.command, .control]),
                 item("Show History", #selector(ProjectWindow.toggleHistory(_:)), "h", [.command, .control]),
                 .separator(),
@@ -195,6 +196,7 @@ private final class MenuBar: NSMenu {
             "Help", to: main,
             [
                 item("Markery Help", #selector(AppDelegate.openHelp(_:)), "?"),
+                item("What's New in Markery", #selector(AppDelegate.openNotes(_:))),
                 item("Demo Project…", #selector(AppDelegate.openDemo(_:))),
                 .separator(),
                 item("Report a Bug…", #selector(AppDelegate.reportBug(_:))),

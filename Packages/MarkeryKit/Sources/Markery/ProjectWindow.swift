@@ -161,6 +161,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func toggleStem(_ sender: Any?) { project.layout.toggle(.stem) }
     @objc func toggleShowView(_ sender: Any?) { project.layout.toggle(.show) }
     @objc func toggleWaterfall(_ sender: Any?) { project.layout.toggle(.waterfall) }
+    @objc func toggleDesk(_ sender: Any?) { project.layout.toggle(.desk) }
     @objc func toggleVideo(_ sender: Any?) { project.layout.toggle(.video) }
     @objc func toggleVersions(_ sender: Any?) { project.layout.toggle(.versions) }
     @objc func switchVersion(_ sender: Any?) { project.switchVersion() }
@@ -298,6 +299,9 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
             return project.track != nil
         case #selector(toggleWaterfall(_:)):
             item.title = project.layout.shows(.waterfall) ? "Hide Waterfall" : "Show Waterfall"
+            return project.track != nil
+        case #selector(toggleDesk(_:)):
+            item.title = project.layout.shows(.desk) ? "Hide grandMA3 Page" : "Show grandMA3 Page"
             return project.track != nil
         case #selector(toggleVersions(_:)):
             item.title = project.layout.shows(.versions) ? "Hide Versions" : "Show Versions"

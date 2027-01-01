@@ -220,6 +220,7 @@ struct PanelContent: View {
         case .lyrics: if document.track != nil { LyricsPanel(document: document) } else { none }
         case .show: if document.track != nil { ShowPanel(document: document) } else { none }
         case .waterfall: if document.track != nil { WaterfallPanel(document: document) } else { none }
+        case .desk: if document.track != nil { DeskPanel(document: document) } else { none }
         case .stem: if document.track != nil { StemPanel(document: document) } else { none }
         }
     }

@@ -16,10 +16,11 @@ private func peaks(_ hits: [(at: Double, level: Double)], length: Double) -> Pea
             values[place] = max(values[place], UInt8(255 * hit.level * exp(-Double(step) / 40)))
         }
     }
-    var data = Data("MKPEAKS1".utf8)
+    var data = Data("MKPEAKS2".utf8)
     for number in [length, rate] {
         withUnsafeBytes(of: number.bitPattern.littleEndian) { data.append(contentsOf: $0) }
     }
+    data.append(1)
     data.append(contentsOf: values)
     data.append(contentsOf: [UInt8](repeating: 0, count: 3 * ((count + 3) / 4)))
     return Peaks(data)!

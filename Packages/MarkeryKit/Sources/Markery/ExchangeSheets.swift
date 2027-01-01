@@ -109,8 +109,7 @@ struct GrandMA3Sheet: View {
     @AppStorage("grandMA3Slot") private var slot = 1
     @AppStorage("grandMA3Sections") private var sendsSections = true
     @AppStorage("grandMA3Lyrics") private var sendsLyrics = true
-    /// How each lane goes, by its id. It's for this Mac.
-    @State private var styles = UserDefaults.standard.dictionary(forKey: "grandMA3Lanes") as? [String: String] ?? [:]
+    private let styles = DeskStyles.shared
     /// What the track is called there, kept in the project.
     @State private var desk: Desk
     /// As they were, or guesses at them.
@@ -127,7 +126,7 @@ struct GrandMA3Sheet: View {
     init(document: Document) {
         self.document = document
         let all = Desk.all(in: document.project)
-        let own = document.track.flatMap { all[$0.id] } ?? Desk()
+        let own = document.desk
         _desk = State(initialValue: own)
         opened = own
         others = all.compactMap { id, desk in
@@ -139,6 +138,8 @@ struct GrandMA3Sheet: View {
     private var sheet: TrackSheet? {
         var sheet = document.sheet
         sheet?.desk = desk
+        // they can be moved on the page while this is open
+        sheet?.desk.executors = document.desk.executors
         return sheet
     }
 
@@ -169,26 +170,8 @@ struct GrandMA3Sheet: View {
         return [same(\.name, "name"), same(\.short, "short name")].compactMap(\.self)
     }
 
-    private var lanes: [Lane] {
-        let used = Set(document.markers.map(\.lane))
-        return document.lanes.filter { used.contains($0.id) || !document.curves[$0.id, default: []].isEmpty }
-    }
-
-    private func style(_ lane: Lane) -> String {
-        if lane.isCurve { return styles[lane.id + " curve"] ?? "fader" }
-        // apart, as it may have been a marker lane when it was chosen
-        if lane.isStack { return styles[lane.id + " stack"] ?? "stack" }
-        return styles[lane.id] ?? synced?.style(of: lane.id)?.rawValue
-            ?? (StemType.kit.contains(lane.item[.stemType] ?? "") ? "hits" : "cues")
-    }
-
-    private var chosen: [String: GrandMA3.Style] {
-        Dictionary(
-            lanes.compactMap { lane in
-                GrandMA3.Style(rawValue: style(lane)).map { (lane.isCurve ? lane.name + " (curve)" : lane.name, $0) }
-            }
-        ) { $1 }
-    }
+    private var lanes: [Lane] { document.deskLanes }
+    private var chosen: [String: GrandMA3.Style] { styles.all(of: lanes, synced) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -214,7 +197,15 @@ struct GrandMA3Sheet: View {
                     TextField(
                         "First sequence", value: $desk.sequence, format: .number.grouping(.never),
                         prompt: Text("The next free"))
-                    TextField("Page", value: $desk.page, format: .number.grouping(.never), prompt: Text("None"))
+                    TextField(
+                        "Page", value: $desk.page, format: .number.grouping(.never),
+                        prompt: Text(plan?.page.map { "\($0.number)" } ?? "Its own"))
+                    LabeledContent("Where its lanes go on the page") {
+                        Button("Lay Out Page") {
+                            document.layout.show(.desk)
+                            document.exchange = nil
+                        }
+                    }
                 } header: {
                     Text("This track")
                 } footer: {
@@ -238,19 +229,9 @@ struct GrandMA3Sheet: View {
                     ForEach(lanes) { lane in
                         Picker(
                             selection: Binding(
-                                get: { style(lane) },
-                                set: {
-                                    styles[lane.id + (lane.isCurve ? " curve" : lane.isStack ? " stack" : "")] = $0
-                                    UserDefaults.standard.set(styles, forKey: "grandMA3Lanes")
-                                })
+                                get: { styles.style(of: lane, synced) }, set: { styles.set($0, for: lane) })
                         ) {
-                            if lane.isCurve {
-                                Text(desk.short.isEmpty ? "A Temp fader, for all tracks" : "A Temp fader").tag("fader")
-                            } else {
-                                if lane.isStack { Text("Hits and offs").tag("stack") }
-                                Text("A cue for each marker").tag("cues")
-                                Text(desk.short.isEmpty ? "One cue, for all tracks" : "One cue").tag("hits")
-                            }
+                            DeskStyles.Choices(lane: lane, isShared: desk.short.isEmpty)
                             Text("Leave out").tag("none")
                         } label: {
                             Label {
@@ -365,13 +346,22 @@ struct GrandMA3Sheet: View {
             lines.append("Adds \(track.newNumber.map { "sequence \($0)" } ?? "a sequence"), \(track.sequence)")
         }
         if let page = plan.page {
-            let count = plan.tracks.count { $0.executor != nil && ($0.number != nil || sent.contains($0.source)) }
+            let others = page.others(than: plan.tracks)
+            let new = plan.tracks.filter {
+                $0.on == nil && $0.executor > 0 && ($0.number != nil || sent.contains($0.source))
+            }
+            let count = new.count { others[$0.executor] == nil }
+            if page.isRenamed { lines.append("Calls page \(page.number) \(page.name)") }
             if count > 0 {
                 let there = "\(count) sequence\(count == 1 ? "" : "s") on "
                 lines.append(
                     page.isNew
                         ? "Adds page \(page.number), \(page.name), and puts \(there)it"
                         : "Puts \(there)page \(page.number), \(page.name)")
+            }
+            for track in plan.tracks where track.on != track.executor {
+                guard let other = others[track.executor] else { continue }
+                lines.append("Can't put \(track.lane) on executor \(track.executor), as \(other) is there")
             }
         }
         if plan.differences.isEmpty, plan.number != nil { lines.append("Nothing's different") }
@@ -422,6 +412,7 @@ struct DifferenceSections: View {
         case .lane: return one.kind == .new ? "new sequence" : "deleted"
         case .curve: return one.kind == .new ? "new curve" : "curve changed"
         case .start: return "Start time"
+        case .executor: return "executor"
         case .markers: return "Sections in its marker track"
         case .text: return "\(many("name")) changed"
         case .length: return "\(many("length")) changed"
@@ -463,7 +454,7 @@ struct DifferenceSections: View {
     }
 
     private func detail(_ one: Difference) -> String {
-        [.start, .lane, .markers, .curve].contains(one.what) ? values(one) : "\(one.title), \(values(one))"
+        [.start, .lane, .markers, .curve, .executor].contains(one.what) ? values(one) : "\(one.title), \(values(one))"
     }
 
     /// What it was, then what it is.

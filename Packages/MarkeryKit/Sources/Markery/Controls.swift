@@ -233,10 +233,6 @@ extension OSC.Argument {
     private(set) var problem: String?
     /// The last thing that came in, to see that something does.
     private(set) var last: String?
-    /// The sequences in grandMA3 whose faders are levels here: Main's, then the
-    /// stems'.
-    private(set) var deskFaders: [Int]
-    @ObservationIgnored private var caught: [Int: CaughtFader] = [:]
     /// Stems' levels that are moving, by their ids, until they've settled.
     @ObservationIgnored private var turning: [String: (gain: Double, settling: Task<Void, Never>)] = [:]
     /// The project in front. Nothing's listened to until there's somewhere to
@@ -259,7 +255,6 @@ extension OSC.Argument {
         settings.channels = ControlAction.allCases.count
         self.settings = settings
         fader = defaults.string(forKey: "midiFader")
-        deskFaders = defaults.array(forKey: "grandMA3Faders") as? [Int] ?? []
         let saved = defaults.dictionary(forKey: "midiButtons") as? [String: String] ?? [:]
         buttons = Dictionary(
             uniqueKeysWithValues: ControlAction.allCases.compactMap { action in
@@ -294,25 +289,6 @@ extension OSC.Argument {
     func setFader(_ name: String?) {
         fader = name
         defaults.set(name, forKey: "midiFader")
-    }
-
-    func setDeskFaders(_ sequences: [Int]) {
-        (deskFaders, caught) = (sequences, [:])
-        defaults.set(sequences, forKey: "grandMA3Faders")
-    }
-
-    private func moveFader(_ place: Int, to travel: Double) {
-        var fader = caught[place] ?? CaughtFader()
-        defer { caught[place] = fader }
-        if place == 0 {
-            if fader.moves(to: travel, from: Fader.travel(for: Routes.shared.level)) {
-                Routes.shared.level = Fader.gain(at: travel)
-            }
-        } else if let document = front(), let stem = document.numberedStems[safe: place - 1], document.canEdit,
-            fader.moves(to: travel, from: Fader.travel(for: turning[stem.id]?.gain ?? stem.gain))
-        {
-            turn(stem, to: Fader.gain(at: travel), in: document)
-        }
     }
 
     /// Heard as it moves, and one edit once it has stopped.
@@ -369,10 +345,6 @@ extension OSC.Argument {
             Routes.shared.level = Fader.gain(at: travel)
         case .osc(let message):
             last = message.address
-            if let moved = GrandMA3.fader(in: message) {
-                if let place = deskFaders.firstIndex(of: moved.sequence) { moveFader(place, to: moved.travel) }
-                return
-            }
             guard message.address.hasPrefix("/markery/") else { return }
             let path = String(message.address.dropFirst("/markery/".count))
             if let action = ControlAction.allCases.first(where: { $0.path == path }) {

@@ -74,7 +74,9 @@ func theSheetSyncsWithGrandMA3() async throws {
         } catch { failure = error }
         let left = try await document.plan(for: desk, sheet(), choices)
         let sequences = (others + left.tracks.compactMap(\.number)).sorted(by: >).map { "Sequences/\($0)" }
-        for path in [left.number.map { "Timecodes/\($0)" }].compactMap(\.self) + sequences {
+        for path in [left.number.map { "Timecodes/\($0)" }, left.page.map { "Pages/\($0.number)" }].compactMap(\.self)
+            + sequences
+        {
             let _: GrandMA3.Ignored = try await desk.send(
                 "DELETE", "show/DataPools/1/\(path)", GrandMA3.Nothing?.none)
         }

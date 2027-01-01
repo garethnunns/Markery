@@ -64,3 +64,16 @@ private let docs = URL(filePath: #filePath).appending(path: "../../../../../docs
     #expect(small.contains("<p>Press <b>S</b> &lt;now&gt; or <code>x</code>.</p>"))
     #expect(small.contains("<ol>\n<li>One</li>\n<li><a href=\"#send--go\">Two</a></li>\n</ol>"))
 }
+
+@Test func notesAreShownOnceAfterAnUpdate() throws {
+    let name = "markery-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    #expect(!ReleaseNotes.areNew("0.3.0", defaults), "it's only just been put on this Mac")
+    #expect(!ReleaseNotes.areNew("0.3.0", defaults) && ReleaseNotes.areNew("0.10.0", defaults))
+    #expect(!ReleaseNotes.areNew("0.10.0", defaults) && !ReleaseNotes.areNew("0.9.0", defaults), "nor going back")
+    // from before they said which they were
+    defaults.removeObject(forKey: "lastVersion")
+    defaults.set("somebody", forKey: "person")
+    #expect(ReleaseNotes.areNew("0.3.0", defaults) && !ReleaseNotes.areNew("0.3.0", defaults))
+}

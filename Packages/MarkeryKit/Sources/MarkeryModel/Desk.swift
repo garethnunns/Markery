@@ -8,9 +8,16 @@ public struct Desk: Hashable, Sendable {
     public var page: Int?
     /// The number of its first sequence.
     public var sequence: Int?
+    /// Which of the page's executors its sequences go on, by what they're from:
+    /// a lane's id, or `sections` or `lyrics`. 0 is none of them, and those that
+    /// aren't here get the next that's free.
+    public var executors: [String: Int] = [:]
 
-    public init(name: String = "", short: String = "", page: Int? = nil, sequence: Int? = nil) {
+    public init(
+        name: String = "", short: String = "", page: Int? = nil, sequence: Int? = nil, executors: [String: Int] = [:]
+    ) {
         (self.name, self.short, self.page, self.sequence) = (name, short, page, sequence)
+        self.executors = executors
     }
 
     /// All the tracks', by their ids. Those that haven't been named are given
@@ -23,7 +30,8 @@ public struct Desk: Hashable, Sendable {
                 let name = track[.name] ?? ""
                 var desk = Desk(
                     name: track[.deskName] ?? Self.name(for: name), short: track[.deskShort] ?? "",
-                    page: track[.deskPage], sequence: track[.deskSequence])
+                    page: track[.deskPage], sequence: track[.deskSequence],
+                    executors: executors(of: track))
                 if track[.deskShort] == nil {
                     desk.short = Self.short(for: name, besides: taken)
                     taken.insert(desk.short.lowercased())
@@ -52,6 +60,60 @@ public struct Desk: Hashable, Sendable {
         return (2...).lazy.map { "\(first)\(rest)\($0)" }.first { !taken.contains($0.lowercased()) }!
     }
 
+    // MARK: Executors
+
+    /// Something that goes on an executor.
+    public struct Seated {
+        var source: String
+        /// The track's sections.
+        var isMain: Bool
+        var isFader: Bool
+
+        public init(source: String, isMain: Bool, isFader: Bool) {
+            (self.source, self.isMain, self.isFader) = (source, isMain, isFader)
+        }
+    }
+
+    /// Faders are in the 200s, with a key under each. The rest go in the row of
+    /// keys, then the rows above the faders, then the next wing along.
+    private static let faders = Array(201...290)
+    private static let keys = [101...115, 401...415, 301...315, 116...190].flatMap(Array.init)
+
+    /// Where each goes: where it's kept, or else the sections on 201 with the
+    /// faders after them, and the rest from 101. 0 is nowhere.
+    public static func seats(_ all: [Seated], kept: [String: Int], around taken: Set<Int>) -> [String: Int] {
+        var seats: [String: Int] = [:]
+        var used = taken
+        for one in all {
+            guard let own = kept[one.source], own == 0 || !seats.values.contains(own) else { continue }
+            seats[one.source] = own
+            used.insert(own)
+        }
+        for one in all where seats[one.source] == nil {
+            let row = one.isMain ? faders : one.isFader ? Array(faders.dropFirst()) : keys
+            let free = row.first { !used.contains($0) } ?? 0
+            seats[one.source] = free
+            used.insert(free)
+        }
+        return seats
+    }
+
+    private static func executors(of track: Item) -> [String: Int] {
+        let pairs = (track[.deskExecutors] ?? []).compactMap { text -> (String, Int)? in
+            let words = text.split(separator: " ", maxSplits: 1)
+            guard words.count == 2, let number = Int(words[0]), number >= 0 else { return nil }
+            return (String(words[1]), number)
+        }
+        return Dictionary(pairs) { first, _ in first }
+    }
+
+    /// As it's kept: `101 <lane>`.
+    public static func written(_ executors: [String: Int]) -> [String]? {
+        let all = executors.sorted { ($0.value, $0.key) < ($1.value, $1.key) }.map { "\($0.value) \($0.key)" }
+        return all.isEmpty ? nil : all
+    }
+
+    /// All but its executors, which are changed apart from the rest.
     public func change(of track: String) -> Change {
         Change(track).setting(.deskName, name).setting(.deskShort, short)
             .setting(.deskPage, page).setting(.deskSequence, sequence)
@@ -69,4 +131,8 @@ extension Field where T == String {
 extension Field where T == Int {
     public static var deskPage: Self { .init("grandMA3Page") }
     public static var deskSequence: Self { .init("grandMA3Sequence") }
+}
+
+extension Field where T == [String] {
+    public static var deskExecutors: Self { .init("grandMA3Executors") }
 }

@@ -41,11 +41,12 @@ struct Meter: View {
         let all = document.stems
         let heard = stems.filter { Transport.isHeard($0, among: all) }
         let isHeard = !heard.isEmpty
+        let isStereo = Self.isStereo(stems, in: document)
         let _ = transport.isPlaying
         Capsule().fill(.quaternary)
             .overlay {
                 Bar(
-                    transport: transport, stems: isHeard ? heard : stems,
+                    transport: transport, stems: isHeard ? heard : stems, isStereo: isStereo,
                     colour: isHeard ? colour : nil, moving: moving
                 )
                 .clipShape(.capsule)
@@ -53,9 +54,16 @@ struct Meter: View {
             .accessibilityHidden(true)
     }
 
+    /// Whether any of them has two sides that aren't the same. Plenty of mono
+    /// stems are in files with two channels.
+    static func isStereo(_ stems: [Document.Stem], in document: Document) -> Bool {
+        stems.contains { $0.isStereo && document.peaks[$0.source]?.isMono != true }
+    }
+
     private struct Bar: NSViewRepresentable {
         let transport: Transport
         let stems: [Document.Stem]
+        let isStereo: Bool
         let colour: String?
         let moving: Double?
 
@@ -63,8 +71,7 @@ struct Meter: View {
         func updateNSView(_ view: MeterView, context: Context) {
             view.colour = .hex(colour ?? Colours.plain).copy(alpha: colour == nil ? 0.45 : 1)
             view.isMoving = transport.isPlaying
-            let isStereo = stems.contains(where: \.isStereo)
-            view.levels = { [transport, stems, moving] in
+            view.levels = { [transport, stems, isStereo, moving] in
                 let both = stems.reduce(SIMD2<Double>.zero) {
                     let gain = $1.trim * (moving.map(Fader.gain) ?? $1.gain)
                     return pointwiseMax($0, transport.levels(of: $1) * gain)

@@ -44,13 +44,9 @@ extension GrandMA3 {
         public var turnsOnOutput = false
         /// grandMA3 sends no OSC while its own network has no link.
         public var hasNoNetwork = false
-        public var page: ControlPage?
-        /// Where each macro is, or will be.
-        public var numbers: [String: Int] = [:]
 
         public var isDone: Bool {
             new.isEmpty && old.isEmpty && !turnsOnOutput && (line == .leave || line == .isThere)
-                && page?.new.isEmpty != false
         }
     }
 
@@ -79,7 +75,6 @@ extension GrandMA3 {
         var plan = MacroPlan(start: start ?? first.flatMap { fits($0) ? $0 : nil } ?? gap)
         for (place, macro) in macros.enumerated() {
             let no = plan.start + place
-            plan.numbers[macro.name] = no
             guard let old = there[no] else {
                 plan.new[no] = macro
                 continue
@@ -94,11 +89,7 @@ extension GrandMA3 {
     }
 
     /// With no destination, the OSC line is left to whoever's at the console.
-    /// `controls` go on a page, if there are any.
-    public func plan(
-        _ macros: [Macro], from start: Int?, to destination: Destination?, controls: [Control] = [],
-        page number: Int? = nil
-    ) async throws -> MacroPlan {
+    public func plan(_ macros: [Macro], from start: Int?, to destination: Destination?) async throws -> MacroPlan {
         async let info = about()
         let pool: MacroPool = try await get("macros")
         var there: [Int: Existing] = [:]
@@ -113,7 +104,6 @@ extension GrandMA3 {
         }
         var plan = Self.plan(macros, from: start, there: there)
         plan.show = try await info.show
-        if !controls.isEmpty { plan.page = try await page(controls, at: number) }
         if let destination {
             plan.destination = destination
             let osc: OSCSettings = try await get("inout/osc")
@@ -121,7 +111,7 @@ extension GrandMA3 {
             if let line = osc.lines.first(where: { $0.name == Self.lineName }) {
                 let isRight =
                     line.destinationIp == destination.host && line.port == destination.port
-                    && line.sendCommand == true && (controls.isEmpty || line.send == true)
+                    && line.sendCommand == true
                 plan.line = isRight ? .isThere : .change(line.no)
             } else {
                 plan.line = .add
@@ -132,10 +122,9 @@ extension GrandMA3 {
         return plan
     }
 
-    /// Does what a plan says. Answers with the sequence of each of the page's
-    /// faders, by its executor.
-    @discardableResult public func send(_ plan: MacroPlan, controls: [Control] = []) async throws -> [Int: Int] {
-        guard plan.taken.isEmpty, plan.page?.taken.isEmpty != false else { return [:] }
+    /// Does what a plan says.
+    public func send(_ plan: MacroPlan) async throws {
+        guard plan.taken.isEmpty else { return }
         for (no, macro) in plan.new.sorted(by: { $0.key < $1.key }) {
             let _: Ignored = try await send(
                 "POST", "macros", NewMacro(no: no, name: macro.name, lines: [.init(command: macro.command)]))
@@ -147,11 +136,8 @@ extension GrandMA3 {
             let _: Ignored = try await send("PATCH", "\(path)/1", ["properties": ["Command": macro.command]])
         }
         if let to = plan.destination {
-            // Commands only, unless there's a page: with `send` on, all of the
-            // console's faders go too.
-            let line = OSCLine(
-                name: Self.lineName, destinationIp: to.host, port: to.port, sendCommand: true,
-                send: plan.page == nil ? nil : true)
+            // Commands only: with `send` on, all of the console's faders go too.
+            let line = OSCLine(name: Self.lineName, destinationIp: to.host, port: to.port, sendCommand: true)
             switch plan.line {
             case .add: let _: Ignored = try await send("POST", "inout/osc", line)
             case .change(let no): let _: Ignored = try await send("PATCH", "inout/osc/\(no)", line)
@@ -161,8 +147,6 @@ extension GrandMA3 {
         if plan.turnsOnOutput {
             let _: Ignored = try await send("PATCH", "inout/osc", ["enableOutput": true])
         }
-        guard let page = plan.page else { return [:] }
-        return try await make(page, of: controls, macros: plan.numbers)
     }
 
     /// This Mac's address as what's at another one sees it, or nil if there's
@@ -214,7 +198,6 @@ extension GrandMA3 {
             var destinationIp: String?
             var port: Int?
             var sendCommand: Bool?
-            var send: Bool?
         }
         var enableOutput: Bool?
         var lines: [Line]
@@ -224,7 +207,6 @@ extension GrandMA3 {
         var destinationIp: String
         var port: Int
         var sendCommand: Bool
-        var send: Bool?
     }
     private struct Network: Decodable { var ip: String? }
 }
