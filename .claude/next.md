@@ -21,7 +21,7 @@ What somebody carrying on needs that isn't in the code. `docs/requirements.md` i
 
 To try a real show record without playing it, run `RECORDING=<folder> scripts/swift test --filter aRealShowIsLinedUp` in the package. It prints only counts and times, and leaves files that are still online alone.
 
-To test syncing with Reaper, open a made-up project in a copy of REAPER.app that has an empty `reaper.ini` beside it, which keeps its settings there, and run the tests with `REAPER=<that app>` and `--filter theSheetSyncsWithReaper`. It removes the markers that are there.
+To test syncing with Reaper, open a made-up project in a copy of REAPER.app that has an empty `reaper.ini` beside it, which keeps its settings there, and run the tests with `REAPER=<that app>` and `--filter`, one at a time: `theSheetSyncsWithReaper` and `aRealReaperProjectIsTaken`. They remove the markers and tracks that are there.
 
 To test against grandMA3, run the tests with `MASON=127.0.0.1:8089`, `--filter` and one name at a time: they add their own things to the show and delete them, and get in each other's way together.
 
@@ -35,7 +35,7 @@ To test against grandMA3, run the tests with `MASON=127.0.0.1:8089`, `--filter` 
 - grandMA3's macros and its page of faders and encoders from a real console to a Mac: only onPC on the same one, and only through MAson
 - Syncing with a real show that somebody has programmed: only made-up tracks
 - Syncing with a real Reaper project: only a made-up one, in a copy of Reaper 7.73 with its own settings
-- Importing from a real project: only made-up ones
+- Importing from a real project, or from one that is open in Reaper: only made-up ones
 - Lyrics on a whole track (only a minute each of three), in another language, on macOS 15, or downloading a language of Apple's for the first time in the app
 - MIDI and OSC cues into another program or a real MIDI device: only the tests have heard them.
 - The key it finds, against tracks whose key is known

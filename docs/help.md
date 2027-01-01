@@ -471,7 +471,7 @@ To keep a track the same here and in a project that's open in Reaper, choose **F
 - The beat grid, lyrics and curves aren't synced, as changing the tempo in Reaper can move what's on its tracks. Export a project for those.
 - It's one step to undo here, and one in Reaper.
 
-To bring a project in, import its `.RPP` file as you would a track. To read the markers of a project that's open in Reaper, choose **File > Import from Reaper…**. Reaper's web browser interface has to be on, in its settings under **Control/OSC/Web**.
+To bring a project in, import its `.RPP` file as you would a track. If it's open in Reaper, choose **File > Import from Reaper** instead. It takes the project as it is then, saved or not, and changes nothing in it.
 
 ## Stems for another program
 

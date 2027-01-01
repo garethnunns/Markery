@@ -2,61 +2,6 @@ import MarkeryFormats
 import MarkeryModel
 import SwiftUI
 
-/// Reads the markers of the project that's open in Reaper.
-struct ReaperSheet: View {
-    let document: Document
-    @AppStorage("reaperAddress") private var address = "localhost:8080"
-    @State private var problem: String?
-    @State private var reading: Task<Void, Never>?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Import from Reaper").font(.title2.bold())
-            Text(
-                "Brings in the markers and regions of the project that's open. In Reaper, turn on a web browser interface in Settings > Control/OSC/Web first."
-            )
-            .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            TextField("Address", text: $address, prompt: Text("localhost:8080")).onSubmit(read)
-            if let problem { Label(problem, systemImage: "exclamationmark.triangle") }
-            HStack {
-                if reading != nil { ProgressView().controlSize(.small) }
-                Spacer()
-                Button("Cancel", role: .cancel) { document.exchange = nil }.keyboardShortcut(.cancelAction)
-                Button("Import", action: read).keyboardShortcut(.defaultAction).disabled(reading != nil)
-            }
-        }
-        .padding(20).frame(width: 440)
-        .onDisappear { reading?.cancel() }
-    }
-
-    private func read() {
-        guard reading == nil else { return }
-        problem = nil
-        reading = Task {
-            defer { reading = nil }
-            let parts = address.split(separator: ":")
-            do {
-                var sheet = try await ReaperWeb.read(
-                    host: parts.first.map(String.init) ?? "localhost", port: parts.last.flatMap { Int($0) } ?? 8080)
-                guard !Task.isCancelled else { return }
-                guard !sheet.parts.isEmpty else {
-                    problem = "The project that's open in Reaper has no markers."
-                    return
-                }
-                sheet.name = "From Reaper"
-                document.exchange = nil
-                // one sheet has to go before the next can come
-                try? await Task.sleep(for: .milliseconds(400))
-                document.offer([sheet], to: document.track)
-            } catch FormatError.unreadable(let why) {
-                problem = why
-            } catch {
-                problem = "Reaper doesn't answer at \(address)."
-            }
-        }
-    }
-}
-
 /// Reads timecodes from grandMA3 as tracks, without changing anything in it.
 struct FromGrandMA3Sheet: View {
     let document: Document

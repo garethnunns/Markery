@@ -24,6 +24,20 @@ extension Document {
         offer(sheets, to: track ?? self.track)
     }
 
+    /// Takes the whole of the project that's open in Reaper.
+    func importFromReaper(_ run: Reaper.Run = { try await ReaperScripts.run($0) }) async {
+        do {
+            let sheet = try await Reaper.whole(run)
+            guard !sheet.parts.isEmpty || !sheet.stems.isEmpty else {
+                error = "There's nothing to import in the project that's open in Reaper."
+                return
+            }
+            offer([sheet], to: track)
+        } catch FormatError.unreadable(let why) {
+            error = why
+        } catch { self.error = error.localizedDescription }
+    }
+
     private func read(_ url: URL) throws -> TrackSheet {
         let data = try Data(contentsOf: url)
         // Excel still writes them in the Mac's or Windows' old ways.
@@ -287,8 +301,8 @@ extension ProjectWindow {
     @objc func exportAfterEffects(_ sender: Any?) { project.exchange = .afterEffects }
     func save(for editor: Editor, _ write: @escaping (URL) async throws -> Void) { save(editor.type, nil, write) }
 
-    @objc func importFromReaper(_ sender: Any?) { project.exchange = .reaper }
-    @objc func syncWithReaper(_ sender: Any?) { project.exchange = .reaperSync }
+    @objc func importFromReaper(_ sender: Any?) { Task { await project.importFromReaper() } }
+    @objc func syncWithReaper(_ sender: Any?) { project.exchange = .reaper }
     @objc func importFromGrandMA3(_ sender: Any?) { project.exchange = .fromGrandMA3 }
     @objc func syncWithGrandMA3(_ sender: Any?) { project.exchange = .grandMA3 }
     @objc func addGrandMA3Macros(_ sender: Any?) { project.exchange = .grandMA3Macros }

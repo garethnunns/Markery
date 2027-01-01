@@ -138,7 +138,7 @@ import SwiftUI
     private func ask() {
         Task {
             for player in players {
-                if try await !Self.away(player.isAllowed) { problem = Self.refused(player) }
+                if (try? await Self.away(player.isAllowed)) == false { problem = Self.refused(player) }
             }
         }
     }

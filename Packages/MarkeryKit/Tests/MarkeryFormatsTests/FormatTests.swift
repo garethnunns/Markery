@@ -204,16 +204,6 @@ func sample() -> TrackSheet {
     #expect(sheet.stems.filter(\.isSolo).map(\.name) == ["Tops", "Hats"])
 }
 
-@Test func reaperAnswers() throws {
-    let text =
-        "MARKER_LIST\nMARKER\tHouse out\t1\t1.5\t32992021\nMARKER\t\t2\t4\t0\nMARKER_LIST_END\nREGION_LIST\nREGION\tVerse\t1\t2\t8\t0\nREGION_LIST_END\nTRANSPORT\t0\t0\t0\t0\t1.1.00\n"
-    let sheet = try ReaperWeb.sheet(from: text)
-    #expect(
-        sheet.lanes[0].markers.map(\.colour) == ["#F76B15", nil] && sheet.lanes[0].markers.map(\.number) == ["1", "2"])
-    #expect(sheet.sections == [.init(name: "Verse", time: seconds(2), end: seconds(8))])
-    #expect(throws: FormatError.self) { try ReaperWeb.sheet(from: "<html>") }
-}
-
 @Test func sectionsKeepTheirCueNumbers() throws {
     for numbers in [["5", "7"], ["1", "2.5"]] {
         var sheet = sample()

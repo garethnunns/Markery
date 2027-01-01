@@ -504,6 +504,35 @@ public enum Reaper {
         try answer(await run { script("", answering: $0) })
     }
 
+    /// All of the project that's open, as a track: its audio, tempo and markers.
+    /// Reaper saves a copy beside the answer, and its own file isn't touched.
+    public static func whole(_ run: Run) async throws -> TrackSheet {
+        let data = try await run { path in
+            """
+            -- Made by Markery, to import the project that's open.
+            local r = reaper
+            local out = \(quoted(path))
+            local _, path = r.EnumProjects(-1)
+            r.Main_SaveProjectEx(0, out .. ".rpp", 0)
+            local file = io.open(out .. ".rpp", "rb")
+            local all = file and file:read("a") or ""
+            if file then file:close() end
+            file = io.open(out .. ".part", "wb")
+            if file then
+              file:write(path, "\\n", all)
+              file:close()
+              os.rename(out .. ".part", out)
+            end
+            """
+        }
+        let parts = String(decoding: data, as: UTF8.self).split(
+            separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+        let path = String(parts[0])
+        guard parts.count == 2, !parts[1].isEmpty else { throw Failure("Reaper couldn't save a copy of its project.") }
+        // one that has never been saved has no files beside it
+        return try TrackSheet(reaper: String(parts[1]), at: URL(filePath: path.isEmpty ? "/From Reaper.rpp" : path))
+    }
+
     /// Changes what's chosen in Reaper, as one step to undo there, and answers
     /// with what it has then.
     public static func send(_ plan: Plan, _ ways: [String: Difference.Way], _ run: Run) async throws -> Open {
