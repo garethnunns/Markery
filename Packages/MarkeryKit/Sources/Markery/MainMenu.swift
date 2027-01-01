@@ -197,7 +197,6 @@ private final class MenuBar: NSMenu {
             [
                 item("Markery Help", #selector(AppDelegate.openHelp(_:)), "?"),
                 item("What's New in Markery", #selector(AppDelegate.openNotes(_:))),
-                item("Demo Project…", #selector(AppDelegate.openDemo(_:))),
                 .separator(),
                 item("Report a Bug…", #selector(AppDelegate.reportBug(_:))),
                 item("Suggest a Feature…", #selector(AppDelegate.suggestFeature(_:))),
