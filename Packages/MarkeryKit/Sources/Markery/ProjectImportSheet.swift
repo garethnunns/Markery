@@ -1,6 +1,5 @@
 import MarkeryModel
 import SwiftUI
-import UniformTypeIdentifiers
 
 extension Document {
     static func isProject(_ url: URL) -> Bool { url.pathExtension.lowercased() == "markery" }
@@ -8,7 +7,7 @@ extension Document {
     /// Opens another project to take from. Only to read: it doesn't get so much
     /// as a note of who had it open.
     func offer(project url: URL) {
-        guard canEdit, !isImporting, exchange == nil else { return }
+        guard canEdit, !isImporting, exchange == nil || exchange == .importing else { return }
         guard url.standardizedFileURL != self.url.standardizedFileURL else {
             error = "That's this project."
             return
@@ -23,7 +22,8 @@ extension Document {
             return
         }
         self.other = other
-        exchange = .project
+        ImportSource.last = .project
+        exchange = .importing
     }
 
     func take(_ wanted: Taking, from other: ProjectFile, then: @escaping @MainActor (Edit?) -> Void) {
@@ -62,6 +62,7 @@ extension Taking.Part {
 struct ProjectImportSheet: View {
     let document: Document
     let other: ProjectFile
+    var another: () -> Void = {}
     @State var choice = Choice()
     @State private var isImporting = false
 
@@ -168,6 +169,7 @@ struct ProjectImportSheet: View {
                     ProgressView(value: Double(min(document.imported ?? 0, total)), total: Double(max(1, total)))
                         .frame(width: 160)
                 }
+                Button("Choose Another…", action: another).disabled(isImporting)
                 Spacer()
                 Button("Cancel", role: .cancel) {
                     if isImporting { document.cancelImport() } else { document.exchange = nil }
@@ -178,7 +180,7 @@ struct ProjectImportSheet: View {
             }
             .padding(20)
         }
-        .frame(width: 540, height: 620).interactiveDismissDisabled(isImporting)
+        .interactiveDismissDisabled(isImporting)
         .onAppear {
             // with only one there's nothing to choose
             if tracks.count == 1 { choice.tracks = [tracks[0].id] }
@@ -226,24 +228,6 @@ struct ProjectImportSheet: View {
         document.take(taking, from: other) { edit in
             isImporting = false
             if edit != nil || document.error != nil { document.exchange = nil }
-        }
-    }
-}
-
-extension ProjectWindow {
-    @objc func importFromProject(_ sender: Any?) {
-        guard let window else { return }
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [UTType(filenameExtension: "markery") ?? .package]
-        panel.message = "Choose the project to import from. It won't be changed."
-        panel.prompt = "Choose"
-        panel.beginSheetModal(for: window) { [project] answer in
-            guard answer == .OK, let url = panel.url else { return }
-            // one sheet has to go before the next can come
-            Task {
-                try? await Task.sleep(for: .milliseconds(400))
-                project.offer(project: url)
-            }
         }
     }
 }

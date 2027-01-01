@@ -82,7 +82,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         window.project = self
         let host = NSHostingController(
             rootView: ProjectView(
-                document: project, chooseFiles: { [weak self] in self?.importFiles(nil) },
+                document: project, chooseFiles: { [weak self] in await self?.choose(project: $0) ?? [] },
                 chooseVersion: { [weak self] in self?.addVersion(nil) },
                 savePages: { [weak self] data, name in self?.save(pages: data, as: name) },
                 exportPlace: { [weak self] in await self?.place(for: $0, named: $1) }))
@@ -167,7 +167,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func switchVersion(_ sender: Any?) { project.switchVersion() }
     @objc func addVersion(_ sender: Any?) {
         guard let track = project.track else { return }
-        choose("Add") { [project] in project.offer($0, to: track, asVersion: true) }
+        Task { project.offer(await choose("Add"), to: track, asVersion: true) }
     }
     @objc func splitShow(_ sender: Any?) { project.splitsShow = true }
     @objc func lineUp(_ sender: Any?) { project.lineUp() }
@@ -213,19 +213,24 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func colourWaveforms(_ sender: Any?) { project.isColoured.toggle() }
 
     @objc func newTrack(_ sender: Any?) { project.addTrack() }
-    @objc func importFiles(_ sender: Any?) { choose("Import") { [project] in project.offer($0) } }
+    @objc func importTracks(_ sender: Any?) { project.exchange = .importing }
 
-    private func choose(_ prompt: String, then: @escaping ([URL]) -> Void) {
-        guard let window else { return }
+    /// Asks for files, or for another project, over the sheet that it's asked
+    /// from.
+    private func choose(project: Bool = false, _ prompt: String = "Choose") async -> [URL] {
+        guard let window = window?.attachedSheet ?? window else { return [] }
         let panel = NSOpenPanel()
-        panel.allowedContentTypes =
-            [.audiovisualContent, .folder] + Document.sheetTypes.compactMap { UTType(filenameExtension: $0) }
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = true
-        panel.prompt = prompt
-        panel.beginSheetModal(for: window) { answer in
-            if answer == .OK { then(panel.urls) }
+        if project {
+            panel.allowedContentTypes = [UTType(filenameExtension: "markery") ?? .package]
+            panel.message = "Choose the project to import from. It won't be changed."
+        } else {
+            panel.allowedContentTypes =
+                [.audiovisualContent, .folder] + Document.sheetTypes.compactMap { UTType(filenameExtension: $0) }
+            panel.canChooseDirectories = true
+            panel.allowsMultipleSelection = true
         }
+        panel.prompt = prompt
+        return await panel.beginSheetModal(for: window) == .OK ? panel.urls : []
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
@@ -339,8 +344,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         case #selector(export(_:)): return !project.project.all(.track).isEmpty
         case #selector(syncWithGrandMA3(_:)):
             return !project.markers.isEmpty || !project.sections.isEmpty || !project.lyrics.isEmpty
-        case #selector(newTrack(_:)), #selector(importFiles(_:)), #selector(importFromReaper(_:)),
-            #selector(importFromGrandMA3(_:)), #selector(importFromCuePilot(_:)), #selector(importFromProject(_:)):
+        case #selector(newTrack(_:)), #selector(importTracks(_:)):
             return project.canEdit && !project.isImporting && project.plan == nil
         default: return true
         }

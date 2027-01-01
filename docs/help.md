@@ -51,7 +51,9 @@ Removing a list leaves its tracks in the project.
 
 ## Importing
 
-Drop files on the window, or choose **File > Import…**. It takes WAV, AIFF, FLAC, MP3 and M4A, along with Reaper projects and tables of markers.
+Drop files on the window, or choose **File > Import…** (⌘I) and where they're coming from: files, [Reaper](#reaper), [grandMA3](#grandma3), [CuePilot](#from-cuepilot) or [another project](#from-another-project). It opens at the one you used last.
+
+**Files** takes WAV, AIFF, FLAC, MP3 and M4A, and video, along with Reaper projects, CuePilot's `.cue` files and tables of markers.
 
 Before anything is added, you see what it will do:
 
@@ -65,7 +67,7 @@ Before anything is added, you see what it will do:
 
 ### From another project
 
-Choose **File > Import from Another Project…** to take tracks from one of your other projects, or drop its file on the window. The other project isn't changed.
+Choose **Another Project** in **File > Import…** to take tracks from one of your other projects, or drop its file on the window. The other project isn't changed.
 
 1. Tick the tracks you want. Each is a new track, or choose one of this project's to put its parts in.
 2. Choose what to take: stems, markers, sections, beat grid, lyrics and notes. Stems only come with a new track.
@@ -77,7 +79,7 @@ A track that's here already keeps what it has, unless you turn on **Replace what
 
 ### From CuePilot
 
-**File > Import from CuePilot…** reads the project that's open in CuePilot, with all its rundowns, and changes nothing in it. CuePilot has to be running, on this Mac or another on the same network, with its CueApp server on. An expired project will do, as long as CuePilot still opens it.
+**CuePilot** in **File > Import…** reads the project that's open in CuePilot, with all its rundowns, and changes nothing in it. CuePilot has to be running, on this Mac or another on the same network, with its CueApp server on. An expired project will do, as long as CuePilot still opens it.
 
 1. Type the address of the computer it's on: the one you'd give CueApp. It's `127.0.0.1` for this Mac. If it has a PIN, you're asked for it.
 2. Tick the tracks you want, or **All** for a whole rundown. Rundowns are often versions of one another, so look for the latest.
@@ -91,7 +93,10 @@ A track that's here already keeps what it has, unless you turn on **Replace what
 
 Import again when something changes in CuePilot, and the tracks that came from it are updated. Shots that have moved are moved, and ones that have gone are taken out, even if you've changed them here. Markers of your own are left, and so are the cue numbers and fades you've given CuePilot's.
 
-If you've only got a CSV that CuePilot exported of one mix, drop it on the window instead. It has the shots and their times, and nothing else.
+CuePilot doesn't have to be running if you've got a file from it. Drop it on the window:
+
+- **A `.cue` file** has all of what it was exported from, the same as above. Its audio comes too, if it's still where CuePilot had it on this Mac.
+- **A CSV of one mix** has the shots and their times, and nothing else.
 
 ## Stems
 
@@ -416,7 +421,7 @@ Cues have the [fades](#fades) of their markers, and sections their fade in. If t
 
 grandMA3 leaves some punctuation out of names, commas and question marks among it.
 
-To bring tracks in, choose **File > Import from grandMA3…** and tick the timecodes you want. Nothing in grandMA3 changes. Each timecode is a track, with the timecode it starts at:
+To bring tracks in, choose **grandMA3** in **File > Import…** and tick the timecodes you want. Nothing in grandMA3 changes. Each timecode is a track, with the timecode it starts at:
 
 - The sequence with the timecode's own name becomes the sections. If there isn't one, its Marker track does.
 - The other sequences it fires become lanes, with their cues' names, numbers and fades. One that Markery sent the lyrics as becomes lyrics again.
@@ -472,7 +477,7 @@ Do it again if your Mac's address changes, or if you delete one. grandMA3 only s
 
 ## Exporting
 
-**File > Export…** (⇧⌘E) takes tracks to Reaper, Premiere, After Effects, a folder of stems or a table.
+**File > Export…** (⇧⌘E) takes tracks to Reaper, CuePilot, Premiere, After Effects, a folder of stems or a table.
 
 1. Choose where they're going on the left.
 2. Tick the tracks. The one that's open is ticked already, and **All** ticks a whole list.
@@ -499,7 +504,16 @@ To keep a track the same here and in a project that's open in Reaper, choose **F
 - The beat grid, lyrics and curves aren't synced, as changing the tempo in Reaper can move what's on its tracks. Export a project for those.
 - It's one step to undo here, and one in Reaper.
 
-To bring a project in, import its `.RPP` file as you would a track. If it's open in Reaper, choose **File > Import from Reaper** instead. It takes the project as it is then, saved or not, and changes nothing in it.
+To bring a project in, import its `.RPP` file as you would a track. If it's open in Reaper, choose **Reaper** in **File > Import…** instead. It takes the project as it is then, saved or not, and changes nothing in it.
+
+## CuePilot
+
+**CuePilot** in **File > Export…** makes a `.cue` file for each track, to import in CuePilot. To go the other way, see [From CuePilot](#from-cuepilot).
+
+- **The beat grid** is its bars, with the sections as their parts. Verse 2 is a Verse, with its own name on its first bar. One that CuePilot has no part for is Other.
+- **A lane is a notify track.** If all its markers start with a camera, such as CAM 3 or CAM 3 - Wide, it's a mix, with the rest of the name as the shot and the marker's note as its comment. A fade in is a mix rather than a cut.
+- **Lyrics and the start timecode** go too. Without a beat grid, sections are a notify track.
+- **Audio isn't in it**, and nor are curves. Add the audio in CuePilot.
 
 ## Stems for another program
 

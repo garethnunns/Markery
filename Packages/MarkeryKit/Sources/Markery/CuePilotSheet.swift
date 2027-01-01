@@ -89,7 +89,7 @@ struct FromCuePilotSheet: View {
                     .disabled(show == nil || choice.tracks.isEmpty)
             }
         }
-        .padding(20).frame(width: 640, height: 560)
+        .padding(20)
         .task(id: Asking(address: address, pin: pin)) { await read() }
     }
 

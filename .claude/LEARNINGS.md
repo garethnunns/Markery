@@ -130,6 +130,10 @@ None of this is documented. It was read from CueApp's own page (`/cueapp/index.h
 - **Bars are rounded to frames** if they were placed on them, so their lengths go up and down by one.
 - **A cue's id is the same in each copy of its rundown**, so it's only one of a kind inside an item.
 - **A mix is called Vision** whatever it is: its name is in `label`. A notify track's is too.
+- **A `.cue` file is JSON** (8.5.2), with an entry for the project, the rundown, the item and each of its tracks. Each entry's `content` is what the server answers, as JSON in a string. An entry's id starts with the ids of what it's in, as in `/project/rundown/item/track/`, and each part is five letters and numbers.
+- **A bar says which part it's in by its place in the project's list** (`idxPart`), and a part's name can't have a number. A new project's list has 18, from Intro to Other. `idxSignature` is the beats less one.
+- **`TCOffset` is -10101010101010** when there's no start timecode.
+- **A media track has the recording's whole path** on the computer that added it.
 - **Its CSV of a mix says `CAM05`** and leaves out the frame rate. Times match the server's to the frame.
 
 ## Scripts in an open Reaper

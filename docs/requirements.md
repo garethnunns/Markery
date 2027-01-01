@@ -118,7 +118,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 
 "Live" is a link while both are open, rather than a file.
 
-Everything that's exported as a file goes from one window: where to, which tracks, and what of them. Syncs with an open project or a console have their own, as they compare both sides first.
+Imports start from one window too: where from, then what's there. Everything that's exported as a file goes from one window: where to, which tracks, and what of them. Syncs with an open project or a console have their own, as they compare both sides first.
 
 | Program | In | Out | Live | Status |
 | --- | --- | --- | --- | --- |
@@ -130,7 +130,7 @@ Everything that's exported as a file goes from one window: where to, which track
 | Premiere, After Effects | | ✓ | | Done, and tried in Premiere and After Effects 2027 with made-up tracks. A lane is a null in After Effects, with a slider for expressions to follow, and a clear clip on its own video track in Premiere. Run again, After Effects' script changes what's there. The tests run After Effects' script against a stand-in, so a change to either is tried in the real one too. |
 | Any DAW, as stems | ✓ | ✓ | | Done: a WAV for each, all starting where the track does |
 | Disguise, Pixera | ✓ | ✓ | ✓ | 0.5 |
-| CuePilot | ✓ | | | Done: all of the project that's open in it, through its CueApp server, and again to bring it up to date. Or the CSV it exports of one mix. Going the other way needs its `.cue` files, which nobody has looked at yet. |
+| CuePilot | ✓ | ✓ | | Done: all of the project that's open in it, through its CueApp server, and again to bring it up to date. Its `.cue` files both ways, and the CSV it exports of one mix. A file from Markery hasn't been tried in CuePilot itself yet. |
 | Ableton, Logic, LiveEdit | ✓ | | | 0.5 |
 | CuePoints | ✓ | ✓ | | 0.5 |
 | Avolites, Chamsys, QLab | | ✓ | | Later, low priority |

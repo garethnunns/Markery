@@ -171,3 +171,103 @@ private func sheet(_ devices: String = devices) throws -> TrackSheet {
     }
     for bad in ["", "  ", "http://"] { #expect(throws: CuePilot.Failure.self) { try CuePilot(address: bad) } }
 }
+
+// MARK: - Its own files
+
+@Test func cuePilotFilesAreReadAsTheServerIs() throws {
+    func entry(_ id: String, _ category: String, _ content: String, deleted: Int = 0) throws -> [String: Any] {
+        ["id": id, "category": category, "content": content, "deleted": deleted, "localcontent": "{}"]
+    }
+    let all = try #require(try JSONSerialization.jsonObject(with: Data(devices.utf8)) as? [[String: Any]])
+    let song = """
+        {"Name": "Paper%20Lanterns", "Number": "1", "Start": 0, "Stop": 12000, "TCOffset": 3900500}
+        """
+    let media = """
+        {"device": "media", "Name": "x", "label": "Main", "urlFileLocal": "%2FMusic%2FMain.wav", "cues": [
+          {"id": "m", "Start": 1000, "Duration": 5000, "playbackOffset": 250}]}
+        """
+    var entries = [
+        try entry("/P/", "project", about.replacing("\"arrChildOrder\": []", with: "\"arrChildOrder\": [\"/P/R/\"]")),
+        try entry("/P/R/", "rundown", "{\"Name\": \"Day%201\", \"arrChildOrder\": [\"/P/R/I/\"]}"),
+        try entry("/P/R/I/", "item", song), try entry("/P/R/J/", "item", song, deleted: 1),
+        try entry("/P/R/I/M/", "track", media),
+    ]
+    for (place, one) in all.enumerated() {
+        let content = try JSONSerialization.data(withJSONObject: try #require(one["content"]))
+        entries.append(try entry("/P/R/I/\(place)/", "track", String(decoding: content, as: UTF8.self)))
+    }
+    let file = try JSONSerialization.data(withJSONObject: ["Entries": entries])
+    let show = try CuePilot.read(file) { $0.path == "/Music/Main.wav" }
+    #expect(show.name == "A Show" && show.rundowns.map(\.name) == ["Day 1"])
+    var made = try #require(show.rundowns.first?.tracks.first)
+    #expect(show.rundowns[0].tracks.count == 1 && made.source == "cuepilot:/P/R/I/")
+    let stem = try #require(made.stems.first)
+    #expect(stem.name == "Main" && stem.time == seconds(1) && stem.mediaStart == seconds(0.25))
+    (made.stems, made.list, made.source) = ([], nil, "cuepilot:song")
+    #expect(made == (try sheet()))
+    #expect(try CuePilot.read(file) { _ in false }.rundowns[0].tracks[0].stems.isEmpty)
+
+    for other in ["FILE \"a.wav\" WAVE", "{}", "{\"Entries\": []}"] {
+        #expect(throws: FormatError.self) { try CuePilot.read(Data(other.utf8)) }
+    }
+}
+
+@Test func tracksGoToCuePilotAndBack() throws {
+    var sheet = TrackSheet(name: "Où & why")
+    (sheet.id, sheet.rate, sheet.length) = ("one", .fps25, seconds(20))
+    sheet.start = Timecode("01:02:03:04", rate: .fps25)?.time
+    sheet.tempo = [
+        Tempo(id: "a", time: seconds(1), bpm: 120), Tempo(id: "b", time: seconds(9), bpm: 90, signature: .init(3, 4)),
+    ]
+    sheet.sections = [
+        .init(name: "Verse 1", time: seconds(1), end: seconds(5)),
+        .init(name: "Verse 2", time: seconds(5), end: seconds(9)),
+        .init(name: "Chorus", time: seconds(9), end: seconds(20)),
+    ]
+    var wide = TrackSheet.Marker(number: "1", name: "CAM 3 - Wide", note: "Wait", time: seconds(1))
+    wide.fades.fadeIn = seconds(0.4)
+    sheet.lanes = [
+        .init(name: "Cameras", markers: [wide, .init(name: "CAM12", time: seconds(4))]),
+        .init(
+            name: "Lighting",
+            markers: [
+                .init(number: "5", name: "Go", colour: "#46A758", time: seconds(2)),
+                .init(name: "Hold", time: seconds(3), length: seconds(2)),
+            ]),
+        .init(name: "Empty"),
+    ]
+    sheet.lyrics = [.init("Hang them high", time: seconds(2), end: seconds(4))]
+    let file = try sheet.cuePilot()
+    let show = try CuePilot.read(file)
+    let back = try #require(show.rundowns.first?.tracks.first)
+    #expect(back.name == sheet.name && back.start == sheet.start && back.length == sheet.length && back.rate == .fps25)
+    #expect(back.tempo.map { $0.bpm.rounded() } == [120, 90] && back.tempo.map { $0.signature?.beats } == [4, 3])
+    #expect(back.sections.map(\.name) == ["Verse 1", "Verse 2", "Chorus"])
+    #expect(back.sections.map(\.time) == sheet.sections.map(\.time))
+    #expect(back.lanes.map(\.name) == ["Cameras", "Lighting"])
+    let shots = back.lanes[0].markers
+    #expect(shots.map(\.name) == ["CAM03 - Wide", "CAM12"] && shots.map(\.time) == [seconds(1), seconds(4)])
+    #expect(shots[0].number == "1" && shots[0].note == "Wait" && shots[0].fades.fadeIn == seconds(0.4))
+    #expect(back.lanes[1].markers.map(\.name) == ["5 Go", "Hold"])
+    #expect(back.lanes[1].markers.map(\.length) == [nil, seconds(2)])
+    #expect(back.lyrics.map(\.text) == ["Hang them high"] && back.lyrics.map(\.end) == [seconds(4)])
+
+    // the same things have the same ids each time, and no two share one
+    func ids(_ file: Data) throws -> [String] {
+        let text = String(decoding: file, as: UTF8.self)
+        return text.matches(of: /\\"id\\":\\"([0-9A-Z]{5})\\"/).map { String($0.1) }
+    }
+    let all = try ids(file)
+    #expect(all.count > 8 && Set(all).count == all.count)
+    #expect(try ids(sheet.cuePilot(at: .distantPast)) == all)
+}
+
+@Test func withoutBarsSectionsAreCues() throws {
+    var sheet = TrackSheet(name: "Plain")
+    (sheet.length, sheet.sections) = (seconds(10), [.init(name: "Intro", time: seconds(0), end: seconds(4))])
+    let back = try #require(try CuePilot.read(try sheet.cuePilot()).rundowns.first?.tracks.first)
+    #expect(back.start == nil && back.tempo.isEmpty && back.sections.isEmpty)
+    #expect(back.lanes.map(\.name) == ["Sections"] && back.lanes[0].markers.map(\.length) == [seconds(4)])
+    #expect(CuePilot.part("Pre-Chorus 2") == 3 && CuePilot.part("Drum break") == 17)
+    #expect(CuePilot.shot("Camera 4")?.camera == 4 && CuePilot.shot("Cameo") == nil && CuePilot.shot("CAM 99") == nil)
+}

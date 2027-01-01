@@ -337,7 +337,7 @@ import Testing
         #selector(ProjectWindow.toggleStem(_:)), #selector(ProjectWindow.addSection(_:)),
     ].map { Shortcut.of($0, in: menu) }
     #expect(keys == ["Space", "⌘+", "⌥⌘I", "S"])
-    #expect(Shortcut.of(#selector(ProjectWindow.importFromReaper(_:)), in: NSMenu()) == nil)
+    #expect(Shortcut.of(#selector(ProjectWindow.addVersion(_:)), in: NSMenu()) == nil)
 }
 
 /// Makes something too loud for whole numbers, and says there's no guitar.
