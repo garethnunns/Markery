@@ -66,7 +66,7 @@ extension GrandMA3 {
             kept[track.source] = page.flatMap { seat(of: track, $0) }
         }
         return Desk.seats(
-            tracks.map { .init(source: $0.source, isMain: $0.isMain, isFader: $0.style == .fader) }, kept: kept,
+            tracks.map(\.seated), kept: kept,
             around: Set(page?.others(than: tracks).keys.map(\.self) ?? []))
     }
 

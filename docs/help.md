@@ -419,8 +419,9 @@ A timecode goes into the track with the same name if there is one, or is a new t
 Each track gets a page of executors in grandMA3, called what the track is. **View > Show grandMA3 Page** shows what goes where on it:
 
 - Drag a tile to another executor. If there's one of the track's on it already, they change places. Click a tile to type the number instead, or to choose what its lane becomes.
-- **Auto Assign** puts the sections on 201 with curves after them, as those have faders, and the other lanes from 101.
+- **Auto Assign** puts the sections on 201, lyrics on 202, curves from 301 and the other lanes from 101.
 - Drag a tile to the bottom to leave it off the page. Its sequence still goes to grandMA3.
+- Untick **Lyrics** if you don't want them in grandMA3. That's for all tracks on this Mac, and the same as in **File > Sync with grandMA3…**.
 - The menu beside **Auto Assign** shows the other wings, up to 190.
 
 Nothing changes in grandMA3 until you sync. Tiles light up as the track plays, and show the cue that's on or where the fader is.

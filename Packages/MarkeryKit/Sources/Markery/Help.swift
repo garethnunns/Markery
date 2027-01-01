@@ -116,7 +116,8 @@ final class HelpWindow: NSWindow, WKNavigationDelegate, NSToolbarDelegate, NSSea
         let version = ReleaseNotes.version
         let file = page(named: "release-notes", "release-notes/\(version)")
         guard FileManager.default.fileExists(atPath: file.path) else { return nil }
-        return HelpWindow("What's New in Markery", file, name: "Notes", heading: "# Markery \(version)\n\n")
+        return HelpWindow(
+            "What's New in Markery", file, name: "Notes", heading: "# Markery \(version)\n\n", isPlain: true)
     }()
 
     private let page = WKWebView()
@@ -127,7 +128,8 @@ final class HelpWindow: NSWindow, WKNavigationDelegate, NSToolbarDelegate, NSSea
             ?? URL(filePath: #filePath).appending(path: "../../../../../docs/\(kept).md").standardizedFileURL
     }
 
-    private init(_ title: String, _ file: URL, name: String, heading: String = "") {
+    /// A plain one has only its close button, and no search.
+    private init(_ title: String, _ file: URL, name: String, heading: String = "", isPlain: Bool = false) {
         super.init(
             contentRect: NSRect(x: 0, y: 0, width: 860, height: 680),
             styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: true)
@@ -136,9 +138,13 @@ final class HelpWindow: NSWindow, WKNavigationDelegate, NSToolbarDelegate, NSSea
         contentMinSize = NSSize(width: 560, height: 300)
         contentView = page
         page.navigationDelegate = self
-        let bar = NSToolbar(identifier: "help")
-        bar.delegate = self
-        toolbar = bar
+        if isPlain {
+            for button in [ButtonType.miniaturizeButton, .zoomButton] { standardWindowButton(button)?.isHidden = true }
+        } else {
+            let bar = NSToolbar(identifier: "help")
+            bar.delegate = self
+            toolbar = bar
+        }
         center()
         setFrameAutosaveName(name)
         let text = try? String(contentsOf: file, encoding: .utf8)

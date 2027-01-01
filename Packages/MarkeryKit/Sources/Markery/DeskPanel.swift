@@ -88,11 +88,10 @@ extension Document {
         keep(seats, of: track, executor == 0 ? "Take off grandMA3 page" : "Move on grandMA3 page")
     }
 
-    /// The sections and faders from 201, and the rest from 101.
+    /// The sections on 201, lyrics on 202, curves from 301, and the rest from 101.
     func seatAll(_ tracks: [GrandMA3.Track], around taken: Set<Int>) {
         guard canEdit, let track else { return }
-        let all = tracks.map { Desk.Seated(source: $0.source, isMain: $0.isMain, isFader: $0.style == .fader) }
-        keep(Desk.seats(all, kept: [:], around: taken), of: track, "Assign executors")
+        keep(Desk.seats(tracks.map(\.seated), kept: [:], around: taken), of: track, "Assign executors")
     }
 
     /// With those of lanes that are left out for now.
@@ -210,12 +209,16 @@ struct DeskPanel: View {
             Button("Look Again", systemImage: "arrow.clockwise") { looks += 1 }
                 .labelStyle(.iconOnly).buttonStyle(.borderless).help("See what's on the page in grandMA3 now")
             Spacer(minLength: 0)
+            if !document.lyrics.isEmpty {
+                Toggle("Lyrics", isOn: $sendsLyrics).toggleStyle(.checkbox)
+                    .help("Send the lyrics to grandMA3, with a cue for each line")
+            }
             Picker("Executors", selection: $wing) {
                 ForEach(0..<6, id: \.self) { Text("\($0 * 15 + 1)-\($0 * 15 + 15)").tag($0) }
             }
             .labelsHidden().fixedSize().help("Which wing of executors to show")
             Button("Auto Assign") { document.seatAll(tracks, around: Set(others.keys)) }
-                .help("Sections and faders from 201, and the rest from 101")
+                .help("Sections on 201, lyrics on 202, curves from 301, and the rest from 101")
                 .disabled(!document.canEdit || tracks.isEmpty)
             Button("Sync…") { document.exchange = .grandMA3 }.disabled(!document.canEdit)
         }
@@ -480,7 +483,11 @@ final class DeskLights: LiveView {
         case .fader: return (0, (last.level ?? 0) / 100, nil)
         case .hits: return (light, nil, nil)
         case .stack: return (last.isOff ? 0 : 1, nil, nil)
-        case .cues: return (light, nil, track.cues.first { $0.number == last.cue }?.name)
+        case .cues:
+            guard let cue = track.cues.first(where: { $0.number == last.cue }) else { return (light, nil, nil) }
+            let number = CueNumber.text(cue.number)
+            // one with no name is called that already
+            return (light, nil, cue.name == "Cue \(number)" ? cue.name : "\(number) \(cue.name)")
         }
     }
 

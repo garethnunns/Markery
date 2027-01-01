@@ -64,23 +64,23 @@ public struct Desk: Hashable, Sendable {
 
     /// Something that goes on an executor.
     public struct Seated {
+        /// Which row it goes in.
+        public enum Kind: Sendable { case sections, lyrics, curve, other }
         var source: String
-        /// The track's sections.
-        var isMain: Bool
-        var isFader: Bool
+        var kind: Kind
 
-        public init(source: String, isMain: Bool, isFader: Bool) {
-            (self.source, self.isMain, self.isFader) = (source, isMain, isFader)
-        }
+        public init(_ source: String, _ kind: Kind) { (self.source, self.kind) = (source, kind) }
     }
 
-    /// Faders are in the 200s, with a key under each. The rest go in the row of
-    /// keys, then the rows above the faders, then the next wing along.
+    /// The sections have a fader in the 200s, with the lyrics after them. Curves
+    /// are in the row above, or they'd move a motorised fader all the way through.
+    /// The rest go in the row of keys, then the top one, then the next wing along.
     private static let faders = Array(201...290)
-    private static let keys = [101...115, 401...415, 301...315, 116...190].flatMap(Array.init)
+    private static let curves = Array(301...390)
+    private static let keys = [101...115, 401...415, 116...190].flatMap(Array.init)
 
-    /// Where each goes: where it's kept, or else the sections on 201 with the
-    /// faders after them, and the rest from 101. 0 is nowhere.
+    /// Where each goes: where it's kept, or else the sections on 201, lyrics on
+    /// 202, curves from 301 and the rest from 101. 0 is nowhere.
     public static func seats(_ all: [Seated], kept: [String: Int], around taken: Set<Int>) -> [String: Int] {
         var seats: [String: Int] = [:]
         var used = taken
@@ -90,7 +90,13 @@ public struct Desk: Hashable, Sendable {
             used.insert(own)
         }
         for one in all where seats[one.source] == nil {
-            let row = one.isMain ? faders : one.isFader ? Array(faders.dropFirst()) : keys
+            let row =
+                switch one.kind {
+                case .sections: faders
+                case .lyrics: Array(faders.dropFirst())
+                case .curve: curves
+                case .other: keys
+                }
             let free = row.first { !used.contains($0) } ?? 0
             seats[one.source] = free
             used.insert(free)

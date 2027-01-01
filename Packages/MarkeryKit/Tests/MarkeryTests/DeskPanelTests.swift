@@ -50,7 +50,9 @@ import Testing
     track.cues = [.init(number: 1, name: "Verse"), .init(number: 2, name: "Chorus")]
     #expect(DeskLights.state(of: track, at: 0.5).cue == nil)
     let now = DeskLights.state(of: track, at: 2)
-    #expect(now.light == 1 && now.cue == "Chorus" && DeskLights.state(of: track, at: 1.9).light == 0)
+    #expect(now.light == 1 && now.cue == "2 Chorus" && DeskLights.state(of: track, at: 1.9).light == 0)
+    track.cues[1].name = "Cue 2"
+    #expect(DeskLights.state(of: track, at: 2).cue == "Cue 2")
     (track.style, track.events) = (.stack, [.init(time: 1, cue: 1), .init(time: 2, cue: 2, isOff: true)])
     #expect(DeskLights.state(of: track, at: 1.9).light == 1 && DeskLights.state(of: track, at: 2).light == 0)
     (track.style, track.events) = (.fader, [.init(time: 0, level: 0), .init(time: 1, level: 50)])

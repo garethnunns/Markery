@@ -86,6 +86,11 @@ public struct GrandMA3: Sendable {
         public var executor = 0
         /// Which it's on there.
         public var on: Int?
+        public var seated: Desk.Seated {
+            .init(
+                source,
+                isMain ? .sections : source == Self.lyrics ? .lyrics : style == .fader ? .curve : .other)
+        }
     }
 
     /// What sending would do, looked up before it's done.

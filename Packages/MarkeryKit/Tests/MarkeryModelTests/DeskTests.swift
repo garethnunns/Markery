@@ -29,19 +29,22 @@ import Testing
 
 @Test func executorsAreGivenOut() {
     let all: [Desk.Seated] = [
-        .init(source: "sections", isMain: true, isFader: false), .init(source: "kick", isMain: false, isFader: false),
-        .init(source: "snare", isMain: false, isFader: false), .init(source: "swell", isMain: false, isFader: true),
+        .init("sections", .sections), .init("kick", .other), .init("snare", .other), .init("swell", .curve),
+        .init("lyrics", .lyrics),
     ]
-    #expect(Desk.seats(all, kept: [:], around: []) == ["sections": 201, "kick": 101, "snare": 102, "swell": 202])
+    #expect(
+        Desk.seats(all, kept: [:], around: []) == [
+            "sections": 201, "kick": 101, "snare": 102, "swell": 301, "lyrics": 202,
+        ])
     // what's kept stays, whatever else is there, and the rest go round it
     #expect(
-        Desk.seats(all, kept: ["snare": 101, "sections": 0], around: [102, 202])
-            == ["sections": 0, "kick": 103, "snare": 101, "swell": 203])
+        Desk.seats(all, kept: ["snare": 101, "sections": 0], around: [102, 301])
+            == ["sections": 0, "kick": 103, "snare": 101, "swell": 302, "lyrics": 202])
     // two in one place, from two people moving them at once
     #expect(Desk.seats(all, kept: ["kick": 105, "snare": 105], around: [])["snare"] == 101)
-    let many = (0..<50).map { Desk.Seated(source: "\($0)", isMain: false, isFader: false) }
+    let many = (0..<50).map { Desk.Seated("\($0)", .other) }
     let seats = Desk.seats(many, kept: [:], around: [])
-    #expect(seats["15"] == 401 && seats["30"] == 301 && seats["45"] == 116 && Set(seats.values).count == 50)
+    #expect(seats["15"] == 401 && seats["30"] == 116 && Set(seats.values).count == 50)
 }
 
 @Test func executorsAreKeptAsText() {
