@@ -212,6 +212,8 @@ public struct CuePilot: Sendable {
             var enabled: Int?
             var tracknumber: Int?
             var autoduration: Bool?
+            /// Where a recording is, on the computer that added it.
+            var urlFileLocal: String?
             var cues: [Cue]?
         }
         var content: Content
@@ -239,6 +241,10 @@ public struct CuePilot: Sendable {
         // the bars
         var idxSignature: Int?
         var idxPart: Int?
+        /// What a bar's called, besides its part.
+        var text: String?
+        // a recording
+        var playbackOffset: Double?
     }
 }
 
@@ -400,11 +406,12 @@ extension CuePilot {
     ) -> [TrackSheet.Section] {
         var sections: [TrackSheet.Section] = []
         var last: Int?
-        for bar in bars where bar.idxPart ?? 0 != last {
+        for bar in bars where bar.idxPart ?? 0 != last || !plain(bar.text).isEmpty {
             let part = bar.idxPart ?? 0
             last = part
             let about = parts.indices.contains(part) ? parts[part] : nil
-            let name = plain(about?.name)
+            let own = plain(bar.text)
+            let name = own.isEmpty ? plain(about?.name) : own
             // none until the first that's in a part
             if name.isEmpty, sections.isEmpty { continue }
             let start = time(bar.Start!)

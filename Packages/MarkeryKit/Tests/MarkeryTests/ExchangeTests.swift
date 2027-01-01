@@ -235,7 +235,7 @@ private func longer(_ url: URL) throws {
                     .time, Ticks(seconds: 1)),
             ])
         document.offer([other.url])
-        #expect(document.exchange == .project && document.error == nil)
+        #expect(document.exchange == .importing && document.error == nil)
 
         // the lanes that are used are ticked until somebody says
         var choice = ProjectImportSheet.Choice()

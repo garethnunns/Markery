@@ -232,12 +232,12 @@ import UniformTypeIdentifiers
     @ObservationIgnored private nonisolated(unsafe) let file: ProjectFile
     /// What's being sent or read, to another program.
     enum Exchange: String, Identifiable {
-        case reaper, grandMA3, grandMA3Macros, fromGrandMA3, fromCuePilot, cues, export, project
+        case reaper, grandMA3, grandMA3Macros, cues, importing, export
         var id: String { rawValue }
     }
     var exchange: Exchange?
     /// The project that's being taken from.
-    @ObservationIgnored var other: ProjectFile?
+    var other: ProjectFile?
     /// What's been heard in the track, before it's used.
     var finding: Finding?
     /// A stem that's being split, whichever track is chosen.
@@ -1102,16 +1102,15 @@ import UniformTypeIdentifiers
             var taken: Set<String> = []
             let (plain, timed) = (plainTracks, Set(project.all(.tempo).compactMap { $0[.track] }))
             for sheet in sheets {
-                let scan = await MediaScan(sheet.stems.map(\.url))
-                unreadable += scan.unreadable
-                // With audio of its own it's a track of its own. One of several
-                // goes with the track of its name.
+                // With audio of its own it's a track of its own, unless it says
+                // which it is. One of several goes with the track of its name.
                 let own: Item? =
-                    !sheet.stems.isEmpty
-                    ? nil
-                    : !sheet.source.isEmpty
-                        ? Self.track(for: sheet, of: plain.filter { !taken.contains($0.id) })
-                        : sheets.count == 1 ? track : self.track(named: sheet.name)
+                    !sheet.source.isEmpty
+                    ? Self.track(for: sheet, of: plain.filter { !taken.contains($0.id) })
+                    : !sheet.stems.isEmpty ? nil : sheets.count == 1 ? track : self.track(named: sheet.name)
+                // and then it has its audio already
+                let scan = await MediaScan(own == nil || sheet.source.isEmpty ? sheet.stems.map(\.url) : [])
+                unreadable += scan.unreadable
                 var tracks = ImportPlan(sheet: sheet, files: scan.files, into: own, own: ownTypes).tracks
                 if let own, !sheet.source.isEmpty {
                     taken.insert(own.id)

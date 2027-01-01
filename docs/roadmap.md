@@ -27,7 +27,7 @@ What's being built, in order. Plans change: this is the current one. [Requiremen
 | **0.2, more of it** | A show view and a waterfall view, show mode, a media window that collects linked files, a metronome, printed cue sheets and lane templates, and the show view and waterfall over NDI: all done |
 | **0.3 Analysis, on your Mac** | Lyrics, splitting stems, transients to markers, BPM and key are done already. |
 | **0.4 Video and versions** | Video, comparing versions of a track, browsing history, Premiere, After Effects, recordings of whole shows shared by their tracks, and several videos side by side: all done |
-| **0.5 Live links** | Reaper, grandMA3, Disguise and Pixera, and importing from more places. Reading timecodes from grandMA3, syncing with it and with Reaper, and importing from CuePilot, are done. |
+| **0.5 Live links** | Reaper, grandMA3, Disguise and Pixera, and importing from more places. Reading timecodes from grandMA3, syncing with it and with Reaper, and importing from CuePilot and exporting to it, are done. |
 | **1.0** | The file format settled, and full documentation |
 | **On the web** | Review, notes and working together, hosted or on your own server |
 | **Later** | QLab, Avolites, Chamsys, Unreal, Windows, and timecode that follows Pioneer DJ players as their speed changes |

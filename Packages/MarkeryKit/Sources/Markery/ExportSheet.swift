@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 
 /// Somewhere that tracks can be exported to.
 enum Destination: String, CaseIterable, Identifiable {
-    case reaper, premiere, afterEffects, stems, table
+    case reaper, cuePilot, premiere, afterEffects, stems, table
 
     /// What can be left out, or chosen.
     enum Option { case media, sections, lyrics, lanes, times }
@@ -15,6 +15,7 @@ enum Destination: String, CaseIterable, Identifiable {
     var name: String {
         switch self {
         case .reaper: "Reaper"
+        case .cuePilot: "CuePilot"
         case .premiere: "Premiere"
         case .afterEffects: "After Effects"
         case .stems: "Stems"
@@ -24,6 +25,7 @@ enum Destination: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .reaper: "slider.horizontal.3"
+        case .cuePilot: "video"
         case .premiere: "film"
         case .afterEffects: "sparkles.rectangle.stack"
         case .stems: "waveform"
@@ -34,6 +36,7 @@ enum Destination: String, CaseIterable, Identifiable {
     var type: String {
         switch self {
         case .reaper: "rpp"
+        case .cuePilot: "cue"
         case .premiere: "xml"
         case .afterEffects: "jsx"
         case .stems: ""
@@ -43,6 +46,7 @@ enum Destination: String, CaseIterable, Identifiable {
     var options: Set<Option> {
         switch self {
         case .reaper, .premiere, .afterEffects: [.media, .sections, .lyrics, .lanes]
+        case .cuePilot: [.sections, .lyrics, .lanes]
         case .stems: []
         case .table: [.sections, .lyrics, .lanes, .times]
         }
@@ -51,6 +55,8 @@ enum Destination: String, CaseIterable, Identifiable {
         switch self {
         case .reaper:
             "A project to open in Reaper, with the stems, tempo, markers and sections."
+        case .cuePilot:
+            "A file to import in CuePilot, with the bars, sections, lyrics and start timecode. Lanes are notify tracks, or mixes if all their markers start with a camera, such as CAM 3 - Wide. Audio isn't in it."
         case .premiere:
             "A file to import in Premiere, with the track as a sequence. Each lane has a video track, with its markers on a clear clip that fades as they do. Lyrics are in a subtitle file beside it, to import as captions."
         case .afterEffects:
@@ -115,6 +121,7 @@ extension Document {
         case .reaper:
             let paths = try copyAudio(of: sheet, beside: url)
             try Data(sheet.reaper { paths[$0.url] ?? $0.url.path }.utf8).write(to: url, options: .atomic)
+        case .cuePilot: try sheet.cuePilot().write(to: url, options: .atomic)
         case .premiere, .afterEffects:
             let video = whole.stems.first(where: \.isVideo)?.url
             try await write(sheet, for: choice.destination, to: url, video: video)
@@ -147,6 +154,7 @@ extension Document {
                     switch choice.destination {
                     case .stems: !hasSound
                     case .table: sheet.parts.isDisjoint(with: [.markers, .sections, .lyrics])
+                    case .cuePilot: sheet.parts.subtracting([.start]).isEmpty
                     default: sheet.parts.subtracting([.start]).isEmpty && sheet.stems.isEmpty
                     }
                 guard !isEmpty else {

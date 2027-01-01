@@ -6,14 +6,14 @@ import UniformTypeIdentifiers
 
 /// Tracks to and from other programs' files.
 extension Document {
-    static let sheetTypes = ["rpp", "csv", "tsv", "txt"]
+    static let sheetTypes = ["rpp", "cue", "csv", "tsv", "txt"]
     static func isSheet(_ url: URL) -> Bool { sheetTypes.contains(url.pathExtension.lowercased()) }
 
-    /// Reads Reaper projects and tables, then shows what they'd add.
+    /// Reads Reaper projects, CuePilot's files and tables, then shows what they'd add.
     func offer(sheets urls: [URL], to track: Item?) {
         var sheets: [TrackSheet] = []
         for url in urls {
-            do { sheets.append(try read(url)) } catch FormatError.unreadable(let why) {
+            do { sheets += try read(url) } catch FormatError.unreadable(let why) {
                 error = "\(url.lastPathComponent) couldn't be read. \(why)"
                 return
             } catch {
@@ -38,15 +38,18 @@ extension Document {
         } catch { self.error = error.localizedDescription }
     }
 
-    private func read(_ url: URL) throws -> TrackSheet {
+    private func read(_ url: URL) throws -> [TrackSheet] {
         let data = try Data(contentsOf: url)
+        if url.pathExtension.lowercased() == "cue" { return try CuePilot.read(data).rundowns.flatMap(\.tracks) }
         // Excel still writes them in the Mac's or Windows' old ways.
         guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1252) else {
             throw FormatError.unreadable("It isn't text.")
         }
-        if url.pathExtension.lowercased() == "rpp" { return try TrackSheet(reaper: text, at: url) }
-        return try TrackSheet(
-            csv: text, name: url.deletingPathExtension().lastPathComponent, rate: frameRate, grid: tempo)
+        if url.pathExtension.lowercased() == "rpp" { return [try TrackSheet(reaper: text, at: url)] }
+        return [
+            try TrackSheet(
+                csv: text, name: url.deletingPathExtension().lastPathComponent, rate: frameRate, grid: tempo)
+        ]
     }
 
     /// The track that's chosen, to write, with the version that's playing.
@@ -243,10 +246,7 @@ extension ProjectWindow {
         }
     }
 
-    @objc func importFromReaper(_ sender: Any?) { Task { await project.importFromReaper() } }
     @objc func syncWithReaper(_ sender: Any?) { project.exchange = .reaper }
-    @objc func importFromGrandMA3(_ sender: Any?) { project.exchange = .fromGrandMA3 }
-    @objc func importFromCuePilot(_ sender: Any?) { project.exchange = .fromCuePilot }
     @objc func syncWithGrandMA3(_ sender: Any?) { project.exchange = .grandMA3 }
     @objc func addGrandMA3Macros(_ sender: Any?) { project.exchange = .grandMA3Macros }
 }

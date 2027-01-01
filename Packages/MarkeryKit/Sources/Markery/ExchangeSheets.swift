@@ -61,7 +61,7 @@ struct FromGrandMA3Sheet: View {
                     .disabled(chosen.isEmpty || reading != nil || problem != nil)
             }
         }
-        .padding(20).frame(width: 520, height: 520).disabled(reading != nil && progress == nil)
+        .padding(20).disabled(reading != nil && progress == nil)
         .task(id: address) {
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }

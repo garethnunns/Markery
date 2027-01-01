@@ -5,7 +5,8 @@ import SwiftUI
 /// All of a project's window.
 struct ProjectView: View {
     @Bindable var document: Document
-    let chooseFiles: () -> Void
+    /// Asks for files, or for another project.
+    let chooseFiles: (_ project: Bool) async -> [URL]
     var chooseVersion: () -> Void = {}
     var savePages: (Data, String) -> Void = { _, _ in }
     var exportPlace: (Destination, String?) async -> URL? = { _, _ in nil }
@@ -44,9 +45,7 @@ struct ProjectView: View {
             case .reaper: ReaperSyncSheet(document: document)
             case .grandMA3: GrandMA3Sheet(document: document)
             case .grandMA3Macros: GrandMA3MacrosSheet(document: document)
-            case .fromGrandMA3: FromGrandMA3Sheet(document: document)
-            case .fromCuePilot: FromCuePilotSheet(document: document)
-            case .project: if let other = document.other { ProjectImportSheet(document: document, other: other) }
+            case .importing: ImportSourceSheet(document: document, choose: chooseFiles)
             case .cues: CueSheet(document: document)
             case .export: ExportSheet(document: document, place: exportPlace)
             }
@@ -70,7 +69,7 @@ struct ProjectView: View {
             } description: {
                 Text("A folder of stems is one track.")
             } actions: {
-                Button("Choose Files…", action: chooseFiles).disabled(!document.canEdit)
+                Button("Import…") { document.exchange = .importing }.disabled(!document.canEdit)
                 Button("New Track") { document.addTrack() }.disabled(!document.canEdit)
             }
         } else {
@@ -234,8 +233,8 @@ struct ProjectView: View {
                 ProgressView().controlSize(.small)
                     .help(document.isLiningUp ? "Lining up the recordings" : "Looking through the files")
             } else {
-                Button("Import", systemImage: "plus", action: chooseFiles).help(
-                    "Add tracks or stems", as: #selector(ProjectWindow.importFiles(_:))
+                Button("Import", systemImage: "plus") { document.exchange = .importing }.help(
+                    "Add tracks or stems", as: #selector(ProjectWindow.importTracks(_:))
                 )
                 .disabled(!document.canEdit)
             }
