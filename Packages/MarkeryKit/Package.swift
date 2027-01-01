@@ -9,7 +9,8 @@ let package = Package(
     ],
     dependencies: [
         // ours too: splits songs into stems
-        .package(url: "https://github.com/garethnunns/markery-stems", exact: "0.1.0"),
+        .package(
+            url: "https://github.com/garethnunns/markery-stems", revision: "56ceb447ff5d672c3c05d61664b22bf7edf20ebb"),
         // MIT: finds and installs newer versions of the app
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.2"),
     ],

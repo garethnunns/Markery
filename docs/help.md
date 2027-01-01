@@ -110,7 +110,7 @@ To have the channels apart, right-click the stem and choose **Split Channels**. 
 
 ### Splitting a track into stems
 
-Right-click a stem and choose **Split into Stems…**, or use the **File** menu. Choose what you'd like: single drums, bass, guitar, keys, synths and vocals.
+Right-click a stem and choose **Split into Stems…**, or use the **File** menu. Choose what you'd like: single drums, bass, guitar, keys, synths and vocals. **Other** is what's left of the song without them, such as strings, brass and effects, so that together they add up to it.
 
 If you have the instrumental too, you can have the real vocal instead. Add the instrumental as a stem with that in its name, right-click **Main** and choose **Vocals from Instrumental**. Markery lines the two up and takes one from the other. The instrumental has to be of the same mix.
 
@@ -423,7 +423,18 @@ grandMA3 can play Markery, change track and move around, from macros on the cons
 1. Choose **File > Add Macros to grandMA3…** and type the console's address.
 2. **Start at macro** is the number the first one goes at. If you leave it empty, they go in the first gap with room for them. A macro of yours is never replaced: if one's in the way, it says so.
 3. Leave **Set up the OSC they use** on. It adds a line called Markery to the console's OSC settings, and has Markery listen to OSC.
-4. Read what it will do, then click **Add**.
+4. Leave **Lay them out on a page** on for a page of executors that works Markery. **Page** is its number: if you leave it empty, it's a new one after your others.
+5. Read what it will do, then click **Add**.
+
+| On the page | What's there |
+| --- | --- |
+| Keys, 101 to 115 | Start, play or pause, loop, previous and next section, marker and track, add a section, add a marker, and add to lanes 1 to 4 |
+| Faders, 201 to 215 | Main's level, then the first 14 stems'. Their keys mute them. |
+| Encoders, 301 to 305 | Turn for beats, bars, sections, markers and zoom. Press to play or pause, go to the start, loop, add a marker and zoom to fit. |
+| Encoders, 306 to 310 | Press to add to lanes 5 to 9 |
+| Encoders, 401 to 415 | Turn for Main's level and the stems', 1 dB at a time. Press to mute Main, or solo a stem. |
+
+A fader there does nothing until it gets to where the one in Markery is, so levels don't jump. The page's faders are those of sequences called Markery, so leave those in the show. This has the console send Markery the moves of all its sequences' faders, and Markery only listens to its own.
 
 Do it again if your Mac's address changes, or if you delete one. grandMA3 only sends OSC while its own network is connected, even to the same computer.
 
@@ -541,13 +552,19 @@ Buttons on a MIDI controller, a lighting console or a tablet can work Markery. C
 | `/markery/volume/db`, with a number up to 6 | Sets Main's level in dB |
 | `/markery/volume/up`, `/markery/volume/down` | Turns Main up or down by 1 dB |
 | `/markery/volume/mute` | Mutes Main, or unmutes it |
+| `/markery/beat/next`, `/markery/beat/previous` | Goes to another beat, or a second on if there's no tempo |
+| `/markery/bar/next`, `/markery/bar/previous` | Goes to another bar, or four seconds on |
+| `/markery/zoom/in`, `/markery/zoom/out`, `/markery/zoom/fit` | Shows less of the track, more of it or all of it |
+| `/markery/stem/1/volume`, with a number from 0 to 1 | Moves the first stem's fader there. They're counted down the track, without Main. |
+| `/markery/stem/1/up`, `/markery/stem/1/down` | Turns it up or down by 1 dB |
+| `/markery/stem/1/mute`, `/markery/stem/1/solo` | Mutes or solos it, or stops |
 | `/markery/track`, with a name or number | Goes to that track. The number is its place in the list. |
 | `/markery/section`, with a cue number or name | Goes to that section |
 | `/markery/time`, with a number of seconds | Goes there |
 
 A button that sends 1 when it's pressed and 0 when it's let go works once for each press.
 
-**sACN or Art-Net**, from a lighting console: choose which, then the universe and the first channel. Each thing Markery can do then has its own channel, shown beside it in the list. Patch 25 dimmers there on the console. Taking one past half does what it says, once, and it has to come down before it works again. Art-Net counts universes from 0 and sACN from 1. With Art-Net, set the console to broadcast, or to send to your Mac's address.
+**sACN or Art-Net**, from a lighting console: choose which, then the universe and the first channel. Each thing Markery can do then has its own channel, shown beside it in the list. Patch 32 dimmers there on the console. Taking one past half does what it says, once, and it has to come down before it works again. Art-Net counts universes from 0 and sACN from 1. With Art-Net, set the console to broadcast, or to send to your Mac's address.
 
 Art-Net and sACN have no password either. Nothing here can remove anything.
 

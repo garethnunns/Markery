@@ -23,7 +23,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Drums grouped together, and the timecode in a row of its own at the top | Done. The group has mute and solo, with no level of its own. |
 | Video, linked where it is unless it's copied in, and whole show records | Video is done: it plays in step with the track in a panel, which can have its own window. So are whole show records: the recording stays whole, with its tracks marked along it, and each track has its part as a version that carries on into the next. The tracks are found by timecode or from sections, and a camera is lined up with a desk's recording by timecode or by sound. |
 | Several videos at once, side by side and in sync with one another: a show record, the content, a previs and a rehearsal, say | Done, in the video panel |
-| Split stems: individual drums, vocals, bass, guitar, keys and synths. It's on the Mac, included in the app, with no account. Those the track hasn't got are left out. With an instrumental beside the whole mix, the vocal is one less the other. | Done, with MVSEP's 53-stem model through [markery-stems](https://github.com/garethnunns/markery-stems) |
+| Split stems: individual drums, vocals, bass, guitar, keys and synths. It's on the Mac, included in the app, with no account. Those the track hasn't got are left out. Other is what's left without the ones that are chosen, so they add up to the song. With an instrumental beside the whole mix, the vocal is one less the other. | Done, with MVSEP's 53-stem model through [markery-stems](https://github.com/garethnunns/markery-stems) |
 | Files with the track on one side and timecode on the other: found as they're imported and split, so the code is never heard. Which channels a stem plays can be chosen too, and a file's channels split by hand. | Done |
 | Meters on the stems, in their faders, stereo for a stereo file and grey for a muted one | Done |
 | Lyrics, transcribed on the Mac from the vocals or whichever stems are chosen, or pasted in and only timed | Done, with Apple's transcription on macOS 26 or later, or Whisper as a download. They go to After Effects as a text layer, to Premiere as captions, to Reaper as a track of text items, to grandMA3 as a sequence with a cue for each line, and to CSV as rows. The last three can be read back. |
@@ -103,6 +103,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Control it by REST, from the same Mac or other computers | Done: [remote control](api.md). Other computers are let in separately, and a password is optional: with one, playback can stay open while changes need it. |
 | Control it by MIDI and OSC | Done: playing, moving around and adding markers. MIDI buttons are learnt, and OSC has set addresses. Off until it's turned on, and OSC from the network is a choice of its own, as it has no password. |
 | Macros in grandMA3 that control Markery by OSC, starting at a number you choose, and the line they need in its OSC settings if you want it | Done, with MAson 0.8.0 or later. A macro of somebody else's is never replaced. |
+| A page of executors in grandMA3 that works Markery: 15 keys, 15 faders for Main and the stems, and two rows of encoders | Done, and tried in grandMA3 onPC through MAson, not on a console's own faders and encoders. Faders only go from grandMA3 to Markery, and do nothing until they reach the level here. |
 | What each track is called in grandMA3: a name, a short one that goes before its lanes (`HO_Kick`), its first sequence and its page. Markery guesses the names, and says if two tracks have the same one. | Done |
 | Control it by sACN and Art-Net | Done, but not tried with a console: each thing it can do has a channel, in a fixed order from the first one you choose. It doesn't answer Art-Net's own search for devices, so a console sends to all, or to this Mac's address. |
 | An MCP server, so AI assistants can read and mark up a project, with the same commands as REST | Done |
@@ -169,7 +170,6 @@ None has a version yet, but nothing built before then should rule them out.
 - An overlay on a show record saying which track it's on and the timecode, perhaps with a logo of your own, to export as a video with its audio
 - Managing share links: only some tracks or lists, with a password
 - Limiting people to some tracks or lists
-- grandMA3's encoders and faders on a page laid out for it
 - Turning down other apps than Spotify and Music, such as a browser, when playback starts. Those two are done, by asking them to change their own volume. The rest would mean Markery listening to what they play, and asking to be allowed to.
 
 ## Decided

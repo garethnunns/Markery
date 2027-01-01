@@ -1,13 +1,12 @@
 {
-  "originHash" : "8f456bf427814fef7d22ef54616f3fd6b63f81f2eeabf93caad3900e68a50ea4",
+  "originHash" : "d74e3b90c0d5062f4132d1ed21dd4548ca04c0f3b2d067858f3b60ebc2c34beb",
   "pins" : [
     {
       "identity" : "markery-stems",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/garethnunns/markery-stems",
       "state" : {
-        "revision" : "b59bc310cd79e1dd87d8dff1b2413c341bca1fe7",
-        "version" : "0.1.0"
+        "revision" : "56ceb447ff5d672c3c05d61664b22bf7edf20ebb"
       }
     },
     {

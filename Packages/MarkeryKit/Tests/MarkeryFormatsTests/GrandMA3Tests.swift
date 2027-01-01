@@ -1,8 +1,8 @@
 import Foundation
-import MarkeryModel
 import Testing
 
 @testable import MarkeryFormats
+@testable import MarkeryModel
 
 @Test func cueNumbers() {
     #expect(GrandMA3.numbers(for: ["", "", ""]) == [1, 2, 3])
@@ -502,6 +502,31 @@ private func existing(_ macro: GrandMA3.Macro) -> GrandMA3.Existing {
             "DELETE", "show/DataPools/1/\(path)", GrandMA3.Nothing?.none)
     }
     if let failure { throw failure }
+}
+
+@Test func aPageIsOnlyPutWhereThereIsRoom() {
+    let controls = [
+        GrandMA3.Control(101, "Markery Play", press: "/markery/play"),
+        GrandMA3.Control(201, "Markery Main Level", press: "/markery/volume/mute", isFader: true),
+    ]
+    func there(_ no: Int, _ name: String) -> GrandMA3.Executors.Executor {
+        .init(no: no, object: .init(class: "Macro", no: 1, name: name))
+    }
+    var page = GrandMA3.page(controls, at: 4, among: [there(101, "Markery Play")])
+    #expect(page.new.map(\.executor) == [201] && page.taken.isEmpty && !page.isNew)
+    page = GrandMA3.page(controls, at: 4, among: [there(115, "House Lights")])
+    #expect(page.taken == [115: "House Lights"])
+}
+
+@Test func fadersAreRead() {
+    func message(_ address: String, _ name: String = "FaderMaster", _ value: Float = 45) -> OSC.Message {
+        .init(address: address, arguments: [.text(name), .int(1), .float(value)])
+    }
+    let moved = GrandMA3.fader(in: message("/14.14.1.6.2144"))
+    #expect(moved?.sequence == 2144 && moved?.travel == 0.45)
+    #expect(GrandMA3.fader(in: message("/14.14.1.6.2144", "FaderTemp")) == nil)
+    #expect(GrandMA3.fader(in: message("/14.14.1.12.3")) == nil && GrandMA3.fader(in: message("/markery/play")) == nil)
+    #expect(GrandMA3.fader(in: message("/14.14.1.6.2144", "FaderMaster", .nan)) == nil)
 }
 
 @Test func ownAddressIsOnTheWay() {
