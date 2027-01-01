@@ -1,4 +1,5 @@
 import MarkeryEngine
+import MarkeryFormats
 import MarkeryModel
 import SwiftUI
 
@@ -11,6 +12,7 @@ enum ControlAction: Hashable, CaseIterable {
     case addMarker, addSection
     case lane(Int)
     case muteMain, louder, quieter
+    case previousBeat, nextBeat, previousBar, nextBar, zoomIn, zoomOut, zoomToFit
 
     static let lanes = 9
     /// Consoles have these patched in this order, so new ones go at the end.
@@ -18,7 +20,10 @@ enum ControlAction: Hashable, CaseIterable {
         [
             .toggle, .play, .pause, .start, .loop, .nextTrack, .previousTrack, .nextSection, .previousSection,
             .nextMarker, .previousMarker, .addMarker, .addSection,
-        ] + (1...lanes).map(ControlAction.lane) + [.muteMain, .louder, .quieter]
+        ] + (1...lanes).map(ControlAction.lane) + [
+            .muteMain, .louder, .quieter, .previousBeat, .nextBeat, .previousBar, .nextBar, .zoomIn, .zoomOut,
+            .zoomToFit,
+        ]
 
     /// What it's saved as, and its OSC address after /markery/.
     var path: String {
@@ -40,6 +45,13 @@ enum ControlAction: Hashable, CaseIterable {
         case .muteMain: "volume/mute"
         case .louder: "volume/up"
         case .quieter: "volume/down"
+        case .previousBeat: "beat/previous"
+        case .nextBeat: "beat/next"
+        case .previousBar: "bar/previous"
+        case .nextBar: "bar/next"
+        case .zoomIn: "zoom/in"
+        case .zoomOut: "zoom/out"
+        case .zoomToFit: "zoom/fit"
         }
     }
 
@@ -62,6 +74,13 @@ enum ControlAction: Hashable, CaseIterable {
         case .muteMain: "Mute or Unmute Main"
         case .louder: "Main Up 1 dB"
         case .quieter: "Main Down 1 dB"
+        case .previousBeat: "Previous Beat"
+        case .nextBeat: "Next Beat"
+        case .previousBar: "Previous Bar"
+        case .nextBar: "Next Bar"
+        case .zoomIn: "Zoom In"
+        case .zoomOut: "Zoom Out"
+        case .zoomToFit: "Zoom to Fit"
         }
     }
 }
@@ -93,9 +112,33 @@ extension Document {
         case .addMarker: if canEdit { addMarker(at: at) }
         case .addSection: if canEdit { addSection(at: at) }
         case .lane(let place): if canEdit { addMarker(inLane: place - 1, at: at) }
+        case .previousBeat: goToLine(-1, .beats(1))
+        case .nextBeat: goToLine(1, .beats(1))
+        case .previousBar: goToLine(-1, .bars(1))
+        case .nextBar: goToLine(1, .bars(1))
+        // less than the menu's, as an encoder asks over and over
+        case .zoomIn: view.zoom(1.2)
+        case .zoomOut: view.zoom(1 / 1.2)
+        case .zoomToFit: view.fit()
         case .muteMain, .louder, .quieter: break
         }
     }
+
+    /// The next beat or bar, or a second or four in a track with no tempo.
+    private func goToLine(_ direction: Double, _ step: TempoMap.Step) {
+        let now = transport.position
+        // while it plays, the one just passed isn't the one before
+        let from = now + direction * (direction < 0 && transport.isPlaying ? 0.25 : 0.0005)
+        let far = now + direction * 30
+        let lines = tempo.lines(from: min(from, far), to: max(from, far), step)
+        let usual = now + direction * (step == .bars(1) ? 4 : 1)
+        let there = (direction > 0 ? lines.first : lines.last)?.seconds ?? usual
+        transport.seek(to: min(max(0, there), length))
+    }
+
+    /// The stems a console counts: all but Main and the timecode, in the order
+    /// they're shown.
+    var numberedStems: [Stem] { stemRows.flatMap(\.stems).filter { !$0.isMain } }
 
     /// Those that say how much, or where to go: /markery/volume, /markery/track, /markery/section and
     /// /markery/time.
@@ -190,6 +233,12 @@ extension OSC.Argument {
     private(set) var problem: String?
     /// The last thing that came in, to see that something does.
     private(set) var last: String?
+    /// The sequences in grandMA3 whose faders are levels here: Main's, then the
+    /// stems'.
+    private(set) var deskFaders: [Int]
+    @ObservationIgnored private var caught: [Int: CaughtFader] = [:]
+    /// Stems' levels that are moving, by their ids, until they've settled.
+    @ObservationIgnored private var turning: [String: (gain: Double, settling: Task<Void, Never>)] = [:]
     /// The project in front. Nothing's listened to until there's somewhere to
     /// look for it.
     @ObservationIgnored var front: () -> Document? = { nil } { didSet { listen() } }
@@ -210,6 +259,7 @@ extension OSC.Argument {
         settings.channels = ControlAction.allCases.count
         self.settings = settings
         fader = defaults.string(forKey: "midiFader")
+        deskFaders = defaults.array(forKey: "grandMA3Faders") as? [Int] ?? []
         let saved = defaults.dictionary(forKey: "midiButtons") as? [String: String] ?? [:]
         buttons = Dictionary(
             uniqueKeysWithValues: ControlAction.allCases.compactMap { action in
@@ -246,6 +296,59 @@ extension OSC.Argument {
         defaults.set(name, forKey: "midiFader")
     }
 
+    func setDeskFaders(_ sequences: [Int]) {
+        (deskFaders, caught) = (sequences, [:])
+        defaults.set(sequences, forKey: "grandMA3Faders")
+    }
+
+    private func moveFader(_ place: Int, to travel: Double) {
+        var fader = caught[place] ?? CaughtFader()
+        defer { caught[place] = fader }
+        if place == 0 {
+            if fader.moves(to: travel, from: Fader.travel(for: Routes.shared.level)) {
+                Routes.shared.level = Fader.gain(at: travel)
+            }
+        } else if let document = front(), let stem = document.numberedStems[safe: place - 1], document.canEdit,
+            fader.moves(to: travel, from: Fader.travel(for: turning[stem.id]?.gain ?? stem.gain))
+        {
+            turn(stem, to: Fader.gain(at: travel), in: document)
+        }
+    }
+
+    /// Heard as it moves, and one edit once it has stopped.
+    private func turn(_ stem: Document.Stem, to gain: Double, in document: Document) {
+        turning[stem.id]?.settling.cancel()
+        document.transport.setGain(gain, of: stem)
+        let settling = Task { [weak self, weak document] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            self?.turning[stem.id] = nil
+            document?.set(.gain, gain, of: stem, "Change level of")
+        }
+        turning[stem.id] = (gain, settling)
+    }
+
+    /// `stem/3/mute`, with the stem's place from 1.
+    private func stem(_ path: String, _ argument: OSC.Argument?) {
+        let words = path.split(separator: "/")
+        guard words.count == 3, let place = Int(words[1]), let document = front(), document.canEdit,
+            let stem = document.numberedStems[safe: place - 1]
+        else { return }
+        if words[2] == "volume" {
+            guard let travel = argument?.number else { return }
+            return turn(stem, to: Fader.gain(at: min(max(0, travel), 1)), in: document)
+        }
+        guard argument?.isRelease != true else { return }
+        let now = 20 * log10(max(turning[stem.id]?.gain ?? stem.gain, 0.001))
+        switch words[2] {
+        case "mute": document.toggle(.muted, of: [stem], as: stem.name, "Mute", "Unmute")
+        case "solo": document.toggle(.solo, of: [stem], as: stem.name, "Solo", "Unsolo")
+        case "up": turn(stem, to: pow(10, min(now + 1, 6) / 20), in: document)
+        case "down": turn(stem, to: now <= -59 ? 0 : pow(10, (now - 1) / 20), in: document)
+        default: break
+        }
+    }
+
     func hear(_ message: ControlReceiver.Message, late: Double = 0) {
         switch message {
         case .midi(let button):
@@ -266,10 +369,16 @@ extension OSC.Argument {
             Routes.shared.level = Fader.gain(at: travel)
         case .osc(let message):
             last = message.address
+            if let moved = GrandMA3.fader(in: message) {
+                if let place = deskFaders.firstIndex(of: moved.sequence) { moveFader(place, to: moved.travel) }
+                return
+            }
             guard message.address.hasPrefix("/markery/") else { return }
             let path = String(message.address.dropFirst("/markery/".count))
             if let action = ControlAction.allCases.first(where: { $0.path == path }) {
                 if message.arguments.first?.isRelease != true { front()?.perform(action, late: late) }
+            } else if path.hasPrefix("stem/") {
+                stem(path, message.arguments.first)
             } else if let argument = message.arguments.first {
                 front()?.go(to: path, argument)
             }

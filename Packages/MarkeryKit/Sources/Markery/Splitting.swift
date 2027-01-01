@@ -32,16 +32,18 @@ extension SplitPart {
         case .vocals: "Vocals"
         case .leadVocal: "Lead Vocal"
         case .backingVocal: "Backing Vocals"
+        case .other: "Other"
         }
     }
 
-    /// The id of the stem type it goes in as.
-    var type: String {
+    /// The id of the stem type it goes in as, if there's one.
+    var type: String? {
         switch self {
         case .hats: "hihat"
         case .piano, .keys: "keys"
         case .vocals, .leadVocal: "vocals"
         case .backingVocal: "backing-vocals"
+        case .other: nil
         default: rawValue
         }
     }
@@ -308,6 +310,10 @@ struct SplitSheet: View {
                 column("Instruments", [.bass, .guitar, .keys, .piano, .synth], \.name)
                 column("Vocals", SplitPart.voices) { $0 == .vocals ? "All together" : $0.name }
             }
+            Toggle(isOn: isOn(.other)) {
+                Text("Other")
+                Text("What's left of the song without the ones you choose")
+            }
             Text("It's done on this Mac, and you can carry on working while it is.")
                 .font(.callout).foregroundStyle(.secondary)
             HStack {
@@ -319,7 +325,7 @@ struct SplitSheet: View {
                     document.split(stem, into: parts)
                     dismiss()
                 }
-                .keyboardShortcut(.defaultAction).disabled(parts.isEmpty)
+                .keyboardShortcut(.defaultAction).disabled(parts.subtracting([.other]).isEmpty)
             }
         }
         .padding(20).frame(width: 480)
@@ -331,14 +337,16 @@ struct SplitSheet: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(.headline)
             ForEach(all, id: \.self) { part in
-                Toggle(
-                    name(part),
-                    isOn: Binding<Bool>(
-                        get: { parts.contains(part) },
-                        set: { isOn in if isOn { parts.insert(part) } else { parts.remove(part) } }))
+                Toggle(name(part), isOn: isOn(part))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func isOn(_ part: SplitPart) -> Binding<Bool> {
+        Binding(
+            get: { parts.contains(part) },
+            set: { isOn in if isOn { parts.insert(part) } else { parts.remove(part) } })
     }
 }
 

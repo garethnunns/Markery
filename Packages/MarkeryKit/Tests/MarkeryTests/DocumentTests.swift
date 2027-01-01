@@ -370,20 +370,20 @@ private let pretendSplit: Markery.Document.Splitter = { _, parts, folder, progre
 
         document.splitter = pretendSplit
         #expect(document.stemToSplit?.id == whole.id)
-        document.split(whole, into: [.hats, .kick, .guitar])
+        document.split(whole, into: [.hats, .kick, .guitar, .other])
         #expect(document.stemToSplit == nil, "one at a time")
         let splitting = try #require(document.splitting)
         try await wait { splitting.parts == nil && splitting.problem == nil }
         #expect(splitting.parts?.map(\.file.url.lastPathComponent).first == "Two - Kick.flac")
-        #expect(splitting.chosen == ["kick", "hh"], "not the empty one")
+        #expect(splitting.chosen == ["kick", "hh", "other"], "not the empty one")
         let folder = try #require(splitting.parts?.first).file.url.deletingLastPathComponent()
 
         splitting.playsNew = true
         document.addSplit()
         try await wait { document.splitting != nil }
-        #expect(document.stems.map(\.name) == ["Two", "Kick", "Hihat"])
-        #expect(document.stems.map(\.isMuted) == [true, false, false])
-        #expect(document.stems.map { $0.type?.id } == ["main", "kick", "hihat"])
+        #expect(document.stems.map(\.name) == ["Two", "Kick", "Hihat", "Other"])
+        #expect(document.stems.map(\.isMuted) == [true, false, false, false])
+        #expect(document.stems.map { $0.type?.id } == ["main", "kick", "hihat", nil])
         #expect(abs(document.stems[1].gain - 0.625) < 0.001)
         #expect(!FileManager.default.fileExists(atPath: folder.path))
         let made = try AVAudioFile(forReading: try #require(document.stems[1].url))

@@ -453,7 +453,7 @@ public struct GrandMA3: Sendable {
         await progress(1)
     }
 
-    private func run(_ command: String) async throws {
+    func run(_ command: String) async throws {
         struct Answer: Decodable { var result: String? }
         let answer: Answer = try await send("POST", "command", ["command": command])
         guard answer.result == "OK" else {
@@ -463,7 +463,7 @@ public struct GrandMA3: Sendable {
 
     // MARK: Asking
 
-    private struct Pages: Decodable {
+    struct Pages: Decodable {
         struct Page: Decodable {
             var no: Int
             var name: String?
@@ -475,6 +475,7 @@ public struct GrandMA3: Sendable {
             struct Object: Decodable {
                 var `class`: String?
                 var no: Int?
+                var name: String?
             }
             var no: Int
             var object: Object?

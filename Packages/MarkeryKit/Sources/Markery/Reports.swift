@@ -180,7 +180,7 @@ enum Reopening {
 }
 
 extension Array {
-    fileprivate subscript(safe at: Int) -> Element? { indices.contains(at) ? self[at] : nil }
+    subscript(safe at: Int) -> Element? { indices.contains(at) ? self[at] : nil }
 }
 
 /// A file for somebody to look over and send by email.
