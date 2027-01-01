@@ -128,12 +128,13 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Premiere, After Effects | | ✓ | | Done, and tried in Premiere and After Effects 2027 with made-up tracks. A lane is a null in After Effects, with a slider for expressions to follow, and a clear clip on its own video track in Premiere. Run again, After Effects' script changes what's there. The tests run After Effects' script against a stand-in, so a change to either is tried in the real one too. |
 | Any DAW, as stems | ✓ | ✓ | | Done: a WAV for each, all starting where the track does |
 | Disguise, Pixera | ✓ | ✓ | ✓ | 0.5 |
-| Ableton, Logic, LiveEdit, CuePilot | ✓ | | | 0.5 |
+| CuePilot | ✓ | | | Done: all of the project that's open in it, through its CueApp server, and again to bring it up to date. Or the CSV it exports of one mix. Going the other way needs its `.cue` files, which nobody has looked at yet. |
+| Ableton, Logic, LiveEdit | ✓ | | | 0.5 |
 | CuePoints | ✓ | ✓ | | 0.5 |
 | Avolites, Chamsys, QLab | | ✓ | | Later, low priority |
 | Unreal | | ✓ | | Later, very low priority |
 
-LiveEdit, CuePilot and CuePoints need sample files to work from: nobody has looked at their formats yet.
+LiveEdit and CuePoints need sample files to work from: nobody has looked at their formats yet.
 
 ## Getting started
 

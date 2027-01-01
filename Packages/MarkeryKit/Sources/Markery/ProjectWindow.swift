@@ -341,7 +341,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         case #selector(exportTable(_:)), #selector(syncWithGrandMA3(_:)):
             return !project.markers.isEmpty || !project.sections.isEmpty || !project.lyrics.isEmpty
         case #selector(newTrack(_:)), #selector(importFiles(_:)), #selector(importFromReaper(_:)),
-            #selector(importFromGrandMA3(_:)), #selector(importFromProject(_:)):
+            #selector(importFromGrandMA3(_:)), #selector(importFromCuePilot(_:)), #selector(importFromProject(_:)):
             return project.canEdit && !project.isImporting && project.plan == nil
         default: return true
         }

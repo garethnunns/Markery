@@ -13,6 +13,15 @@ extension Document {
         plainTracks.first { ($0[.name] ?? "").localizedCaseInsensitiveCompare(name) == .orderedSame }
     }
 
+    /// The one that was imported from there before, or else one of its name that
+    /// didn't come from there.
+    static func track(for sheet: TrackSheet, of tracks: [Item]) -> Item? {
+        tracks.first { $0[.source] == sheet.source }
+            ?? tracks.first {
+                $0[.source] == nil && ($0[.name] ?? "").localizedCaseInsensitiveCompare(sheet.name) == .orderedSame
+            }
+    }
+
     func setShow(_ isShow: Bool, _ track: Item) {
         edit(
             isShow ? "Make \(track[.name] ?? "track") a show record" : "Make \(track[.name] ?? "show") a track",

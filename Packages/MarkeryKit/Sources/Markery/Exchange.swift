@@ -310,6 +310,7 @@ extension ProjectWindow {
     @objc func importFromReaper(_ sender: Any?) { Task { await project.importFromReaper() } }
     @objc func syncWithReaper(_ sender: Any?) { project.exchange = .reaper }
     @objc func importFromGrandMA3(_ sender: Any?) { project.exchange = .fromGrandMA3 }
+    @objc func importFromCuePilot(_ sender: Any?) { project.exchange = .fromCuePilot }
     @objc func syncWithGrandMA3(_ sender: Any?) { project.exchange = .grandMA3 }
     @objc func addGrandMA3Macros(_ sender: Any?) { project.exchange = .grandMA3Macros }
 }

@@ -99,6 +99,8 @@ MVSEP, read on 30 December 2026:
 - SF Symbols has no drums, so `StemIcon` draws the snare.
 - An `HStack` with a frame of its own round nothing (an empty `Group`) has nothing to stretch, so what's beside it ends up in the middle.
 
+- **How controls look goes by the SDK the running program says it was built with**, and for a test that's the test runner, not the app. To draw a window as the app does, copy `swiftpm-testing-helper`, mark the copy with `vtool -set-build-version macos 15.0 15.0 -replace`, sign it with `codesign -f -s -`, and run the test bundle with that.
+
 ## Names in marked-up projects
 
 - 60 real Reaper projects tend to have a lane called Master for the cue list, and one for each drum with the same name on each hit: a prefix for the track, then the drum, then what kind (`AB_Snare-Build`). `sortByName` turns the first into sections and the rest into lanes with nothing for a name: 31,348 of 32,091 markers.
@@ -114,6 +116,21 @@ Worked out from Reaper 7.73's own files, and by opening ours in it:
 - A name goes in whichever of `"`, `'` and `` ` `` it doesn't have in it. With all three, Reaper changes the backticks.
 - An item with no source is an empty one, and shows its `<NOTES` lines, each starting with `|`.
 - A Reaper started with its own `-cfgfile` still loads the plugins in `/Library/Application Support/REAPER`, and macOS asks about the ones it doesn't trust.
+
+## CuePilot, through its CueApp server
+
+None of this is documented. It was read from CueApp's own page (`/cueapp/index.html`, version 4.3.7) and tried on one real project.
+
+- **One address answers everything**: a POST of JSON to `/editor/ajaxMessage.php` on port 3000, with what's wanted in `mtype`. `getState` and `loadEntry` only read. `executeTransaction` writes, so Markery never sends it.
+- **`getState` answers 500 without a `state`** that has a `project`, `rundown` and `item` in it, though they can all be empty. It answers with the ids of those that are open, and where it's playing.
+- **`loadEntry` gives one thing and what's in it**: a project's rundowns, a rundown's items, an item's tracks. CueApp takes a project offline by walking all of them, and so does Markery. 225 items were 35 MB and took under three seconds, one at a time.
+- **It gives all the mixes and rundowns**, not only what's chosen, and does for a project that has expired.
+- **Text is percent-encoded**, even names.
+- **Times are whole milliseconds** from the start of the item, so 59 frames at 30 is 1967. `TCOffset` is the start timecode, in milliseconds too.
+- **Bars are rounded to frames** if they were placed on them, so their lengths go up and down by one.
+- **A cue's id is the same in each copy of its rundown**, so it's only one of a kind inside an item.
+- **A mix is called Vision** whatever it is: its name is in `label`. A notify track's is too.
+- **Its CSV of a mix says `CAM05`** and leaves out the frame rate. Times match the server's to the frame.
 
 ## Scripts in an open Reaper
 

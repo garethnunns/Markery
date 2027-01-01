@@ -413,12 +413,40 @@ extension ProjectFile {
         var changes: [Change] = []
         var added: [MediaFile: String] = [:]
         var done = 0
-        var last = list.flatMap { project.all(.item, of: .list, $0).compactMap { $0[.order] }.max() }
+        var ends: [String: String] = [:]
+        func put(_ track: String, in list: String) {
+            let last = ends[list] ?? project.all(.item, of: .list, list).compactMap { $0[.order] }.max()
+            ends[list] = Order.between(last, nil)
+            changes.append(
+                Change(new: .item).setting(.list, list).setting(.track, track).setting(.order, ends[list]))
+        }
+        /// The one a sheet says it's in, made if it isn't there.
+        var lastList = project.all(.list).compactMap { $0[.order] }.max()
+        var lists: [TrackSheet.List: String] = [:]
+        let placed = Set(project.all(.item).map { [$0[.list], $0[.track]] })
+        func found(_ wanted: TrackSheet.List) -> String {
+            if let known = lists[wanted] { return known }
+            let all = project.all(.list).sorted(by: .order)
+            let known =
+                all.first { $0[.source] == wanted.source }
+                ?? all.first { $0[.source] == nil && $0[.name] == wanted.name }
+            if let known {
+                lists[wanted] = known.id
+                return known.id
+            }
+            lastList = Order.between(lastList, nil)
+            let new = Change(new: .list).setting(.name, wanted.name).setting(.source, wanted.source)
+                .setting(.order, lastList)
+            changes.append(new)
+            lists[wanted] = new.id
+            return new.id
+        }
 
         var lanes: [String: String] = [:]
         // a sheet that says where it starts sets it too
         var setsRate = plan.tracks.contains { $0.parts.contains(.start) && $0.sheet?.rate != nil }
 
+        let apart = project.apart(Set(plan.tracks.compactMap { $0.sheet == nil ? nil : $0.existing }))
         for track in plan.tracks where !track.stems.isEmpty || track.sheet != nil {
             let id: String
             let version: String
@@ -458,11 +486,11 @@ extension ProjectFile {
                     first,
                 ]
                 (id, version) = (new.id, first.id)
-                if let list {
-                    last = Order.between(last, nil)
-                    changes.append(
-                        Change(new: .item).setting(.list, list).setting(.track, id).setting(.order, last))
-                }
+                if track.sheet?.list == nil, let list { put(id, in: list) }
+            }
+            if let wanted = track.sheet?.list {
+                let list = found(wanted)
+                if !placed.contains([list, id]) { put(id, in: list) }
             }
 
             if let start = plan.timecode(track.start)?.description, start != project[id]?[.startTimecode] {
@@ -507,7 +535,7 @@ extension ProjectFile {
             changes += track.mutes.map { Change($0).setting(.muted, true).setting(.solo, nil) }
             if let sheet = track.sheet {
                 changes += sheet.changes(
-                    for: id, in: project, taking: track.parts, replacing: track.replaces, lanes: &lanes)
+                    for: id, in: apart[id] ?? project, taking: track.parts, replacing: track.replaces, lanes: &lanes)
             }
         }
         try progress(done)
