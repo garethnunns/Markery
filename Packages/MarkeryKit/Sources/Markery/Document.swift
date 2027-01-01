@@ -232,7 +232,7 @@ import UniformTypeIdentifiers
     @ObservationIgnored private nonisolated(unsafe) let file: ProjectFile
     /// What's being sent or read, to another program.
     enum Exchange: String, Identifiable {
-        case reaper, grandMA3, grandMA3Macros, fromGrandMA3, cues, premiere, afterEffects, project
+        case reaper, reaperSync, grandMA3, grandMA3Macros, fromGrandMA3, cues, premiere, afterEffects, project
         var id: String { rawValue }
     }
     var exchange: Exchange?

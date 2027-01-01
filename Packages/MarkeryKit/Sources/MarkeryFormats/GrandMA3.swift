@@ -297,9 +297,9 @@ public struct GrandMA3: Sendable {
             plan.differences.append(
                 Difference(
                     id: "\(source) lane", source: source, lane: read.lanes.first?.name ?? target.name ?? "",
-                    what: .lane, kind: was == nil ? .new : .deleted, from: was == nil ? .grandMA3 : .markery,
+                    what: .lane, kind: was == nil ? .new : .deleted, from: was == nil ? .there : .markery,
                     title: target.name ?? "Sequence \(no)", markery: nil,
-                    grandMA3: "\(count) event\(count == 1 ? "" : "s")",
+                    there: "\(count) event\(count == 1 ? "" : "s")",
                     ways: read.lanes.isEmpty ? [.send, .leave] : [.send, .bring, .leave],
                     way: was == nil ? .bring : .send))
         }
@@ -312,11 +312,11 @@ public struct GrandMA3: Sendable {
                 .description
         }
         let (isOurs, isTheirs) = (was.map { isNear($0, own, soon) }, was.map { isNear($0, there, soon) })
-        let who: Difference.From = isTheirs == true ? .markery : isOurs == true ? .grandMA3 : .both
+        let who: Difference.From = isTheirs == true ? .markery : isOurs == true ? .there : .both
         return Difference(
             id: "start", source: "", lane: "", what: .start, kind: .changed, from: who, title: "Starts at",
-            markery: text(own), grandMA3: text(there),
-            way: who == .markery ? .send : who == .grandMA3 ? .bring : .leave)
+            markery: text(own), there: text(there),
+            way: who == .markery ? .send : who == .there ? .bring : .leave)
     }
 
     /// What the track is called there.
@@ -516,7 +516,7 @@ public struct GrandMA3: Sendable {
         _ plan: Plan, _ ways: [String: Difference.Way] = [:], progress: @Sendable (Double) async -> Void = { _ in }
     ) async throws {
         let chosen = Dictionary(
-            grouping: plan.differences.filter { Self.way(of: $0, ways) == .send }, by: \.source)
+            grouping: plan.differences.filter { $0.way(in: ways) == .send }, by: \.source)
         let steps = Double(plan.tracks.count + 1)
         var change = plan.change
         let timecode: Int

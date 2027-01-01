@@ -42,6 +42,7 @@ struct ProjectView: View {
         .sheet(item: $document.exchange) {
             switch $0 {
             case .reaper: ReaperSheet(document: document)
+            case .reaperSync: ReaperSyncSheet(document: document)
             case .grandMA3: GrandMA3Sheet(document: document)
             case .grandMA3Macros: GrandMA3MacrosSheet(document: document)
             case .fromGrandMA3: FromGrandMA3Sheet(document: document)

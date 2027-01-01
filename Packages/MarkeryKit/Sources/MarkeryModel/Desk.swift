@@ -63,6 +63,7 @@ extension Field where T == String {
     public static var deskShort: Self { .init("grandMA3Short") }
     /// What was the same in both when they were last synced.
     public static var deskSynced: Self { .init("grandMA3Synced") }
+    public static var reaperSynced: Self { .init("reaperSynced") }
 }
 
 extension Field where T == Int {

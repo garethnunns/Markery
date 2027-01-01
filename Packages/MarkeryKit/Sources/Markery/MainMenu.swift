@@ -63,6 +63,7 @@ private final class MenuBar: NSMenu {
                 item("Line Up Recordings", #selector(ProjectWindow.lineUp(_:))),
                 .separator(),
                 export,
+                item("Sync with Reaper…", #selector(ProjectWindow.syncWithReaper(_:)), "r", [.command, .shift]),
                 item("Sync with grandMA3…", #selector(ProjectWindow.syncWithGrandMA3(_:)), "g", [.command, .shift]),
                 item("Add Macros to grandMA3…", #selector(ProjectWindow.addGrandMA3Macros(_:))),
                 .separator(),

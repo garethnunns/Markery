@@ -332,7 +332,7 @@ private func curved() -> TrackSheet {
     print("timecode \(number), sequences \(sequences)")
     #expect(sequences.count == 4 && second.tracks.allSatisfy { $0.key != nil })
     #expect(second.differences.allSatisfy { $0.from == .markery })
-    let whats: [GrandMA3.Difference.What] = [.cue, .name(1), .inFade(2), .event, .time, .event]
+    let whats: [Difference.What] = [.cue, .name(1), .inFade(2), .event, .time, .event]
     #expect(second.differences.map(\.what) == whats, "\(second.differences)")
     #expect(second.tracks[1].newCues.map(\.number) == [4])
     print("sent again in \(try await clock.measure { try await desk.send(second) })")

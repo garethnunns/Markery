@@ -60,40 +60,6 @@ extension GrandMA3 {
         }
     }
 
-    /// One thing that isn't the same in both.
-    public struct Difference: Identifiable, Equatable, Sendable {
-        public enum Kind: Sendable { case new, changed, deleted }
-        /// Which of them changed it.
-        public enum From: Sendable { case markery, grandMA3, both }
-        /// Makes grandMA3 as Markery is, or Markery as grandMA3 is, or neither.
-        public enum Way: Sendable { case send, bring, leave }
-        public enum What: Hashable, Sendable {
-            case start, event, time, cue, curve, lane, markers
-            case name(Double)
-            case inFade(Double)
-            case outFade(Double)
-        }
-        public var id: String
-        public var source: String
-        /// The lane's name, or nothing for the track itself.
-        public var lane: String
-        public var what: What
-        public var kind: Kind
-        public var from: From
-        /// What it's about: a cue, or a time.
-        public var title: String
-        public var markery: String?
-        public var grandMA3: String?
-        public var ways: [Way] = [.send, .bring, .leave]
-        /// What's done if nobody says.
-        public var way = Way.leave
-        /// It goes with another, as the end of a new hit does.
-        public var follows: String?
-        /// Which events, by their places in both tracks.
-        var ours: Int?
-        var theirs: Int?
-    }
-
     /// What grandMA3 has of one of a track's sequences.
     struct Theirs: Equatable, Sendable {
         struct Event: Equatable, Sendable {
@@ -176,7 +142,7 @@ extension GrandMA3 {
     private static func from(_ isOurs: Bool?, _ isTheirs: Bool?) -> Difference.From {
         switch (isOurs, isTheirs) {
         case (false, true): .markery
-        case (true, false): .grandMA3
+        case (true, false): .there
         default: .both
         }
     }
@@ -190,9 +156,9 @@ extension GrandMA3 {
         ) {
             var one = Difference(
                 id: "\(track.source) \(key)", source: track.source, lane: track.lane, what: what, kind: kind,
-                from: from, title: title, markery: ours, grandMA3: there)
+                from: from, title: title, markery: ours, there: there)
             if !canBring { one.ways.removeAll { $0 == .bring } }
-            one.way = from == .markery ? .send : from == .grandMA3 && canBring ? .bring : .leave
+            one.way = from == .markery ? .send : from == .there && canBring ? .bring : .leave
             found.append(one)
         }
 
@@ -260,11 +226,6 @@ extension GrandMA3 {
             }
         }
 
-        /// 1:02.35
-        func clock(_ time: Double) -> String {
-            let hundredths = Int((max(0, time) * 100).rounded())
-            return String(format: "%d:%02d.%02d", hundredths / 6_000, hundredths / 100 % 60, hundredths % 100)
-        }
         func name(_ number: Double?) -> String {
             guard track.style != .hits, let number else { return "" }
             let name =
@@ -285,7 +246,8 @@ extension GrandMA3 {
                 let isSame = old.map { isNear(was[$0].time, own.time, soon) && was[$0].cue == own.cue }
                 add(
                     .event, "event \(id)", old == nil ? .new : .deleted,
-                    old == nil ? .markery : isSame == true ? .grandMA3 : .both, title(own), clock(own.time), nil,
+                    old == nil ? .markery : isSame == true ? .there : .both, title(own), Difference.clock(own.time),
+                    nil,
                     canBring: canBring && old != nil && !isRepeat)
                 found[found.count - 1].ours = place
                 continue
@@ -295,13 +257,13 @@ extension GrandMA3 {
                 add(
                     .time, "time \(id)", .changed,
                     from(old.map { isNear($0.time, own.time, soon) }, old.map { isNear($0.time, now.time, soon) }),
-                    title(own), clock(own.time), clock(now.time), canBring: canBring && !isRepeat)
+                    title(own), Difference.clock(own.time), Difference.clock(now.time), canBring: canBring && !isRepeat)
                 (found[found.count - 1].ours, found[found.count - 1].theirs) = (place, other)
             }
             if own.cue != now.cue {
                 add(
                     .cue, "cue \(id)", .changed, from(old.map { $0.cue == own.cue }, old.map { $0.cue == now.cue }),
-                    clock(own.time), name(own.cue), now.cue == nil ? "No cue" : name(now.cue),
+                    Difference.clock(own.time), name(own.cue), now.cue == nil ? "No cue" : name(now.cue),
                     canBring: track.style == .cues && canBring && !isRepeat && !track.isMain && now.cue != nil)
                 (found[found.count - 1].ours, found[found.count - 1].theirs) = (place, other)
             }
@@ -316,7 +278,8 @@ extension GrandMA3 {
             let isSame = old.map { isNear(was[$0].time, now.time, soon) && was[$0].cue == now.cue } ?? true
             add(
                 .event, "event in grandMA3 \(theirs.events[other].id)", isDeleted ? .deleted : .new,
-                isDeleted ? isSame ? .markery : .both : .grandMA3, title(now), nil, clock(now.time), canBring: canBring)
+                isDeleted ? isSame ? .markery : .both : .there, title(now), nil, Difference.clock(now.time),
+                canBring: canBring)
             found[found.count - 1].theirs = other
         }
         if track.style == .stack { follow(&found, track, theirs, offs) }
@@ -342,7 +305,7 @@ extension GrandMA3 {
                 // nobody has said what it is here, so it isn't Markery's to change
                 let who =
                     old == nil && own == nil
-                    ? Difference.From.grandMA3
+                    ? Difference.From.there
                     : from(
                         old.map { _ in isNear(was, own) }, old.map { _ in isNear(was, there) })
                 add(
@@ -409,7 +372,7 @@ extension GrandMA3 {
                 id: Track.markers, source: Track.markers, lane: "", what: .markers,
                 kind: there.isEmpty ? .new : .changed,
                 from: who, title: "Sections in its marker track", markery: "\(ours.count)",
-                grandMA3: there.isEmpty ? nil : "\(there.count)", ways: [.send, .leave],
+                there: there.isEmpty ? nil : "\(there.count)", ways: [.send, .leave],
                 way: who == .markery ? .send : .leave)
         ]
     }
@@ -574,7 +537,7 @@ extension GrandMA3 {
             sets[id] = change(sets[id] ?? Change(id))
         }
         func add(_ change: Change) { set(change.id) { _ in change } }
-        let wanted = plan.differences.filter { way(of: $0, ways) == .bring }
+        let wanted = plan.differences.filter { $0.way(in: ways) == .bring }
         let rate = project.all(.project).first?[.frameRate] ?? .fps25
         if wanted.contains(where: { $0.what == .start }), let start = plan.startThere {
             let time = Ticks(seconds: start) + Ticks(rate.ticksPerFrame / 2)
@@ -699,7 +662,7 @@ extension GrandMA3 {
                     for point in Curve(points).points {
                         add(point.setting(Change(new: .point).setting(.track, track).setting(.lane, own.source)))
                     }
-                case .start, .lane, .markers: continue
+                case .start, .lane, .markers, .text, .length, .colour, .home: continue
                 }
             }
             for (from, now) in moved {
@@ -724,7 +687,7 @@ extension GrandMA3 {
     public static func since(
         _ synced: Synced?, _ plan: Plan, _ ways: [String: Difference.Way], in project: Project
     ) -> Synced? {
-        let brought = Set(plan.differences.filter { $0.what == .lane && way(of: $0, ways) == .bring }.map(\.source))
+        let brought = Set(plan.differences.filter { $0.what == .lane && $0.way(in: ways) == .bring }.map(\.source))
         var tracks: [Synced.Track] = []
         for other in plan.others where brought.contains(other.source) {
             for lane in other.sheet.lanes {
@@ -745,28 +708,5 @@ extension GrandMA3 {
         since.tracks.removeAll { old in tracks.contains { $0.source == old.source } }
         since.tracks += tracks
         return since
-    }
-
-    /// What's being done about a difference, or the one it goes with.
-    public static func way(of one: Difference, _ ways: [String: Difference.Way]) -> Difference.Way {
-        ways[one.follows ?? one.id] ?? one.way
-    }
-}
-
-extension GrandMA3.Plan {
-    /// What to do about what's left once `plan` has been brought in. Something
-    /// that wasn't there before has changed because of it, so it's sent.
-    public func ways(
-        after plan: Self, _ ways: [String: GrandMA3.Difference.Way]
-    ) -> [String: GrandMA3.Difference.Way] {
-        let known = Dictionary(
-            plan.differences.map { ($0.id, GrandMA3.way(of: $0, ways)) }
-        ) { first, _ in first }
-        return Dictionary(
-            differences.map { one in
-                let way = known[one.id] ?? (one.from == .grandMA3 ? .leave : .send)
-                return (one.id, way == .bring ? .leave : way)
-            }
-        ) { first, _ in first }
     }
 }
