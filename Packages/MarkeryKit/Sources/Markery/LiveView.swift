@@ -46,11 +46,12 @@ class LiveView: NSView {
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .staticText }
 
-    /// One line of text, made smaller if it's too wide, then cut short. It
-    /// answers how wide it came out.
+    /// One line of text, made smaller if it's too wide, then cut short. It's
+    /// never less than `least` of its size, and answers how wide it came out.
     @discardableResult static func write(
         _ text: String, in place: CGRect, size: Double, weight: NSFont.Weight = .regular,
-        colour: NSColor = .labelColor, align: NSTextAlignment = .left
+        colour: NSColor = .labelColor, align: NSTextAlignment = .left,
+        least: Double = 0.5
     ) -> Double {
         guard !text.isEmpty, place.width > 4, size >= 4 else { return 0 }
         let style = NSMutableParagraphStyle()
@@ -65,7 +66,7 @@ class LiveView: NSView {
         var fonts = with(size)
         var wide = text.size(withAttributes: fonts).width
         if wide > place.width {
-            fonts = with(max(size * 0.5, size * place.width / wide * 0.98))
+            fonts = with(max(size * least, size * place.width / wide * 0.98))
             wide = text.size(withAttributes: fonts).width
         }
         let height = text.size(withAttributes: fonts).height

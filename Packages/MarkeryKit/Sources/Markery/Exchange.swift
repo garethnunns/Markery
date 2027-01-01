@@ -92,6 +92,7 @@ extension Document {
             _ in nil
         }
         after.desk = sheet.desk
+        after.desk.executors.merge(GrandMA3.seats(now, ways)) { $1 }
         let since = GrandMA3.since(GrandMA3.Synced(text: track[.deskSynced]), now, ways, in: copy)
         // a lane that has just come goes back as what it was
         var choices = choices
@@ -104,7 +105,12 @@ extension Document {
         }
         let last = try await plan(for: desk, after, choices, since: since)
         let synced = GrandMA3.synced(last, since: since, at: .now)
-        edit("Sync with grandMA3", brought + [sheet.desk.change(of: track.id).setting(.deskSynced, synced?.text)])
+        edit(
+            "Sync with grandMA3",
+            brought + [
+                after.desk.change(of: track.id).setting(.deskExecutors, Desk.written(after.desk.executors))
+                    .setting(.deskSynced, synced?.text)
+            ])
         return (last, true)
     }
 

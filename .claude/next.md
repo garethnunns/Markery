@@ -32,7 +32,8 @@ To test against grandMA3, run the tests with `MASON=127.0.0.1:8089`, `--filter` 
 - The show view, waterfall, media window, lane templates, metronome and cue sheet by hand in the app: only the tests, and pictures drawn off screen. A cue sheet hasn't been printed, and the metronome hasn't been on an output of its own.
 - Turning Music down, or pausing it: Spotify has been turned down for real, Music hasn't. A signed app with the hardened runtime needs the `com.apple.security.automation.apple-events` entitlement.
 - NDI on another computer or a real screen: only a small receiver on this Mac. A signed app will need the entitlement to load a library signed by somebody else.
-- grandMA3's macros and its page of faders and encoders from a real console to a Mac: only onPC on the same one, and only through MAson
+- grandMA3's macros from a real console to a Mac: only onPC on the same one, and only through MAson
+- Dragging tiles about on the grandMA3 page by hand, and a page on a real console
 - Syncing with a real show that somebody has programmed: only made-up tracks
 - Syncing with a real Reaper project: only a made-up one, in a copy of Reaper 7.73 with its own settings
 - Importing from a real project, or from one that is open in Reaper: only made-up ones

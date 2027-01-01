@@ -27,6 +27,9 @@ cp "$whisper/whisper-cli" "$app/Contents/Helpers/"
 cp "$whisper/Whisper licence.txt" "$app/Contents/Resources/"
 cp -R docs/help.md docs/images "$app/Contents/Resources/Help/"
 cp App/Info.plist "$app/Contents/"
+# what's new, which a release has to have
+notes=docs/release-notes/$(plutil -extract CFBundleShortVersionString raw App/Info.plist).md
+[ ! -f "$notes" ] || cp "$notes" "$app/Contents/Resources/Help/release-notes.md"
 # what Sparkle compares: it has to go up with each release
 plutil -replace CFBundleVersion -string "$(plutil -extract CFBundleShortVersionString raw App/Info.plist)" \
     "$app/Contents/Info.plist"

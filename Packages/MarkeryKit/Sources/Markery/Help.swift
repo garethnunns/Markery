@@ -107,36 +107,51 @@ enum HelpPage {
         """
 }
 
-/// Help > Markery Help. It's in the app, as there may be no connection.
+/// Help > Markery Help, and What's New. They're in the app, as there may be no
+/// connection.
 final class HelpWindow: NSWindow, WKNavigationDelegate, NSToolbarDelegate, NSSearchFieldDelegate {
-    static let shared = HelpWindow()
+    static let shared = HelpWindow("Markery Help", page(named: "help", "help"), name: "Help")
+    /// The notes of this version, unless it's a build that has none yet.
+    static let notes: HelpWindow? = {
+        let version = ReleaseNotes.version
+        let file = page(named: "release-notes", "release-notes/\(version)")
+        guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+        return HelpWindow(
+            "What's New in Markery", file, name: "Notes", heading: "# Markery \(version)\n\n", isPlain: true)
+    }()
 
     private let page = WKWebView()
 
     /// In the app, or where it's kept in the repository when it's run from there.
-    private static var file: URL {
-        Bundle.main.url(forResource: "help", withExtension: "md", subdirectory: "Help")
-            ?? URL(filePath: #filePath).appending(path: "../../../../../docs/help.md").standardizedFileURL
+    private static func page(named name: String, _ kept: String) -> URL {
+        Bundle.main.url(forResource: name, withExtension: "md", subdirectory: "Help")
+            ?? URL(filePath: #filePath).appending(path: "../../../../../docs/\(kept).md").standardizedFileURL
     }
 
-    private init() {
+    /// A plain one has only its close button, and no search.
+    private init(_ title: String, _ file: URL, name: String, heading: String = "", isPlain: Bool = false) {
         super.init(
             contentRect: NSRect(x: 0, y: 0, width: 860, height: 680),
             styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: true)
-        title = "Markery Help"
+        self.title = title
         isReleasedWhenClosed = false
         contentMinSize = NSSize(width: 560, height: 300)
         contentView = page
         page.navigationDelegate = self
-        let bar = NSToolbar(identifier: "help")
-        bar.delegate = self
-        toolbar = bar
+        if isPlain {
+            for button in [ButtonType.miniaturizeButton, .zoomButton] { standardWindowButton(button)?.isHidden = true }
+        } else {
+            let bar = NSToolbar(identifier: "help")
+            bar.delegate = self
+            toolbar = bar
+        }
         center()
-        setFrameAutosaveName("Help")
-        let text = try? String(contentsOf: Self.file, encoding: .utf8)
+        setFrameAutosaveName(name)
+        let text = try? String(contentsOf: file, encoding: .utf8)
         page.loadHTMLString(
             HelpPage.html(
-                text ?? "The help is missing. Install Markery again.", pictures: Self.file.deletingLastPathComponent()),
+                text.map { heading + $0 } ?? "The help is missing. Install Markery again.",
+                pictures: file.deletingLastPathComponent()),
             baseURL: nil)
     }
 

@@ -310,7 +310,7 @@ private func said(_ plan: GrandMA3.Plan) -> [String] {
         #expect(track("lighting").there.cues.map(\.number) == [1, 2, 2.5, 3])
     } catch { failure = error }
     let sequences = (made?.tracks ?? []).compactMap(\.number).sorted(by: >).map { "Sequences/\($0)" }
-    for path in [made?.number.map { "Timecodes/\($0)" }].compactMap(\.self) + sequences {
+    for path in [made?.number.map { "Timecodes/\($0)" }, made?.pagePath].compactMap(\.self) + sequences {
         let _: GrandMA3.Ignored = try await desk.send("DELETE", "show/DataPools/1/\(path)", GrandMA3.Nothing?.none)
     }
     if let failure { throw failure }

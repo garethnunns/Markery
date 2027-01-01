@@ -60,6 +60,7 @@ extension UTType {
         Updates.shared.start()
         // a crash is only offered by the app itself, not a build being tried
         if Bundle.main.bundleIdentifier == "app.markery.Markery" {
+            if ReleaseNotes.areNew(ReleaseNotes.version, .standard) { openNotes(nil) }
             Task {
                 // macOS can still be writing about it
                 try? await Task.sleep(for: .seconds(3))
@@ -238,6 +239,8 @@ extension UTType {
 
     /// Not `showHelp`, which NSApplication has too and is asked first.
     @objc func openHelp(_ sender: Any?) { HelpWindow.shared.makeKeyAndOrderFront(nil) }
+
+    @objc func openNotes(_ sender: Any?) { HelpWindow.notes?.makeKeyAndOrderFront(nil) }
 
     static func show(_ text: String, title: String) {
         let alert = NSAlert()

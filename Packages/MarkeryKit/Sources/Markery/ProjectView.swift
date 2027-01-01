@@ -208,13 +208,13 @@ struct ProjectView: View {
                     "The track's start and key, or the stems you've chosen", as: #selector(ProjectWindow.toggleStem(_:))
                 )
             Menu {
-                ForEach([Panel.show, .waterfall, .video, .versions, .history], id: \.self) { panel in
+                ForEach([Panel.show, .waterfall, .desk, .video, .versions, .history], id: \.self) { panel in
                     Toggle(panel.name, systemImage: panel.icon, isOn: shows(panel))
                 }
             } label: {
                 Label("More Panels", systemImage: "ellipsis.rectangle")
             }
-            .menuIndicator(.hidden).help("Show view, waterfall, video, versions and history")
+            .menuIndicator(.hidden).help("Show view, waterfall, grandMA3 page, video, versions and history")
             Menu {
                 ForEach(Layouts.shared.all, id: \.name) { named in
                     Toggle(

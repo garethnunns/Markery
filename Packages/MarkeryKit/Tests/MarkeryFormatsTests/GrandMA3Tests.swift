@@ -38,14 +38,6 @@ import Testing
     // the cue list first, and the lanes 11 later
     GrandMA3.number(&tracks, from: 1001, around: [1013])
     #expect(tracks.map(\.newNumber) == [1001, 1012, 1014, 1015])
-    tracks[1].number = 1012
-    GrandMA3.place(
-        &tracks,
-        among: [
-            .init(no: 101, object: .init(class: "Sequence", no: 5)),
-            .init(no: 103, object: .init(class: "Sequence", no: 1012)),
-        ])
-    #expect(tracks.map(\.executor) == [201, nil, 102, 104], "one's there, and nothing is moved")
 }
 
 @Test func shortNamesAreFound() {
@@ -363,7 +355,9 @@ private func curved() -> TrackSheet {
     #expect(back.lyrics.map(\.time.seconds) == [12, 15, 16.5])
     #expect(back.lanes[0].markers.map(\.fades.fadeIn?.seconds) == [0.5, 2, 0.5])
 
-    for path in ["Timecodes/\(number)"] + sequences.sorted(by: >).map({ "Sequences/\($0)" }) {
+    for path in ["Timecodes/\(number)", third.pagePath].compactMap(\.self)
+        + sequences.sorted(by: >).map({ "Sequences/\($0)" })
+    {
         let there = try await call("GET", "show/DataPools/1/\(path)")
         guard (there["name"] as? String)?.hasPrefix(kept) == true else {
             Issue.record("\(path) isn't what this made")
@@ -426,7 +420,9 @@ private func existing(_ macro: GrandMA3.Macro) -> GrandMA3.Existing {
         #expect(lengths == [0.5, nil, 0.5, 0.5])
     } catch { failure = error }
     let left = try? await desk.plan(sheet, sections: false, styles: styles, slot: 1)
-    for path in [left?.number.map { "Timecodes/\($0)" }, left?.tracks.first?.number.map { "Sequences/\($0)" }] {
+    for path in [
+        left?.number.map { "Timecodes/\($0)" }, left?.tracks.first?.number.map { "Sequences/\($0)" }, left?.pagePath,
+    ] {
         guard let path else { continue }
         let _: GrandMA3.Ignored = try await desk.send(
             "DELETE", "show/DataPools/1/\(path)", GrandMA3.Nothing?.none)
@@ -459,89 +455,14 @@ private func existing(_ macro: GrandMA3.Macro) -> GrandMA3.Existing {
         }
     } catch { failure = error }
     let left = try? await desk.plan(sheet, sections: false, styles: styles, slot: 1)
-    for path in [left?.number.map { "Timecodes/\($0)" }, left?.tracks.first?.number.map { "Sequences/\($0)" }] {
+    for path in [
+        left?.number.map { "Timecodes/\($0)" }, left?.tracks.first?.number.map { "Sequences/\($0)" }, left?.pagePath,
+    ] {
         guard let path else { continue }
         let _: GrandMA3.Ignored = try await desk.send(
             "DELETE", "show/DataPools/1/\(path)", GrandMA3.Nothing?.none)
     }
     if let failure { throw failure }
-}
-
-/// On a page of its own, with a short name. Run it by itself: the others' new
-/// sequences go after the last, which is where this one's are.
-@Test(.enabled(if: ProcessInfo.processInfo.environment["MASON"] != nil)) func aPageGoesToGrandMA3() async throws {
-    let desk = try GrandMA3(address: ProcessInfo.processInfo.environment["MASON"]!)
-    struct Pages: Decodable {
-        struct Page: Decodable {
-            var no: Int
-            var name: String?
-        }
-        var pages: [Page]
-    }
-    struct Page: Decodable {
-        struct Executor: Decodable {
-            struct Object: Decodable { var name: String? }
-            var no: Int
-            var key: String?
-            var faderFunction: String?
-            var object: Object?
-        }
-        var executors: [Executor]
-    }
-    let (page, short) = (9_341, "T\(Int(Date().timeIntervalSince1970))")
-    let before: Pages = try await desk.get("pages")
-    try #require(!before.pages.contains { $0.no == page }, "there's a real one here")
-    var sheet = curved()
-    sheet.name = "Markery test page \(short)"
-    sheet.sections = [.init(name: "Intro", time: Ticks(0), end: Ticks(seconds: 4))]
-    sheet.lanes.append(.init(name: "Kick Main", markers: [.init(name: "", time: Ticks(seconds: 1))]))
-    sheet.desk = Desk(short: short, page: page, sequence: 9_001)
-    let styles: [String: GrandMA3.Style] = [sheet.lanes[0].styleKey: .fader, "Kick Main": .hits]
-    var failure: (any Error)?
-    do {
-        try await desk.send(desk.plan(sheet, sections: true, styles: styles, slot: 1))
-        let made: Page = try await desk.get("pages/\(page)")
-        #expect(made.executors.map(\.no) == [101, 201, 202])
-        #expect(made.executors.first?.object?.name == "\(short)_Kick_Main" && made.executors.first?.key == "Top")
-        #expect(made.executors.last?.faderFunction == "Temp")
-        let again = try await desk.plan(sheet, sections: true, styles: styles, slot: 1)
-        #expect(again.page?.isNew == false && again.tracks.allSatisfy { $0.executor == nil && $0.newCues.isEmpty })
-        let back = try await desk.read(try #require(again.number))
-        #expect(back.desk.short == short && back.lanes.contains { $0.name == "Kick Main" })
-    } catch { failure = error }
-    let left = try? await desk.plan(sheet, sections: true, styles: styles, slot: 1)
-    let sequences = (left?.tracks ?? []).compactMap(\.number).sorted(by: >).map { "Sequences/\($0)" }
-    let others = [left?.number.map { "Timecodes/\($0)" }, left?.page?.isNew == false ? "Pages/\(page)" : nil]
-    for path in others.compactMap(\.self) + sequences {
-        let _: GrandMA3.Ignored = try await desk.send(
-            "DELETE", "show/DataPools/1/\(path)", GrandMA3.Nothing?.none)
-    }
-    if let failure { throw failure }
-}
-
-@Test func aPageIsOnlyPutWhereThereIsRoom() {
-    let controls = [
-        GrandMA3.Control(101, "Markery Play", press: "/markery/play"),
-        GrandMA3.Control(201, "Markery Main Level", press: "/markery/volume/mute", isFader: true),
-    ]
-    func there(_ no: Int, _ name: String) -> GrandMA3.Executors.Executor {
-        .init(no: no, object: .init(class: "Macro", no: 1, name: name))
-    }
-    var page = GrandMA3.page(controls, at: 4, among: [there(101, "Markery Play")])
-    #expect(page.new.map(\.executor) == [201] && page.taken.isEmpty && !page.isNew)
-    page = GrandMA3.page(controls, at: 4, among: [there(115, "House Lights")])
-    #expect(page.taken == [115: "House Lights"])
-}
-
-@Test func fadersAreRead() {
-    func message(_ address: String, _ name: String = "FaderMaster", _ value: Float = 45) -> OSC.Message {
-        .init(address: address, arguments: [.text(name), .int(1), .float(value)])
-    }
-    let moved = GrandMA3.fader(in: message("/14.14.1.6.2144"))
-    #expect(moved?.sequence == 2144 && moved?.travel == 0.45)
-    #expect(GrandMA3.fader(in: message("/14.14.1.6.2144", "FaderTemp")) == nil)
-    #expect(GrandMA3.fader(in: message("/14.14.1.12.3")) == nil && GrandMA3.fader(in: message("/markery/play")) == nil)
-    #expect(GrandMA3.fader(in: message("/14.14.1.6.2144", "FaderMaster", .nan)) == nil)
 }
 
 @Test func ownAddressIsOnTheWay() {

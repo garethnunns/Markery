@@ -13,6 +13,8 @@ public struct Peaks: Sendable {
     let low: [UInt8]
     let middle: [UInt8]
     let high: [UInt8]
+    /// Its two sides are the same, whether or not the file has two.
+    public let isMono: Bool
     static let coarse = 4
     private static let lowest = 200.0
     private static let highest = 2_500.0
@@ -65,6 +67,7 @@ public struct Peaks: Sendable {
         for band in bands.indices { bands[band].reserveCapacity(Int(file.length) / Self.samples + 1) }
         var lows = Self.filter(at: Self.lowest, rate: Double(rate), isHigh: false)
         var highs = Self.filter(at: Self.highest, rate: Double(rate), isHigh: true)
+        var (loudest, apart): (Float, Float) = (0, 0)
         var position: Int64 = 0
         while position < file.length {
             try Task.checkCancellation()
@@ -76,6 +79,8 @@ public struct Peaks: Sendable {
                 }
             }
             let both = vDSP.multiply(0.5, vDSP.add(left[..<frames], right[..<frames]))
+            apart = max(apart, vDSP.maximumMagnitude(vDSP.subtract(left[..<frames], right[..<frames])))
+            loudest = max(loudest, vDSP.maximumMagnitude(left[..<frames]), vDSP.maximumMagnitude(right[..<frames]))
             let low = lows.apply(input: both)
             let high = highs.apply(input: both)
             let middle = vDSP.subtract(vDSP.subtract(both, low), high)
@@ -94,6 +99,8 @@ public struct Peaks: Sendable {
             }
             position += Int64(frames)
         }
+        // 60 dB under the loudest, which nobody would hear
+        isMono = apart <= loudest * 0.001
         (values, low, middle, high) = (bands[0], bands[1], bands[2], bands[3])
     }
 
@@ -135,19 +142,20 @@ public struct Peaks: Sendable {
     // MARK: Saving
 
     /// The layout is in docs/format.md. Changed whenever what's saved does, so old ones are read again.
-    private static let mark = Data("MKPEAKS1".utf8)
+    private static let mark = Data("MKPEAKS2".utf8)
 
     var data: Data {
         var data = Self.mark
         for number in [length, perSecond] {
             withUnsafeBytes(of: number.bitPattern.littleEndian) { data.append(contentsOf: $0) }
         }
+        data.append(isMono ? 1 : 0)
         for band in [values, low, middle, high] { data.append(contentsOf: band) }
         return data
     }
 
     init?(_ data: Data) {
-        let start = Self.mark.count + 16
+        let start = Self.mark.count + 17
         guard data.count >= start, data.prefix(Self.mark.count) == Self.mark else {
             return nil
         }
@@ -160,6 +168,7 @@ public struct Peaks: Sendable {
         }
         (length, perSecond) = (numbers[0], numbers[1])
         guard perSecond > 0, length >= 0, length * perSecond < Double(data.count) else { return nil }
+        isMono = data[data.startIndex + start - 1] == 1
         let bytes = [UInt8](data.dropFirst(start))
         let count = Int((length * perSecond - 1e-6).rounded(.up))
         let few = (count + Self.coarse - 1) / Self.coarse

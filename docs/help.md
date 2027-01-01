@@ -139,7 +139,7 @@ To loop any part, hold Shift and drag along the ruler. Drag the ends of a loop t
 
 ### Panels and layouts
 
-The tracks, marker list, notes, lyrics, details, versions, history, show view and waterfall are panels. Open and close them from the toolbar. Drag one by its heading to the left, right or bottom, or use the **⋯** menu in its heading.
+The tracks, marker list, notes, lyrics, details, versions, history, show view, waterfall and [grandMA3 page](#the-page-in-grandma3) are panels. Open and close them from the toolbar. Drag one by its heading to the left, right or bottom, or use the **⋯** menu in its heading.
 
 For another screen, drag a panel right out of the window, or choose **Move to Its Own Window** in its menu. The menus and shortcuts work there too. Closing that window closes the panel, and it comes back in the same place. If the screen it was on isn't plugged in, it opens on one that is.
 
@@ -396,7 +396,7 @@ Markery keeps tracks the same as they are in grandMA3 through [MAson](https://gi
    - **Name** is for its timecode, its page and the sequence of its sections. It's the track's, with underscores for spaces and without what grandMA3 can't have.
    - **Short name** goes before the names of its lanes, as grandMA3 only has one sequence of each name. It's the track's initials: in Holding On, Kick is `HO_Kick`. If you clear it, lanes that are one cue are shared by all your tracks, and the rest start with the track's name.
    - **First sequence** is the number its sections get. Curves come straight after, and the other lanes start 11 later: with 1001, they're 1012 and up. Numbers that are taken are passed over.
-   - **Page** puts the sequences on a page, and adds it if it isn't there. The sections go on executor 201, curves after them, and the other lanes from 101. Anything that's on an executor already stays where it is.
+   - **Page** is the number of its page. Each track has [one of its own](#the-page-in-grandma3) with its name, so leave it empty unless you want another.
 4. Choose what each lane becomes. **A cue for each marker** gives the lane a sequence for this track. **Hits and offs**, for a [cue stack](#cue-stacks-and-patterns), gives it a sequence numbered as the lane is: a cue for each hit, and an Off cue after it that releases what's in the hit over its fade out. One that runs straight into the next has no Off. Hits keep their cues once they've been synced, so one you add in the middle gets the numbers after the last. This needs MAson 0.9.0 or later. **One cue, for all tracks** suits something that happens over and over, like a kick: each marker is a Top, which starts the same cue again. With a short name it's just **One cue**. A [curve](#curves) is **A Temp fader**: it gets a sequence with one cue, for you to put the look in. The sequence comes on as the curve leaves 0, goes as far up as the curve does, and is off again at 0. This needs MAson 0.10.0 or later.
 5. Read what it will do, then click **Sync**.
 
@@ -414,6 +414,20 @@ To bring tracks in, choose **File > Import from grandMA3…** and tick the timec
 
 A timecode goes into the track with the same name if there is one, or is a new track. You can change that before it's added.
 
+### The page in grandMA3
+
+Each track gets a page of executors in grandMA3, called what the track is. **View > Show grandMA3 Page** shows what goes where on it:
+
+- Drag a tile to another executor. If there's one of the track's on it already, they change places. Click a tile to type the number instead, or to choose what its lane becomes.
+- **Auto Assign** puts the sections on 201, lyrics on 202, curves from 301 and the other lanes from 101.
+- Drag a tile to the bottom to leave it off the page. Its sequence still goes to grandMA3.
+- Untick **Lyrics** if you don't want them in grandMA3. That's for all tracks on this Mac, and the same as in **File > Sync with grandMA3…**.
+- The menu beside **Auto Assign** shows the other wings, up to 190.
+
+Nothing changes in grandMA3 until you sync. Tiles light up as the track plays, and show the cue that's on or where the fader is.
+
+With grandMA3 connected, anything else that's on the page is shown in grey. Markery never replaces it. If you move one of the track's sequences in grandMA3, syncing offers to bring that here. What its key and fader do goes with it when it's moved.
+
 ### Changes in both
 
 Sync the track again after changing it in Markery, in grandMA3 or in both. Markery remembers how they were the last time, so it can tell which of them changed something. It lists what's different, with when it was last synced:
@@ -426,7 +440,7 @@ Sync the track again after changing it in Markery, in grandMA3 or in both. Marke
 
 Each can be sent, brought or left. What you leave is listed again next time. Changes of the same kind in a lane are together: click the arrow beside them to choose one at a time. To put something back as it was, choose the other way.
 
-- It compares the times of markers, cues and sections, their names and fades, new ones and deleted ones, curves, and the time the track starts at. Nothing else in grandMA3 is touched.
+- It compares the times of markers, cues and sections, their names and fades, new ones and deleted ones, curves, where they are on the page, and the time the track starts at. Nothing else in grandMA3 is touched.
 - Deleting a marker takes its event out of the timecode. Its cue stays in the sequence, as there may be looks in it.
 - If a timecode in grandMA3 fires a sequence that isn't from Markery, it's offered as a new lane.
 - Cue numbers stay with their markers, so one you add between 3 and 4 is 3.5. In a cue stack it goes after the last.
@@ -440,18 +454,7 @@ grandMA3 can play Markery, change track and move around, from macros on the cons
 1. Choose **File > Add Macros to grandMA3…** and type the console's address.
 2. **Start at macro** is the number the first one goes at. If you leave it empty, they go in the first gap with room for them. A macro of yours is never replaced: if one's in the way, it says so.
 3. Leave **Set up the OSC they use** on. It adds a line called Markery to the console's OSC settings, and has Markery listen to OSC.
-4. Leave **Lay them out on a page** on for a page of executors that works Markery. **Page** is its number: if you leave it empty, it's a new one after your others.
-5. Read what it will do, then click **Add**.
-
-| On the page | What's there |
-| --- | --- |
-| Keys, 101 to 115 | Start, play or pause, loop, previous and next section, marker and track, add a section, add a marker, and add to lanes 1 to 4 |
-| Faders, 201 to 215 | Main's level, then the first 14 stems'. Their keys mute them. |
-| Encoders, 301 to 305 | Turn for beats, bars, sections, markers and zoom. Press to play or pause, go to the start, loop, add a marker and zoom to fit. |
-| Encoders, 306 to 310 | Press to add to lanes 5 to 9 |
-| Encoders, 401 to 415 | Turn for Main's level and the stems', 1 dB at a time. Press to mute Main, or solo a stem. |
-
-A fader there does nothing until it gets to where the one in Markery is, so levels don't jump. The page's faders are those of sequences called Markery, so leave those in the show. This has the console send Markery the moves of all its sequences' faders, and Markery only listens to its own.
+4. Read what it will do, then click **Add**. Put the macros wherever you like in grandMA3.
 
 Do it again if your Mac's address changes, or if you delete one. grandMA3 only sends OSC while its own network is connected, even to the same computer.
 
@@ -613,6 +616,8 @@ An assistant sees what it asks for, so think about whose music and show it is fi
 
 ## Bugs and ideas
 
+The first time you open a newer version, Markery shows what's new in it. **Help > What's New in Markery** shows it again.
+
 **Help > Report a Bug…** and **Help > Suggest a Feature…** send what you type to Markery's page on GitHub. You don't need an account. **Sent with it** shows what goes too: Markery's version, your version of macOS and which Mac you have. If Markery closes unexpectedly, it opens again and asks if you'd like to report it, adding where in the code it happened. It doesn't open again by itself if it had only been open for a minute or so.
 
 Reports are public, with your name if you give it, so leave out anything about a show that isn't. Nothing is sent until you click **Send**.
@@ -662,6 +667,7 @@ If you'd like a reply, email [support@generativenoise.com](mailto:support@genera
 | View | Show Video | **⌥⌘V** |
 | View | Open Show View | **⌥⌘P** |
 | View | Show Waterfall | **⌃⌘W** |
+| View | Show grandMA3 Page | **⌥⌘G** |
 | View | Show Versions | **⌃⌘V** |
 | View | Show History | **⌃⌘H** |
 | Playback | Play | **Space** |

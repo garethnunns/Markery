@@ -66,8 +66,25 @@ import Testing
     let again = try await Peaks.read(nil, saved: saved, saves: false)
     #expect(again.data == peaks.data && again.length == peaks.length)
     // one that's cut short isn't used, nor is a folder made for a project that isn't there
-    #expect(Peaks(peaks.data.dropLast()) == nil && Peaks(Data("MKPEAKS1".utf8)) == nil)
+    #expect(Peaks(peaks.data.dropLast()) == nil && Peaks(Data("MKPEAKS2".utf8)) == nil)
     await #expect(throws: CocoaError.self) { try await Peaks.read(nil, saved: nil, saves: false) }
+}
+
+@Test func peaksKnowMonoInStereo() async throws {
+    for (right, isMono) in [(Float(0.5), true), (0.4, false)] {
+        let url = FileManager.default.temporaryDirectory.appending(path: "markery-\(UUID().uuidString).wav")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4_800)!
+        buffer.frameLength = 4_800
+        for i in 0..<4_800 {
+            buffer.floatChannelData![0][i] = sin(Float(i) / 10) * 0.5
+            buffer.floatChannelData![1][i] = sin(Float(i) / 10) * right
+        }
+        try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
+        let peaks = try Peaks(url)
+        #expect(peaks.isMono == isMono && Peaks(peaks.data)?.isMono == isMono)
+    }
 }
 
 @Test func peaksKnowLowFromHigh() async throws {

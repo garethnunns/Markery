@@ -95,24 +95,6 @@ import Testing
         send("/markery/stem/99/mute")
         #expect(!document.numberedStems[0].isMuted)
 
-        // one on a console, by the sequence it's of, once it gets to where it is here
-        controls.setDeskFaders([2144, 2145])
-        @MainActor func slide(_ sequence: Int, _ level: Float) {
-            controls.hear(
-                .osc(
-                    OSC.Message(
-                        address: "/14.14.1.6.\(sequence)", arguments: [.text("FaderMaster"), .int(1), .float(level)])))
-        }
-        slide(2145, 10)
-        slide(2145, 50)
-        slide(9, 90)
-        try await Task.sleep(for: .milliseconds(700))
-        #expect(document.numberedStems[0].gain == 1, "not there yet")
-        slide(2145, 95)
-        slide(2145, 50)
-        try await wait { document.numberedStems[0].gain == 1 }
-        #expect(abs(Fader.travel(for: document.numberedStems[0].gain) - 0.5) < 0.001)
-
         // a second at a time, with no tempo
         send("/markery/beat/next")
         #expect(document.transport.position > 0)
@@ -151,22 +133,4 @@ import Testing
         #expect(text.contains("`/markery/\(action.path)`"), "\(action.path)")
     }
     #expect(Set(ControlAction.allCases.map(\.path)).count == ControlAction.allCases.count)
-}
-
-@Test func aConsoleFaderIsCaught() {
-    var fader = CaughtFader()
-    let moves = [(0.2, 0.9), (0.5, 0.9), (0.95, 0.9), (0.3, 0.95), (0.35, 0.8)]
-    // not until it has gone past, then however far it goes, until the one here is moved
-    #expect(moves.map { fader.moves(to: $0.0, from: $0.1) } == [false, false, true, true, false])
-}
-
-@Test func theConsolePageHasOneOfEach() {
-    let controls = DeskPage.controls
-    #expect(Set(controls.map(\.executor)).count == controls.count)
-    #expect(controls.filter(\.isFader).map(\.executor).sorted() == Array(201...215))
-    #expect(controls.allSatisfy { [1, 2, 3, 4].contains($0.executor / 100) && (1...15).contains($0.executor % 100) })
-    // one name is one macro
-    #expect(Set(DeskPage.macros.map(\.name)).count == DeskPage.macros.count)
-    let paths = controls.flatMap { [$0.press, $0.left, $0.right].compactMap(\.self) }.filter { !$0.contains("/stem/") }
-    #expect(paths.allSatisfy { path in ControlAction.allCases.contains { "/markery/\($0.path)" == path } })
 }

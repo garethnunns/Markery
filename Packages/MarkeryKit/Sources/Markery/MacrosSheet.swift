@@ -9,9 +9,6 @@ struct GrandMA3MacrosSheet: View {
     /// Nothing is wherever there's room.
     @State private var start = ""
     @State private var addsLine = true
-    @State private var addsPage = true
-    /// Nothing is the one that's there, or a new one.
-    @State private var page = ""
     @State private var plan: GrandMA3.MacroPlan?
     @State private var problem: String?
     @State private var isDone = false
@@ -22,13 +19,6 @@ struct GrandMA3MacrosSheet: View {
     static let macros = ControlAction.allCases.compactMap { action in
         if case .lane = action { return GrandMA3.Macro?.none }
         return .init(name: "Markery \(action.name)", address: "/markery/\(action.path)")
-    }
-
-    /// With those the page needs after them, so these stay where they were.
-    private var wanted: [GrandMA3.Macro] {
-        addsPage
-            ? Self.macros + DeskPage.macros.filter { macro in !Self.macros.contains { $0.name == macro.name } }
-            : Self.macros
     }
 
     private func number(_ text: String) -> Int? {
@@ -45,10 +35,6 @@ struct GrandMA3MacrosSheet: View {
                     TextField(
                         "Start at macro", text: $start, prompt: Text(plan.map { String($0.start) } ?? ""))
                     Toggle("Set up the OSC they use", isOn: $addsLine)
-                    Toggle("Lay them out on a page", isOn: $addsPage)
-                    if addsPage {
-                        TextField("Page", text: $page, prompt: Text(plan?.page.map { String($0.number) } ?? ""))
-                    }
                 } footer: {
                     Text(
                         "There's a macro to play, pause, change track, move between sections and markers, add them, and turn Main up and down. Needs the [MAson](https://github.com/garethnunns/MAson) plugin running in grandMA3."
@@ -85,7 +71,7 @@ struct GrandMA3MacrosSheet: View {
             .padding(20)
         }
         .frame(width: 520, height: 600)
-        .task(id: "\(address) \(start) \(addsLine) \(addsPage) \(page) \(controls.settings.port)") {
+        .task(id: "\(address) \(start) \(addsLine) \(controls.settings.port)") {
             plan = nil
             try? await Task.sleep(for: .milliseconds(400))
             await look()
@@ -94,7 +80,7 @@ struct GrandMA3MacrosSheet: View {
     }
 
     private func hasNothingToDo(_ plan: GrandMA3.MacroPlan) -> Bool {
-        !plan.taken.isEmpty || plan.page?.taken.isEmpty == false || plan.isDone && reach(for: plan) == nil
+        !plan.taken.isEmpty || plan.isDone && reach(for: plan) == nil
     }
 
     /// What Markery has to start listening to, if it isn't already.
@@ -114,7 +100,7 @@ struct GrandMA3MacrosSheet: View {
     }
 
     private func makePlan() async throws -> GrandMA3.MacroPlan {
-        guard isBlank(start) || number(start) != nil, !addsPage || isBlank(page) || number(page) != nil else {
+        guard isBlank(start) || number(start) != nil else {
             throw GrandMA3.Failure(errorDescription: "Start at a whole number, from 1.")
         }
         let desk = try GrandMA3(address: address)
@@ -129,8 +115,7 @@ struct GrandMA3MacrosSheet: View {
             }
             to = .init(host: own, port: Int(controls.settings.port))
         }
-        return try await desk.plan(
-            wanted, from: number(start), to: to, controls: addsPage ? DeskPage.controls : [], page: number(page))
+        return try await desk.plan(Self.macros, from: number(start), to: to)
     }
 
     private func look() async {
@@ -154,8 +139,7 @@ struct GrandMA3MacrosSheet: View {
                     problem = nil
                     return
                 }
-                let faders = try await GrandMA3(address: address).send(now, controls: addsPage ? DeskPage.controls : [])
-                if addsPage { controls.setDeskFaders(faders.sorted { $0.key < $1.key }.map(\.value)) }
+                try await GrandMA3(address: address).send(now)
                 if let reach = reach(for: now) { controls.settings.osc = reach }
                 if isBlank(start) { start = String(now.start) }
                 plan = try await makePlan()
@@ -170,9 +154,6 @@ struct GrandMA3MacrosSheet: View {
             let more = plan.taken.count > 3 ? ", and \(plan.taken.count - 3) more" : ""
             let what = plan.taken.count == 1 ? "There's a macro in the way" : "There are macros in the way"
             return ["\(what): \(some.joined(separator: "; "))\(more). Start somewhere else."]
-        }
-        if let page = plan.page, let first = page.taken.min(by: { $0.key < $1.key }) {
-            return ["Page \(page.number) has \(first.value) on it. Choose another."]
         }
         func range(_ macros: [Int: GrandMA3.Macro]) -> String {
             let (first, last) = (macros.keys.min()!, macros.keys.max()!)
@@ -190,12 +171,6 @@ struct GrandMA3MacrosSheet: View {
             case .change(let no): lines.append("Point line \(no) of its OSC settings to \(to.host):\(to.port).")
             case .leave, .isThere: break
             }
-        }
-        if let page = plan.page, !page.new.isEmpty {
-            lines.append(
-                page.isNew
-                    ? "Add page \(page.number), with faders, keys and encoders on it."
-                    : "Put \(page.new.count) controls on page \(page.number).")
         }
         if plan.turnsOnOutput { lines.append("Turn on OSC output in grandMA3.") }
         switch turnsOn {

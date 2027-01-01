@@ -2,7 +2,7 @@ import Foundation
 
 /// Something that can be shown beside the timeline.
 enum Panel: String, Codable, CaseIterable {
-    case tracks, markers, notes, stem, lyrics, video, versions, history, show, waterfall
+    case tracks, markers, notes, stem, lyrics, video, versions, history, show, waterfall, desk
 
     var name: String {
         switch self {
@@ -16,6 +16,7 @@ enum Panel: String, Codable, CaseIterable {
         case .history: "History"
         case .show: "Show View"
         case .waterfall: "Waterfall"
+        case .desk: "grandMA3 Page"
         }
     }
 
@@ -31,6 +32,7 @@ enum Panel: String, Codable, CaseIterable {
         case .history: "clock.arrow.circlepath"
         case .show: "timer"
         case .waterfall: "arrow.down.to.line"
+        case .desk: "square.grid.3x2"
         }
     }
 }
@@ -100,7 +102,7 @@ struct Layout: Codable, Equatable {
     mutating func show(_ panel: Panel) {
         guard !shows(panel) else { return }
         if let was = closedOwn?.first(where: { $0.panel == panel }) { return move(panel, toWindow: was.frame) }
-        let edge = homes[panel.rawValue] ?? (panel == .tracks ? .left : .right)
+        let edge = homes[panel.rawValue] ?? (panel == .tracks ? .left : panel == .desk ? .bottom : .right)
         insert(panel, at: edge, panel == .tracks ? 0 : self[edge].panels.count)
     }
 

@@ -46,6 +46,24 @@ extension Updates: NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool { updater?.canCheckForUpdates == true }
 }
 
+/// Says what's new the first time a newer version is opened.
+enum ReleaseNotes {
+    static var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+    }
+
+    /// Whether this is newer than the one that was here last. A Mac that has
+    /// only just had Markery put on it has nothing to compare it with. Asked
+    /// before anything's opened, as that leaves a `person`.
+    static func areNew(_ version: String, _ defaults: UserDefaults) -> Bool {
+        let last = defaults.string(forKey: "lastVersion")
+        defaults.set(version, forKey: "lastVersion")
+        // 0.2.0 and before didn't say which they were
+        guard let last else { return defaults.string(forKey: "person") != nil }
+        return version.compare(last, options: .numeric) == .orderedDescending
+    }
+}
+
 struct UpdateSettings: View {
     @State private var isOn = Updates.shared.looksOnLaunch
 
