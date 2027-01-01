@@ -186,6 +186,10 @@ struct EditDetails {
         case "number": item[.number]
         case "startTimecode": item[.startTimecode]
         case "output": item[.output]
+        case "grandMA3Name": item[.deskName]
+        case "grandMA3Short": item[.deskShort]
+        case "grandMA3Page": item[.deskPage].map(String.init)
+        case "grandMA3Sequence": item[.deskSequence].map(String.init)
         default: nil
         }
     }

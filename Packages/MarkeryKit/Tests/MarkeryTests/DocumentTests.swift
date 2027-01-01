@@ -406,6 +406,31 @@ private let pretendSplit: Markery.Document.Splitter = { _, parts, folder, progre
     }
 }
 
+@MainActor @Test func vocalsAreTheSongLessItsInstrumental() async throws {
+    try await withDocument { document, tracks in
+        document.offer([tracks.appending(path: "Two.wav"), tracks.appending(path: "Three.wav")])
+        try await wait { document.isScanning }
+        document.plan?.join()
+        document.performImport()
+        try await wait { document.isImporting }
+        let stems = document.stems
+        try #require(stems.count == 2)
+        document.splitter = nil
+        document.setType(StemType.main, of: [stems[0]])
+        document.edit("Name them", stems.map { Change($0.id).setting(.name, "Stem") })
+        #expect(!document.canTakeVocals(from: document.stems[0]))
+        document.edit("Name it", [Change(stems[1].id).setting(.name, "Instrumental")])
+        #expect(document.canTakeVocals(from: document.stems[0]), "without any models")
+        #expect(!document.canTakeVocals(from: document.stems[1]))
+        document.takeVocals(from: document.stems[0])
+        let splitting = try #require(document.splitting)
+        try await wait { splitting.parts == nil && splitting.problem == nil }
+        // the two are the same tone, or aren't alike at all
+        #expect(splitting.parts?.map(\.part) == [.vocals] || splitting.problem?.contains("same mix") == true)
+        document.cancelSplitting()
+    }
+}
+
 @MainActor @Test func tracksAreSplitOnceTheyAreImported() async throws {
     try await withDocument { document, tracks in
         document.splitter = pretendSplit

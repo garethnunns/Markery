@@ -107,6 +107,32 @@ extension Document {
         splitter != nil && canEdit && !isImporting && splitting == nil && stem.url != nil && !stem.isTimecode
     }
 
+    /// The music without the voice, for a track that has one beside all of it.
+    func instrumental(for stem: Stem) -> Stem? {
+        guard stem.isMain else { return nil }
+        return stems.first {
+            $0.id != stem.id && $0.url != nil && !$0.isTimecode
+                && (StemType.isInstrumental($0.name) || StemType.isInstrumental($0.media?[.name] ?? ""))
+        }
+    }
+
+    func canTakeVocals(from stem: Stem) -> Bool {
+        canEdit && !isImporting && splitting == nil && stem.url != nil && instrumental(for: stem) != nil
+    }
+
+    /// Takes the instrumental away from all of it, and offers what's left as a
+    /// split does.
+    func takeVocals(from stem: Stem) {
+        guard canTakeVocals(from: stem), let track, let song = stem.part, let music = instrumental(for: stem)?.part
+        else { return }
+        split(stem, into: [.vocals], of: track, isAutomatic: false) { _, _, folder, progress in
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let file = folder.appending(path: "vocal.wav")
+            let loudest = try Vocal.write(song, without: music, to: file, progress: progress)
+            return [SplitStem(stem: .vocals, file: file, loudest: loudest)]
+        }
+    }
+
     /// The one the menu means: the one that's chosen, or the only one that
     /// could be a whole track.
     var stemToSplit: Stem? {
@@ -122,18 +148,21 @@ extension Document {
         while !splitQueue.isEmpty {
             let id = splitQueue.removeFirst()
             guard let track = project[id]?[.track].flatMap({ project[$0] }), !track.isRemoved,
-                let stem = stems(of: track).first(where: { $0.id == id }), canSplit(stem)
+                let stem = stems(of: track).first(where: { $0.id == id }), canSplit(stem), let splitter
             else { continue }
-            return split(stem, into: SplitPart.last, of: track, isAutomatic: true)
+            return split(stem, into: SplitPart.last, of: track, isAutomatic: true, with: splitter)
         }
     }
 
     func split(_ stem: Stem, into parts: Set<SplitPart>) {
-        if let track { split(stem, into: parts, of: track, isAutomatic: false) }
+        guard canSplit(stem), let track, let splitter else { return }
+        split(stem, into: parts, of: track, isAutomatic: false, with: splitter)
     }
 
-    private func split(_ stem: Stem, into parts: Set<SplitPart>, of track: Item, isAutomatic: Bool) {
-        guard canSplit(stem), let splitter, let source = stem.part, !parts.isEmpty else { return }
+    private func split(
+        _ stem: Stem, into parts: Set<SplitPart>, of track: Item, isAutomatic: Bool, with splitter: @escaping Splitter
+    ) {
+        guard let source = stem.part, !parts.isEmpty else { return }
         let splitting = Splitting(stem, of: track.id, isAutomatic: isAutomatic)
         self.splitting = splitting
         let folder = splitting.folder
@@ -180,8 +209,10 @@ extension Document {
             case .failure(let error):
                 Self.clear(folder)
                 splitting.problem =
-                    if case SplitError.noSound = error { "There's no sound in \(name)." } else {
-                        "\(name) couldn't be split."
+                    switch error {
+                    case SplitError.noSound: "There's no sound in \(name)."
+                    case is Vocal.DoesNotMatch: "The instrumental isn't of the same mix as \(name)."
+                    default: "\(name) couldn't be split."
                     }
             }
         }
@@ -359,9 +390,11 @@ struct SplittingBar: View {
         let inTrack =
             document.track?.id == splitting.track ? "" : " in \(document.project[splitting.track]?[.name] ?? "")"
         Text("\(splitting.stem.name)\(inTrack)").fontWeight(.semibold)
-        Button("\(parts.count - empty.count) stems found") { showsParts = true }
-            .popover(isPresented: $showsParts, arrowEdge: .top) { list(parts) }
-            .help("Choose which to add")
+        Button(parts.count - empty.count == 1 ? "1 stem found" : "\(parts.count - empty.count) stems found") {
+            showsParts = true
+        }
+        .popover(isPresented: $showsParts, arrowEdge: .top) { list(parts) }
+        .help("Choose which to add")
         Picker("Play", selection: $splitting.playsNew) {
             Text(splitting.stem.name).tag(false)
             Text("The New Stems").tag(true)

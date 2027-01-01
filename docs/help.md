@@ -112,6 +112,8 @@ To have the channels apart, right-click the stem and choose **Split Channels**. 
 
 Right-click a stem and choose **Split into Stems…**, or use the **File** menu. Choose what you'd like: single drums, bass, guitar, keys, synths and vocals.
 
+If you have the instrumental too, you can have the real vocal instead. Add the instrumental as a stem with that in its name, right-click **Main** and choose **Vocals from Instrumental**. Markery lines the two up and takes one from the other. The instrumental has to be of the same mix.
+
 It's done on your Mac, without a connection, and takes a few minutes. You can carry on working. When it's finished, choose which to add. Those the track doesn't have are left out.
 
 Drums, bass and vocals come out best. Listen to the others before you rely on them.
@@ -390,8 +392,13 @@ Markery sends tracks to grandMA3 through [MAson](https://github.com/garethnunns/
 
 1. Choose **File > Send to grandMA3…** and type the console's address. It's `127.0.0.1` for onPC on the same Mac.
 2. Choose the timecode slot it follows.
-3. Choose what each lane becomes. **A cue for each marker** gives the lane a sequence for this track. **Hits and offs**, for a [cue stack](#cue-stacks-and-patterns), gives it a sequence numbered as the lane is: a cue for each hit, and an Off cue after it that releases what's in the hit over its fade out. One that runs straight into the next has no Off. Adding a hit in the middle moves the numbers after it, so once there are looks in those cues, give their hits cue numbers of their own. This needs MAson 0.9.0 or later. **One cue, for all tracks** suits something that happens over and over, like a kick: each marker fires the same cue. A [curve](#curves) is **A Temp fader, for all tracks**: it gets a sequence with one cue, for you to put the look in. The sequence comes on as the curve leaves 0, goes as far up as the curve does, and is off again at 0. This needs MAson 0.10.0 or later.
-4. Read what it will do, then click **Send**.
+3. Check what the track is called there. Markery guesses, and keeps what you send in the project. It says so if another track has the same name.
+   - **Name** is for its timecode, its page and the sequence of its sections. It's the track's, with underscores for spaces and without what grandMA3 can't have.
+   - **Short name** goes before the names of its lanes, as grandMA3 only has one sequence of each name. It's the track's initials: in Holding On, Kick is `HO_Kick`. If you clear it, lanes that are one cue are shared by all your tracks, and the rest start with the track's name.
+   - **First sequence** is the number its sections get. Curves come straight after, and the other lanes start 11 later: with 1001, they're 1012 and up. Numbers that are taken are passed over.
+   - **Page** puts the sequences on a page, and adds it if it isn't there. The sections go on executor 201, curves after them, and the other lanes from 101. Anything that's on an executor already stays where it is.
+4. Choose what each lane becomes. **A cue for each marker** gives the lane a sequence for this track. **Hits and offs**, for a [cue stack](#cue-stacks-and-patterns), gives it a sequence numbered as the lane is: a cue for each hit, and an Off cue after it that releases what's in the hit over its fade out. One that runs straight into the next has no Off. Adding a hit in the middle moves the numbers after it, so once there are looks in those cues, give their hits cue numbers of their own. This needs MAson 0.9.0 or later. **One cue, for all tracks** suits something that happens over and over, like a kick: each marker is a Top, which starts the same cue again. With a short name it's just **One cue**. A [curve](#curves) is **A Temp fader**: it gets a sequence with one cue, for you to put the look in. The sequence comes on as the curve leaves 0, goes as far up as the curve does, and is off again at 0. This needs MAson 0.10.0 or later.
+5. Read what it will do, then click **Send**.
 
 Cues have the [fades](#fades) of their markers, and sections their fade in. If the track has lyrics, they can have a sequence of their own, with a cue for each line.
 
@@ -405,6 +412,7 @@ To bring tracks in, choose **File > Import from grandMA3…** and tick the timec
 - The other sequences it fires become lanes, with their cues' names, numbers and fades. One that Markery sent the lyrics as becomes lyrics again.
 - A sequence with one cue is taken as something that's hit, so its markers have no names.
 - A Temp or master fader that moves becomes a curve.
+- If its sequences all start with the same capitals, such as `HO_Kick` and `HO_Snare`, that's taken as its short name and left out of the lanes' names.
 
 A timecode goes into the track with the same name if there is one, or is a new track. You can change that before it's added.
 

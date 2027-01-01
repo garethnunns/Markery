@@ -626,6 +626,10 @@ private struct StemRow: View {
                     .disabled(!document.canFind || stem.url == nil)
             }
             Button("Split into Stems…") { document.splitAsked = stem }.disabled(!document.canSplit(stem))
+            if document.instrumental(for: stem) != nil {
+                Button("Vocals from Instrumental") { document.takeVocals(from: stem) }
+                    .disabled(!document.canTakeVocals(from: stem))
+            }
             if !stem.isVideo {
                 Button("Transcribe Lyrics…") { document.askForLyrics(from: stem) }
                     .disabled(!document.canAskForLyrics || stem.url == nil)
