@@ -118,6 +118,8 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 
 "Live" is a link while both are open, rather than a file.
 
+Everything that's exported as a file goes from one window: where to, which tracks, and what of them. Syncs with an open project or a console have their own, as they compare both sides first.
+
 | Program | In | Out | Live | Status |
 | --- | --- | --- | --- | --- |
 | Reaper | ✓ | ✓ | ✓ | `.RPP` both ways (tracks, tempo, markers and regions), importing an open project, and syncing markers and sections both ways with an open project, are done. Syncing needs Reaper 7.72 or later, on the same Mac. |

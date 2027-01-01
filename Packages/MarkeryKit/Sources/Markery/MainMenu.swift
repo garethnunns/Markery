@@ -36,15 +36,6 @@ private final class MenuBar: NSMenu {
         let recent = item("Open Recent", nil)
         recent.submenu = NSMenu(title: "Open Recent")
         recent.submenu?.delegate = NSApp?.delegate as? NSMenuDelegate
-        let export = item("Export", nil)
-        export.submenu = NSMenu(title: "Export")
-        export.submenu?.items = [
-            item("Reaper Project…", #selector(ProjectWindow.exportReaper(_:)), "e", [.command, .shift]),
-            item("Stems…", #selector(ProjectWindow.exportStems(_:))),
-            item("For Premiere…", #selector(ProjectWindow.exportPremiere(_:))),
-            item("For After Effects…", #selector(ProjectWindow.exportAfterEffects(_:))),
-            item("Markers as a Table…", #selector(ProjectWindow.exportTable(_:))),
-        ]
         add(
             "File", to: main,
             [
@@ -63,7 +54,7 @@ private final class MenuBar: NSMenu {
                 item("Split Show Record into Tracks…", #selector(ProjectWindow.splitShow(_:))),
                 item("Line Up Recordings", #selector(ProjectWindow.lineUp(_:))),
                 .separator(),
-                export,
+                item("Export…", #selector(ProjectWindow.export(_:)), "e", [.command, .shift]),
                 item("Sync with Reaper…", #selector(ProjectWindow.syncWithReaper(_:)), "r", [.command, .shift]),
                 item("Sync with grandMA3…", #selector(ProjectWindow.syncWithGrandMA3(_:)), "g", [.command, .shift]),
                 item("Add Macros to grandMA3…", #selector(ProjectWindow.addGrandMA3Macros(_:))),
