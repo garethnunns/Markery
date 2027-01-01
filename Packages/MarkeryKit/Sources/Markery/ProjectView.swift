@@ -8,7 +8,7 @@ struct ProjectView: View {
     let chooseFiles: () -> Void
     var chooseVersion: () -> Void = {}
     var savePages: (Data, String) -> Void = { _, _ in }
-    var export: (Editor, @escaping (URL) async throws -> Void) -> Void = { _, _ in }
+    var exportPlace: (Destination, String?) async -> URL? = { _, _ in nil }
     @State private var showsTimecode = false
     @State private var showsOutputs = false
 
@@ -48,8 +48,7 @@ struct ProjectView: View {
             case .fromCuePilot: FromCuePilotSheet(document: document)
             case .project: if let other = document.other { ProjectImportSheet(document: document, other: other) }
             case .cues: CueSheet(document: document)
-            case .premiere: EditSheet(document: document, editor: .premiere) { export(.premiere, $0) }
-            case .afterEffects: EditSheet(document: document, editor: .afterEffects) { export(.afterEffects, $0) }
+            case .export: ExportSheet(document: document, place: exportPlace)
             }
         }
         .alert(

@@ -85,7 +85,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
                 document: project, chooseFiles: { [weak self] in self?.importFiles(nil) },
                 chooseVersion: { [weak self] in self?.addVersion(nil) },
                 savePages: { [weak self] data, name in self?.save(pages: data, as: name) },
-                export: { [weak self] editor, write in self?.save(for: editor, write) }))
+                exportPlace: { [weak self] in await self?.place(for: $0, named: $1) }))
         host.sceneBridgingOptions = [.toolbars, .title]
         // Its smallest size is set here: worked out from what's inside, the
         // whole window is measured again at each change.
@@ -334,11 +334,10 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
         case #selector(colourWaveforms(_:)):
             item.state = project.isColoured ? .on : .off
             return true
-        case #selector(printCues(_:)), #selector(exportReaper(_:)), #selector(exportStems(_:)),
-            #selector(exportPremiere(_:)),
-            #selector(exportAfterEffects(_:)), #selector(syncWithReaper(_:)):
+        case #selector(printCues(_:)), #selector(syncWithReaper(_:)):
             return project.track != nil
-        case #selector(exportTable(_:)), #selector(syncWithGrandMA3(_:)):
+        case #selector(export(_:)): return !project.project.all(.track).isEmpty
+        case #selector(syncWithGrandMA3(_:)):
             return !project.markers.isEmpty || !project.sections.isEmpty || !project.lyrics.isEmpty
         case #selector(newTrack(_:)), #selector(importFiles(_:)), #selector(importFromReaper(_:)),
             #selector(importFromGrandMA3(_:)), #selector(importFromCuePilot(_:)), #selector(importFromProject(_:)):

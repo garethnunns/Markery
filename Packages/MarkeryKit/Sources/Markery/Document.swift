@@ -232,7 +232,7 @@ import UniformTypeIdentifiers
     @ObservationIgnored private nonisolated(unsafe) let file: ProjectFile
     /// What's being sent or read, to another program.
     enum Exchange: String, Identifiable {
-        case reaper, grandMA3, grandMA3Macros, fromGrandMA3, fromCuePilot, cues, premiere, afterEffects, project
+        case reaper, grandMA3, grandMA3Macros, fromGrandMA3, fromCuePilot, cues, export, project
         var id: String { rawValue }
     }
     var exchange: Exchange?
@@ -811,7 +811,7 @@ import UniformTypeIdentifiers
 
     /// How long a track with no audio is: room for all that's in it, in whole
     /// minutes so that it seldom changes.
-    private func silence(in track: Item?) -> Double {
+    func silence(in track: Item?) -> Double {
         guard let track else { return 0 }
         let last =
             [Kind.marker, .section, .note, .tempo, .lyric, .pattern, .point].flatMap {

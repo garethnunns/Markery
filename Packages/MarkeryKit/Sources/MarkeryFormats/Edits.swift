@@ -6,7 +6,6 @@ public struct EditSettings {
     /// Of the video, or what most people use.
     public var width = 1920
     public var height = 1080
-    public var hasSections = true
     /// Where each stem's file is for the other program, or nil to leave it out.
     public var path: (TrackSheet.Stem) -> URL?
     /// A clear picture, for Premiere to show the lanes with.
@@ -217,7 +216,7 @@ extension TrackSheet {
             let parts = [XML("comment", note), XML("name", name), XML("in", "\(frame)"), XML("out", end)]
             return XML("marker", parts + (Self.premiereColour(colour).map { [XML("pproColor", "\($0)")] } ?? []))
         }
-        let marks = (settings.hasSections ? sections : []).map { one in
+        let marks = sections.map { one in
             marker(one.label, "", one.colour, frame(one.time), max(0, frame(one.end) - frame(one.time)))
         }
         // Each lane is a clear still on a track of its own, with the lane's
@@ -482,7 +481,7 @@ extension TrackSheet {
             lyrics: words.sorted { $0.key < $1.key }.map { Words(time: Double($0.key) / frames, text: $0.value) },
             id: id, name: name, width: settings.width, height: settings.height, rate: frames, isDrop: rate.isDrop,
             start: start?.seconds ?? 0, length: last / frames,
-            sections: settings.hasSections ? marks(EditLane(parts, rate: rate, last: Int64(last))) : [],
+            sections: marks(EditLane(parts, rate: rate, last: Int64(last))),
             lanes: layers, files: files)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]

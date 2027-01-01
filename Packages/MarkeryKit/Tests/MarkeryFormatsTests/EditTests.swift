@@ -71,10 +71,11 @@ private func track() -> TrackSheet {
     #expect(Set(ids).count == ids.count && Set(links).isSubset(of: ids))
     #expect(try values("//sequence/media/audio/track//parameter/value") == ["0.5", "0.5"])
 
-    settings.hasSections = false
     settings.path = { _ in nil }
     settings.clear = nil
-    let bare = try XMLDocument(xmlString: track().premiere(settings))
+    var plain = track()
+    plain.sections = []
+    let bare = try XMLDocument(xmlString: plain.premiere(settings))
     #expect(try bare.nodes(forXPath: "//clipitem").isEmpty)
     #expect(try bare.nodes(forXPath: "//marker").isEmpty)
 }

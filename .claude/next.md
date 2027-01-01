@@ -28,6 +28,7 @@ To test against grandMA3, run the tests with `MASON=127.0.0.1:8089`, `--filter` 
 ## Not tried yet
 
 - Updating Markery itself: a small app with the same Sparkle, key and ad-hoc signature updated, and refused an image and a feed that had been changed. The first real one is from 0.3.0 to the one after it.
+- The export window by hand in the app: only the tests, and pictures drawn off screen
 - Curves in Premiere and Reaper, or sent live to a real fader: only what's written has been checked. After Effects 27 played one within 0.01% of Markery.
 - The show view, waterfall, media window, lane templates, metronome and cue sheet by hand in the app: only the tests, and pictures drawn off screen. A cue sheet hasn't been printed, and the metronome hasn't been on an output of its own.
 - Turning Music down, or pausing it: Spotify has been turned down for real, Music hasn't. A signed app with the hardened runtime needs the `com.apple.security.automation.apple-events` entitlement.

@@ -43,8 +43,7 @@ private func longer(_ url: URL) throws {
             at: out.deletingLastPathComponent().appending(path: "One Audio"), withIntermediateDirectories: true)
         let own = out.deletingLastPathComponent().appending(path: "One Audio/Kick.wav")
         try Data("somebody's own".utf8).write(to: own)
-        try document.exportReaper(to: out)
-        try document.exportReaper(to: out)
+        for _ in 1...2 { try await document.export(first, ExportChoice(), to: out) }
         let there = try FileManager.default.contentsOfDirectory(atPath: own.deletingLastPathComponent().path).sorted()
         #expect(there == ["Bass.wav", "Kick 2.wav", "Kick.wav"], "written twice, kept once")
         #expect(try Data(contentsOf: own) == Data("somebody's own".utf8))
@@ -73,7 +72,9 @@ private func longer(_ url: URL) throws {
         document.addMarker(at: 0.1)
         let track = try #require(document.track)
         let table = tracks.deletingLastPathComponent().appending(path: "Cues.csv")
-        try document.exportTable(to: table, .seconds)
+        var choice = ExportChoice()
+        (choice.destination, choice.times) = (.table, .seconds)
+        try await document.export(track, choice, to: table)
 
         // the same again adds nothing
         try await take(document, [table])
@@ -114,8 +115,10 @@ private func longer(_ url: URL) throws {
         let folder = tracks.appending(path: "Out")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appending(path: "One.xml")
-        let first = Set([document.lanes[0].id])
-        try await document.export(to: url, for: .premiere, sections: true, lanes: first, lyrics: true, media: true)
+        let track = try #require(document.track)
+        var choice = ExportChoice()
+        (choice.destination, choice.without) = (.premiere, [document.lanes[1].id])
+        try await document.export(track, choice, to: url)
         let xml = try XMLDocument(contentsOf: url)
         #expect(try xml.nodes(forXPath: "//clipitem/marker").count == 1)
         #expect(try xml.nodes(forXPath: "//sequence/media/video/format//width").first?.stringValue == "64")
@@ -128,8 +131,9 @@ private func longer(_ url: URL) throws {
         let words = try String(contentsOf: folder.appending(path: "One Lyrics.srt"), encoding: .utf8)
         #expect(words.hasPrefix("1\n00:00:00,") && words.contains("New line"))
         let script = folder.appending(path: "One.jsx")
-        try await document.export(
-            to: script, for: .afterEffects, sections: false, lanes: [], lyrics: true, media: false)
+        (choice.destination, choice.media, choice.sections) = (.afterEffects, false, false)
+        choice.without = Set(document.lanes.map(\.id))
+        try await document.export(track, choice, to: script)
         let text = try String(contentsOf: script, encoding: .utf8)
         #expect(text.contains("\"files\":[]") && text.contains("\"lanes\":[]") && text.contains("\"width\":64"))
     }
@@ -137,6 +141,7 @@ private func longer(_ url: URL) throws {
 
 @MainActor @Test func stemsGoToAnyProgram() async throws {
     try await withTrack { document in
+        let track = try #require(document.track)
         let sound = document.stems.filter { !$0.isVideo }
         let late = try #require(sound.first)
         let clip = try #require(late.clip)
@@ -146,7 +151,7 @@ private func longer(_ url: URL) throws {
         try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: place) }
 
-        let folder = try await document.exportStems(in: place)
+        let folder = try await document.exportStems(of: track, in: place)
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
         #expect(sound.count == 2 && names == ["A-B 2.wav", "A-B.wav"])
         let made = try AVAudioFile(forReading: folder.appending(path: "A-B.wav"))
@@ -157,9 +162,60 @@ private func longer(_ url: URL) throws {
         try made.read(into: buffer)
         #expect((0..<1_000).allSatisfy { buffer.floatChannelData![0][$0] == 0 })
 
-        let again = try await document.exportStems(in: place)
+        let again = try await document.exportStems(of: track, in: place)
         #expect(again != folder, "nothing that's there is replaced")
     }
+}
+
+@MainActor @Test func severalTracksGoInAFolder() async throws {
+    try await withTrack { document in
+        document.addMarker(at: 0.1)
+        let first = try #require(document.track)
+        document.edit(
+            "Add",
+            ["same", "bare"].map { Change(new: .track, id: $0).setting(.name, $0 == "bare" ? "Bare" : first[.name]) }
+                + [
+                    Change(new: .marker, id: "other").setting(.track, "same").setting(.name, "Go")
+                        .setting(.lane, document.lanes[0].id).setting(.time, Ticks(seconds: 1))
+                ])
+        let all = [first] + ["same", "bare"].compactMap { document.project[$0] }
+        let place = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: place) }
+        func names(_ folder: URL) throws -> [String] {
+            try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+        }
+        let name = Document.fileName(first[.name] ?? "")
+
+        var choice = ExportChoice()
+        choice.destination = .table
+        let (folder, empty) = try await document.export(all, choice, in: place)
+        #expect(try names(folder) == ["\(name) 2.csv", "\(name).csv"] && empty == ["Bare"])
+        #expect(try String(contentsOf: folder.appending(path: "\(name) 2.csv"), encoding: .utf8).contains("Go"))
+        #expect(try await document.export(all, choice, in: place).folder != folder, "nothing that's there is replaced")
+
+        choice.destination = .stems
+        let stems = try await document.export(all, choice, in: place)
+        #expect(try names(stems.folder) == ["\(name) Stems"] && stems.empty == [first[.name], "Bare"])
+
+        // with nothing in any of them, nothing's left behind
+        let before = try names(place)
+        await #expect(throws: FormatError.self) { try await document.export([all[2]], choice, in: place) }
+        #expect(try names(place) == before)
+    }
+}
+
+@Test func whatWasExportedLastIsKept() throws {
+    let name = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    #expect(ExportChoice(defaults).lyrics && ExportChoice(defaults).destination == .reaper)
+    var choice = ExportChoice()
+    (choice.destination, choice.lyrics, choice.without, choice.times) = (.table, false, ["a"], .timecode)
+    choice.keep(defaults)
+    let kept = ExportChoice(defaults)
+    #expect(
+        kept.destination == .table && !kept.lyrics && kept.media && kept.without == ["a"] && kept.times == .timecode)
 }
 
 @MainActor @Test func anotherProjectGivesWhatsAsked() async throws {

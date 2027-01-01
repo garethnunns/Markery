@@ -50,11 +50,14 @@ extension Document {
     }
 
     /// The track that's chosen, to write, with the version that's playing.
-    var sheet: TrackSheet? {
-        track.map { track in
-            TrackSheet(track, version: version(of: track), in: project, length: Ticks(seconds: length)) { media in
-                stems.first { $0.media?.id == media.id }?.url
-            }
+    var sheet: TrackSheet? { track.map(sheet(of:)) }
+
+    func sheet(of track: Item) -> TrackSheet {
+        let isChosen = track.id == self.track?.id
+        let stems = isChosen ? stems : stems(of: track)
+        let length = isChosen ? length : stems.map(\.end).max() ?? silence(in: track)
+        return TrackSheet(track, version: version(of: track), in: project, length: Ticks(seconds: length)) { media in
+            stems.first { $0.media?.id == media.id }?.url
         }
     }
 
@@ -146,14 +149,6 @@ extension Document {
         return (last, true)
     }
 
-    /// Writes a Reaper project. Audio that's kept in this project goes in a
-    /// folder beside it, and the rest is used from where it is.
-    func exportReaper(to url: URL) throws {
-        guard let sheet else { return }
-        let paths = try copyAudio(of: sheet, beside: url)
-        try Data(sheet.reaper { paths[$0.url] ?? $0.url.path }.utf8).write(to: url, options: .atomic)
-    }
-
     /// Copies the files that are kept in this project, where another program
     /// wouldn't find them, and answers where they are from the folder it's in.
     func copyAudio(of sheet: TrackSheet, beside url: URL) throws -> [URL: String] {
@@ -188,21 +183,18 @@ extension Document {
     }
 
     /// Without what a file's name can't have in it.
-    private static func fileName(_ name: String) -> String {
+    static func fileName(_ name: String) -> String {
         name.map { "/:\\\"".contains($0) || $0.isNewline ? "-" : String($0) }.joined()
     }
 
     /// Writes a file for each stem's sound, in a new folder in this one. They
     /// all start where the track does, so they line up in any other program.
-    func exportStems(in place: URL) async throws -> URL {
-        let plain = Self.fileName((track?[.name] ?? "Track") + " Stems")
-        let names = [plain] + (2...999).map { "\(plain) \($0)" }
-        let folder = names.lazy.map { place.appending(path: $0) }
-            .first { !FileManager.default.fileExists(atPath: $0.path) }!
+    func exportStems(of track: Item, in place: URL) async throws -> URL {
+        let folder = Self.free((track[.name] ?? "Track") + " Stems", in: place)
         var used: Set<String> = []
         var files: [(part: MediaPart, to: URL)] = []
         var missing: [String] = []
-        for stem in stems where !stem.isVideo {
+        for stem in stems(of: track) where !stem.isVideo {
             guard let part = stem.part else {
                 missing.append(stem.name)
                 continue
@@ -232,80 +224,24 @@ extension Document {
         }
         return folder
     }
-
-    func exportTable(to url: URL, _ style: TimeStyle) throws {
-        guard let sheet else { return }
-        let isTabbed = url.pathExtension.lowercased() == "tsv"
-        // Excel takes it for something older than UTF-8 without the mark.
-        try Data("\u{FEFF}\(sheet.csv(style, separator: isTabbed ? "\t" : ","))".utf8).write(to: url, options: .atomic)
-    }
 }
 
 /// The panels that ask where a file goes.
 extension ProjectWindow {
-    private func save(
-        _ type: String, _ accessory: NSView? = nil, named name: String? = nil,
-        _ write: @escaping (URL) async throws -> Void
-    ) {
-        guard let window, let track = project.track else { return }
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = "\(name ?? track[.name] ?? "Track").\(type)"
-        panel.allowedContentTypes = [UTType(filenameExtension: type) ?? .data]
-        panel.prompt = "Export"
-        panel.accessoryView = accessory
-        panel.beginSheetModal(for: window) { [project] answer in
-            guard answer == .OK, let url = panel.url else { return }
-            Task {
-                do { try await write(url) } catch {
-                    project.error = "It couldn't be exported. \(error.localizedDescription)"
-                }
-            }
-        }
-    }
-
     @objc func printCues(_ sender: Any?) { project.prints = true }
-    func save(pages: Data, as name: String) { save("pdf", named: name) { try pages.write(to: $0, options: .atomic) } }
-
-    @objc func exportReaper(_ sender: Any?) { save("rpp") { [project] in try project.exportReaper(to: $0) } }
-
-    @objc func exportStems(_ sender: Any?) {
-        guard let window, project.track != nil else { return }
-        let panel = NSOpenPanel()
-        (panel.canChooseFiles, panel.canChooseDirectories, panel.canCreateDirectories) = (false, true, true)
-        panel.message = "Choose where to put the folder of stems."
+    func save(pages: Data, as name: String) {
+        guard let window else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "\(name).pdf"
+        panel.allowedContentTypes = [.pdf]
         panel.prompt = "Export"
         panel.beginSheetModal(for: window) { [project] answer in
             guard answer == .OK, let url = panel.url else { return }
-            Task {
-                do {
-                    NSWorkspace.shared.activateFileViewerSelecting([try await project.exportStems(in: url)])
-                } catch FormatError.unreadable(let why) {
-                    project.error = why
-                } catch {
-                    project.error = "They couldn't be exported. \(error.localizedDescription)"
-                }
+            do { try pages.write(to: url, options: .atomic) } catch {
+                project.error = "It couldn't be exported. \(error.localizedDescription)"
             }
         }
     }
-
-    @objc func exportTable(_ sender: Any?) {
-        let styles: [(String, TimeStyle)] = [
-            ("Hours, minutes and seconds", .clock), ("Timecode", .timecode), ("Seconds", .seconds),
-        ]
-        let menu = NSPopUpButton()
-        menu.addItems(withTitles: styles.map(\.0))
-        menu.selectItem(at: UserDefaults.standard.integer(forKey: "tableTimes"))
-        let row = NSStackView(views: [NSTextField(labelWithString: "Times:"), menu])
-        row.edgeInsets = NSEdgeInsets(top: 12, left: 20, bottom: 12, right: 20)
-        save("csv", row) { [project] url in
-            UserDefaults.standard.set(menu.indexOfSelectedItem, forKey: "tableTimes")
-            try project.exportTable(to: url, styles[max(0, menu.indexOfSelectedItem)].1)
-        }
-    }
-
-    @objc func exportPremiere(_ sender: Any?) { project.exchange = .premiere }
-    @objc func exportAfterEffects(_ sender: Any?) { project.exchange = .afterEffects }
-    func save(for editor: Editor, _ write: @escaping (URL) async throws -> Void) { save(editor.type, nil, write) }
 
     @objc func importFromReaper(_ sender: Any?) { Task { await project.importFromReaper() } }
     @objc func syncWithReaper(_ sender: Any?) { project.exchange = .reaper }

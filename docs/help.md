@@ -470,9 +470,22 @@ grandMA3 can play Markery, change track and move around, from macros on the cons
 
 Do it again if your Mac's address changes, or if you delete one. grandMA3 only sends OSC while its own network is connected, even to the same computer.
 
+## Exporting
+
+**File > Export…** (⇧⌘E) takes tracks to Reaper, Premiere, After Effects, a folder of stems or a table.
+
+1. Choose where they're going on the left.
+2. Tick the tracks. The one that's open is ticked already, and **All** ticks a whole list.
+3. Under **Include** and **Lanes**, turn off what you don't want.
+4. Click **Export…** and choose where to put it.
+
+One track is a file, apart from stems, which are a folder. Several go in a new folder, with a file or a folder for each, and nothing that's there is replaced. Tracks with nothing to export are left out, and it says which. What you chose is there the next time.
+
+Files that are copied into the project are copied again into a folder beside the export, so keep the two together.
+
 ## Reaper
 
-**File > Export > Reaper Project…** makes a project with the track's stems, tempo, markers and sections. Lyrics are on a track called Lyrics, with an empty item for each line that shows its words. Each curve is the volume of an empty track with its name.
+**Reaper** in **File > Export…** makes a project with the track's stems, tempo, markers and sections. Lyrics are on a track called Lyrics, with an empty item for each line that shows its words. Each curve is the volume of an empty track with its name.
 
 To keep a track the same here and in a project that's open in Reaper, choose **File > Sync with Reaper…** (⇧⌘R). Nothing has to be set up in Reaper, but it needs version 7.72 or later.
 
@@ -490,13 +503,13 @@ To bring a project in, import its `.RPP` file as you would a track. If it's open
 
 ## Stems for another program
 
-**File > Export > Stems…** makes a folder with a WAV file for each of the track's stems. They all start where the track does, so put them all at the same place in your DAW and they line up. They're at the level of the files you imported: faders, mutes and normalising aren't included, and nor are videos.
+**Stems** in **File > Export…** makes a folder with a WAV file for each of the track's stems. They all start where the track does, so put them all at the same place in your DAW and they line up. They're at the level of the files you imported: faders, mutes and normalising aren't included, and nor are videos.
 
 To find the file a stem came from, right-click it and choose **Show in Finder**.
 
 ## Premiere and After Effects
 
-**File > Export > For Premiere…** and **File > Export > For After Effects…** take the track's audio, video, sections, lyrics and the lanes you choose.
+**Premiere** and **After Effects** in **File > Export…** take the track's audio, video, sections, lyrics and the lanes you choose.
 
 - **Premiere**: import the file it makes. The track is a sequence, with the sections on it. Each lane has a video track with a clear clip on, in the lane's colour, that has its markers and fades as they do. Replace the clip with a graphic of yours and it does the same. A curve is the clip's opacity. The lyrics are in a `.srt` file beside it: import that too, and drag it to the start of the sequence for captions.
 - **After Effects**: in its own menus, choose File, Scripts and then Run Script File, then the script it makes. It adds a comp with the sections as its markers. Each lane is a null, with its markers and a slider called Level that follows its fades, or its curve, from 0 to 100. The lyrics are a text layer that changes with each line. Style it as you like: if you run a newer script, only its words change.
@@ -509,11 +522,9 @@ thisComp.layer("Kick").effect("Level")("Slider")
 
 After changing the track, export it again and run the new script in the same project. The nulls' own markers and keyframes are replaced, and what follows them still does. Markers you've added are left, and a null you've moved along stays moved.
 
-Files that are copied into the project are copied again into a folder beside the export, so keep the two together.
-
 ## Tables
 
-**File > Export > Markers as a Table…** writes a CSV file, laid out like Reaper's, with times as you choose. End the name in `.tsv` for tabs instead of commas. Each line of the lyrics is a row too, with Lyrics as its lane.
+**Table** in **File > Export…** writes a CSV file, laid out like Reaper's, with times as you choose. End the name in `.tsv` for tabs instead of commas. Each line of the lyrics is a row too, with Lyrics as its lane.
 
 You can import one too. Add it to a track that's there already, or make a new one.
 
@@ -646,7 +657,7 @@ If you'd like a reply, email [support@generativenoise.com](mailto:support@genera
 | File | New Track | **⇧⌘N** |
 | File | Open | **⌘O** |
 | File | Import | **⌘I** |
-| File | Reaper Project | **⇧⌘E** |
+| File | Export | **⇧⌘E** |
 | File | Sync with Reaper | **⇧⌘R** |
 | File | Sync with grandMA3 | **⇧⌘G** |
 | File | Print Cue Sheet | **⌘P** |
