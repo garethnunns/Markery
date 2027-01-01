@@ -156,7 +156,8 @@ struct FromGrandMA3Sheet: View {
     }
 }
 
-/// Sends the track to grandMA3, once it has said what that would change.
+/// Makes the track the same here and in grandMA3, once it has said what that
+/// would change in each.
 struct GrandMA3Sheet: View {
     let document: Document
     @AppStorage("grandMA3Address") private var address = "127.0.0.1"
@@ -171,7 +172,8 @@ struct GrandMA3Sheet: View {
     private let opened: Desk
     private let others: [(track: String, desk: Desk)]
     @State private var plan: GrandMA3.Plan?
-    @State private var about: GrandMA3.About?
+    /// What's been chosen, for those where it isn't what it would be.
+    @State private var ways: [String: GrandMA3.Difference.Way] = [:]
     @State private var problem: String?
     @State private var progress: Double?
     @State private var isDone = false
@@ -202,9 +204,11 @@ struct GrandMA3Sheet: View {
         let isKept =
             track[.deskName] == desk.name && track[.deskShort] == desk.short && track[.deskPage] == desk.page
             && track[.deskSequence] == desk.sequence
-        guard !isKept else { return }
-        document.edit("Change grandMA3 names", [desk.change(of: track.id)])
+        if !isKept { document.edit("Change grandMA3 names", [desk.change(of: track.id)]) }
     }
+
+    /// When it was last synced, and with what.
+    private var synced: GrandMA3.Synced? { GrandMA3.Synced(text: document.track?[.deskSynced]) }
 
     /// Names that are another track's too, which would send both to one place.
     private var clashes: [String] {
@@ -229,7 +233,8 @@ struct GrandMA3Sheet: View {
         if lane.isCurve { return styles[lane.id + " curve"] ?? "fader" }
         // apart, as it may have been a marker lane when it was chosen
         if lane.isStack { return styles[lane.id + " stack"] ?? "stack" }
-        return styles[lane.id] ?? (StemType.kit.contains(lane.item[.stemType] ?? "") ? "hits" : "cues")
+        return styles[lane.id] ?? synced?.style(of: lane.id)?.rawValue
+            ?? (StemType.kit.contains(lane.item[.stemType] ?? "") ? "hits" : "cues")
     }
 
     private var chosen: [String: GrandMA3.Style] {
@@ -242,7 +247,7 @@ struct GrandMA3Sheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Send to grandMA3").font(.title2.bold()).padding([.horizontal, .top], 20)
+            Text("Sync with grandMA3").font(.title2.bold()).padding([.horizontal, .top], 20)
             Form {
                 Section {
                     TextField("Address", text: $address, prompt: Text("127.0.0.1"))
@@ -254,6 +259,7 @@ struct GrandMA3Sheet: View {
                     Text("Needs the [MAson](https://github.com/garethnunns/MAson) plugin running in grandMA3.")
                         .foregroundStyle(.secondary)
                 }
+                if synced != nil { found }
                 Section {
                     TextField("Name", text: $desk.name, prompt: Text(document.track?[.name] ?? ""))
                     TextField("Short name", text: $desk.short, prompt: Text("None"))
@@ -311,32 +317,26 @@ struct GrandMA3Sheet: View {
                     }
                     if lanes.isEmpty { Text("This track has no markers or curves.").foregroundStyle(.secondary) }
                 }
-                Section("What it will do") {
-                    if let problem {
-                        Label(problem, systemImage: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor)
-                    } else if let plan {
-                        ForEach(Self.lines(plan), id: \.self) { Text($0) }
-                    } else {
-                        ProgressView().controlSize(.small)
-                    }
-                }
+                if synced == nil { found }
             }
             .formStyle(.grouped).disabled(progress != nil)
             HStack {
                 if let progress { ProgressView(value: progress).frame(width: 160) }
-                if isDone { Label("Sent", systemImage: "checkmark.circle.fill").foregroundStyle(.secondary) }
+                if isDone { Label("Synced", systemImage: "checkmark.circle.fill").foregroundStyle(.secondary) }
                 Spacer()
                 Button(isDone ? "Done" : "Cancel", role: .cancel) {
                     sending?.cancel()
                     document.exchange = nil
                 }
                 .keyboardShortcut(.cancelAction)
-                Button(isDone ? "Send Again" : "Send", action: send).keyboardShortcut(.defaultAction)
-                    .disabled(plan == nil || problem != nil || progress != nil || plan?.tracks.isEmpty != false)
+                Button("Sync", action: sync).keyboardShortcut(.defaultAction)
+                    .disabled(
+                        plan == nil || problem != nil || progress != nil || isDone && !hasMore
+                            || plan?.tracks.isEmpty == true && plan?.differences.isEmpty == true)
             }
             .padding(20)
         }
-        .frame(width: 520, height: 680)
+        .frame(width: 560, height: 720)
         .onDisappear { if desk != opened { keep() } }
         .task(id: "\(address) \(desk) \(slot) \(sendsSections) \(sendsLyrics) \(chosen.sorted { $0.key < $1.key })") {
             try? await Task.sleep(for: .milliseconds(400))
@@ -344,10 +344,44 @@ struct GrandMA3Sheet: View {
         }
     }
 
+    /// What's different and what it will do, at the top once it has been synced.
+    @ViewBuilder private var found: some View {
+        if let plan, problem == nil {
+            DifferenceSections(differences: plan.differences, ways: $ways)
+        }
+        Section {
+            if let problem {
+                Label(problem, systemImage: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor)
+            } else if let plan {
+                ForEach(Self.lines(plan, ways), id: \.self) { Text($0) }
+            } else {
+                ProgressView().controlSize(.small)
+            }
+        } footer: {
+            if let synced {
+                Text(
+                    "Last synced \(synced.date.formatted(date: .abbreviated, time: .shortened))\(synced.show.map { ", with \($0)" } ?? "")."
+                )
+                .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var hasMore: Bool {
+        plan?.differences.contains { GrandMA3.way(of: $0, ways) != .leave } ?? false
+    }
+
+    private var choices: Document.DeskChoices {
+        .init(sections: sendsSections, lyrics: sendsLyrics, styles: chosen, slot: slot)
+    }
+
     private func look() async {
         guard !Task.isCancelled, let sheet else { return }
-        problem = nil
-        plan = nil
+        (problem, plan, isDone) = (nil, nil, false)
+        guard document.canEdit else {
+            problem = "The project can't be changed now, so it can't be synced."
+            return
+        }
         do {
             let desk = try GrandMA3(address: address)
             let about = try await desk.about()
@@ -356,64 +390,160 @@ struct GrandMA3Sheet: View {
                 problem = "Turn on Create, Update and Delete in MAson's window in grandMA3."
                 return
             }
-            let made = try await desk.plan(
-                sheet, sections: sendsSections, lyrics: sendsLyrics, styles: chosen, slot: slot)
+            let made = try await document.plan(for: desk, sheet, choices)
             guard !Task.isCancelled else { return }
-            plan = made
+            (plan, ways) = (made, [:])
         } catch { if !Task.isCancelled { problem = error.localizedDescription } }
     }
 
-    private func send() {
-        guard let sheet, progress == nil else { return }
-        keep()
-        progress = 0
-        isDone = false
+    private func sync() {
+        guard let sheet, let shown = plan, progress == nil else { return }
+        (progress, isDone) = (0, false)
         sending = Task {
             defer { progress = nil }
             do {
                 let desk = try GrandMA3(address: address)
-                // Somebody may have changed something since it was looked up.
-                let now = try await desk.plan(
-                    sheet, sections: sendsSections, lyrics: sendsLyrics, styles: chosen, slot: slot)
-                try await desk.send(now) { done in await MainActor.run { progress = done } }
-                isDone = true
-                plan = try await desk.plan(
-                    sheet, sections: sendsSections, lyrics: sendsLyrics, styles: chosen, slot: slot)
+                let (after, isDone) = try await document.sync(with: desk, sheet, choices, as: shown, ways) {
+                    progress = $0
+                }
+                (plan, self.isDone) = (after, isDone)
+                if isDone { ways = [:] }
             } catch { if !Task.isCancelled { problem = error.localizedDescription } }
         }
     }
 
-    static func lines(_ plan: GrandMA3.Plan) -> [String] {
-        func count(_ number: Int, _ what: String) -> String { "\(number) \(what)\(number == 1 ? "" : "s")" }
-        var lines = [
-            plan.number.map { "Change timecode \($0), \(plan.timecode)" } ?? "Add a timecode, \(plan.timecode)"
-        ]
-        if plan.oldEvents > 0 {
-            lines.append("Replace the \(count(plan.oldEvents, "event")) that these lanes fire in it")
-        }
-        for track in plan.tracks {
-            let events = count(track.events.count, track.events.contains { $0.level != nil } ? "fader move" : "event")
-            if let number = track.number {
-                var parts = [events]
-                if !track.newCues.isEmpty { parts.append(count(track.newCues.count, "new cue")) }
-                if !track.changed.isEmpty { parts.append(count(track.changed.count, "cue") + " changed") }
-                lines.append("Sequence \(number), \(track.sequence): \(parts.formatted(.list(type: .and)))")
-            } else {
-                lines.append(
-                    "Add \(track.newNumber.map { "sequence \($0)" } ?? "a sequence"), \(track.sequence): \(count(track.newCues.count, "cue")) and \(events)"
-                )
-            }
+    /// What it does besides the differences.
+    static func lines(_ plan: GrandMA3.Plan, _ ways: [String: GrandMA3.Difference.Way]) -> [String] {
+        let sent = Set(plan.differences.filter { GrandMA3.way(of: $0, ways) == .send }.map(\.source))
+        var lines = [plan.number.map { "It's timecode \($0), \(plan.timecode)" } ?? "Adds a timecode, \(plan.timecode)"]
+        for track in plan.tracks where track.number == nil && sent.contains(track.source) {
+            lines.append("Adds \(track.newNumber.map { "sequence \($0)" } ?? "a sequence"), \(track.sequence)")
         }
         if let page = plan.page {
-            let count = plan.tracks.count { $0.executor != nil }
-            let there = count == 0 ? "" : "\(count) sequence\(count == 1 ? "" : "s") on "
-            if page.isNew {
-                lines.append("Add page \(page.number), \(page.name)" + (there.isEmpty ? "" : ", and put \(there)it"))
-            } else if count > 0 {
-                lines.append("Put \(there)page \(page.number), \(page.name)")
+            let count = plan.tracks.count { $0.executor != nil && ($0.number != nil || sent.contains($0.source)) }
+            if count > 0 {
+                let there = "\(count) sequence\(count == 1 ? "" : "s") on "
+                lines.append(
+                    page.isNew
+                        ? "Adds page \(page.number), \(page.name), and puts \(there)it"
+                        : "Puts \(there)page \(page.number), \(page.name)")
             }
         }
-        if !plan.sections.isEmpty { lines.append("Put \(count(plan.sections.count, "section")) in its Marker track") }
+        if plan.differences.isEmpty, plan.number != nil { lines.append("Nothing's different") }
         return lines.map { $0 + "." }
+    }
+}
+
+/// What's different, by who changed it, with what to do about each.
+struct DifferenceSections: View {
+    typealias Difference = GrandMA3.Difference
+    let differences: [Difference]
+    @Binding var ways: [String: Difference.Way]
+
+    /// Those of a lane that have changed in the same way, as there can be
+    /// hundreds of hits.
+    struct Batch: Identifiable {
+        var id: String
+        var title: String
+        var all: [Difference]
+    }
+
+    static func batches(_ all: [Difference], from: Difference.From) -> [Batch] {
+        var batches: [Batch] = []
+        for one in all where one.from == from && one.follows == nil {
+            let id = "\(one.source) \(one.kind) \(word(one, 2))"
+            if let place = batches.firstIndex(where: { $0.id == id }) {
+                batches[place].all.append(one)
+            } else {
+                batches.append(Batch(id: id, title: "", all: [one]))
+            }
+        }
+        for place in batches.indices {
+            let (first, count) = (batches[place].all[0], batches[place].all.count)
+            batches[place].title = [first.lane, word(first, count)].filter { !$0.isEmpty }.joined(separator: ": ")
+        }
+        return batches
+    }
+
+    private static func word(_ one: Difference, _ count: Int) -> String {
+        func many(_ what: String) -> String { "\(count) \(what)\(count == 1 ? "" : "s")" }
+        switch one.what {
+        case .event: return "\(count) \(one.kind == .new ? "new" : "deleted")"
+        case .time: return "\(count) moved"
+        case .cue: return "\(count) with another cue"
+        case .name: return "\(many("name")) changed"
+        case .inFade, .outFade: return "\(many("fade")) changed"
+        case .lane: return one.kind == .new ? "new sequence" : "deleted"
+        case .curve: return one.kind == .new ? "new curve" : "curve changed"
+        case .start: return "Start time"
+        case .markers: return "Sections in its marker track"
+        }
+    }
+
+    var body: some View {
+        section("Changed in both", .both, "These won't be touched until you choose.")
+        section("Changed in Markery", .markery)
+        section("Changed in grandMA3", .grandMA3)
+    }
+
+    @ViewBuilder private func section(_ title: String, _ from: Difference.From, _ footer: String = "") -> some View {
+        let batches = Self.batches(differences, from: from)
+        if !batches.isEmpty {
+            Section {
+                ForEach(batches) { batch in
+                    if batch.all.count == 1 {
+                        row(batch.title, batch.all, detail: Self.detail(batch.all[0]))
+                    } else {
+                        DisclosureGroup {
+                            ForEach(batch.all.prefix(100)) { one in row(one.title, [one], detail: Self.values(one)) }
+                            if batch.all.count > 100 {
+                                Text("And \(batch.all.count - 100) more").foregroundStyle(.secondary)
+                            }
+                        } label: {
+                            row(batch.title, batch.all)
+                        }
+                    }
+                }
+            } header: {
+                Text(title)
+            } footer: {
+                if !footer.isEmpty { Text(footer).foregroundStyle(.secondary) }
+            }
+        }
+    }
+
+    private static func detail(_ one: Difference) -> String {
+        [.start, .lane, .markers, .curve].contains(one.what) ? values(one) : "\(one.title), \(values(one))"
+    }
+
+    /// What it was, then what it is.
+    static func values(_ one: Difference) -> String {
+        guard let here = one.markery, let there = one.grandMA3 else { return one.markery ?? one.grandMA3 ?? "" }
+        switch one.from {
+        case .markery: return "\(there) → \(here)"
+        case .grandMA3: return "\(here) → \(there)"
+        case .both: return "\(here) here, \(there) in grandMA3"
+        }
+    }
+
+    private func row(_ title: String, _ all: [Difference], detail: String = "") -> some View {
+        let now = Set(all.map { GrandMA3.way(of: $0, ways) })
+        return Picker(
+            selection: Binding<Difference.Way?>(
+                get: { now.count == 1 ? now.first : nil },
+                set: { way in for one in all where way.map(one.ways.contains) == true { ways[one.id] = way } })
+        ) {
+            if now.count > 1 { Text("Mixed").tag(Difference.Way?.none) }
+            if all.contains(where: { $0.ways.contains(.send) }) {
+                Text("Send to grandMA3").tag(Difference.Way?.some(.send))
+            }
+            if all.contains(where: { $0.ways.contains(.bring) }) {
+                Text("Bring to Markery").tag(Difference.Way?.some(.bring))
+            }
+            Text("Leave").tag(Difference.Way?.some(.leave))
+        } label: {
+            Text(title)
+            if !detail.isEmpty { Text(detail) }
+        }
     }
 }

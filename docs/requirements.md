@@ -105,6 +105,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Macros in grandMA3 that control Markery by OSC, starting at a number you choose, and the line they need in its OSC settings if you want it | Done, with MAson 0.8.0 or later. A macro of somebody else's is never replaced. |
 | A page of executors in grandMA3 that works Markery: 15 keys, 15 faders for Main and the stems, and two rows of encoders | Done, and tried in grandMA3 onPC through MAson, not on a console's own faders and encoders. Faders only go from grandMA3 to Markery, and do nothing until they reach the level here. |
 | What each track is called in grandMA3: a name, a short one that goes before its lanes (`HO_Kick`), its first sequence and its page. Markery guesses the names, and says if two tracks have the same one. | Done |
+| Sync a track with grandMA3 both ways: what's new, changed and deleted is listed by which of them changed it since the last time, and each can be sent, brought back or left | Done. Cues are never deleted from a sequence, as there may be looks in them. |
 | Control it by sACN and Art-Net | Done, but not tried with a console: each thing it can do has a channel, in a fixed order from the first one you choose. It doesn't answer Art-Net's own search for devices, so a console sends to all, or to this Mac's address. |
 | An MCP server, so AI assistants can read and mark up a project, with the same commands as REST | Done |
 | All changes kept, with who made them and when, media included | Done. They can be looked through, with the project shown as it was, and gone back to: all of it, one track, or one change. |
@@ -119,7 +120,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Program | In | Out | Live | Status |
 | --- | --- | --- | --- | --- |
 | Reaper | ✓ | ✓ | ✓ | `.RPP` both ways (tracks, tempo, markers and regions), and reading the markers of an open project through its web interface, are done. The rest of the link is 0.5. |
-| grandMA3 | ✓ | ✓ | ✓ | Sending tracks through [MAson](https://github.com/garethnunns/MAson) and reading its timecodes back as tracks are done. The live link is 0.5. |
+| grandMA3 | ✓ | ✓ | ✓ | Syncing tracks both ways through [MAson](https://github.com/garethnunns/MAson) and reading its timecodes as new tracks are done. The live link is 0.5. |
 | Another Markery project | ✓ | | | Done: whole tracks, or their markers, sections, beat grid, lyrics or notes into a track that's there, or only lanes |
 | A cue sheet, printed or as a PDF | | ✓ | | Done: a track's sections, cues, timecodes and notes, or a whole list's, for departments not running Markery |
 | CSV and TSV | ✓ | ✓ | | Done, laid out as Reaper's |

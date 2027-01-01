@@ -44,6 +44,54 @@ extension Document {
         }
     }
 
+    /// How the track goes to grandMA3, besides what's in the project.
+    struct DeskChoices {
+        var sections = true
+        var lyrics = true
+        var styles: [String: GrandMA3.Style] = [:]
+        var slot = 1
+    }
+
+    /// What's different in grandMA3, and who changed it since the last time.
+    func plan(
+        for desk: GrandMA3, _ sheet: TrackSheet, _ choices: DeskChoices, since synced: GrandMA3.Synced? = nil
+    ) async throws -> GrandMA3.Plan {
+        try await desk.plan(
+            sheet, sections: choices.sections, lyrics: choices.lyrics, styles: choices.styles, slot: choices.slot,
+            since: synced ?? GrandMA3.Synced(text: project[sheet.id]?[.deskSynced]))
+    }
+
+    /// Does what was chosen of the differences that were shown, and answers with
+    /// what's left. If they aren't the same now, as somebody has changed
+    /// something since, it does nothing and answers with those.
+    func sync(
+        with desk: GrandMA3, _ sheet: TrackSheet, _ choices: DeskChoices, as shown: GrandMA3.Plan,
+        _ ways: [String: GrandMA3.Difference.Way], progress: @escaping @MainActor (Double) -> Void = { _ in }
+    ) async throws -> (GrandMA3.Plan, isDone: Bool) {
+        let now = try await plan(for: desk, sheet, choices)
+        guard now == shown, let track = project[sheet.id] else { return (now, false) }
+        // What's brought is tried on a copy, so that here it's one edit, made
+        // once grandMA3 has the rest.
+        let brought = GrandMA3.bring(now, ways, into: track.id, in: project)
+        let copy = project.with(brought)
+        var after = TrackSheet(copy[track.id] ?? track, version: version(of: track), in: copy, length: sheet.length) {
+            _ in nil
+        }
+        after.desk = sheet.desk
+        let since = GrandMA3.since(GrandMA3.Synced(text: track[.deskSynced]), now, ways, in: copy)
+        // a lane that has just come goes back as what it was
+        var choices = choices
+        for lane in after.lanes where choices.styles[lane.styleKey] == nil {
+            choices.styles[lane.styleKey] = since?.style(of: lane.id)
+        }
+        let left = brought.isEmpty ? now : try await plan(for: desk, after, choices, since: since)
+        try await desk.send(left, left.ways(after: now, ways)) { done in await progress(done) }
+        let last = try await plan(for: desk, after, choices, since: since)
+        let synced = GrandMA3.synced(last, since: since, at: .now)
+        edit("Sync with grandMA3", brought + [sheet.desk.change(of: track.id).setting(.deskSynced, synced?.text)])
+        return (last, true)
+    }
+
     /// Writes a Reaper project. Audio that's kept in this project goes in a
     /// folder beside it, and the rest is used from where it is.
     func exportReaper(to url: URL) throws {
@@ -207,6 +255,6 @@ extension ProjectWindow {
 
     @objc func importFromReaper(_ sender: Any?) { project.exchange = .reaper }
     @objc func importFromGrandMA3(_ sender: Any?) { project.exchange = .fromGrandMA3 }
-    @objc func sendToGrandMA3(_ sender: Any?) { project.exchange = .grandMA3 }
+    @objc func syncWithGrandMA3(_ sender: Any?) { project.exchange = .grandMA3 }
     @objc func addGrandMA3Macros(_ sender: Any?) { project.exchange = .grandMA3Macros }
 }

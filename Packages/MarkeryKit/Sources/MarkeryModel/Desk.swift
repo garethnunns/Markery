@@ -61,6 +61,8 @@ public struct Desk: Hashable, Sendable {
 extension Field where T == String {
     public static var deskName: Self { .init("grandMA3Name") }
     public static var deskShort: Self { .init("grandMA3Short") }
+    /// What was the same in both when they were last synced.
+    public static var deskSynced: Self { .init("grandMA3Synced") }
 }
 
 extension Field where T == Int {

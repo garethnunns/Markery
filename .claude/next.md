@@ -21,7 +21,7 @@ What somebody carrying on needs that isn't in the code. `docs/requirements.md` i
 
 To try a real show record without playing it, run `RECORDING=<folder> scripts/swift test --filter aRealShowIsLinedUp` in the package. It prints only counts and times, and leaves files that are still online alone.
 
-To test against grandMA3, run `GrandMA3Tests` with `MASON=127.0.0.1:8089`: it adds its own things to the show and deletes them.
+To test against grandMA3, run the tests with `MASON=127.0.0.1:8089`, `--filter` and one name at a time: they add their own things to the show and delete them, and get in each other's way together.
 
 ## Not tried yet
 
@@ -30,7 +30,8 @@ To test against grandMA3, run `GrandMA3Tests` with `MASON=127.0.0.1:8089`: it ad
 - The show view, waterfall, media window, lane templates, metronome and cue sheet by hand in the app: only the tests, and pictures drawn off screen. A cue sheet hasn't been printed, and the metronome hasn't been on an output of its own.
 - Turning Music down, or pausing it: Spotify has been turned down for real, Music hasn't. A signed app with the hardened runtime needs the `com.apple.security.automation.apple-events` entitlement.
 - NDI on another computer or a real screen: only a small receiver on this Mac. A signed app will need the entitlement to load a library signed by somebody else.
-- grandMA3's macros from a real console to a Mac: only onPC on the same one
+- grandMA3's macros and its page of faders and encoders from a real console to a Mac: only onPC on the same one, and only through MAson
+- Syncing with a real show that somebody has programmed: only made-up tracks
 - Importing from a real project: only made-up ones
 - Lyrics on a whole track (only a minute each of three), in another language, on macOS 15, or downloading a language of Apple's for the first time in the app
 - MIDI and OSC cues into another program or a real MIDI device: only the tests have heard them.
