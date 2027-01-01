@@ -4,7 +4,8 @@ import Accelerate
 public struct Transient: Equatable, Sendable {
     /// In seconds.
     public var time: Double
-    /// Against the strongest in the same sound, from 0 to 1.
+    /// Against the strongest in the same sound, from 0 to 1, by how much the
+    /// sound changes or how far its level jumps, whichever is more.
     public var strength: Double
 }
 
@@ -48,6 +49,18 @@ public struct Transients: Sendable {
                 continue
             }
             all.append(Transient(time: time, strength: Double(min(1, strength / full))))
+        }
+        // With a whole band playing, a drum changes the sound less, but its level
+        // still jumps. What's far quieter than the rest is usually something
+        // else, heard faintly in a stem that's been split.
+        func most(_ values: [Float]) -> Float {
+            values.isEmpty ? 0 : values.sorted()[Int(Double(values.count - 1) * 0.95)]
+        }
+        let (levels, jumps) = (all.map { attacks.level(from: $0.time) }, all.map { attacks.jump(at: $0.time) })
+        let (faint, jump) = (most(levels) * 0.063, most(jumps))  // 24 dB below
+        for place in all.indices {
+            if levels[place] < faint { all[place].strength *= Double(levels[place] / faint).squareRoot() }
+            if jump > 0 { all[place].strength = max(all[place].strength, Double(min(1, jumps[place] / jump))) }
         }
         self.all = all
     }
@@ -95,6 +108,19 @@ private struct Attacks {
             }
         }
         self.loudness = loudness
+    }
+
+    /// The loudest it is just after then.
+    func level(from time: Double) -> Float {
+        let from = min(max(0, Int(time * perSecond)), loudness.count)
+        return loudness[from..<min(from + Int(0.06 * perSecond), loudness.count)].max() ?? 0
+    }
+
+    /// How far it goes up from just before then.
+    func jump(at time: Double) -> Float {
+        let place = min(max(0, Int(time * perSecond)), loudness.count)
+        let before = loudness[max(0, place - Int(0.02 * perSecond))..<place].max() ?? 0
+        return max(0, level(from: time) - before)
     }
 
     /// The steepest rise near there, followed back to where it began.

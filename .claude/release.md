@@ -5,7 +5,7 @@ What `/patch`, `/minor` and `/major` do, once they have said how the version goe
 1. **Start from GitHub's.** On `main`, up to date (`git pull --ff-only`). Say what is uncommitted, and leave out anything temporary.
 2. **Set the new version**, `CFBundleShortVersionString` in `App/Info.plist`. The workflow refuses a tag that doesn't match it.
 3. **Draft the release notes**, `docs/release-notes/<version>.md`: everything since the last tag, and what is uncommitted. No title, then `## New`, `## Improved` and `## Fixed`, each left out if empty: a line a change, what someone using it would notice. Anything people need to do goes in a `## Before updating` at the top.
-4. **Bring the README, help and roadmap up to date.**
+4. **Bring the README, help and roadmap up to date**, and take the screenshots in `docs/images` again with the demo project open, so they show the app as it is in this version.
 5. **Check it**: the demo project downloads and opens (if the file format has changed it's made again, and published as `demo-<format>` with `--latest=false`, so that the feed for updates still finds the app), `scripts/verify`, `scripts/dmg`, `playback-soak` for 30 minutes, and a project from the last release opened. Stop and say what fails rather than release around it.
 6. **Spell and grammar check** the notes and changed docs: list each fix proposed.
 7. **Stop and ask for them to be read.** Commit nothing until told they are right.

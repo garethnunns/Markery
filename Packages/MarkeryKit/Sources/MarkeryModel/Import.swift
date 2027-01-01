@@ -262,7 +262,9 @@ public struct ImportPlan: Hashable, Sendable {
                 $0.url.lastPathComponent.localizedStandardCompare($1.url.lastPathComponent) == .orderedAscending
             }
             let track = Self.track(files, named: Self.tidy(folder.url.lastPathComponent), own)
-            let known = track.stems.count { $0.stemType != nil && $0.stemType != StemType.main.id }
+            var known = track.stems.count { $0.stemType != nil && $0.stemType != StemType.main.id }
+            // only one, as an album can have an instrumental of each track
+            if track.stems.count(where: { StemType.isInstrumental($0.name) }) == 1 { known += 1 }
             // a camera and a desk's recording of the same show
             if files.allSatisfy(\.isShow) { return [track] }
             return files.count > 1 && known * 2 >= files.count ? [track] : files.map(Self.track)

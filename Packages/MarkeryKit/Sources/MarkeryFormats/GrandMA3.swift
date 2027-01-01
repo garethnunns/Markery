@@ -229,62 +229,30 @@ public struct GrandMA3: Sendable {
     /// To the hundredth, as grandMA3 has it.
     private static func level(_ value: Double) -> Double { (value * 10_000).rounded() / 100 }
 
-    /// The cue that turns a hit off is numbered after it: 1.5 for 1.
+    /// A cue for each hit and one for it going, numbered as the lane shows them.
     private static func stack(_ hits: [TrackSheet.Marker], of lane: TrackSheet.Lane, in track: inout Track) {
-        // the same number is the same cue, and so are ones that look the same.
-        // Fades in beats aren't quite the same length each time if the tempo
-        // drifts, and that isn't worth another cue.
-        func near(_ a: Ticks?, _ b: Ticks?) -> Bool {
-            let (a, b) = (a?.seconds ?? 0, b?.seconds ?? 0)
-            return abs(a - b) <= max(0.02, max(a, b) * 0.15)
-        }
-        func isSame(_ a: TrackSheet.Marker, _ b: TrackSheet.Marker) -> Bool {
-            let (one, other) = (CueNumber.read(a.number), CueNumber.read(b.number))
-            if one != nil || other != nil { return one == other }
-            let (up, down) = (a.fades.over(lane.fades), b.fades.over(lane.fades))
-            return tidy(a.name) == tidy(b.name) && near(up.fadeIn, down.fadeIn) && near(up.fadeOut, down.fadeOut)
-        }
-        var firsts: [Int] = []
-        var kinds: [Int] = []
-        for (place, hit) in hits.enumerated() {
-            if let kind = firsts.firstIndex(where: { isSame(hits[$0], hit) }) {
-                kinds.append(kind)
-            } else {
-                kinds.append(firsts.count)
-                firsts.append(place)
+        var lane = lane
+        lane.markers = hits
+        let cues = lane.stackCues
+        let isOne = cues.allSatisfy { $0.first == 0 }
+        for (place, (hit, number)) in zip(hits, cues).enumerated() {
+            track.events.append(.init(time: hit.time.seconds, cue: number.on))
+            if let goes = number.goes, let off = number.off {
+                track.events.append(.init(time: goes.seconds, cue: off))
             }
-        }
-        let numbers = numbers(for: firsts.map { hits[$0].number })
-        let taken = numbers.sorted()
-        var offs: [Double] = []
-        for (first, number) in zip(firsts, numbers) {
-            let hit = hits[first]
-            let next = taken.first { $0 > number } ?? .infinity
-            let gap = [0.5, 0.25, 0.1, 0.05, 0.01].first { number + $0 < next - 0.0005 } ?? 0.001
-            let off = ((number + gap) * 1_000).rounded() / 1_000
-            offs.append(off)
-            let name = [tidy(hit.name), tidy(lane.name)].first { !$0.isEmpty } ?? "Cue \(key(number))"
+            guard number.first == place else { continue }
+            let name = [tidy(hit.name), tidy(lane.name)].first { !$0.isEmpty } ?? "Cue \(key(number.on))"
             let whole = hit.fades.over(lane.fades)
             let fades = hit.length.map { whole.inside($0).fades } ?? whole
-            var on = cue(number, name, fades)
+            var on = cue(number.on, name, fades)
             // one straight after another takes over from it
-            on.releases = firsts.count > 1 ? true : nil
+            on.releases = isOne ? nil : true
             track.newCues.append(on)
+            guard let off = number.off else { continue }
             // what's released goes over the out fade of the cue that does it
             var out = cue(off, "Off", Fades(fadeOut: fades.fadeOut))
             out.releases = true
             track.newCues.append(out)
-        }
-        for (place, hit) in hits.enumerated() {
-            let kind = kinds[place]
-            track.events.append(.init(time: hit.time.seconds, cue: numbers[kind]))
-            guard let length = hit.length else { continue }
-            // it's gone by the end, so it goes off before that
-            let hold = hit.fades.over(lane.fades).inside(length).hold
-            let end = hit.time + max(hold, Ticks(seconds: 0.01))
-            // still up when the next one comes
-            if place + 1 < hits.count, hits[place + 1].time <= end + Ticks(seconds: 0.005) { continue }
-            track.events.append(.init(time: end.seconds, cue: offs[kind]))
         }
         track.newCues.sort { $0.number < $1.number }
     }

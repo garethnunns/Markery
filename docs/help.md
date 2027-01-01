@@ -87,7 +87,7 @@ Each stem has a level, mute (**M**) and solo (**S**) beside its waveform.
 
 - Option-click a solo to solo only that stem. Do it again to go back.
 - While anything's soloed, it says so beside the ruler. Click that to turn it off.
-- Double-click a level to set it to 0 dB.
+- Double-click a fader, or its level, to set it to 0 dB. That works for Main and the outputs too.
 - Right-click a stem and choose **Normalise** to bring its loudest moment up to 0 dB. That sets its **Trim**, in the stem's details, and leaves the level where it is. Set the trim yourself to match one track to another.
 - Right-click a stem and choose **Duplicate Stem** for another one just like it, such as to send it to other outputs or play it from a different place. Both play the same file, so it takes up no more space. Markers stay with the first.
 - Click the arrow to collapse a stem to one line. Option-click it for all of them. A collapsed stem opens out while it's soloed, unless **View > Expand Stems When Soloed** is off.
@@ -240,6 +240,7 @@ A lane holds either markers or a cue stack. A cue stack is for things that go on
 
 Once it repeats, there's a button at its end to do the same: click it for once more, or drag it to make the pattern longer or shorter. You can press **R** instead of clicking **Repeat**.
 
+- The numbers are cues, counted as they go: 1 is the first hit coming on, 2 is it going off, and 3 the next hit. Repeats have the same numbers as the first time round, and so do hits you give the same name. It's how the stack is numbered in grandMA3. Zoom in if there isn't room for them.
 - To fade a hit, click it and drag the dots at its top corners: the left one for how it comes up, and the right one for how it goes. Both are inside the hit, so it has gone by its end. If you've chosen several, they all change. Right-click it and choose **Use Its Fades for the Lane** to have the rest the same.
 - The first time round is the one you edit, and the paler repeats follow it. Dragging a hit in a repeat moves the same hit in all of them, and one you add to a repeat goes in them all.
 - Drag a pattern by the bar along its top to move it.
@@ -389,7 +390,7 @@ Markery sends tracks to grandMA3 through [MAson](https://github.com/garethnunns/
 
 1. Choose **File > Send to grandMA3…** and type the console's address. It's `127.0.0.1` for onPC on the same Mac.
 2. Choose the timecode slot it follows.
-3. Choose what each lane becomes. **A cue for each marker** gives the lane a sequence for this track. **Hits and offs**, for a [cue stack](#cue-stacks-and-patterns), gives it a sequence with a cue for each different hit, and an Off cue after it that releases what's in the hit over its fade out. This needs MAson 0.9.0 or later. **One cue, for all tracks** suits something that happens over and over, like a kick: each marker fires the same cue. A [curve](#curves) is **A Temp fader, for all tracks**: it gets a sequence with one cue, for you to put the look in. The sequence comes on as the curve leaves 0, goes as far up as the curve does, and is off again at 0. This needs MAson 0.10.0 or later.
+3. Choose what each lane becomes. **A cue for each marker** gives the lane a sequence for this track. **Hits and offs**, for a [cue stack](#cue-stacks-and-patterns), gives it a sequence numbered as the lane is: a cue for each hit, and an Off cue after it that releases what's in the hit over its fade out. One that runs straight into the next has no Off. Adding a hit in the middle moves the numbers after it, so once there are looks in those cues, give their hits cue numbers of their own. This needs MAson 0.9.0 or later. **One cue, for all tracks** suits something that happens over and over, like a kick: each marker fires the same cue. A [curve](#curves) is **A Temp fader, for all tracks**: it gets a sequence with one cue, for you to put the look in. The sequence comes on as the curve leaves 0, goes as far up as the curve does, and is off again at 0. This needs MAson 0.10.0 or later.
 4. Read what it will do, then click **Send**.
 
 Cues have the [fades](#fades) of their markers, and sections their fade in. If the track has lyrics, they can have a sequence of their own, with a cue for each line.
@@ -558,7 +559,7 @@ An assistant sees what it asks for, so think about whose music and show it is fi
 
 ## Bugs and ideas
 
-**Help > Report a Bug…** and **Help > Suggest a Feature…** send what you type to Markery's page on GitHub. You don't need an account. **Sent with it** shows what goes too: Markery's version, your version of macOS and which Mac you have. If Markery closed unexpectedly, it asks when you next open it, and adds where in the code it happened.
+**Help > Report a Bug…** and **Help > Suggest a Feature…** send what you type to Markery's page on GitHub. You don't need an account. **Sent with it** shows what goes too: Markery's version, your version of macOS and which Mac you have. If Markery closes unexpectedly, it opens again and asks if you'd like to report it, adding where in the code it happened. It doesn't open again by itself if it had only been open for a minute or so.
 
 Reports are public, with your name if you give it, so leave out anything about a show that isn't. Nothing is sent until you click **Send**.
 

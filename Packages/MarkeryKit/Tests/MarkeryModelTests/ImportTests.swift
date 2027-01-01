@@ -51,6 +51,15 @@ func stemTypesFromNames(name: String, type: String?) {
     #expect(plan.tracks[0].stems.map(\.stemType) == ["bass", "kick", "vocals", "timecode", "main"])
 }
 
+@Test func anInstrumentalIsAStem() {
+    func plan(_ names: [String]) -> ImportPlan { ImportPlan(files: names.map { file("/Lanterns/\($0).wav") }) }
+    let one = plan(["Main", "Vocals", "Instrumental Mix"])
+    #expect(one.tracks.map(\.name) == ["Lanterns"])
+    #expect(one.tracks[0].stems.map(\.stemType) == [nil, "main", "vocals"])
+    // an album with both of each
+    #expect(plan(["Amber", "Amber (Instrumental)", "Birch", "Birch (Instrumental)"]).tracks.count == 4)
+}
+
 @Test func aFolderOfTracksIsATrackEach() {
     let names = ["10 Bass Culture.mp3", "2. Harbour Lights.wav", "01_Paper_Lanterns.wav", "1979.wav", "24 Hours.mov"]
     let plan = ImportPlan(files: names.map { file("/Set list/\($0)", video: $0.hasSuffix("mov")) })

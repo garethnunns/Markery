@@ -831,3 +831,26 @@ import Testing
         #expect(scrubbed.map { abs($0 - 0.4) < 1e-3 } == true && document.undoLabel == "Move tempo")
     }
 }
+
+/// Zoomed in past the end of a stem that's shorter than its track.
+@MainActor @Test func aWaveformPastItsEnd() async throws {
+    try await withTrack { document in
+        for stem in document.stems { await document.readPeaks(of: stem) }
+        let stem = document.stems[0]
+        let peaks = try #require(document.peaks(of: stem))
+        let view = WaveView(document)
+        let window = NSWindow(
+            contentRect: NSRect(x: -5_000, y: 0, width: 800, height: 40), styleMask: [], backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        defer { window.contentView = nil }
+        document.view.resize(800)
+        document.view.length = 600
+        document.view.fit()
+        document.view.zoom(200, at: 400)
+        document.view.scroll(to: 500)
+        view.show(peaks, of: "short", colour: nil)
+        #expect(view.layer?.sublayers?.contains { !$0.isHidden } != true, "nothing of it is there")
+    }
+}

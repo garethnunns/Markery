@@ -35,6 +35,40 @@ enum Fader {
     }
 }
 
+/// A slider for a gain. Double-clicking it puts it at 0 dB.
+struct LevelSlider: NSViewRepresentable {
+    let name: String
+    @Binding var gain: Double
+    var size = NSControl.ControlSize.regular
+
+    final class Slider: NSSlider {
+        var moved: (Double) -> Void = { _ in }
+
+        override func mouseDown(with event: NSEvent) {
+            guard event.clickCount == 2, isEnabled else { return super.mouseDown(with: event) }
+            doubleValue = Fader.travel(for: 1)
+            moved(1)
+        }
+        @objc func slid() { moved(Fader.gain(at: doubleValue)) }
+    }
+
+    func makeNSView(context: Context) -> Slider {
+        let slider = Slider(value: 0, minValue: 0, maxValue: 1, target: nil, action: #selector(Slider.slid))
+        slider.target = slider
+        slider.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        slider.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return slider
+    }
+
+    func updateNSView(_ slider: Slider, context: Context) {
+        slider.moved = { gain = $0 }
+        slider.controlSize = size
+        slider.isEnabled = context.environment.isEnabled
+        slider.doubleValue = Fader.travel(for: gain)
+        slider.setAccessibilityLabel(name)
+    }
+}
+
 /// A name that's changed by double-clicking it, or from a menu.
 struct Name: View {
     let text: String

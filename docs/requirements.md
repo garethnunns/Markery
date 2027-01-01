@@ -42,7 +42,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | Sections (Intro, Verse), numbered as the track's master cue list, to match the master stack in grandMA3 and the sections in Disguise | Done, and sent to grandMA3 as a sequence. Disguise is with the live links. |
 | Find the sections from the audio: where they start, and which are verses and choruses | Done, from the stems, the beat grid and the lyrics if they're there. Tried on two songs: check them by ear. |
 | Subsections (1.1) | Later. A section can have a number like 1.1 already. |
-| Cue stacks and patterns: a lane is either markers or a cue stack, whose hits go on and off. Mark a kick or a synth line once, and repeat it along the grid as far as it goes, with breaks | Done. Changing the first time round changes them all. grandMA3 gets each hit and an off that releases it, which needs MAson 0.9.0 or later. |
+| Cue stacks and patterns: a lane is either markers or a cue stack, whose hits go on and off. Mark a kick or a synth line once, and repeat it along the grid as far as it goes, with breaks | Done. Changing the first time round changes them all. The hits and their releases are numbered 1, 2, 3, and grandMA3 gets the same cues, which needs MAson 0.9.0 or later. |
 | Fades in and out for markers, for a lane or one marker, in beats so that they go with the tempo, or in seconds: a snare's flash and how long it takes to go. Each is eased in and out unless it's set to linear. They're drawn on the timeline, where a marker's can be dragged. | Done, in all the exports but Reaper's, which has nowhere for them: keyframes in After Effects and Premiere, columns in a table, and the cue's times in grandMA3, so the executor has them. grandMA3 isn't told the curve. |
 | Those fades worked out from the sound when markers are made from transients: how fast each hit comes up, holds and dies away, the same for the lane or one for each | Done |
 | Curves: a lane that's a line with handles to bend, for a lighting fader or the size of something in After Effects | Done. After Effects has the same curve, and Premiere and Reaper straight lines close to it. It's sent live by OSC and MIDI. In a grandMA3 timecode it moves a Temp fader. |
@@ -138,7 +138,7 @@ LiveEdit, CuePilot and CuePoints need sample files to work from: nobody has look
 | A demo project in the app that shows as much of it as can be, with music that can be given to anybody | Done: two songs by Josh Woodward (CC BY 3.0) and an electronic track in 7/4 by WangleLine (CC BY 4.0), each with its mix and its stems. It's downloaded from **Help > Demo Project…**, so that the app and its updates stay small. |
 | A short walkthrough of that project | Later, once the app isn't changing so much |
 | Saying when there's a new version, and installing it | Wanted next, with Sparkle. It doesn't need Apple's signing: it checks updates against a key of our own. |
-| Bug reports and ideas sent from the app, without an account, as public issues on GitHub. It asks after a crash. Somebody who wants a reply emails, with a log the app can save. | Done |
+| Bug reports and ideas sent from the app, without an account, as public issues on GitHub. After a crash it opens itself again and asks. Somebody who wants a reply emails, with a log the app can save. | Done |
 
 ## On the web
 

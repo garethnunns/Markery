@@ -100,7 +100,15 @@ public struct StemType: Hashable, Sendable {
 
     /// Whether a file that's no instrument is called what a whole mix is.
     static func isMain(_ name: String) -> Bool {
-        !Set(words(in: name)).isDisjoint(with: ["main", "mix", "mixdown", "master", "mastered", "premaster", "lr"])
+        !isInstrumental(name)
+            && !Set(words(in: name)).isDisjoint(with: [
+                "main", "mix", "mixdown", "master", "mastered", "premaster", "lr",
+            ])
+    }
+
+    /// The music without the voice: a stem beside a vocal or the whole mix.
+    static func isInstrumental(_ name: String) -> Bool {
+        !Set(words(in: name)).isDisjoint(with: ["instrumental", "inst", "instr"])
     }
 
     /// Whether it's one part of the music, as a drum or a voice is.

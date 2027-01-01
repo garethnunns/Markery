@@ -175,6 +175,12 @@ struct StemFader: View {
                     .onEnded { _ in
                         hold = nil
                         guard let place = moving else { return }
+                        if NSApp.currentEvent?.clickCount == 2 {
+                            document.set(.gain, nil, of: stem, "Reset level of")
+                            document.transport.setGain(1, of: stem)
+                            moving = nil
+                            return
+                        }
                         document.set(.gain, Fader.gain(at: place), of: stem, "Change level of")
                         moving = nil
                     })

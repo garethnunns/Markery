@@ -48,13 +48,14 @@ private func stacked() -> TrackSheet {
 @Test func stacksAreHitsAndOffs() throws {
     let track = try #require(GrandMA3.tracks(stacked(), sections: false, styles: ["Bass": .stack]).first)
     #expect(track.sequence == "Song Bass")
-    #expect(track.newCues.map(\.number) == [1, 1.5, 2, 2.5])
-    #expect(track.newCues.map(\.name) == ["Bass", "Off", "High", "Off"])
+    // counted as they're fired, and the two called High are the same
+    #expect(track.newCues.map(\.number) == [1, 2, 3, 4, 5, 6])
+    #expect(track.newCues.map(\.name) == ["Bass", "Off", "High", "Off", "Bass", "Off"])
     #expect(track.newCues.allSatisfy { $0.releases == true })
     // released over the off cue's own out fade
     #expect(track.newCues[1].outFade == 0.2 && track.newCues[1].inFade == nil)
     // the second lasts until the third, which takes over
-    #expect(track.events.map(\.cue) == [1, 1.5, 2, 1, 1.5, 2, 2.5])
+    #expect(track.events.map(\.cue) == [1, 2, 3, 5, 6, 3, 4])
     // and those that fade go off early enough to be gone by their ends
     let times = track.events.map { ($0.time * 100).rounded() / 100 }
     #expect(times == [1, 1.3, 2, 3, 3.29, 4, 4.5])
@@ -64,20 +65,30 @@ private func stacked() -> TrackSheet {
     fading.lanes[0].markers[1].fades.fadeOut = Ticks(seconds: 0.2)
     fading.lanes[0].markers[3].fades.fadeOut = Ticks(seconds: 0.2)
     let faded = try #require(GrandMA3.tracks(fading, sections: false, styles: ["Bass": .stack]).first)
-    #expect(faded.events.map(\.cue) == [1, 1.5, 2, 2.5, 1, 1.5, 2, 2.5])
+    #expect(faded.events.map(\.cue) == [1, 2, 3, 4, 5, 6, 3, 4])
     #expect(abs(faded.events[3].time - 2.8) < 0.001)
 
     var one = stacked()
     one.lanes[0].markers.removeAll { !$0.name.isEmpty }
     let kick = try #require(GrandMA3.tracks(one, sections: false, styles: ["Bass": .stack]).first)
-    #expect(kick.newCues.map(\.releases) == [nil, true])
+    #expect(kick.newCues.map(\.number) == [1, 2, 3, 4] && kick.newCues.allSatisfy { $0.releases == true })
+    // a repeat is the same cue again
+    for place in one.lanes[0].markers.indices { one.lanes[0].markers[place].hit = "kick" }
+    let round = try #require(GrandMA3.tracks(one, sections: false, styles: ["Bass": .stack]).first)
+    #expect(round.newCues.map(\.releases) == [nil, true] && round.events.map(\.cue) == [1, 2, 1, 2])
+    // and with no gap between them there's nothing to release
+    one.lanes[0].markers[0].hit = ""
+    one.lanes[0].markers[0].length = Ticks(seconds: 2.5)
+    let close = try #require(GrandMA3.tracks(one, sections: false, styles: ["Bass": .stack]).first)
+    #expect(close.events.map(\.cue) == [1, 2, 3])
 
     // numbers of their own, close together
     var numbered = stacked()
     numbered.lanes[0].markers[0].number = "7"
     numbered.lanes[0].markers[1].number = "7.2"
     let own = try #require(GrandMA3.tracks(numbered, sections: false, styles: ["Bass": .stack]).first)
-    #expect(own.newCues.map(\.number).prefix(4) == [7, 7.1, 7.2, 7.7])
+    // the second is taken over from, so it has nothing to release
+    #expect(own.newCues.map(\.number) == [7, 7.1, 7.2, 8, 9, 10, 11])
     #expect(Set(own.newCues.map(\.number)).count == own.newCues.count)
 }
 

@@ -182,6 +182,18 @@ func aTempoThatRamps(_ slow: Double, _ fast: Double, _ count: Int) throws {
     #expect(found.chosen(sensitivity: 0, gap: 0).count <= found.chosen(sensitivity: 1, gap: 0).count)
 }
 
+/// A stem that's been split has others heard faintly in it.
+@Test func whatIsFaintIsLeftOut() throws {
+    var band = Band(length: 20)
+    let kicks = stride(from: 0.5, to: 19, by: 0.8).map { $0 }
+    for time in kicks {
+        band.kick(time, 0.8)
+        band.kick(time + 0.4, 0.008)
+    }
+    let chosen = try Transients(band.sound).chosen(sensitivity: 0.5, gap: 0.05)
+    #expect(chosen.count == kicks.count, "\(chosen.count) of \(kicks.count)")
+}
+
 @Test func howHitsDieAway() throws {
     var band = Band(length: 20)
     band.kick(1)

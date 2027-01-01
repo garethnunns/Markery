@@ -151,6 +151,34 @@ struct CrashReport {
     }
 }
 
+/// Opens the app again after a crash, so it can ask about it.
+enum Reopening {
+    /// Waits for the app to go, which closes the pipe it's reading, then for
+    /// macOS to have written about a crash. Quitting, or being forced to, leaves
+    /// no report, so it isn't opened again after that.
+    private static let script = """
+        folder=$1; shift
+        cat > /dev/null
+        for try in $(seq 30); do
+            if [ -n "$(find "$folder" -maxdepth 1 -name 'Markery-*.ips' -mmin -1 2> /dev/null)" ]; then exec "$@"; fi
+            sleep 1
+        done
+        """
+
+    /// Lasts until what's answered is closed, or this app goes.
+    static func watch(_ folder: URL = CrashReport.folder, then command: [String]) throws -> Pipe {
+        let pipe = Pipe()
+        let process = Process()
+        process.executableURL = URL(filePath: "/bin/sh")
+        process.arguments = ["-c", script, "sh", folder.path] + command
+        process.standardInput = pipe
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        return pipe
+    }
+}
+
 extension Array {
     fileprivate subscript(safe at: Int) -> Element? { indices.contains(at) ? self[at] : nil }
 }

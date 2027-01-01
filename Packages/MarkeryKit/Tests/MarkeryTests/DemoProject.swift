@@ -26,6 +26,15 @@ func theDemoIsMade() async throws {
     try await demo.curse()
     demo.finish()
     #expect(document.problems.isEmpty)
+    for track in document.project.all(.track) {
+        document.choose(track: track)
+        try await wait { document.transport.isLoading }
+        let lanes = document.lanes.map { lane in "\(lane.name) \(document.markers.count { $0.lane == lane.id })" }
+        print(track[.name] ?? "", lanes, "lyrics \(document.project.all(.lyric, of: .track, track.id).count)")
+        print(document.stems.map { "\($0.name) \(($0.trim * 100).rounded() / 100)" })
+    }
+    for list in document.lists { print(list[.name] ?? "", document.rows(in: list).map { $0.track[.name] ?? "" }) }
+    document.choose(track: document.rows(in: document.lists[0])[0].track)
 }
 
 @MainActor private struct Demo {
@@ -77,6 +86,9 @@ func theDemoIsMade() async throws {
         let (mix, stems) = (document.stems.filter(\.isMain), document.stems.filter { !$0.isMain })
         #expect(mix.count == 1)
         document.edit("Mute the stems", stems.map { Change($0.id).setting(.muted, true) })
+        // each as loud as it can be, as they're heard one at a time
+        document.normalise(document.stems)
+        try await wait { document.isNormalising }
         document.edit(
             "Add sections",
             parts.map { part in
@@ -85,7 +97,8 @@ func theDemoIsMade() async throws {
             })
         let all = try JSONDecoder().decode(
             [String: [[Lyric]]].self, from: Data(contentsOf: folder.appending(path: "lyrics.json")))
-        let lines = (all[name] ?? []).map { line in
+        let found = try #require(all[files ?? name] ?? (name == "Curse of the Sun" ? [] : nil), "no lyrics")
+        let lines = found.map { line in
             Change(new: .lyric).setting(.track, track).setting(.time, Ticks(seconds: line[0].number))
                 .setting(.text, line[1].text).setting(.length, Ticks(seconds: line[2].number))
                 .setting(.words, line[3].numbers.map { Ticks(seconds: $0) })
@@ -148,10 +161,11 @@ func theDemoIsMade() async throws {
     private func follow(_ name: String, called: String, pitch: Double, detail: Double) async throws {
         let stem = try #require(document.stems.first { $0.name == name })
         let contour = try await Document.contour(of: try #require(stem.part))
+        let lane = document.lanes.first { $0.name == called }
         var (_, changes) = document.changes(
-            for: contour.curve(mix: pitch, detail: detail), in: nil, orNew: document.newLane(with: stem, name: called),
-            try #require(document.track))
-        changes[0] = changes[0].setting(.name, called)
+            for: contour.curve(mix: pitch, detail: detail), in: lane,
+            orNew: document.newLane(with: stem, name: called), try #require(document.track))
+        if lane == nil { changes[0] = changes[0].setting(.name, called) }
         document.edit("Follow \(name)", changes)
     }
 
@@ -169,10 +183,15 @@ func theDemoIsMade() async throws {
         let new = document.markers.filter { document.chosenMarkers.contains($0.id) }
         document.chosenMarkers = []
         guard let fills else { return }
-        let ghosts = new.filter { marker in
+        var last = -1.0
+        let ghosts = new.sorted { $0.time < $1.time }.filter { marker in
             let place = document.tempo.quarters(at: marker.time.seconds)
             let (bar, beat) = (Int(place / 4 + 0.05) + 1, place.truncatingRemainder(dividingBy: 4))
-            return !fills.contains(bar) && min(abs(beat - 1), abs(beat - 3)) > 0.2
+            if !fills.contains(bar), min(abs(beat - 1), abs(beat - 3)) > 0.2 { return true }
+            // one drum heard twice
+            if place - last < 0.2 { return true }
+            last = place
+            return false
         }
         document.edit("Leave out the ghost notes", ghosts.map { .remove($0.id) })
     }
@@ -196,9 +215,11 @@ func theDemoIsMade() async throws {
                 (68, 1, "Slow fade", 0),
             ])
         try await hits(in: "Kick")
-        try await hits(in: "Snare", sensitivity: 0.6, fills: [1, 17, 22, 38, 49, 57, 61, 67])
+        try await hits(in: "Snare", sensitivity: 0.5, fills: [1, 17, 22, 38, 49, 57, 61, 67])
         try await follow("Vocals", called: "Vocal Level", pitch: 0, detail: 0.35)
-        note("Music: 20/20 by Josh Woodward, CC BY 3.0. Split into stems by Markery.")
+        note(
+            "Music: 20/20 by Josh Woodward, CC BY 3.0. Split into stems with Markery's models and its instrumental version."
+        )
         note("Toms lead into nearly all the sections: a bump on each?", bar: 17)
     }
 
@@ -222,10 +243,10 @@ func theDemoIsMade() async throws {
                 (78, 1, "Full band", 0), (85, 1, "Stars and band", 0), (93, 1, "Everything", 0),
                 (101, 1, "Fade to black", 0),
             ])
-        try await hits(in: "Kick")
-        try await hits(in: "Snare")
-        try await follow("Guitar", called: "Guitar Level", pitch: 0, detail: 0.3)
-        note("Music: Together On Our Own by Josh Woodward, CC BY 3.0. Split into stems by Markery.")
+        try await follow("Vocals", called: "Vocal Level", pitch: 0, detail: 0.35)
+        note(
+            "Music: Together On Our Own by Josh Woodward, CC BY 3.0. Its vocal is the song less its instrumental version."
+        )
         note("A bar of two beats, then the band's back in", bar: 77)
     }
 
@@ -274,10 +295,14 @@ func theDemoIsMade() async throws {
         note("7/4: count four and three", bar: 9)
     }
 
-    /// Another list, and the first track in front.
+    /// A list for each artist, and the first track in front.
     func finish() {
-        let tracks = document.rows(in: document.lists[0]).map(\.track)
-        document.addList("Short Set", with: tracks.filter { $0[.name] != "Together On Our Own" })
+        let (list, tracks) = (document.lists[0], document.rows(in: document.lists[0]).map(\.track))
+        document.addList("WangleLine", with: tracks.filter { $0[.artist] == "WangleLine" })
+        document.edit(
+            "Name the lists",
+            [Change(list.id).setting(.name, "Josh Woodward")]
+                + document.rows(in: list).filter { $0.track[.artist] == "WangleLine" }.map { .remove($0.id) })
         document.choose(track: tracks[0])
     }
 }
