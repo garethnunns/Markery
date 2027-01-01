@@ -18,7 +18,8 @@ public struct GrandMA3: Sendable {
     public enum Style: String, CaseIterable, Sendable {
         /// A cue for each marker, in a sequence for the track and lane.
         case cues
-        /// One cue fired by each marker, in a sequence all tracks share: a kick.
+        /// One cue fired by each marker, in a sequence all tracks share unless
+        /// the track has a short name: a kick.
         case hits
         /// A cue for each different hit, and one after it that releases what's
         /// in it: a cue stack.
@@ -45,6 +46,8 @@ public struct GrandMA3: Sendable {
             public var cue: Double?
             /// Where the Temp fader is by then, from 0 to 100, in place of a cue.
             public var level: Double?
+            /// Starts the sequence from the top, rather than going to the cue.
+            public var isTop = false
         }
         public var lane: String
         public var sequence: String
@@ -56,6 +59,20 @@ public struct GrandMA3: Sendable {
         public var events: [Event] = []
         /// The track to use again, if the timecode has it.
         public var key: String?
+        public var style = Style.cues
+        /// It's the track's cue list: its sections.
+        public var isMain = false
+        /// The number a new one gets, if it matters.
+        public var newNumber: Int?
+        /// Where it goes on the track's page, if it isn't there and there's room.
+        public var executor: Int?
+    }
+
+    /// The track's page of executors.
+    public struct Page: Equatable, Sendable {
+        public var number: Int
+        public var name: String
+        public var isNew: Bool
     }
 
     /// What sending would do, looked up before it's done.
@@ -69,6 +86,7 @@ public struct GrandMA3: Sendable {
         public var tracks: [Track] = []
         /// For its marker track.
         public var sections: [TrackSheet.Section] = []
+        public var page: Page?
         var change = TimecodeChange()
     }
 
@@ -115,7 +133,7 @@ public struct GrandMA3: Sendable {
     public func plan(
         _ sheet: TrackSheet, sections: Bool, lyrics: Bool = false, styles: [String: Style], slot: Int
     ) async throws -> Plan {
-        let name = Self.tidy(sheet.name)
+        let name = Self.tidy(Self.title(sheet))
         async let info = about()
         async let timecodes: Timecodes = get("timecodes")
         async let sequences: Sequences = get("sequences")
@@ -154,7 +172,45 @@ public struct GrandMA3: Sendable {
             }
             plan.tracks.append(track)
         }
+        if let first = sheet.desk.sequence { Self.number(&plan.tracks, from: first, around: Set(known.map(\.no))) }
+        if let number = sheet.desk.page {
+            let pages: Pages = try await get("pages")
+            let there = pages.pages.first { $0.no == number }
+            plan.page = Page(number: number, name: there?.name ?? name, isNew: there == nil)
+            let on: Executors? = there == nil ? nil : try await get("pages/\(number)")
+            Self.place(&plan.tracks, among: on?.executors ?? [])
+        }
         return plan
+    }
+
+    /// What the track is called there.
+    static func title(_ sheet: TrackSheet) -> String { sheet.desk.name.isEmpty ? sheet.name : sheet.desk.name }
+
+    /// The track's cue list and its faders have the first of its numbers, and
+    /// the rest start 11 later: one for each executor of a row, and a spare.
+    /// Any that are taken are passed over.
+    static func number(_ tracks: inout [Track], from first: Int, around taken: Set<Int>) {
+        var taken = taken
+        for place in tracks.indices where tracks[place].number == nil {
+            var number = first + (tracks[place].isMain ? 0 : tracks[place].style == .fader ? 1 : 11)
+            while taken.contains(number) { number += 1 }
+            taken.insert(number)
+            tracks[place].newNumber = number
+        }
+    }
+
+    /// The same on a page: the cue list on 201 with the faders after it, and
+    /// the rest from 101. What's on an executor already stays there.
+    static func place(_ tracks: inout [Track], among there: [Executors.Executor]) {
+        var taken = Set(there.map(\.no))
+        for place in tracks.indices {
+            if let number = tracks[place].number, there.contains(where: { $0.object?.no == number }) { continue }
+            let isAbove = tracks[place].isMain || tracks[place].style == .fader
+            let row = isAbove ? (tracks[place].isMain ? 201...215 : 202...215) : 101...190
+            guard let free = row.first(where: { !taken.contains($0) }) else { continue }
+            taken.insert(free)
+            tracks[place].executor = free
+        }
     }
 
     /// The sections, and the lanes that have a style, with their cues and events.
@@ -169,7 +225,8 @@ public struct GrandMA3: Sendable {
                 marker.fades.fadeIn = section.fadeIn
                 return marker
             }
-            master = [track(of: .init(name: "Sections", markers: markers), .cues, sequence: tidy(sheet.name))]
+            master = [track(of: .init(name: "Sections", markers: markers), .cues, sequence: tidy(title(sheet)))]
+            master[0].isMain = true
         }
         // a curve is only ever a fader, and nothing else is
         let names = Set(sheet.lanes.filter { $0.curve.isEmpty }.map { $0.name.lowercased() })
@@ -177,31 +234,41 @@ public struct GrandMA3: Sendable {
             guard !lane.isEmpty, let style = styles[lane.styleKey], lane.curve.isEmpty == (style != .fader) else {
                 return nil
             }
-            var name = style == .hits || style == .fader ? lane.name : "\(sheet.name) \(lane.name)"
+            var name =
+                sheet.desk.short.isEmpty && (style == .hits || style == .fader)
+                ? lane.name : sequence(lane.name, in: sheet)
             // markers can be called that too
             if style == .fader, names.contains(name.lowercased()) { name += " Fader" }
-            return track(of: lane, style, sequence: tidy(name))
+            // a track's own have no spaces, and the lane's name can have
+            return track(
+                of: lane, style, sequence: tidy(sheet.desk.short.isEmpty ? name : name.replacing(" ", with: "_")))
         }
         var sung: [Track] = []
         if lyrics, !sheet.lyrics.isEmpty {
             // a lane can be called that too
-            var name = lyricsSequence(of: sheet.name)
-            if lanes.contains(where: { $0.sequence.lowercased() == name.lowercased() }) { name += " Sung" }
+            var name = tidy(sequence(TrackSheet.lyricsName, in: sheet))
+            if lanes.contains(where: { $0.sequence.lowercased() == name.lowercased() }) {
+                name += sheet.desk.short.isEmpty ? " Sung" : "_Sung"
+            }
             let lines = sheet.lyrics.map { TrackSheet.Marker(name: $0.text, time: $0.time) }
             sung = [track(of: .init(name: TrackSheet.lyricsName, markers: lines), .cues, sequence: name)]
         }
         return master + lanes + sung
     }
 
-    static func lyricsSequence(of track: String) -> String { tidy("\(track) \(TrackSheet.lyricsName)") }
+    /// What one of the track's own sequences is called.
+    private static func sequence(_ name: String, in sheet: TrackSheet) -> String {
+        sheet.desk.short.isEmpty ? "\(title(sheet)) \(name)" : "\(sheet.desk.short)_\(name)"
+    }
 
     private static func track(of lane: TrackSheet.Lane, _ style: Style, sequence: String) -> Track {
         let markers = lane.markers.sorted { $0.time < $1.time }
         var track = Track(lane: lane.name, sequence: sequence)
+        track.style = style
         switch style {
         case .hits:
             track.newCues = [cue(1, tidy(lane.name), lane.fades)]
-            track.events = markers.map { .init(time: $0.time.seconds, cue: 1) }
+            track.events = markers.map { .init(time: $0.time.seconds, cue: 1, isTop: true) }
         case .cues:
             for (marker, number) in zip(markers, numbers(for: markers.map(\.number))) {
                 let own = tidy(marker.name)
@@ -309,6 +376,9 @@ public struct GrandMA3: Sendable {
             let new: Numbered = try await send("POST", "timecodes", plan.change)
             timecode = new.no
         }
+        if let page = plan.page, page.isNew {
+            try await run("Store Page \(page.number) \"\(page.name)\" /NoConfirm")
+        }
         for (done, track) in plan.tracks.enumerated() {
             await progress(Double(done + 1) / steps)
             let cues = track.newCues.map {
@@ -330,9 +400,19 @@ public struct GrandMA3: Sendable {
                     if cue.releases == true, made.release == nil { throw Self.isOld }
                 }
             } else {
-                let new: Made = try await send("POST", "sequences", NewSequence(name: track.sequence, cues: cues))
+                let new: Made = try await send(
+                    "POST", "sequences", NewSequence(no: track.newNumber, name: track.sequence, cues: cues))
                 try new.check(cues)
                 sequence = new.no ?? 0
+            }
+            if let page = plan.page, let executor = track.executor {
+                try await run("Assign Sequence \(sequence) At Page \(page.number).\(executor)")
+                let does: [String: String] =
+                    track.style == .hits ? ["Key": "Top"] : track.style == .fader ? ["Fader": "Temp"] : [:]
+                if !does.isEmpty {
+                    let _: Ignored = try await send(
+                        "PATCH", "show/DataPools/1/Pages/\(page.number)/\(executor)", ["properties": does])
+                }
             }
             let key: String
             if let old = track.key {
@@ -350,7 +430,7 @@ public struct GrandMA3: Sendable {
                         "events": some.map {
                             NewEvent(
                                 timeSeconds: $0.time, cue: $0.cue, value: $0.level,
-                                fader: $0.level == nil ? nil : "temp")
+                                fader: $0.level == nil ? nil : "temp", token: $0.isTop ? "Top" : nil)
                         }
                     ])
             }
@@ -373,8 +453,34 @@ public struct GrandMA3: Sendable {
         await progress(1)
     }
 
+    private func run(_ command: String) async throws {
+        struct Answer: Decodable { var result: String? }
+        let answer: Answer = try await send("POST", "command", ["command": command])
+        guard answer.result == "OK" else {
+            throw Failure(errorDescription: "grandMA3 wouldn't do this: \(command)")
+        }
+    }
+
     // MARK: Asking
 
+    private struct Pages: Decodable {
+        struct Page: Decodable {
+            var no: Int
+            var name: String?
+        }
+        var pages: [Page]
+    }
+    struct Executors: Decodable {
+        struct Executor: Decodable {
+            struct Object: Decodable {
+                var `class`: String?
+                var no: Int?
+            }
+            var no: Int
+            var object: Object?
+        }
+        var executors: [Executor]
+    }
     private struct Timecodes: Decodable { var timecodes: [Timecode] }
     private struct Timecode: Decodable {
         struct Track: Decodable {
@@ -435,6 +541,7 @@ public struct GrandMA3: Sendable {
         var release: Bool?
     }
     private struct NewSequence: Encodable {
+        var no: Int?
         var name: String
         var cues: [NewCue]
     }
@@ -443,6 +550,7 @@ public struct GrandMA3: Sendable {
         var cue: Double?
         var value: Double?
         var fader: String?
+        var token: String?
     }
     private struct NewMarker: Encodable {
         var timeSeconds: Double

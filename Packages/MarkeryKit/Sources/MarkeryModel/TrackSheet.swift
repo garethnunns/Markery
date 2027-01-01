@@ -132,6 +132,8 @@ public struct TrackSheet: Hashable, Sendable {
     /// A line at a time.
     public var lyrics: [Lyric] = []
     public var stems: [Stem] = []
+    /// What it's called in grandMA3.
+    public var desk = Desk()
     /// What couldn't be read, in sentences.
     public var notices: [String] = []
 
@@ -303,6 +305,9 @@ extension TrackSheet {
             let half = Ticks(rate.ticksPerFrame / 2)
             changes.append(
                 Change(track).setting(.startTimecode, Timecode(at: start + half, rate: rate).description))
+        }
+        if !desk.short.isEmpty, project[track]?[.deskShort] == nil {
+            changes.append(Change(track).setting(.deskShort, desk.short))
         }
         func near(_ a: Ticks, _ b: Ticks) -> Bool { abs((a - b).value) < Ticks.perSecond / 1000 }
 

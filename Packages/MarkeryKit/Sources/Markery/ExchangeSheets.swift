@@ -165,12 +165,60 @@ struct GrandMA3Sheet: View {
     @AppStorage("grandMA3Lyrics") private var sendsLyrics = true
     /// How each lane goes, by its id. It's for this Mac.
     @State private var styles = UserDefaults.standard.dictionary(forKey: "grandMA3Lanes") as? [String: String] ?? [:]
+    /// What the track is called there, kept in the project.
+    @State private var desk: Desk
+    /// As they were, or guesses at them.
+    private let opened: Desk
+    private let others: [(track: String, desk: Desk)]
     @State private var plan: GrandMA3.Plan?
     @State private var about: GrandMA3.About?
     @State private var problem: String?
     @State private var progress: Double?
     @State private var isDone = false
     @State private var sending: Task<Void, Never>?
+
+    init(document: Document) {
+        self.document = document
+        let all = Desk.all(in: document.project)
+        let own = document.track.flatMap { all[$0.id] } ?? Desk()
+        _desk = State(initialValue: own)
+        opened = own
+        others = all.compactMap { id, desk in
+            id == document.track?.id ? nil : (document.project[id]?[.name] ?? "Untitled", desk)
+        }.sorted { $0.0 < $1.0 }
+    }
+
+    /// The track as it's sent, with names that may still be being typed.
+    private var sheet: TrackSheet? {
+        var sheet = document.sheet
+        sheet?.desk = desk
+        return sheet
+    }
+
+    /// Guesses are kept once they've been sent, so they don't change with the
+    /// track's name.
+    private func keep() {
+        guard document.canEdit, let track = document.track else { return }
+        let isKept =
+            track[.deskName] == desk.name && track[.deskShort] == desk.short && track[.deskPage] == desk.page
+            && track[.deskSequence] == desk.sequence
+        guard !isKept else { return }
+        document.edit("Change grandMA3 names", [desk.change(of: track.id)])
+    }
+
+    /// Names that are another track's too, which would send both to one place.
+    private var clashes: [String] {
+        func same(_ one: KeyPath<Desk, String>, _ what: String) -> String? {
+            let own = desk[keyPath: one]
+            guard !own.isEmpty,
+                let other = others.first(where: {
+                    $0.desk[keyPath: one].localizedCaseInsensitiveCompare(own) == .orderedSame
+                })
+            else { return nil }
+            return "\(other.track) has the same \(what)."
+        }
+        return [same(\.name, "name"), same(\.short, "short name")].compactMap(\.self)
+    }
 
     private var lanes: [Lane] {
         let used = Set(document.markers.map(\.lane))
@@ -206,6 +254,27 @@ struct GrandMA3Sheet: View {
                     Text("Needs the [MAson](https://github.com/garethnunns/MAson) plugin running in grandMA3.")
                         .foregroundStyle(.secondary)
                 }
+                Section {
+                    TextField("Name", text: $desk.name, prompt: Text(document.track?[.name] ?? ""))
+                    TextField("Short name", text: $desk.short, prompt: Text("None"))
+                    ForEach(clashes, id: \.self) {
+                        Label($0, systemImage: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor)
+                    }
+                    TextField(
+                        "First sequence", value: $desk.sequence, format: .number.grouping(.never),
+                        prompt: Text("The next free"))
+                    TextField("Page", value: $desk.page, format: .number.grouping(.never), prompt: Text("None"))
+                } header: {
+                    Text("This track")
+                } footer: {
+                    Text(
+                        desk.short.isEmpty
+                            ? "Without a short name, lanes that are one cue are shared by all tracks."
+                            : "A lane called Kick is \(desk.short)_Kick."
+                    )
+                    .foregroundStyle(.secondary)
+                }
+                .disabled(!document.canEdit)
                 if !document.sections.isEmpty {
                     Section("Sections") {
                         Toggle("Make them the track's cue list", isOn: $sendsSections)
@@ -225,11 +294,11 @@ struct GrandMA3Sheet: View {
                                 })
                         ) {
                             if lane.isCurve {
-                                Text("A Temp fader, for all tracks").tag("fader")
+                                Text(desk.short.isEmpty ? "A Temp fader, for all tracks" : "A Temp fader").tag("fader")
                             } else {
                                 if lane.isStack { Text("Hits and offs").tag("stack") }
                                 Text("A cue for each marker").tag("cues")
-                                Text("One cue, for all tracks").tag("hits")
+                                Text(desk.short.isEmpty ? "One cue, for all tracks" : "One cue").tag("hits")
                             }
                             Text("Leave out").tag("none")
                         } label: {
@@ -267,15 +336,16 @@ struct GrandMA3Sheet: View {
             }
             .padding(20)
         }
-        .frame(width: 520, height: 600)
-        .task(id: "\(address) \(slot) \(sendsSections) \(sendsLyrics) \(chosen.sorted { $0.key < $1.key })") {
+        .frame(width: 520, height: 680)
+        .onDisappear { if desk != opened { keep() } }
+        .task(id: "\(address) \(desk) \(slot) \(sendsSections) \(sendsLyrics) \(chosen.sorted { $0.key < $1.key })") {
             try? await Task.sleep(for: .milliseconds(400))
             await look()
         }
     }
 
     private func look() async {
-        guard !Task.isCancelled, let sheet = document.sheet else { return }
+        guard !Task.isCancelled, let sheet else { return }
         problem = nil
         plan = nil
         do {
@@ -294,7 +364,8 @@ struct GrandMA3Sheet: View {
     }
 
     private func send() {
-        guard let sheet = document.sheet, progress == nil else { return }
+        guard let sheet, progress == nil else { return }
+        keep()
         progress = 0
         isDone = false
         sending = Task {
@@ -329,7 +400,17 @@ struct GrandMA3Sheet: View {
                 lines.append("Sequence \(number), \(track.sequence): \(parts.formatted(.list(type: .and)))")
             } else {
                 lines.append(
-                    "Add a sequence, \(track.sequence): \(count(track.newCues.count, "cue")) and \(events)")
+                    "Add \(track.newNumber.map { "sequence \($0)" } ?? "a sequence"), \(track.sequence): \(count(track.newCues.count, "cue")) and \(events)"
+                )
+            }
+        }
+        if let page = plan.page {
+            let count = plan.tracks.count { $0.executor != nil }
+            let there = count == 0 ? "" : "\(count) sequence\(count == 1 ? "" : "s") on "
+            if page.isNew {
+                lines.append("Add page \(page.number), \(page.name)" + (there.isEmpty ? "" : ", and put \(there)it"))
+            } else if count > 0 {
+                lines.append("Put \(there)page \(page.number), \(page.name)")
             }
         }
         if !plan.sections.isEmpty { lines.append("Put \(count(plan.sections.count, "section")) in its Marker track") }

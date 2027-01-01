@@ -107,7 +107,7 @@ public struct StemType: Hashable, Sendable {
     }
 
     /// The music without the voice: a stem beside a vocal or the whole mix.
-    static func isInstrumental(_ name: String) -> Bool {
+    public static func isInstrumental(_ name: String) -> Bool {
         !Set(words(in: name)).isDisjoint(with: ["instrumental", "inst", "instr"])
     }
 

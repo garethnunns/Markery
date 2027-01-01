@@ -88,6 +88,17 @@ extension GrandMA3 {
         return Self.sheet(timecode, events: events, sequences: sequences)
     }
 
+    /// What a track's own sequences all start with: the HO of HO_Kick and
+    /// HO_Snare. Only in capitals, as Kick_In and Kick_Out don't.
+    static func short(of names: [String]) -> String {
+        let starts = Set(names.map { String($0.prefix { $0 != "_" }) })
+        guard starts.count == 1, let start = starts.first, !start.isEmpty,
+            names.allSatisfy({ $0.count > start.count + 1 }),
+            start.allSatisfy({ $0.isUppercase || $0.isNumber })
+        else { return "" }
+        return start
+    }
+
     /// The sequence with the timecode's own name is the track's cue list, so its
     /// cues are the sections. Without one, what's in the marker tracks is. A
     /// sequence of one cue is something that's hit, which says how all of its
@@ -112,7 +123,19 @@ extension GrandMA3 {
         var marked: [TrackSheet.Section] = []
         var others = 0
         // what `tracks` calls theirs, and if there's a lane called that too
-        let names = [" Sung", ""].map { lyricsSequence(of: name) + $0 }
+        let owned = (timecode.tracks ?? []).compactMap { $0.target?.name }.filter {
+            $0.caseInsensitiveCompare(name) != .orderedSame
+        }
+        sheet.desk.short = short(of: owned)
+        let short = sheet.desk.short
+        let names =
+            short.isEmpty
+            ? [" Sung", ""].map { tidy("\(name) \(TrackSheet.lyricsName)") + $0 }
+            : ["_Sung", ""].map { "\(short)_\(TrackSheet.lyricsName)" + $0 }
+        func lane(_ sequence: String) -> String {
+            guard !short.isEmpty, sequence.hasPrefix(short + "_") else { return sequence }
+            return String(sequence.dropFirst(short.count + 1)).replacing("_", with: " ")
+        }
         let sung = names.first { name in timecode.tracks?.contains { $0.target?.name == name } == true }
         for track in timecode.tracks ?? [] {
             guard let all = events[track.key]?.events.filter({ $0.timeSeconds != nil }), !all.isEmpty else { continue }
@@ -131,7 +154,7 @@ extension GrandMA3 {
             let moves = sorted.filter { $0.value != nil && ["temp", "master"].contains($0.fader) }
             sorted.removeAll { $0.value != nil }
             if !moves.isEmpty {
-                var curve = TrackSheet.Lane(name: target.name ?? track.name ?? "Sequence \(no)")
+                var curve = TrackSheet.Lane(name: lane(target.name ?? track.name ?? "Sequence \(no)"))
                 curve.curve = Curve(
                     moves.map { .init(time: Ticks(seconds: $0.timeSeconds!), value: min(1, max(0, $0.value! / 100))) })
                 sheet.lanes.append(curve)
@@ -144,7 +167,7 @@ extension GrandMA3 {
             // those that only turn off what's before them, as `stack` makes
             let offs = Set(cues.dropFirst().filter { $0.release == true && $0.name == "Off" }.compactMap(\.number))
             let isHit = !isLyrics && cues.count(where: { ($0.number ?? 0) > 0 }) - offs.count == 1
-            var lane = TrackSheet.Lane(name: target.name ?? track.name ?? "Sequence \(no)")
+            var lane = TrackSheet.Lane(name: lane(target.name ?? track.name ?? "Sequence \(no)"))
             lane.isStack = !offs.isEmpty
             var markers: [TrackSheet.Marker] = []
             for event in sorted {
