@@ -9,6 +9,6 @@ What `/patch`, `/minor` and `/major` do, once they have said how the version goe
 5. **Check it**: the demo project downloads and opens (if the file format has changed it's made again, and published as `demo-<format>` with `--latest=false`, so that the feed for updates still finds the app), `scripts/verify`, `scripts/dmg`, `playback-soak` for 30 minutes, and a project from the last release opened. Stop and say what fails rather than release around it.
 6. **Spell and grammar check** the notes and changed docs: list each fix proposed.
 7. **Stop and ask for them to be read.** Commit nothing until told they are right.
-8. **Commit and push**, as `/commit` does. That publishes nothing; the tag does.
-9. **Stop and ask before publishing**: whether to push the tag. Only once told to, push it, watch the workflow, and give the release's link.
+8. **Commit, push and merge**: on a branch, as `/commit` does, then a pull request, merged once GitHub's checks pass, as `main` takes nothing else. That publishes nothing; the tag does.
+9. **Stop and ask before publishing**: whether to push the tag, on `main` as merged. Once pushed, a `v` tag can't be moved or deleted. Only once told to, push it, watch the workflow, and give the release's link.
 10. **Once it's out**, change the version, its link and the download's on markery.app: `site/index.html` in markery-site.

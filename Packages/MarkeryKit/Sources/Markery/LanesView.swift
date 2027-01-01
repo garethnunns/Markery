@@ -321,12 +321,12 @@ final class LanesView: TimelinePart, NSMenuItemValidation, Flashing {
                     end = left
                 }
             }
-            let (line, width) = line(label)
-            guard end - x > min(width, 16) + 5 else { continue }
+            let words = line(label)
+            guard end - x > min(words.width, 16) + 5 else { continue }
             context.saveGState()
             context.clip(to: CGRect(x: x + 3, y: top, width: end - x - 5, height: rowHeight))
             context.textPosition = CGPoint(x: x + 5, y: top + 21)
-            CTLineDraw(line, context)
+            CTLineDraw(words.line, context)
             context.restoreGState()
         }
         context.setAlpha(1)
