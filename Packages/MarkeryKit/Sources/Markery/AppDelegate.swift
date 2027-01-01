@@ -138,7 +138,8 @@ extension UTType {
         return false
     }
 
-    /// Fetches the demo project, and opens it.
+    /// Fetches the demo project, and opens it. Nothing in the menus does this
+    /// until there's one to download: `.claude/next.md` has what to put back.
     @objc func openDemo(_ sender: Any?) {
         if let demo { return demo.makeKeyAndOrderFront(nil) }
         let panel = NSSavePanel()
@@ -252,9 +253,10 @@ extension UTType {
     private func showWelcome() {
         if welcome == nil {
             let view = WelcomeView(
-                recent: NSDocumentController.shared.recentDocumentURLs, new: { [weak self] in self?.newProject(nil) },
+                recent: NSDocumentController.shared.recentDocumentURLs, version: ReleaseNotes.version,
+                new: { [weak self] in self?.newProject(nil) },
                 open: { [weak self] url in if let url { self?.open(url) } else { self?.openProject(nil) } },
-                demo: { [weak self] in self?.openDemo(nil) })
+                notes: { [weak self] in self?.openNotes(nil) }, help: { [weak self] in self?.openHelp(nil) })
             let host = NSHostingController(rootView: view)
             let window = NSWindow(contentViewController: host)
             window.title = "Markery"
@@ -284,36 +286,4 @@ extension UTType {
     }
 
     @objc private func openRecent(_ sender: NSMenuItem) { if let url = sender.representedObject as? URL { open(url) } }
-}
-
-private struct WelcomeView: View {
-    let recent: [URL]
-    let new: () -> Void
-    let open: (URL?) -> Void
-    let demo: () -> Void
-
-    var body: some View {
-        VStack(spacing: 16) {
-            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 96, height: 96)
-                .accessibilityHidden(true)
-            Text("Markery").font(.largeTitle.bold())
-            HStack {
-                Button("Open…") { open(nil) }
-                Button("New Project…", action: new).keyboardShortcut(.defaultAction)
-            }
-            .controlSize(.large)
-            Button("Try the demo project", action: demo).buttonStyle(.link)
-            if !recent.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Recent").font(.headline)
-                    ForEach(recent.prefix(5), id: \.self) { url in
-                        Button(url.deletingPathExtension().lastPathComponent) { open(url) }
-                            .buttonStyle(.link).help(url.path)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .padding(32).frame(width: 380)
-    }
 }
