@@ -1,0 +1,173 @@
+import Foundation
+import MarkeryModel
+import Testing
+
+@testable import MarkeryFormats
+
+private func seconds(_ value: Double) -> Ticks { Ticks(seconds: value) }
+
+/// What CuePilot answers with, made up.
+private let about = """
+    {"Name": "A%20Show", "idxFPS": 3, "arrChildOrder": [],
+     "arrCamera": [{"Label": "", "Color": "#323232"}, {"Label": "", "Color": "#e5484d"}, {"Label": "Jib", "Color": "red"}],
+     "arrArrangementPart": [{"name": "", "color": "#333333"}, {"name": "Verse", "color": "#8e4ec6"},
+                            {"name": "Pre%20Chorus", "color": "#46a758"}]}
+    """
+private let item = """
+    {"id": "song", "content": {"Name": "Paper%20Lanterns", "Number": "1", "Start": 0, "Stop": 12000, "TCOffset": 3900500}}
+    """
+private let devices = """
+    [{"content": {"device": "notify", "Name": "Notify", "label": "", "tracknumber": 1, "cues": [
+       {"id": "n2", "Start": 6000, "Duration": 2000, "durationtype": 1, "Text": "Steadi%20on", "color": "#46a758"},
+       {"id": "n1", "Start": 1000, "Duration": 500, "durationtype": 1, "Text": "Go", "color": "nothing"}]}},
+     {"content": {"device": "vision", "Name": "Vision", "label": "ME2", "tracknumber": 2, "autoduration": true, "cues": []}},
+     {"content": {"device": "vision", "Name": "Vision", "label": "ME1", "tracknumber": 1, "autoduration": true, "cues": [
+       {"id": "v1", "Start": 0, "Duration": 1, "Camera": 1, "Command": 0, "Dur": 1000, "Text": "Wide%20%26%20slow", "Comment": "Wait%20for%20her"},
+       {"id": "v2", "Start": 1967, "Duration": 1, "Camera": 2, "Command": 1, "Dur": 333, "Text": "", "OperatorNote": "Low"},
+       {"id": "v3", "Start": 3000, "Duration": 1, "Camera": 1, "enabled": 0, "Text": "Off"}]}},
+     {"content": {"device": "vision", "Name": "Vision", "label": "Old", "archived": 1, "cues": [{"id": "x", "Start": 0}]}},
+     {"content": {"device": "lyrics", "Name": "Lyrics", "cues": [
+       {"id": "l1", "Start": 4000, "Duration": 1500, "Text": "Hang%20them%20high"}, {"id": "l2", "Start": 6000, "Text": "%20"}]}},
+     {"content": {"device": "media", "Name": "Media", "cues": [{"id": "m", "Start": 0, "Duration": null}]}},
+     {"content": {"device": "bars", "Name": "Bars", "cues": [
+       {"id": "b1", "Start": 0, "Duration": 2000, "idxSignature": 3, "idxPart": 0},
+       {"id": "b2", "Start": 2000, "Duration": 2000, "idxSignature": 3, "idxPart": 1},
+       {"id": "b3", "Start": 4000, "Duration": 2000, "idxSignature": 3, "idxPart": 1},
+       {"id": "b4", "Start": 6000, "Duration": 1500, "idxSignature": 2, "idxPart": 2},
+       {"id": "b5", "Start": 7500, "Duration": 2000, "idxSignature": 3, "idxPart": 0}]}}]
+    """
+
+private func read<T: Decodable>(_ text: String) throws -> T { try JSONDecoder().decode(T.self, from: Data(text.utf8)) }
+private func sheet(_ devices: String = devices) throws -> TrackSheet {
+    CuePilot.sheet(try read(item), try read(devices), try read(about))
+}
+
+@Test func cuePilotItemsAreTracks() throws {
+    let sheet = try sheet()
+    #expect(sheet.name == "Paper Lanterns")
+    #expect(sheet.source == "cuepilot:song")
+    #expect(sheet.length == seconds(12))
+    #expect(Timecode(at: sheet.start!, rate: .fps30).description == "01:05:00:15")
+    #expect(sheet.lanes.map(\.name) == ["ME1", "ME2", "Notify"])
+
+    let shots = sheet.lanes[0].markers
+    #expect(shots.map(\.name) == ["CAM01 - Wide & slow", "Jib"])
+    #expect(shots.map(\.note) == ["Wait for her", "Low"])
+    #expect(shots.map(\.colour) == ["#E5484D", nil])
+    // 59 frames, which is 1,966.67 ms
+    #expect(shots.map(\.time) == [Ticks(0), Ticks(59 * TimecodeRate.fps30.ticksPerFrame)])
+    // on until the next, and the last until the end
+    #expect(shots.map { $0.time + $0.length! } == [shots[1].time, seconds(12)])
+    #expect(shots.map(\.fades.fadeIn) == [nil, seconds(0.333)])
+
+    let notes = sheet.lanes[2].markers
+    #expect(notes.map(\.name) == ["Go", "Steadi on"])
+    #expect(notes.map(\.length) == [nil, seconds(2)])
+    #expect(notes.map(\.colour) == [nil, "#46A758"])
+    #expect(sheet.lyrics.map(\.text) == ["Hang them high"])
+    #expect(sheet.lyrics.map(\.end) == [seconds(5.5)])
+}
+
+@Test func cuePilotPartsAreSections() throws {
+    let sections = try sheet().sections
+    #expect(sections.map(\.name) == ["Verse", "Pre Chorus", ""])
+    #expect(sections.map(\.time) == [seconds(2), seconds(6), seconds(7.5)])
+    #expect(sections.map(\.end) == [seconds(6), seconds(7.5), seconds(12)])
+}
+
+@Test func cuePilotBarsAreTempos() throws {
+    let tempo = try sheet().tempo
+    #expect(tempo.map(\.bpm) == [120, 120, 120])
+    #expect(tempo.map(\.signature) == [.init(4, 4), .init(3, 4), .init(4, 4)])
+    #expect(tempo.map(\.time) == [Ticks(0), seconds(6), seconds(7.5)])
+}
+
+/// Bars that are rounded to frames are one tempo, and a real change is another.
+@Test func cuePilotTempoIgnoresRounding() {
+    func rounded(_ time: Double) -> Double { (time * 30).rounded() / 30 }
+    let (slow, fast) = (240 / 111.0, 240 / 128.0)
+    let starts = (0..<40).map { 1.5 + Double($0) * slow } + (0..<40).map { 1.5 + 40 * slow + Double($0) * fast }
+    let end = rounded(1.5 + 40 * slow + 40 * fast)
+    let tempo = CuePilot.tempo(starts.map { (rounded($0), 4) }, until: end, frame: 1 / 30.0)
+    #expect(tempo.map { $0.bpm.rounded() } == [111, 128])
+    let grid = TempoMap(tempo)
+    for (bar, start) in starts.enumerated() {
+        #expect(abs(grid.seconds(bar: bar + 1, beat: 1)! - start) < 0.05)
+    }
+    #expect(CuePilot.tempo([], until: 4, frame: 1 / 30.0).isEmpty)
+    // one with no length has no tempo
+    #expect(CuePilot.tempo([(0, 4), (0, 4), (2, 4)], until: 4, frame: 1 / 30.0).map(\.bpm) == [120])
+}
+
+@Test func cuePilotAgainUpdatesWhatItBrought() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let file = try ProjectFile.create(
+        at: folder.appending(path: "A.markery"), name: "A", person: "ann", memory: folder.appending(path: "memory"))
+    var first = try sheet()
+    first.list = .init(source: "cuepilot:day1", name: "Day 1")
+    try file.perform(ImportPlan(sheet: first, files: [], into: nil))
+    var project: Project { file.project }
+    let track = try #require(project.all(.track).first)
+    #expect(track[.source] == "cuepilot:song")
+    #expect(project.all(.list).map { $0[.name] } == ["Day 1"])
+    #expect(project.all(.item).count == 1)
+    #expect(Set(project.all(.lane).map { $0[.name] }) == ["ME1", "Notify"])
+    func marker(_ source: String) -> Item? { project.all(.marker).first { $0[.source] == "cuepilot:\(source)" } }
+
+    // numbered and given a note here, a lane renamed, and a marker of its own
+    let (wide, jib) = (try #require(marker("v1")), try #require(marker("v2")))
+    let lane = try #require(wide[.lane])
+    try file.perform(
+        "Edit",
+        [
+            Change(wide.id).setting(.number, "7"), Change(lane).setting(.name, "Cameras"),
+            Change(new: .marker).setting(.track, track.id).setting(.lane, lane).setting(.time, seconds(9))
+                .setting(.name, "Mine"),
+        ])
+    // there, one has moved, one has gone and one's new
+    var text = devices.replacing("\"Start\": 0, \"Duration\": 1, \"Camera\": 1", with: "\"Start\": 1000, \"Camera\": 1")
+    text = text.replacing("\"id\": \"v2\"", with: "\"id\": \"v9\"")
+    var second = try sheet(text)
+    second.list = first.list
+    try file.perform(ImportPlan(sheet: second, files: [], into: track))
+
+    #expect(project.all(.track).count == 1 && project.all(.list).count == 1 && project.all(.item).count == 1)
+    #expect(project.all(.lane).count == 2)
+    #expect(marker("v1")?.id == wide.id && marker("v1")?[.time] == seconds(1) && marker("v1")?[.number] == "7")
+    #expect(project[jib.id]?.isRemoved == true && marker("v9")?[.lane] == lane)
+    #expect(project.all(.marker).contains { $0[.name] == "Mine" })
+    #expect(project.all(.section).count == 3 && project.all(.lyric).count == 1)
+    // and a third time there's nothing to change
+    var lanes: [String: String] = [:]
+    let more = second.changes(
+        for: track.id, in: project, taking: [.markers, .sections, .lyrics], replacing: false, lanes: &lanes)
+    #expect(more.isEmpty)
+}
+
+@Test func cuePilotTablesAreAMix() throws {
+    let text = """
+        Number,ItemTime,Timecode,Duration,Source,Transition,TransitionDuration,ShotNo,Shot,Comment
+        "1","00:00:00","01:05:00:00","00:00:51:29","CAM05","Cut","00:00:00:00","","Wide, slow","Wait"
+        "2","00:51:29","01:05:51:29","00:00:07:23","CAM22","Mix","00:00:00:10","4","",""
+        "3","","","","CAM01","Cut","","","",""
+        """
+    let sheet = try TrackSheet(csv: text, name: "Paper Lanterns (ME2)", rate: .fps25)
+    #expect(sheet.name == "Paper Lanterns" && sheet.rate == .fps30)
+    #expect(sheet.lanes.map(\.name) == ["ME2"])
+    #expect(sheet.start == seconds(3900) && !sheet.countsTimecode)
+    let shots = sheet.lanes[0].markers
+    #expect(shots.map(\.name) == ["CAM05 - Wide, slow", "CAM22"])
+    #expect(shots.map(\.time) == [Ticks(0), Ticks(1559 * TimecodeRate.fps30.ticksPerFrame)])
+    #expect(shots.map(\.number) == ["", "4"] && shots[0].note == "Wait")
+    #expect(shots[1].fades.fadeIn == Ticks(10 * TimecodeRate.fps30.ticksPerFrame))
+    #expect(sheet.notices.count == 1)
+}
+
+@Test func cuePilotAddresses() throws {
+    for good in ["10.0.0.5", "10.0.0.5:3000", "http://10.0.0.5:3000/cueapp/index.html", "desk.local"] {
+        #expect(throws: Never.self) { try CuePilot(address: good) }
+    }
+    for bad in ["", "  ", "http://"] { #expect(throws: CuePilot.Failure.self) { try CuePilot(address: bad) } }
+}

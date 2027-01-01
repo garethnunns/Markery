@@ -41,6 +41,9 @@ extension Field where T == String {
     public static var lane: Self { .init("lane") }
     /// The one that a pattern plays again.
     public static var pattern: Self { .init("pattern") }
+    /// What it is in the program it was imported from, `cuepilot:<id>`, so that
+    /// importing it again changes it instead of adding another.
+    public static var source: Self { .init("source") }
     /// Where a lane has been put, rather than with its stem.
     public static var below: Self { .init("below") }
 }
@@ -162,6 +165,26 @@ public struct Project: Sendable {
 
     /// All of a kind that haven't been removed, in no order.
     public func all(_ kind: Kind) -> [Item] { items.values.filter { $0.kind == kind && !$0.isRemoved } }
+
+    /// For each track, the project without what's in the others, which is much
+    /// quicker to look through for many of them.
+    func apart(_ tracks: Set<String>) -> [String: Project] {
+        var shared = Project()
+        var own: [String: [String: Item]] = [:]
+        for (id, item) in items {
+            if let track = item[.track] {
+                if tracks.contains(track) { own[track, default: [:]][id] = item }
+            } else {
+                shared.items[id] = item
+            }
+        }
+        return Dictionary(
+            uniqueKeysWithValues: tracks.map { track in
+                var project = shared
+                project.items.merge(own[track] ?? [:]) { $1 }
+                return (track, project)
+            })
+    }
 
     /// Those of a kind that belong to something: a track's markers.
     public func all(_ kind: Kind, of parent: Field<String>, _ id: String) -> [Item] {

@@ -69,6 +69,10 @@ Lengths and moments are whole numbers of ticks, 705,600,000 a second, from the s
 | `lyric` | `track`, `time`, `length`, `text`, `words`: a line of the lyrics. `words` is a list of when each word starts, counted from `time`, with one for each word of `text` split at spaces. If it's left out, or there are more or fewer, it isn't known. |
 | `note` | `track`, `time` (left out for the whole track), `text`, `done` |
 
+### Where things came from
+
+A `list`, `track`, `lane`, `marker`, `section` or `lyric` can have a `source`, which says what it is in the program it was imported from: `cuepilot:` and its id there. Importing it again changes what has the same `source`, and removes what's no longer there. What has none is left alone.
+
 ### Shows
 
 A track with `show` is a recording of a whole show. Its sections can say which tracks they are, with `plays` and `version`. That version's clips play the same media as the show's, from further into it, and can go on past the end of the section. Nothing is cut: how far apart the two are is worked out from where each plays the same file.

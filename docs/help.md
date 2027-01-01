@@ -75,6 +75,24 @@ Markers go in the lane with the same name here, which keeps its own colour and f
 
 A track that's here already keeps what it has, unless you turn on **Replace what's there**, and what's in both isn't added twice. It only has one beat grid, so that's replaced either way.
 
+### From CuePilot
+
+**File > Import from CuePilot…** reads the project that's open in CuePilot, with all its rundowns, and changes nothing in it. CuePilot has to be running, on this Mac or another on the same network, with its CueApp server on. An expired project will do, as long as CuePilot still opens it.
+
+1. Type the address of the computer it's on: the one you'd give CueApp. It's `127.0.0.1` for this Mac. If it has a PIN, you're asked for it.
+2. Tick the tracks you want, or **All** for a whole rundown. Rundowns are often versions of one another, so look for the latest.
+3. Untick any lanes you don't want, then choose **Import**, and look over what it will add.
+
+- **Each rundown is a list**, and its tracks have their start timecodes, sections and lyrics.
+- **Each mix is a lane.** A shot is a marker named after its camera and what it is, in the camera's colour, and lasts until the next. Its comment and the operator's notes are in the marker's note. A mix or a wipe is a fade in.
+- **Each notify track is a lane** too.
+- **The beat grid** is worked out from CuePilot's bars, which are rounded to frames. Markery uses the fewest tempos that stay within a frame of them.
+- **Audio doesn't come with it.** Drop it on a track afterwards. Or import the audio first: a track with the same name gets CuePilot's cues.
+
+Import again when something changes in CuePilot, and the tracks that came from it are updated. Shots that have moved are moved, and ones that have gone are taken out, even if you've changed them here. Markers of your own are left, and so are the cue numbers and fades you've given CuePilot's.
+
+If you've only got a CSV that CuePilot exported of one mix, drop it on the window instead. It has the shots and their times, and nothing else.
+
 ## Stems
 
 Each stem has a level, mute (**M**) and solo (**S**) beside its waveform.

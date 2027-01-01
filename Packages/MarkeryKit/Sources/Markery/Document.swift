@@ -232,7 +232,7 @@ import UniformTypeIdentifiers
     @ObservationIgnored private nonisolated(unsafe) let file: ProjectFile
     /// What's being sent or read, to another program.
     enum Exchange: String, Identifiable {
-        case reaper, grandMA3, grandMA3Macros, fromGrandMA3, cues, premiere, afterEffects, project
+        case reaper, grandMA3, grandMA3Macros, fromGrandMA3, fromCuePilot, cues, premiere, afterEffects, project
         var id: String { rawValue }
     }
     var exchange: Exchange?
@@ -1099,18 +1099,29 @@ import UniformTypeIdentifiers
         Task {
             var plan = ImportPlan(tracks: [])
             unreadable = []
+            var taken: Set<String> = []
+            let (plain, timed) = (plainTracks, Set(project.all(.tempo).compactMap { $0[.track] }))
             for sheet in sheets {
                 let scan = await MediaScan(sheet.stems.map(\.url))
                 unreadable += scan.unreadable
                 // With audio of its own it's a track of its own. One of several
                 // goes with the track of its name.
-                let same = self.track(named: sheet.name)
-                plan.tracks +=
-                    ImportPlan(
-                        sheet: sheet, files: scan.files,
-                        into: sheet.stems.isEmpty ? (sheets.count == 1 ? track : same) : nil,
-                        own: ownTypes
-                    ).tracks
+                let own: Item? =
+                    !sheet.stems.isEmpty
+                    ? nil
+                    : !sheet.source.isEmpty
+                        ? Self.track(for: sheet, of: plain.filter { !taken.contains($0.id) })
+                        : sheets.count == 1 ? track : self.track(named: sheet.name)
+                var tracks = ImportPlan(sheet: sheet, files: scan.files, into: own, own: ownTypes).tracks
+                if let own, !sheet.source.isEmpty {
+                    taken.insert(own.id)
+                    // it may be here for its audio alone so far
+                    if own[.startTimecode] == nil, sheet.start != nil { tracks[0].parts.insert(.start) }
+                    if !sheet.tempo.isEmpty, !timed.contains(own.id) {
+                        tracks[0].parts.insert(.tempo)
+                    }
+                }
+                plan.tracks += tracks
             }
             isScanning = false
             plan.fillStarts(in: project)

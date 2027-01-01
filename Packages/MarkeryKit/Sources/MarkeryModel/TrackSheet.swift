@@ -8,6 +8,8 @@ public struct TrackSheet: Hashable, Sendable {
     public struct Marker: Hashable, Sendable {
         /// In the project it's from. A pattern's repeats have more after it.
         public var id = ""
+        /// See `Field.source`. Empty for a program that can't say.
+        public var source = ""
         public var number = ""
         public var name: String
         public var note = ""
@@ -30,11 +32,19 @@ public struct TrackSheet: Hashable, Sendable {
 
         /// Its number, then its name.
         public var label: String { [number, name].filter { !$0.isEmpty }.joined(separator: " ") }
+
+        /// What it says itself, without where it is.
+        func setting(_ change: Change) -> Change {
+            fades.setting(change).setting(.length, length).setting(.name, name.isEmpty ? nil : name)
+                .setting(.number, number.isEmpty ? nil : number).setting(.note, note.isEmpty ? nil : note)
+                .setting(.colour, colour)
+        }
     }
 
     public struct Lane: Hashable, Sendable {
         /// In the project it's from, so another program can tell it's the same.
         public var id = ""
+        public var source = ""
         public var name: String
         public var colour: String?
         /// The stem type it follows.
@@ -56,6 +66,7 @@ public struct TrackSheet: Hashable, Sendable {
     public struct Section: Hashable, Sendable {
         /// In the project it's from.
         public var id = ""
+        public var source = ""
         /// Its cue number.
         public var number = ""
         public var name: String
@@ -76,6 +87,7 @@ public struct TrackSheet: Hashable, Sendable {
     public struct Lyric: Hashable, Sendable {
         /// In the project it's from.
         public var id = ""
+        public var source = ""
         public var text: String
         public var time: Ticks
         public var end: Ticks
@@ -124,6 +136,7 @@ public struct TrackSheet: Hashable, Sendable {
 
     /// In the project it's from.
     public var id = ""
+    public var source = ""
     public var name: String
     /// The timecode at the start of the track, as a time.
     public var start: Ticks?
@@ -138,6 +151,14 @@ public struct TrackSheet: Hashable, Sendable {
     /// A line at a time.
     public var lyrics: [Lyric] = []
     public var stems: [Stem] = []
+    /// The list it's in there, if it isn't to go in the one that's chosen.
+    public var list: List?
+    public struct List: Hashable, Sendable {
+        public var source: String
+        public var name: String
+
+        public init(source: String, name: String) { (self.source, self.name) = (source, name) }
+    }
     /// What it's called in grandMA3.
     public var desk = Desk()
     /// What couldn't be read, in sentences.
@@ -325,34 +346,66 @@ extension TrackSheet {
             changes.append(Change(track).setting(.deskShort, desk.short))
         }
         func near(_ a: Ticks, _ b: Ticks) -> Bool { abs((a - b).value) < Ticks.perSecond / 1000 }
+        let program = source.prefix { $0 != ":" } + ":"
+        if !source.isEmpty, project[track]?[.source] != source {
+            changes.append(Change(track).setting(.source, source))
+        }
+        /// Those that are only here, which aren't added twice. What came from the
+        /// same program goes by what it is there instead.
+        func ours(_ there: [Item]) -> [Item] {
+            source.isEmpty ? there : there.filter { $0[.source]?.hasPrefix(program) != true }
+        }
+        /// What came from the same program before and is still what it was there
+        /// is changed to what it is now. What has gone from there goes.
+        func update(_ there: [Item], _ now: [(source: String, change: Change)]) -> Set<String> {
+            guard !source.isEmpty, !replacing else { return [] }
+            let now = Dictionary(now.filter { !$0.source.isEmpty }) { first, _ in first }
+            var found: Set<String> = []
+            for item in there {
+                guard let from = item[.source], from.hasPrefix(program) else { continue }
+                guard let new = now[from] else {
+                    changes.append(.remove(item.id))
+                    continue
+                }
+                found.insert(from)
+                // what it doesn't say may have been put in here
+                let different = new.fields.filter { $0.value != .null && item.fields[$0.key]?.value != $0.value }
+                if !different.isEmpty { changes.append(Change(item.id, different)) }
+            }
+            return found
+        }
 
         if parts.contains(.markers) {
             let there = project.all(.marker, of: .track, track)
             if replacing { changes += there.map { .remove($0.id) } }
-            var last = project.all(.lane).compactMap { $0[.order] }.max()
+            let ordered = project.all(.lane).sorted(by: .order)
+            var last = ordered.last?[.order]
             for _ in made { last = Order.between(last, nil) }
-            for lane in lanes where !lane.isEmpty {
+            for lane in lanes where !lane.isEmpty || !lane.source.isEmpty {
                 let isCurve = !lane.curve.isEmpty
                 // one of each can have the same name
                 let key = lane.name.lowercased() + (isCurve ? "\n" : "")
-                let known = project.all(.lane).sorted(by: .order).first {
-                    ($0[.holds] == .curve) == isCurve
-                        && ($0[.name] ?? "").localizedCaseInsensitiveCompare(lane.name) == .orderedSame
-                }
+                let all = ordered.filter { ($0[.holds] == .curve) == isCurve }
+                let known =
+                    all.first { !lane.source.isEmpty && $0[.source] == lane.source }
+                    ?? all.first { ($0[.name] ?? "").localizedCaseInsensitiveCompare(lane.name) == .orderedSame }
                 let id: String
                 if let known {
                     id = known.id
                 } else if let new = made[key] {
                     id = new
+                } else if lane.isEmpty {
+                    continue
                 } else {
                     last = Order.between(last, nil)
                     let type = lane.stemType ?? StemType.guess(from: lane.name)?.id
                     let colour =
                         type == nil
-                        ? Colours.lanes[(project.all(.lane).count + made.count) % Colours.lanes.count].1 : nil
+                        ? Colours.lanes[(ordered.count + made.count) % Colours.lanes.count].1 : nil
                     let new = lane.fades.setting(Change(new: .lane)).setting(.name, lane.name).setting(.order, last)
                         .setting(.stemType, type).setting(.colour, type == nil ? lane.colour ?? colour : nil)
                         .setting(.holds, isCurve ? .curve : lane.isStack ? .hits : nil)
+                        .setting(.source, lane.source.isEmpty ? nil : lane.source)
                     changes.append(new)
                     made[key] = new.id
                     id = new.id
@@ -370,32 +423,42 @@ extension TrackSheet {
                     }
                     continue
                 }
-                let own = replacing ? [] : there.filter { $0[.lane] == id }
-                for marker in lane.markers {
+                let own = replacing ? [] : ours(there.filter { $0[.lane] == id })
+                // one that has been moved to another lane is still there
+                let sources = Set(lane.markers.map(\.source))
+                let found = update(
+                    there.filter { $0[.lane] == id || $0[.source].map(sources.contains) == true },
+                    lane.markers.map { ($0.source, $0.setting(Change("")).setting(.time, $0.time + shift)) })
+                for marker in lane.markers where !found.contains(marker.source) {
                     let time = marker.time + shift
                     guard time >= Ticks(0) else { continue }
                     if own.contains(where: { near($0[.time] ?? Ticks(-1), time) && ($0[.name] ?? "") == marker.name }) {
                         continue
                     }
                     changes.append(
-                        marker.fades.setting(Change(new: .marker)).setting(.track, track).setting(.lane, id).setting(
-                            .time, time
-                        )
-                        .setting(.length, marker.length).setting(.name, marker.name.isEmpty ? nil : marker.name)
-                        .setting(.number, marker.number.isEmpty ? nil : marker.number)
-                        .setting(.note, marker.note.isEmpty ? nil : marker.note).setting(.colour, marker.colour))
+                        marker.setting(Change(new: .marker)).setting(.track, track).setting(.lane, id)
+                            .setting(.time, time).setting(.source, marker.source.isEmpty ? nil : marker.source))
                 }
             }
         }
         if parts.contains(.sections) {
             let there = project.all(.section, of: .track, track)
-            changes += replacing ? there.map { .remove($0.id) } : Self.keepNumbers(of: there)
-            for (place, section) in sections.enumerated() {
+            if replacing { changes += there.map { .remove($0.id) } }
+            func setting(_ section: Section, _ change: Change) -> Change {
+                change.setting(.time, section.time + shift).setting(.name, section.name)
+            }
+            var isAdding = false
+            let own = ours(there)
+            let found = update(there, sections.map { ($0.source, setting($0, Change(""))) })
+            for (place, section) in sections.enumerated() where !found.contains(section.source) {
                 let time = section.time + shift
-                guard time >= Ticks(0), replacing || !there.contains(where: { near($0[.time] ?? Ticks(-1), time) })
+                guard time >= Ticks(0), replacing || !own.contains(where: { near($0[.time] ?? Ticks(-1), time) })
                 else { continue }
+                if !isAdding, !replacing { changes += Self.keepNumbers(of: there) }
+                isAdding = true
                 changes.append(
-                    Change(new: .section).setting(.track, track).setting(.time, time).setting(.name, section.name)
+                    setting(section, Change(new: .section)).setting(.track, track)
+                        .setting(.source, section.source.isEmpty ? nil : section.source)
                         .setting(.number, section.number.isEmpty ? nil : section.number)
                         .setting(.fadeIn, section.fadeIn.map(FadeLength.time))
                         .setting(.colour, section.colour ?? Colours.lanes[place % Colours.lanes.count].1))
@@ -412,15 +475,19 @@ extension TrackSheet {
         if parts.contains(.lyrics) {
             let there = project.all(.lyric, of: .track, track)
             if replacing { changes += there.map { .remove($0.id) } }
-            for line in lyrics {
+            func setting(_ line: Lyric, _ change: Change) -> Change {
+                change.setting(.time, line.time + shift).setting(.length, line.end - line.time).setting(
+                    .text, line.text)
+            }
+            let found = update(there, lyrics.map { ($0.source, setting($0, Change(""))) })
+            let own = ours(there)
+            for line in lyrics where !found.contains(line.source) {
                 let time = line.time + shift
-                guard time >= Ticks(0), replacing || !there.contains(where: { near($0[.time] ?? Ticks(-1), time) })
+                guard time >= Ticks(0), replacing || !own.contains(where: { near($0[.time] ?? Ticks(-1), time) })
                 else { continue }
                 changes.append(
-                    Change(new: .lyric).setting(.track, track).setting(.time, time).setting(
-                        .length, line.end - line.time
-                    )
-                    .setting(.text, line.text))
+                    setting(line, Change(new: .lyric)).setting(.track, track)
+                        .setting(.source, line.source.isEmpty ? nil : line.source))
             }
         }
         return changes

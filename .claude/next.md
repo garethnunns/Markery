@@ -5,7 +5,7 @@ What somebody carrying on needs that isn't in the code. `docs/requirements.md` i
 ## Next
 
 1. Signing and notarising, once there's a Developer ID: `scripts/dmg`, then take the words about **Open Anyway** out of the README.
-2. The help's pictures are of what `demo-project` makes, with a bass cue stack added, taken through remote control: take them again if the window changes much.
+2. The help's pictures are of what `demo-project` makes, with a bass cue stack added: take them again if the window changes much. A test that draws the window draws it in the newest macOS's style, with white blobs for a toolbar, unless the test runner is marked as built for macOS 15 as the app is: `.claude/LEARNINGS.md`, under Drawing.
 3. A Lead Vocal split on its own comes out about twice as loud as it is in the Vocals it's part of (fitted on two songs, at 0.50 and 0.52): check with more, then turn it down in `markery-stems`.
 4. Try [all-in-one](https://github.com/mir-aidj/all-in-one) against Find Sections: its code and weights are MIT, and it names sections from separated stems, which we have. It would have to be converted to Core ML. SongFormer can't be used, as the MuQ weights it needs are non-commercial.
 
@@ -15,7 +15,7 @@ What somebody carrying on needs that isn't in the code. `docs/requirements.md` i
 - Back up the key that signs updates: it's in the login keychain as "Private key for signing Sparkle updates", and lost with it copies of Markery can't be updated.
 - Say whether hits and offs are how cue stacks should go to grandMA3: they're the usual way, but he wanted to look at it properly.
 - Join the Apple Developer Program: the DMG can't be signed or notarised without it.
-- Sample files from LiveEdit, CuePilot and CuePoints.
+- Sample files from LiveEdit and CuePoints, and a `.cue` file for CuePilot. CuePoints only saves once it has been paid for.
 
 `markery.app` is registered with Cloudflare, and the trademark check is done.
 

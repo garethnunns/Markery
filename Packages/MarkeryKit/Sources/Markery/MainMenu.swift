@@ -58,6 +58,7 @@ private final class MenuBar: NSMenu {
                 item("Import from Reaper", #selector(ProjectWindow.importFromReaper(_:))),
                 item("Import from Another Project…", #selector(ProjectWindow.importFromProject(_:))),
                 item("Import from grandMA3…", #selector(ProjectWindow.importFromGrandMA3(_:))),
+                item("Import from CuePilot…", #selector(ProjectWindow.importFromCuePilot(_:))),
                 item("Split into Stems…", #selector(ProjectWindow.splitStem(_:))),
                 item("Split Show Record into Tracks…", #selector(ProjectWindow.splitShow(_:))),
                 item("Line Up Recordings", #selector(ProjectWindow.lineUp(_:))),

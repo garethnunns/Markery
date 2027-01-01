@@ -101,6 +101,10 @@ extension TrackSheet {
         self.init(name: name)
         let rows = CSV.rows(text)
         guard let first = rows.first else { throw FormatError.unreadable("The file is empty.") }
+        if let shots = CuePilot.sheet(shots: rows, name: name, rate: rate) {
+            self = shots
+            return
+        }
         var columns: [Column: Int] = [:]
         for (place, title) in first.enumerated() {
             let title = title.lowercased().filter { $0.isLetter || $0.isNumber || $0 == "#" }

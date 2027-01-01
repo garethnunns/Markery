@@ -45,6 +45,7 @@ struct ProjectView: View {
             case .grandMA3: GrandMA3Sheet(document: document)
             case .grandMA3Macros: GrandMA3MacrosSheet(document: document)
             case .fromGrandMA3: FromGrandMA3Sheet(document: document)
+            case .fromCuePilot: FromCuePilotSheet(document: document)
             case .project: if let other = document.other { ProjectImportSheet(document: document, other: other) }
             case .cues: CueSheet(document: document)
             case .premiere: EditSheet(document: document, editor: .premiere) { export(.premiere, $0) }

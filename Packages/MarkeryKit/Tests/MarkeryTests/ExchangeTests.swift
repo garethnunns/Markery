@@ -212,3 +212,55 @@ private func longer(_ url: URL) throws {
     #expect(GrandMA3MacrosSheet.reach(for: "127.0.0.1", now: .network) == nil)
     #expect(GrandMA3MacrosSheet.reach(for: "10.0.0.5", now: .thisMac) == .network)
 }
+
+@MainActor @Test func cuePilotGoesToItsOwnTracks() async throws {
+    func sheet(_ id: String, _ name: String, _ lanes: [String]) -> TrackSheet {
+        var sheet = TrackSheet(name: name)
+        sheet.source = "cuepilot:\(id)"
+        (sheet.start, sheet.tempo) = (Ticks(seconds: 3_600), [Tempo(id: "", time: Ticks(0), bpm: 120)])
+        sheet.lanes = lanes.map {
+            var marker = TrackSheet.Marker(name: "CAM01", time: Ticks(seconds: 1))
+            marker.source = "cuepilot:\(id)-\($0)"
+            return TrackSheet.Lane(name: $0, markers: [marker])
+        }
+        sheet.list = .init(source: "cuepilot:day", name: "Day 1")
+        return sheet
+    }
+    let show = CuePilot.Show(
+        name: "Show",
+        rundowns: [
+            .init(id: "day", name: "Day 1", tracks: [sheet("a", "One", ["ME1", "ME2"]), sheet("b", "One", ["ME1"])]),
+            .init(id: "old", name: "Day 0", tracks: [sheet("c", "One", ["ME3"])]),
+        ])
+    var choice = FromCuePilotSheet.Choice()
+    choice.tracks = ["cuepilot:a", "cuepilot:b"]
+    #expect(choice.lanes(in: show).map(\.name) == ["ME1", "ME2"] && choice.lanes(in: show).map(\.count) == [2, 1])
+    choice.without = ["ME2"]
+    let sheets = choice.sheets(from: show)
+    #expect(sheets.map { $0.lanes.map(\.name) } == [["ME1"], ["ME1"]])
+
+    try await withDocument { document, tracks in
+        document.offer([tracks.appending(path: "One")])
+        try await wait { document.isScanning }
+        document.performImport()
+        try await wait { document.isImporting }
+        let one = try #require(document.track)
+
+        // the first goes with the audio that's here, and the other of its name doesn't
+        document.offer(sheets, to: nil)
+        try await wait { document.isScanning }
+        #expect(document.plan?.tracks.map(\.existing) == [one.id, nil])
+        #expect(document.plan?.tracks[0].parts == [.markers, .tempo, .start])
+        document.performImport()
+        try await wait { document.isImporting }
+        #expect(document.project.all(.track).count == 2)
+
+        // after that they go by where they came from, whatever they're called
+        document.edit("Rename", [Change(one.id).setting(.name, "Uno")])
+        document.offer(sheets, to: nil)
+        try await wait { document.isScanning }
+        #expect(document.plan?.tracks.allSatisfy { $0.existing != nil } == true)
+        #expect(document.plan?.tracks[0].existing == one.id && document.plan?.tracks[0].parts == [.markers])
+        document.cancelImport()
+    }
+}

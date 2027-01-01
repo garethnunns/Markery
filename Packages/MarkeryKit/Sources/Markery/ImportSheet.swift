@@ -29,7 +29,7 @@ struct ImportSheet: View {
                                 for place in tracks.indices { document.plan?.tracks[place].splits = isOn }
                             }))
                 }
-                if tracks.count > 1, document.transcriber != nil {
+                if tracks.count > 1, count > 0, document.transcriber != nil {
                     Toggle(
                         "Transcribe All",
                         isOn: Binding<Bool>(
