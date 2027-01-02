@@ -221,7 +221,7 @@ private struct Taker {
                 guard ids[clip[.stem] ?? ""] != nil, let media = clip[.media].flatMap({ theirs[$0] }) else { continue }
                 if ids[media.id] == nil {
                     try progress(done)
-                    ids[media.id] = try take(media)
+                    ids[media.id] = try take(media, for: theirs[track].map { MediaTrack($0) })
                     done += 1
                 }
                 changes.append(copy(clip))
@@ -230,7 +230,7 @@ private struct Taker {
     }
 
     /// Its id here. Two can be the same file.
-    private mutating func take(_ media: Item) throws -> String {
+    private mutating func take(_ media: Item, for track: MediaTrack?) throws -> String {
         let isCopied = media[.sha256] != nil
         let known = ours.all(.media).first {
             guard $0[.sample] == media[.sample], $0[.size] == media[.size], media[.sample] != nil else { return false }
@@ -241,9 +241,8 @@ private struct Taker {
         var fields = copy(media).fields
         let id = UUID().uuidString.lowercased()
         if case .found(let found) = try other.check(media) {
-            // one of theirs is named after its contents
-            let made = try isCopied ? file.copyMedia(found) : file.linkMedia(found)
-            for name in ["sha256", "path"] { fields[name] = made.fields[name] }
+            let made = try isCopied ? file.copyMedia(found, named: media[.name], for: track) : file.linkMedia(found)
+            for name in ["sha256", "file", "path"] { fields[name] = made.fields[name] }
         } else if let path = other.linked(media), media[.path]?.hasPrefix("/") == false {
             // missing here too, until it's back
             fields["path"] = .string(file.path(to: path))

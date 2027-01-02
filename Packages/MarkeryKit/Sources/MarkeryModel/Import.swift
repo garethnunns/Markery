@@ -508,7 +508,10 @@ extension ProjectFile {
                 if let known = added[stem.file] {
                     media = known
                 } else {
-                    let change = try add(stem.file, copies: stem.copies)
+                    let there = track.existing.flatMap { project[$0] }.map { MediaTrack($0) }
+                    let change = try add(
+                        stem.file, copies: stem.copies, for: there ?? MediaTrack(name: track.name, isShow: track.isShow)
+                    )
                     if !change.fields.isEmpty { changes.append(change) }
                     media = change.id
                     added[stem.file] = media
@@ -552,12 +555,12 @@ extension ProjectFile {
     }
 
     /// The change that adds a file, with no fields if the project has it.
-    private func add(_ file: MediaFile, copies: Bool) throws -> Change {
+    private func add(_ file: MediaFile, copies: Bool, for track: MediaTrack) throws -> Change {
         let sample = try Self.sample(of: file.url)
         let size = try Self.size(of: file.url)
         let known = project.all(.media).first { $0[.sample] == sample && $0[.size] == size && isFound($0) }
         if let known, !copies || known[.sha256] != nil { return Change(known.id) }
-        return try (copies ? copyMedia(file.url) : linkMedia(file.url)).setting(.length, file.length)
+        return try (copies ? copyMedia(file.url, for: track) : linkMedia(file.url)).setting(.length, file.length)
             .setting(.sampleRate, file.sampleRate).setting(.channels, file.channels)
     }
 

@@ -13,6 +13,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 
 | What | Status |
 | --- | --- |
+| Files copied into a project can be told apart as they sync: folders for audio, video and show records, then the track, then the file by name | Done |
 | Project, then lists, then tracks, then markers and cues. A track is one piece of music and its whole timeline, and the files in it are its stems: the main mix, the instruments or a video. | Done |
 | Adding an empty track, to mark up before there's any audio | Done |
 | More lists: set lists, or A, B and C lists for DJ shows. A track can be in several. | Done |

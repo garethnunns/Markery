@@ -6,9 +6,9 @@ A project is a folder ending in `.markery`, which the Mac shows as one file:
 
 ```
 Show.markery/
-  project.json                  {"format": 2, "id": "<uuid>"}
+  project.json                  {"format": 3, "id": "<uuid>"}
   history/<writer>/0001.jsonl   the edits
-  media/<sha256>.<extension>    audio and video copied into the project
+  media/<kind>/<track>/<file>   audio and video copied into the project
   waveforms/<sample>.peaks      what to draw for each file, linked ones too
 ```
 
@@ -16,7 +16,7 @@ It's made to sit in a folder that Dropbox, Google Drive or a NAS shared between 
 
 - **A file has one writer.** A computer only adds to its own folder in `history`, so two never change the same file.
 - **History is only added to.** Undoing adds an edit that puts the old values back.
-- **Media never changes.** A copy's name is its contents' SHA-256, so the same file is stored once. Media can also be [linked](#media) where it is.
+- **Media never changes.** The same file is stored once. Media can also be [linked](#media) where it is.
 
 ## Edits
 
@@ -58,7 +58,7 @@ Lengths and moments are whole numbers of ticks, 705,600,000 a second, from the s
 | `version` | `track`, `name`, `order` |
 | `stem` | `track`, `name`, `stemType`, `order`, `gain` (1 is as recorded, 0.5 is half), `muted`, `solo`, `output` (the first of the pair it plays on, counted from 1, as text; left out, it goes wherever that Mac sends its `stemType`, which is with Main unless it's been changed), `colour` (only used without a `stemType`, whose colour it has otherwise), `side` (`left` or `right`, for a file that's one side of a pair; both if left out) |
 | `clip` | `stem`, `version`, `media`, `time`, `trim`: what a stem plays in one version of the track. `time` is where in the track it starts, `mediaStart` where in the file, and `length` how much it plays, or the rest of it if that's left out. `fileChannels` is a list of which of the file's channels it plays, counted from 1: one, or a left and a right. It's the first two if left out. With `mono`, the two are mixed and played the same on both sides. `trim` is how much louder the file is made, before the stem's `gain`: 2 is twice, and it's 1 if left out. A stem with a clip in another version and none in this one isn't part of it. |
-| `media` | `name` (as imported), `extension`, `size` in bytes, `sample`, `sha256` if copied, `path` if linked, `length`, `sampleRate`, `channels` |
+| `media` | `name` (as imported), `extension`, `size` in bytes, `sample`, `sha256` and `file` if copied, `path` if linked, `length`, `sampleRate`, `channels` |
 | `stemType` | `name`, `icon` (an SF Symbol, or `snare`, which Markery draws), `colour`, `order`. The ones Markery starts with have the same `id` in all projects (`kick`, `backing-vocals`), so two people adding Kick add the same one. They're added when first used. A stem that's all of the music is `main`. One with no type is a part that Markery has no name for. |
 | `lane` | `name`, `colour`, `stemType`, `order`, `sends`, `holds`, and its [fades](#fades): shared by the whole project, so Kick is the same lane in each track. One with a `stemType` is shown with the stem of that type and in its colour, a little lighter or darker for each after the first, whatever its own `colour` says. `below` puts it somewhere other than with its stem: under the first stem of the type with that `id`, under the stem with a name (`stem:Riser`, in capitals or not), or at the top (`top`). In a track with no stem of that name it's with its `stemType`, if it has one. |
 | `marker` | `track`, `lane`, `time`, `length`, `name`, `number`, `note`, `colour`, `sends` and [fades](#fades) (the lane's, if left out) |
@@ -130,6 +130,11 @@ Markers, sections and notes have times of their own, and nothing in them says th
 A file is copied into `media`, or linked where it is with a `path`. A project can have some of each, and one that's linked can be copied in later. Markery copies audio and links video unless it's told otherwise.
 
 - **`path`** is from the folder the project is in (`../Stems/Kick.wav`), so both can be moved together. A file on another drive has its whole path, which only finds it on a computer where the drive has the same name.
+- **`file`** is where a copy is, in `media`: `Audio/Paper Lanterns/Kick 1eca9f23.wav`. It's named so that somebody watching it sync can tell what it is, and `file` is the only thing that says where it is.
+  - The first folder is `Audio`, `Video`, or `Show Records` for what was added to one. The next is the track it was first copied for.
+  - The name is the file's own and the first eight characters of its `sha256`, so two that are called the same never meet, even if they're added on different computers.
+  - What a file can't be called on a Mac or Windows is a `-`, and a long name is cut to 120 bytes.
+  - It stays where it is if the track is renamed or it's used in another, so nothing is uploaded again.
 - **A copy is used before a link**, if there are both.
 - **`sample`** is the SHA-256 of three pieces of 1,048,576 bytes: from the start, from half the size (rounded down), and the end. For a file no longer than the three, it's the SHA-256 of all of it. With `size` it tells whether a linked file has changed, and finds one that has moved, without reading a recording of a whole show from end to end.
 - **One recording can be in many tracks**: each has a clip that plays its own part of it.

@@ -25,7 +25,7 @@ public enum ProjectProblem: Hashable, Sendable {
 /// A `.markery` folder, open: what's in it, and the writing of new edits. The
 /// format is in docs/format.md.
 public final class ProjectFile {
-    public static let format = 2
+    public static let format = 3
     /// Sync services often send a whole file again when it grows.
     static let largestFile = 1_000_000
 
