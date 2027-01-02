@@ -99,6 +99,20 @@ extension CuePilot {
         return parts.firstIndex { plain($0.0) == name } ?? parts.count - 1
     }
 
+    /// What a section is called after its part, as CuePilot shows the two together:
+    /// 2 for Verse 2.
+    static func rest(of name: String, _ part: Int) -> String {
+        var rest = name[...]
+        // whatever's between the words, as Pre-Chorus is Pre Chorus
+        for letter in parts[part].0.lowercased() where letter.isLetter {
+            guard let at = rest.firstIndex(where: \.isLetter), rest[at].lowercased() == String(letter) else {
+                return name
+            }
+            rest = rest[rest.index(after: at)...]
+        }
+        return rest.trimmingCharacters(in: .whitespaces)
+    }
+
     /// The camera that a marker's name starts with, and the rest of it: CAM05 -
     /// Wide. A lane where they all do is a mix, and any other a notify track.
     static func shot(_ name: String) -> (camera: Int, rest: String)? {
@@ -211,14 +225,14 @@ extension TrackSheet {
                     let section = sections.last { $0.time.seconds <= bar.middle && $0.end.seconds > bar.middle }
                     let part = section.map { $0.name.isEmpty ? 0 : CuePilot.part($0.name) } ?? 0
                     // what it's called here, where the part doesn't say it all
-                    let name = section?.time == before || part == 0 ? "" : section?.name ?? ""
+                    let name = section?.time == before || part == 0 ? "" : CuePilot.rest(of: section?.name ?? "", part)
                     before = section?.time
                     let end = place + 1 < bars.count ? bars[place + 1].start : last ?? stop
                     return cue(
                         "\(whole) bar \(place)", bar.start, end - bar.start, 2,
                         [
                             "msDurationOrig": end - bar.start, "idxSignature": bar.beats - 1, "idxPart": part,
-                            "text": name == CuePilot.parts[part].0 ? "" : plain(name), "textCalc": "",
+                            "text": plain(name), "textCalc": "",
                             "barnumbering": 0, "barnumberoffset": 1, "numberBar": 0,
                         ])
                 }

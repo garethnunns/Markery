@@ -60,6 +60,7 @@ All that Markery is meant to do, and what has been decided about how. [The roadm
 | The beat grid is the cornerstone: BPM, time signatures and tap tempo. The tempo and time signature can change any number of times within a track, at once or as a ramp. Everything can snap to it, and it's exported. When it changes, offer to move the markers on it too. | Done, but for exporting it |
 | Find the BPM and key, on the Mac | Done, with where the bars start, and tempos that change or ramp. One still changing as the track starts or ends is found as steps. It's shown on the timeline to change before it's used. |
 | Find transients, and make markers of them | Done, from one stem or all the drums |
+| Find hits that splitting a song left out of a drum's stem, by what sounds like the ones it has | Done for kicks, snares and claps, as markers. Putting the sound back in the stem is to do. |
 | Split those by pace, as a choice when they're found: hits that mostly fall every two beats and then move to every beat go in a lane for each | Done. It goes by the beat grid, or the usual gap if there's none. |
 | Quantise the chosen markers: move them to the nearest beat or half beat | Done: to the grid lines that are drawn (Q), beats (⇧Q) or half beats (⌥Q). One undo puts them back, so there's no preview. |
 | A height for all the stems, beside the zoom, that catches on the usual one: short enough to see a lot of them at once, or tall enough to see detail | Done |
@@ -130,7 +131,7 @@ Imports start from one window too: where from, then what's there. Everything tha
 | Premiere, After Effects | | ✓ | | Done, and tried in Premiere and After Effects 2027 with made-up tracks. A lane is a null in After Effects, with a slider for expressions to follow, and a clear clip on its own video track in Premiere. Run again, After Effects' script changes what's there. The tests run After Effects' script against a stand-in, so a change to either is tried in the real one too. |
 | Any DAW, as stems | ✓ | ✓ | | Done: a WAV for each, all starting where the track does |
 | Disguise, Pixera | ✓ | ✓ | ✓ | 0.5 |
-| CuePilot | ✓ | ✓ | | Done: all of the project that's open in it, through its CueApp server, and again to bring it up to date. Its `.cue` files both ways, and the CSV it exports of one mix. A file from Markery hasn't been tried in CuePilot itself yet. |
+| CuePilot | ✓ | ✓ | | Done: all of the project that's open in it, through its CueApp server, and again to bring it up to date. Its `.cue` files both ways, and the CSV it exports of one mix. A file from Markery opens in CuePilot. Camera cuts will make more of it. |
 | Ableton, Logic, LiveEdit | ✓ | | | 0.5 |
 | CuePoints | ✓ | ✓ | | 0.5 |
 | Avolites, Chamsys, QLab | | ✓ | | Later, low priority |
@@ -162,7 +163,7 @@ After 1.0, or beside it.
 None has a version yet, but nothing built before then should rule them out.
 
 - Pioneer DJ control, with timecode that follows the players. Its speed changes as they play, stop and go backwards, which is why timecode is a position and a speed throughout.
-- Camera cutting for Blackmagic ATEM and Ross
+- Camera cutting for Blackmagic ATEM and Ross, with the cuts going to CuePilot as a mix
 - Planning pyro: what fires, where and when, on the same timeline
 - Recording audio, video, MIDI and OSC as they come in
 - Streaming what comes in, locally or over the web, for review live or afterwards

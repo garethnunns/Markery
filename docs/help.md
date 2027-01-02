@@ -79,9 +79,9 @@ A track that's here already keeps what it has, unless you turn on **Replace what
 
 ### From CuePilot
 
-**CuePilot** in **File > Import…** reads the project that's open in CuePilot, with all its rundowns, and changes nothing in it. CuePilot has to be running, on this Mac or another on the same network, with its CueApp server on. An expired project will do, as long as CuePilot still opens it.
+**CuePilot** in **File > Import…** reads the project that's open in CuePilot, with all its rundowns, and changes nothing in it. CuePilot has to be running, on this Mac or another on the same network, with **CueApp Server** on in its **Settings**, which needs a MINI, PRO or MAX project. With a SOLO project, use [a file](#from-a-cuepilot-file) instead. An expired project will do, as long as CuePilot still opens it.
 
-1. Type the address of the computer it's on: the one you'd give CueApp. It's `127.0.0.1` for this Mac. If it has a PIN, you're asked for it.
+1. Type the address of the computer it's on: the **Server IP** under **QR Code for CueApp**, in CuePilot's **Settings**. It's `127.0.0.1` for this Mac. If it has a PIN, you're asked for it.
 2. Tick the tracks you want, or **All** for a whole rundown. Rundowns are often versions of one another, so look for the latest.
 3. Untick any lanes you don't want, then choose **Import**, and look over what it will add.
 
@@ -92,6 +92,8 @@ A track that's here already keeps what it has, unless you turn on **Replace what
 - **Audio doesn't come with it.** Drop it on a track afterwards. Or import the audio first: a track with the same name gets CuePilot's cues.
 
 Import again when something changes in CuePilot, and the tracks that came from it are updated. Shots that have moved are moved, and ones that have gone are taken out, even if you've changed them here. Markers of your own are left, and so are the cue numbers and fades you've given CuePilot's.
+
+### From a CuePilot file
 
 CuePilot doesn't have to be running if you've got a file from it. Drop it on the window:
 
@@ -295,6 +297,8 @@ A curve goes to After Effects as it is, and to Premiere and Reaper as straight l
 Right-click a stem and choose **Markers from Transients…** to add a marker where each sound starts, such as each kick. Slide **Sensitivity** until the lines are on the ones you want, then click **Add**.
 
 Fades can be worked out from the sound too: how fast each hit comes up, how long it holds and how it dies away. Choose **Same for All** for a drum, which gives the lane the middle one of them, or **One for Each** where they differ, such as chords. They're drawn over the stem before you add them.
+
+Splitting a song can leave some of a drum's hits in the other stems. For a kick, a snare or a clap, tick **Missed Hits** to listen for them there: Markery looks for what sounds like the hits it has, and not like what's between them. The lines for those are dashed, and **Sensitivity** works on them too. In songs tried with hits taken out on purpose, it found about three in four, and about one in eight of what it found was something else, so look over the busy parts. It only adds markers: the stem's sound doesn't change.
 
 If the hits change pace, such as from every two beats to every beat, tick **Split by Pace** for a lane for each.
 

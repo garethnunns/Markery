@@ -10,6 +10,8 @@ public struct CuePilot: Sendable {
         public var errorDescription: String?
         /// It has to be given a PIN, or another one.
         public var wantsPIN = false
+        /// Nothing is there, or its server is off.
+        public var isUnreachable = false
     }
 
     /// The project, with each rundown's tracks.
@@ -111,8 +113,7 @@ public struct CuePilot: Sendable {
             if Task.isCancelled { throw CancellationError() }
             throw Failure(
                 errorDescription:
-                    "Nothing answers at \(address.host() ?? ""):\(address.port ?? 0). Is CuePilot running there, with its CueApp server on?"
-            )
+                    "Nothing answers at \(address.host() ?? ""):\(address.port ?? 0).", isUnreachable: true)
         }
         if (try? JSONDecoder().decode(Refusal.self, from: data))?.isPasswordIncorrect == true {
             throw Failure(
@@ -410,8 +411,11 @@ extension CuePilot {
             let part = bar.idxPart ?? 0
             last = part
             let about = parts.indices.contains(part) ? parts[part] : nil
+            // as CuePilot shows them: Verse and 2 are Verse 2
+            let kind = plain(about?.name)
             let own = plain(bar.text)
-            let name = own.isEmpty ? plain(about?.name) : own
+            let isWhole = own.isEmpty || kind == "Other" || own.lowercased().hasPrefix(kind.lowercased())
+            let name = own.isEmpty ? kind : isWhole ? own : "\(kind) \(own)"
             // none until the first that's in a part
             if name.isEmpty, sections.isEmpty { continue }
             let start = time(bar.Start!)

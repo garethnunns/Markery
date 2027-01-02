@@ -68,6 +68,16 @@ Measured on 23 of Gareth's own Reaper projects, against the tempos and markers i
 - Stems are mostly cut from the start of a bar, so when 0:00 is on the grid it's nearly always a beat, and mostly bar 1.
 - In most tracks, over 90% of the markers put on a drum by hand have a transient within 30 ms, mostly about 2 ms away. In two it was half or fewer, and why hasn't been looked into. On the drum's own stem there are few others. In a mixed kit the lows alone find the kick, but nothing as simple finds the snare.
 
+## Hits that a split has lost
+
+Tried on 35 real songs, by moving three hits in ten or so out of the drum's stem and into the rest.
+
+- One average shape for a drum's hits finds half of them with 19 false ones a minute: a snare's stem often has a clap or a rim in it as well. Being like the nearest 8 of its hits, and unlike the nearest 8 sounds between them, does far better.
+- How those, and the level, are weighed up has to be learnt from each song. Then one cut suits them all.
+- Where in the bar the hits usually fall doesn't add anything once that's done.
+- A breakdown with no drums has sounds there's been nothing to compare with, such as a fast synth, so a part that's busier than the drum ever is gets marked down.
+- A snare is found better without the kick, the bass and the voices in the mix, and a kick with all but the voices.
+
 ## Models for splitting stems
 
 - After the models have finished, making a FLAC of each stem and looking through it takes about 1.5 s for four minutes: 16 s for 11 of them one after another, which looked stuck at 100%. Four at once takes 4.6 s, and it has its own share of the bar.
@@ -119,6 +129,8 @@ Worked out from Reaper 7.73's own files, and by opening ours in it:
 
 ## CuePilot, through its CueApp server
 
+- CuePilot shows a bar's part and its text together, so Verse with the text Verse 2 reads Verse Verse 2. Only the 2 goes in the text.
+- CueApp Server needs a MINI, PRO or MAX project. A SOLO one can only give a file.
 None of this is documented. It was read from CueApp's own page (`/cueapp/index.html`, version 4.3.7) and tried on one real project.
 
 - **One address answers everything**: a POST of JSON to `/editor/ajaxMessage.php` on port 3000, with what's wanted in `mtype`. `getState` and `loadEntry` only read. `executeTransaction` writes, so Markery never sends it.
