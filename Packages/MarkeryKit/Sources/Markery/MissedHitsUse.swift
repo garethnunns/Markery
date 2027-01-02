@@ -83,13 +83,14 @@ extension Document {
         let (own, missing) = (own(of: finding), finding.missing.sorted())
         let label = new.isEmpty ? "Move hits to \(stem.name)" : "\(Self.adding(new.count)) and their sound"
         finding.isMoving = true
+        let home = MediaTrack(track)
         importing { file, _, _ in
             let folder = FileManager.default.temporaryDirectory.appending(path: "Markery hits \(UUID().uuidString)")
             defer { try? FileManager.default.removeItem(at: folder) }
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             var changes = lanes + new
             for (stem, flac, gain) in try await Self.move(missing, like: own, among: stems, in: folder) {
-                let media = try file.copyMedia(flac)
+                let media = try file.copyMedia(flac, for: home)
                 // it starts where the track does, whatever the one before did
                 changes += [
                     media,

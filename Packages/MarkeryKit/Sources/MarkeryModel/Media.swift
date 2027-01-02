@@ -1,5 +1,31 @@
 import CryptoKit
 import Foundation
+import UniformTypeIdentifiers
+
+/// What a copied file is for, to name its folder after.
+public struct MediaTrack: Sendable {
+    let name: String
+    let isShow: Bool
+
+    public init(name: String, isShow: Bool) { (self.name, self.isShow) = (name, isShow) }
+
+    public init(_ track: Item) { self.init(name: track[.name] ?? "", isShow: track[.show] == true) }
+}
+
+extension Project {
+    /// Where there are copies of the same file, removed ones too.
+    fileprivate func copies(of sha256: String) -> [String] {
+        items.values.filter { $0[.sha256] == sha256 }.compactMap { $0[.file] }.sorted()
+    }
+
+    /// The track that plays a file: the show record, if one does.
+    fileprivate func track(playing media: String) -> MediaTrack? {
+        let tracks = all(.clip, of: .media, media).compactMap { clip in
+            clip[.stem].flatMap { self[$0]?[.track] }.flatMap { self[$0] }
+        }.filter { !$0.isRemoved }.sorted(by: .name)
+        return (tracks.first { $0[.show] == true } ?? tracks.first).map { MediaTrack($0) }
+    }
+}
 
 /// Where a project's media is: copied into it, or linked where it was.
 extension ProjectFile {
@@ -47,7 +73,8 @@ extension ProjectFile {
 
     /// Copies a file into the project, and answers the change that adds it.
     /// On the same disk the copy takes no more room, as the Mac shares it.
-    public func copyMedia(_ file: URL) throws -> Change {
+    /// It's named so that somebody watching it sync can tell what it is.
+    public func copyMedia(_ file: URL, named name: String? = nil, for track: MediaTrack? = nil) throws -> Change {
         guard canEdit else { throw ProjectError.readOnly }
         let folder = url.appending(path: "media")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -56,10 +83,40 @@ extension ProjectFile {
         try FileManager.default.copyItem(at: file, to: copy)
         // The copy's, in case the original is still being written.
         let sha256 = try Self.fingerprint(of: copy)
-        let change = try media(file, contents: copy).setting(.sha256, sha256)
-        let place = stored(sha256, file.pathExtension)
-        if !FileManager.default.fileExists(atPath: place.path) { try FileManager.default.moveItem(at: copy, to: place) }
-        return change
+        let change = try media(file, contents: copy).setting(.name, name ?? file.lastPathComponent)
+            .setting(.sha256, sha256)
+        if let known = project.copies(of: sha256).first(where: {
+            FileManager.default.fileExists(atPath: stored($0).path)
+        }) {
+            return change.setting(.file, known)
+        }
+        let path = Self.path(name ?? file.lastPathComponent, sha256, for: track)
+        let place = stored(path)
+        if !FileManager.default.fileExists(atPath: place.path) {
+            try FileManager.default.createDirectory(
+                at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.moveItem(at: copy, to: place)
+        }
+        return change.setting(.file, path)
+    }
+
+    /// `Audio/Paper Lanterns/Kick 1eca9f23.wav`. The start of its fingerprint
+    /// keeps it apart from another Kick, added here or on another computer.
+    static func path(_ name: String, _ sha256: String, for track: MediaTrack?) -> String {
+        let (name, type) = ((name as NSString).deletingPathExtension, (name as NSString).pathExtension.lowercased())
+        let isVideo = UTType(filenameExtension: type)?.conforms(to: .movie) ?? false
+        let kind = track?.isShow == true ? "Show Records" : isVideo ? "Video" : "Audio"
+        let file = "\(tidy(name)) \(sha256.prefix(8))" + (type.isEmpty ? "" : ".\(type)")
+        return ([kind] + (track.map { [tidy($0.name)] } ?? []) + [file]).joined(separator: "/")
+    }
+
+    /// A name that the Mac, Windows and sync services can all have for a file.
+    private static func tidy(_ name: String) -> String {
+        var name = name.precomposedStringWithCanonicalMapping
+            .map { "/\\:*?\"<>|".contains($0) || $0.isNewline ? "-" : String($0) }.joined()
+        while name.utf8.count > 120 { name.removeLast() }
+        name = name.trimmingCharacters(in: CharacterSet(charactersIn: ".").union(.whitespaces))
+        return name.isEmpty ? "Untitled" : name
     }
 
     /// Links to a file where it is, and answers the change that adds it. Quick,
@@ -72,7 +129,8 @@ extension ProjectFile {
     /// answers the change that says so.
     public func collect(_ media: Item) throws -> Change {
         guard case .found(let file) = try check(media) else { throw ProjectError.mediaIsMissing }
-        return Change(media.id, try copyMedia(file).fields.filter { $0.key == "sha256" })
+        let copy = try copyMedia(file, named: media[.name], for: project.track(playing: media.id))
+        return Change(media.id, copy.fields.filter { ["sha256", "file"].contains($0.key) })
     }
 
     /// Links media to where its file has gone, if that's the same file: the
@@ -85,8 +143,8 @@ extension ProjectFile {
     /// Finds media at once, going by its size. A copy in the project comes
     /// before a link.
     public func find(_ media: Item) -> MediaState {
-        if let sha256 = media[.sha256] {
-            let copy = stored(sha256, media[.fileExtension] ?? "")
+        if let path = media[.file] {
+            let copy = stored(path)
             if FileManager.default.fileExists(atPath: copy.path) { return .found(copy) }
         }
         guard let file = linked(media) else { return .missing }
@@ -127,9 +185,7 @@ extension ProjectFile {
         try FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int ?? 0
     }
 
-    private func stored(_ sha256: String, _ type: String) -> URL {
-        url.appending(path: "media/\(sha256)" + (type.isEmpty ? "" : ".\(type.lowercased())"))
-    }
+    private func stored(_ path: String) -> URL { url.appending(path: "media/\(path)") }
 
     /// The folder the project is in, which links are from.
     private var folder: URL { url.standardizedFileURL.deletingLastPathComponent() }

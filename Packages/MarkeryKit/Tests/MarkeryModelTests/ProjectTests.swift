@@ -266,18 +266,18 @@ private func marker(_ id: String, _ time: Int64) -> Change {
     let file = try bench.create()
     let kick = try bench.write("kick", "Stems/Kick.WAV")
     let bass = try bench.write("bass", "Stems/Bass.wav")
-    let copied = try file.copyMedia(kick)
-    #expect(try file.copyMedia(kick).fields["sha256"] == copied.fields["sha256"])
+    let copied = try file.copyMedia(kick, for: MediaTrack(name: "20/20", isShow: false))
     let linked = try file.linkMedia(bass)
     try file.perform("Add stems", [copied, linked])
     let media = { (change: Change) in file.project[change.id]! }
     #expect(media(copied)[.name] == "Kick.WAV")
     #expect(media(linked)[.path] == "Stems/Bass.wav")
-    let inside = try FileManager.default.contentsOfDirectory(atPath: bench.show.appending(path: "media").path)
-    #expect(inside == ["\(media(copied)[.sha256]!).wav"])
+    let place = "Audio/20-20/Kick \(media(copied)[.sha256]!.prefix(8)).wav"
+    #expect(media(copied)[.file] == place)
+    #expect(try file.copyMedia(kick).fields["file"] == copied.fields["file"], "it's only stored once")
 
     try FileManager.default.removeItem(at: kick)
-    #expect(try file.check(media(copied)) == .found(bench.show.appending(path: "media/\(inside[0])")))
+    #expect(try file.check(media(copied)) == .found(bench.show.appending(path: "media/\(place)")))
     #expect(try file.check(media(linked)) == .found(bass.standardizedFileURL))
     try Data("bash".utf8).write(to: bass)  // as long as it was
     #expect(try file.check(media(linked)) == .changed(bass.standardizedFileURL))
@@ -289,7 +289,21 @@ private func marker(_ id: String, _ time: Int64) -> Change {
     _ = try bench.write("bass", "Stems/Bass.wav")
     try file.perform("Collect", [file.collect(media(linked))])
     try FileManager.default.removeItem(at: bass)
-    #expect(try file.check(media(linked)) == .found(bench.show.appending(path: "media/\(media(linked)[.sha256]!).wav")))
+    #expect(try file.check(media(linked)) == .found(bench.show.appending(path: "media/\(media(linked)[.file]!)")))
+}
+
+@Test func copiesAreNamedForPeople() {
+    let (path, hash) = (ProjectFile.path, "1eca9f2352604394")
+    #expect(
+        path("Kick.WAV", hash, MediaTrack(name: "Paper Lanterns", isShow: false))
+            == "Audio/Paper Lanterns/Kick 1eca9f23.wav")
+    #expect(path("Film.mov", hash, MediaTrack(name: "...", isShow: false)) == "Video/Untitled/Film 1eca9f23.mov")
+    #expect(
+        path("Desk: L/R?", hash, MediaTrack(name: "Night One", isShow: true))
+            == "Show Records/Night One/Desk- L-R- 1eca9f23")
+    #expect(path("Kick.wav", hash, nil) == "Audio/Kick 1eca9f23.wav")
+    let long = path(String(repeating: "é", count: 300) + ".wav", hash, nil)
+    #expect(long.utf8.count < 200 && long.hasSuffix(" 1eca9f23.wav"))
 }
 
 @Test func aRecordingOfAWholeShowIsLinkedAtOnce() throws {
@@ -331,7 +345,7 @@ private func marker(_ id: String, _ time: Int64) -> Change {
 
 @Test func aProjectFromTheDocsOpens() throws {
     // Made by hand, from docs/format.md. Opened from a copy, as a fixture never changes.
-    let fixture = URL(filePath: #filePath).appending(path: "../../../../../fixtures/format-2/Show.markery")
+    let fixture = URL(filePath: #filePath).appending(path: "../../../../../fixtures/format-3/Show.markery")
         .standardizedFileURL
     let bench = try Bench()
     try FileManager.default.copyItem(at: fixture, to: bench.show)

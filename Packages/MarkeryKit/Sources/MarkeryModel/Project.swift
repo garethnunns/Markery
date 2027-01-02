@@ -28,6 +28,8 @@ extension Field where T == String {
     /// A `CueMessage`, as it's written.
     public static var sends: Self { .init("sends") }
     public static var sha256: Self { .init("sha256") }
+    /// Where a copy is, in the project's `media`.
+    public static var file: Self { .init("file") }
     public static var fileExtension: Self { .init("extension") }
     public static var path: Self { .init("path") }
     public static var sample: Self { .init("sample") }
