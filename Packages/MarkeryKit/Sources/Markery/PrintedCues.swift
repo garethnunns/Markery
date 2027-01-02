@@ -354,26 +354,72 @@ struct PrintSheet: View {
     }
 }
 
+/// The pages as they'll be printed. Drawn here and not by a `PDFView`, which
+/// goes black for a moment whenever it's given new ones.
 private struct Pages: NSViewRepresentable {
     let data: Data
 
-    /// What it's showing, so that it's only put in again, back at the top, when
-    /// it's different.
-    final class Shown { var data = Data() }
-
-    func makeCoordinator() -> Shown { Shown() }
-
-    func makeNSView(context: Context) -> PDFView {
-        let view = PDFView()
-        view.autoScales = true
-        view.displayMode = .singlePageContinuous
+    func makeNSView(context: Context) -> NSScrollView {
+        let view = NSScrollView()
+        view.hasVerticalScroller = true
         view.backgroundColor = .underPageBackgroundColor
+        let pages = PagesView()
+        pages.autoresizingMask = .width
+        view.documentView = pages
         return view
     }
 
-    func updateNSView(_ view: PDFView, context: Context) {
-        guard context.coordinator.data != data else { return }
-        context.coordinator.data = data
-        view.document = PDFDocument(data: data)
+    func updateNSView(_ view: NSScrollView, context: Context) {
+        (view.documentView as? PagesView)?.data = data
+    }
+}
+
+final class PagesView: NSView {
+    var data = Data() {
+        didSet {
+            guard data != oldValue else { return }
+            document = PDFDocument(data: data)
+            fit()
+            needsDisplay = true
+        }
+    }
+    private var document: PDFDocument?
+    private static let gap = 8.0
+
+    override var isFlipped: Bool { true }
+
+    /// Each as wide as the view, one under another.
+    private var places: [(page: PDFPage, place: CGRect)] {
+        var top = 0.0
+        return (0..<(document?.pageCount ?? 0)).compactMap { document?.page(at: $0) }.map { page in
+            let size = page.bounds(for: .mediaBox).size
+            let place = CGRect(x: 0, y: top, width: bounds.width, height: bounds.width * size.height / size.width)
+            top = place.maxY + Self.gap
+            return (page, place)
+        }
+    }
+
+    private func fit() {
+        let height = max(1, places.last?.place.maxY ?? 1)
+        if height != frame.height { super.setFrameSize(NSSize(width: frame.width, height: height)) }
+    }
+
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        fit()
+    }
+
+    override func draw(_ dirty: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        for (page, place) in places where place.intersects(dirty) {
+            context.saveGState()
+            context.setFillColor(.white)
+            context.fill(place)
+            let scale = place.width / page.bounds(for: .mediaBox).width
+            context.translateBy(x: 0, y: place.maxY)
+            context.scaleBy(x: scale, y: -scale)
+            page.draw(with: .mediaBox, to: context)
+            context.restoreGState()
+        }
     }
 }
