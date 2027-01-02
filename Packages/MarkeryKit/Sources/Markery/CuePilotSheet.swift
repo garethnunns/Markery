@@ -61,8 +61,11 @@ struct FromCuePilotSheet: View {
             }
             Group {
                 if let problem {
-                    Label(problem.localizedDescription, systemImage: "exclamationmark.triangle.fill")
-                        .symbolRenderingMode(.multicolor)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label(problem.localizedDescription, systemImage: "exclamationmark.triangle.fill")
+                            .symbolRenderingMode(.multicolor)
+                        if problem.isUnreachable { Self.connecting }
+                    }
                 } else if let show {
                     if show.rundowns.allSatisfy(\.tracks.isEmpty) {
                         Text("There's nothing in this project yet.").foregroundStyle(.secondary)
@@ -91,6 +94,20 @@ struct FromCuePilotSheet: View {
         }
         .padding(20)
         .task(id: Asking(address: address, pin: pin)) { await read() }
+    }
+
+    /// What to do in CuePilot when it doesn't answer.
+    private static var connecting: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("In CuePilot's **Settings**:")
+            Text("1. Turn on **CueApp Server**. It needs a MINI, PRO or MAX project.")
+            Text("2. Click **QR Code for CueApp**, and type the **Server IP** above.")
+            Text(
+                "With a SOLO project, export a `.cue` file from CuePilot instead, and import it from **Files**."
+            )
+            .padding(.top, 6)
+        }
+        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
     }
 
     private func tracks(_ show: CuePilot.Show) -> some View {

@@ -59,7 +59,15 @@ import SwiftUI
     }
 
     var part = Transients.Part.all { didSet { choose() } }
-    var sensitivity = 0.35 { didSet { choose() } }
+    static let usualSensitivity = 0.35
+    var sensitivity = usualSensitivity { didSet { choose() } }
+    /// Where hits like the stem's own are in the other stems, once they've been
+    /// listened to, and whether those are wanted too.
+    fileprivate(set) var missed: MissedHits? { didSet { choose() } }
+    var findsMissed = false { didSet { choose() } }
+    fileprivate(set) var isLookingForMissed = false
+    /// The ones of `times` that came from there.
+    private(set) var missing: Set<Double> = []
     /// The lane they'll go in, or nil for a new one.
     var lane: String?
     private(set) var times: [Double] = [] { didSet { pace() } }
@@ -102,9 +110,22 @@ import SwiftUI
 
     fileprivate func choose() {
         let chosen = heard[part]?.chosen(sensitivity: sensitivity, gap: 0.05).map(\.time) ?? []
-        shapes = Dictionary(zip(chosen, heard[part]?.shapes(of: chosen) ?? [])) { $1 }
-        times = chosen
+        let own = heard[part]?.shapes(of: chosen) ?? []
+        shapes = Dictionary(zip(chosen, own)) { $1 }
+        guard findsMissed, let missed else {
+            (missing, times) = ([], chosen)
+            return
+        }
+        // the stem's own are surer
+        let new = missed.all(sensitivity: sensitivity).map(\.time).filter { time in
+            !chosen.contains { abs($0 - time) < Self.same }
+        }
+        // the stem is quiet there, so says nothing of how they die away
+        if let middle = HitShape.middle(of: own) { for time in new { shapes[time] = middle } }
+        (missing, times) = (Set(new), (chosen + new).sorted())
     }
+    /// Closer than this, it's the same hit.
+    static let same = 0.05
 
     var isTempo: Bool { if case .tempo = kind { true } else { false } }
     func isOf(_ stem: Document.Stem) -> Bool {
@@ -324,6 +345,41 @@ extension Document {
         }
     }
 
+    /// What to listen to for hits that are missing from what's being found, if
+    /// it's a drum that splitting can lose some of.
+    private func others(for finding: Finding) -> [MediaPart] {
+        guard let stem = finding.stem, !finding.isCurve, let own = stem.part, let type = stem.type?.id,
+            ["kick", "snare", "clap"].contains(type)
+        else { return [] }
+        // a voice never has them, and only a kick is lost in the lows
+        let without = ["vocals", "backing-vocals"] + (type == "kick" ? [] : ["kick", "bass"])
+        let others = heard.filter { $0.id != stem.id }
+        let parts = others.filter { !$0.isMain && !without.contains($0.type?.id ?? "") }.compactMap(\.part)
+        return parts.isEmpty ? others.filter(\.isMain).compactMap(\.part) : parts + [own]
+    }
+    func canFindMissed(_ finding: Finding) -> Bool { !others(for: finding).isEmpty }
+
+    /// Looks for hits in the other stems that sound like the ones in this one.
+    func findMissed(_ finding: Finding) {
+        finding.findsMissed = true
+        guard finding.missed == nil, !finding.isLookingForMissed else { return }
+        let parts = others(for: finding)
+        let hits = finding.heard[.all]?.chosen(sensitivity: Finding.usualSensitivity, gap: Finding.same).map(\.time)
+        finding.isLookingForMissed = true
+        finding.looking = Task {
+            let work = Task.detached(priority: .userInitiated) { () -> Result<MissedHits, Error> in
+                do { return .success(try MissedHits(in: try await Self.sound(parts), like: hits ?? [])) } catch {
+                    return .failure(error)
+                }
+            }
+            switch await work.cancellable() {
+            case .success(let missed): finding.missed = missed
+            case .failure: finding.problem = "The other stems couldn't be read."
+            }
+            finding.isLookingForMissed = false
+        }
+    }
+
     private nonisolated static func sound(_ parts: [MediaPart]) async throws -> Sound {
         Sound(try await Mixdown.read(parts.map { ($0, 1) }, rate: analysisRate), rate: Double(analysisRate))
     }
@@ -402,7 +458,8 @@ extension Document {
                 let made = changes.firstIndex { $0.id == place }!
                 changes[made] = fades(shape, at: times.first ?? 0).setting(changes[made])
             }
-            for (at, time) in times.enumerated() where !there.contains(where: { abs($0 - time) < 0.01 }) {
+            for (at, time) in times.enumerated()
+            where !there.contains(where: { abs($0 - time) < (finding.missing.contains(time) ? Finding.same : 0.01) }) {
                 var marker = Change(new: .marker).setting(.track, track.id).setting(.lane, place)
                     .setting(.time, Ticks(seconds: time))
                 if let shape = shapes?[at] {
@@ -581,6 +638,17 @@ struct FindingBar: View {
                 ForEach(Finding.Fading.allCases) { Text($0.name).tag($0) }
             }
             .fixedSize().help("Fades that follow how the sound comes up and dies away")
+            if document.canFindMissed(finding) {
+                Toggle(
+                    finding.missing.isEmpty ? "Missed Hits" : "Missed Hits (\(finding.missing.count))",
+                    isOn: Binding(
+                        get: { finding.findsMissed },
+                        set: { if $0 { document.findMissed(finding) } else { finding.findsMissed = false } })
+                )
+                .toggleStyle(.checkbox).monospacedDigit().fixedSize()
+                .help("Hits that splitting left in the other stems")
+                if finding.isLookingForMissed { ProgressView().controlSize(.mini) }
+            }
             if finding.paces.count > 1 {
                 Toggle("Split by Pace", isOn: $finding.splitsByPace).toggleStyle(.checkbox).fixedSize()
                     .help(
@@ -639,6 +707,8 @@ private struct HalfBeat: ViewModifier {
 /// Lines over a stem, where its sounds start.
 final class FoundView: TimelinePart {
     private let lines = CAShapeLayer()
+    /// Dashed, for what isn't in this stem.
+    private let missed = CAShapeLayer()
     private let shapes = CAShapeLayer()
     private let curve = CAShapeLayer()
 
@@ -646,6 +716,8 @@ final class FoundView: TimelinePart {
         super.init(document)
         layer?.addSublayer(shapes)
         layer?.addSublayer(lines)
+        layer?.addSublayer(missed)
+        (missed.strokeColor, missed.lineWidth, missed.lineDashPattern) = (.hex(Colours.found), 1.5, [4, 3])
         lines.fillColor = .hex(Colours.found)
         shapes.fillColor = .hex(Colours.found)
         shapes.opacity = 0.3
@@ -665,6 +737,8 @@ final class FoundView: TimelinePart {
 
     func refresh() {
         let path = CGMutablePath()
+        let dashes = CGMutablePath()
+        let missing = document.finding?.missing ?? []
         let outline = CGMutablePath()
         let times = document.finding?.times ?? []
         let found = document.finding?.shapes(of: times)
@@ -695,13 +769,18 @@ final class FoundView: TimelinePart {
                     outline.closeSubpath()
                 }
             }
-            if x >= -2, x <= bounds.width + 2 {
+            guard x >= -2, x <= bounds.width + 2 else { continue }
+            if missing.contains(time) {
+                dashes.move(to: CGPoint(x: x, y: 0))
+                dashes.addLine(to: CGPoint(x: x, y: bounds.height))
+            } else {
                 path.addRect(CGRect(x: x - 0.75, y: 0, width: 1.5, height: bounds.height))
             }
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         lines.path = path
+        missed.path = dashes
         curve.path = along
         shapes.path = outline
         CATransaction.commit()

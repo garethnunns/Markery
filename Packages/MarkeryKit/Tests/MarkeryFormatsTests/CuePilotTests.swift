@@ -268,6 +268,8 @@ private func sheet(_ devices: String = devices) throws -> TrackSheet {
     let back = try #require(try CuePilot.read(try sheet.cuePilot()).rundowns.first?.tracks.first)
     #expect(back.start == nil && back.tempo.isEmpty && back.sections.isEmpty)
     #expect(back.lanes.map(\.name) == ["Sections"] && back.lanes[0].markers.map(\.length) == [seconds(4)])
+    #expect(CuePilot.rest(of: "Verse 2", 2) == "2" && CuePilot.rest(of: "Pre-Chorus 2", 3) == "2")
+    #expect(CuePilot.rest(of: "Chorus", 4).isEmpty && CuePilot.rest(of: "Drum break", 17) == "Drum break")
     #expect(CuePilot.part("Pre-Chorus 2") == 3 && CuePilot.part("Drum break") == 17)
     #expect(CuePilot.shot("Camera 4")?.camera == 4 && CuePilot.shot("Cameo") == nil && CuePilot.shot("CAM 99") == nil)
 }

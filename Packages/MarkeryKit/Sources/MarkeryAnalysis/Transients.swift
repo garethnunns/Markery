@@ -74,11 +74,13 @@ public struct Transients: Sendable {
         }
     }
 
+    static func least(_ sensitivity: Double) -> Double { pow(1 - min(max(sensitivity, 0), 1), 2) }
+
     /// The ones to use. `sensitivity` is from 0, for only the strongest, to 1
     /// for all of them, and of those closer together than `gap` the strongest is
     /// kept.
     public func chosen(sensitivity: Double, gap: Double) -> [Transient] {
-        let least = pow(1 - min(max(sensitivity, 0), 1), 2)
+        let least = Self.least(sensitivity)
         var kept: [Transient] = []
         for one in all where one.strength >= least {
             if let last = kept.last, one.time - last.time < gap {
@@ -92,7 +94,7 @@ public struct Transients: Sendable {
 }
 
 /// How loud a sound is from moment to moment, to find just where one starts.
-private struct Attacks {
+struct Attacks {
     private static let samples = 32
     private let loudness: [Float]
     private let perSecond: Double
