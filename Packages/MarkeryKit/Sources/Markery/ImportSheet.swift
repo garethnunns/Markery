@@ -91,6 +91,21 @@ struct ImportSheet: View {
     }
 }
 
+private enum Keeping: Hashable {
+    case copy, link
+    case smaller(VideoSize)
+}
+
+extension ImportPlan.Stem {
+    fileprivate var keeping: Keeping {
+        get { smaller.map { .smaller($0) } ?? (copies ? .copy : .link) }
+        set {
+            copies = newValue == .copy
+            if case .smaller(let size) = newValue { smaller = size } else { smaller = nil }
+        }
+    }
+}
+
 private struct TrackPlan: View {
     let document: Document
     @Binding var track: ImportPlan.Track
@@ -144,9 +159,15 @@ private struct TrackPlan: View {
                     Spacer()
                 }
                 Text(clock(stem.file.length.seconds)).monospacedDigit().foregroundStyle(.secondary)
-                Picker("Copy or link", selection: $stem.copies) {
-                    Text("Copy").tag(true)
-                    Text("Link").tag(false)
+                Picker("Copy or link", selection: $stem.keeping) {
+                    Text("Copy").tag(Keeping.copy)
+                    Text("Link").tag(Keeping.link)
+                    if stem.file.isVideo {
+                        Divider()
+                        ForEach(VideoSize.allCases, id: \.self) {
+                            Text("Copy at \($0.name)").tag(Keeping.smaller($0))
+                        }
+                    }
                 }
                 .labelsHidden().fixedSize()
                 RemoveButton { track.stems.removeAll { $0.id == stem.id } }

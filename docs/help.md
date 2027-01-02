@@ -562,6 +562,15 @@ If the track has several, such as the content and a previs, they're side by side
 
 Its sound is a stem like any other, so it has its own level and mute.
 
+### Smaller copies
+
+A big video can have a smaller copy made to watch in Markery, and to send with the project. When you import it, choose **Copy at 1080p** or **Copy at 720p** beside it instead of **Link**. For one that's linked already, right-click it in **File > Media Manager**.
+
+- You can carry on working while it's made. The video plays from where it is until then.
+- Plain pictures take less room than busy ones. At 1080p it's often 20 to 45 MB a minute, and a video that's already smaller than that is copied as it is.
+- The frames, the colours and the sound are kept, so timecode on one of its channels still works.
+- The video it came from isn't touched, and undoing it goes back to that. **Premiere** and **After Effects** in **File > Export…** use the smaller copy, so keep the link if you're going to edit with it.
+
 ## New versions of a track
 
 When a new mix or new stems arrive, drop them on the track. If the track has all of them already, by name or which stem they are, they're offered as a new version. **As a new version** in the import turns that on or off. For each file, choose the stem it's a new one of, or **New Stem**. Stems that haven't got a new file are kept as they were, unless you turn that off.

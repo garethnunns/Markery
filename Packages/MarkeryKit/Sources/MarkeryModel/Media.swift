@@ -133,6 +133,16 @@ extension ProjectFile {
         return Change(media.id, copy.fields.filter { ["sha256", "file"].contains($0.key) })
     }
 
+    /// Has media play a smaller copy of its file, kept in the project, and
+    /// answers the change that says so. The file it was linked to is left alone.
+    public func swap(_ media: Item, for smaller: URL) throws -> Change {
+        let name = ((media[.name] ?? "Video") as NSString).deletingPathExtension + ".\(smaller.pathExtension)"
+        var change = Change(
+            media.id, try copyMedia(smaller, named: name, for: project.track(playing: media.id)).fields)
+        change.fields["kind"] = nil
+        return change.setting(.path, nil)
+    }
+
     /// Links media to where its file has gone, if that's the same file: the
     /// change that says so, or nil if it isn't.
     public func relink(_ media: Item, to file: URL) throws -> Change? {

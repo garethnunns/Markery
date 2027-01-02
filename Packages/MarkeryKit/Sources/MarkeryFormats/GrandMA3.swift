@@ -754,7 +754,7 @@ public struct GrandMA3: Sendable {
         } catch {
             throw Failure(
                 errorDescription:
-                    "Nothing answers at \(base.host() ?? ""):\(base.port ?? 0). Is MAson running in grandMA3?")
+                    "No response from \(base.host() ?? ""):\(base.port ?? 0). Is MAson running in grandMA3?")
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status != 405 else {

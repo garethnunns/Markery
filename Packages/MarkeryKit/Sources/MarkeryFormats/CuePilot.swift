@@ -113,7 +113,7 @@ public struct CuePilot: Sendable {
             if Task.isCancelled { throw CancellationError() }
             throw Failure(
                 errorDescription:
-                    "Nothing answers at \(address.host() ?? ""):\(address.port ?? 0).", isUnreachable: true)
+                    "No response from \(address.host() ?? ""):\(address.port ?? 0).", isUnreachable: true)
         }
         if (try? JSONDecoder().decode(Refusal.self, from: data))?.isPasswordIncorrect == true {
             throw Failure(
