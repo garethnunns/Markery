@@ -104,7 +104,8 @@ private let allLanes: Set = ["lane-kick", "lane-lx"]
         return
     }
     #expect(kick.path.hasPrefix(file.url.path) && !riser.path.contains(".markery"))
-    #expect(kick.path.contains("/media/Audio/Paper Lanterns/kick "), "named after the track it came with")
+    #expect(
+        kick.path.contains("/media/Audio/Paper Lanterns/Paper Lanterns - kick "), "named after the track it came with")
     #expect(found[2] == .missing, "still missing, and not left out")
     let link = project.all(.media).first { $0[.name] == "gone.wav" }?[.path]
     #expect(link == "../Stems/gone.wav", "from where this project is")

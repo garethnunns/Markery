@@ -100,14 +100,17 @@ extension ProjectFile {
         return change.setting(.file, path)
     }
 
-    /// `Audio/Paper Lanterns/Kick 1eca9f23.wav`. The start of its fingerprint
-    /// keeps it apart from another Kick, added here or on another computer.
+    /// `Audio/Paper Lanterns/Paper Lanterns - Kick 1eca9f23.wav`. The track is in
+    /// both, as sync services often only show the file's own name. The start of its
+    /// fingerprint keeps it apart from another Kick, added here or on another computer.
     static func path(_ name: String, _ sha256: String, for track: MediaTrack?) -> String {
         let (name, type) = ((name as NSString).deletingPathExtension, (name as NSString).pathExtension.lowercased())
         let isVideo = UTType(filenameExtension: type)?.conforms(to: .movie) ?? false
         let kind = track?.isShow == true ? "Show Records" : isVideo ? "Video" : "Audio"
-        let file = "\(tidy(name)) \(sha256.prefix(8))" + (type.isEmpty ? "" : ".\(type)")
-        return ([kind] + (track.map { [tidy($0.name)] } ?? []) + [file]).joined(separator: "/")
+        let (folder, own) = (track.map { tidy($0.name) }, tidy(name))
+        let isNamed = folder.map { own.localizedCaseInsensitiveContains($0) } ?? true
+        let file = "\(isNamed ? own : "\(folder!) - \(own)") \(sha256.prefix(8))" + (type.isEmpty ? "" : ".\(type)")
+        return ([kind] + (folder.map { [$0] } ?? []) + [file]).joined(separator: "/")
     }
 
     /// A name that the Mac, Windows and sync services can all have for a file.
