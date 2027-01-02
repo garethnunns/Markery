@@ -320,3 +320,34 @@ private func longer(_ url: URL) throws {
         document.cancelImport()
     }
 }
+
+@MainActor @Test func listsAreRundownsInOneCuePilotFile() async throws {
+    try await withDocument { document, folder in
+        let first = try #require(document.lists.first)
+        let ids = try (1...3).map { _ in try #require(document.addTrack(to: first)) }
+        let tracks = document.project.all(.track)
+        for (place, track) in tracks.enumerated() {
+            document.edit("Name", [Change(track.id).setting(.name, "Song \(place + 1)")])
+        }
+        let named = document.rows(in: first).map(\.track)
+        #expect(ids.count == 3 && named.count == 3)
+        // two of them are in another list as well
+        document.addList("Encore", with: Array(named.prefix(2)))
+        for track in named {
+            document.selection = document.rows(in: first).first { $0.track.id == track.id }?.id
+            document.addSection(at: 1)
+        }
+        var choice = ExportChoice()
+        choice.destination = .cuePilot
+        let file = folder.appending(path: "Show.cue")
+        @MainActor func rundowns(_ tracks: [Item]) throws -> [Int] {
+            try document.exportCuePilot(tracks, choice, to: file)
+            return try CuePilot.read(try Data(contentsOf: file)).rundowns.map(\.tracks.count)
+        }
+        #expect(try rundowns(named) == [3, 2], "both lists are all there")
+        #expect(try rundowns(Array(named.prefix(2))) == [2], "only the second is")
+        #expect(try rundowns([named[0], named[2]]) == [2], "neither is, so each is in its first")
+        choice.sections = false
+        #expect(throws: FormatError.self) { try document.exportCuePilot(named, choice, to: file) }
+    }
+}

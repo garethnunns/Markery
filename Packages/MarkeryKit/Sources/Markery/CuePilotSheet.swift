@@ -103,7 +103,7 @@ struct FromCuePilotSheet: View {
             Text("1. Turn on **CueApp Server**. It needs a MINI, PRO or MAX project.")
             Text("2. Click **QR Code for CueApp**, and type the **Server IP** above.")
             Text(
-                "With a SOLO project, export a `.cue` file from CuePilot instead, and import it from **Files**."
+                "With a SOLO project, export it from CuePilot as a `.cue` file, and import that from **Files**."
             )
             .padding(.top, 6)
         }

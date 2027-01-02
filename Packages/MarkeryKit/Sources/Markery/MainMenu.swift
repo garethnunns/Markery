@@ -50,6 +50,8 @@ private final class MenuBar: NSMenu {
                 item("Split Show Record into Tracks…", #selector(ProjectWindow.splitShow(_:))),
                 item("Line Up Recordings", #selector(ProjectWindow.lineUp(_:))),
                 .separator(),
+                item("Media Manager", #selector(ProjectWindow.showMedia(_:)), "m", [.command, .shift]),
+                .separator(),
                 item("Export…", #selector(ProjectWindow.export(_:)), "e", [.command, .shift]),
                 item("Sync with Reaper…", #selector(ProjectWindow.syncWithReaper(_:)), "r", [.command, .shift]),
                 item("Sync with grandMA3…", #selector(ProjectWindow.syncWithGrandMA3(_:)), "g", [.command, .shift]),
@@ -176,7 +178,6 @@ private final class MenuBar: NSMenu {
                 item("Minimise", #selector(NSWindow.performMiniaturize(_:)), "m"),
                 item("Zoom", #selector(NSWindow.performZoom(_:))),
                 item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
-                item("Media", #selector(ProjectWindow.showMedia(_:)), "m", [.command, .shift]),
                 .separator(),
                 item("Bring All to Front", #selector(NSApplication.arrangeInFront(_:))),
             ])

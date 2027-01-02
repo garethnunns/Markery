@@ -262,6 +262,34 @@ private func sheet(_ devices: String = devices) throws -> TrackSheet {
     #expect(try ids(sheet.cuePilot(at: .distantPast)) == all)
 }
 
+@Test func rundownsGoToCuePilotInOneFile() throws {
+    func track(_ id: String, _ rate: TimecodeRate) -> TrackSheet {
+        var sheet = TrackSheet(name: "Song \(id)")
+        (sheet.id, sheet.rate, sheet.length) = (id, rate, seconds(10))
+        sheet.lanes = [.init(name: "Lighting", markers: [.init(name: "Go", time: seconds(2))])]
+        return sheet
+    }
+    let (one, two, three) = (track("1", .fps30), track("2", .fps30), track("3", .fps25))
+    // the second is in both
+    let file = try CuePilot.write(
+        [.init(id: "a", name: "Day 1", tracks: [two, one]), .init(id: "b", name: "Day 2", tracks: [two, three])],
+        called: "A Show")
+    let show = try CuePilot.read(file)
+    #expect(show.name == "A Show" && show.rundowns.map(\.name) == ["Day 1", "Day 2"])
+    #expect(show.rundowns.map { $0.tracks.map(\.name) } == [["Song 2", "Song 1"], ["Song 2", "Song 3"]])
+    let tracks = show.rundowns.flatMap(\.tracks)
+    #expect(Set(tracks.map(\.source)).count == 4 && tracks.allSatisfy { $0.rate == .fps30 && $0.markerCount == 1 })
+
+    // it says what it's all of: the project, a rundown or a track
+    func whole(_ rundowns: [[TrackSheet]]) throws -> Int {
+        let file = try CuePilot.write(
+            rundowns.enumerated().map { .init(id: "\($0)", name: "", tracks: $1) }, called: "")
+        let json = try #require(try JSONSerialization.jsonObject(with: file) as? [String: Any])
+        return try #require(json["EntryId"] as? String).split(separator: "/").count
+    }
+    #expect(try [whole([[one], [two]]), whole([[one, two]]), whole([[one]])] == [1, 2, 3])
+}
+
 @Test func withoutBarsSectionsAreCues() throws {
     var sheet = TrackSheet(name: "Plain")
     (sheet.length, sheet.sections) = (seconds(10), [.init(name: "Intro", time: seconds(0), end: seconds(4))])

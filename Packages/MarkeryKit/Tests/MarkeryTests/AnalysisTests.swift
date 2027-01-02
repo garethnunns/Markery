@@ -134,11 +134,11 @@ private func bursts(_ url: URL, at times: [Double], clicks: [Double] = [], secon
         try await wait { document.finding?.isLooking == true }
         let finding = try #require(document.finding)
         #expect(finding.times.count == 30 && finding.missing.isEmpty && document.canFindMissed(finding))
-        document.findMissed(finding)
+        document.findMissed(finding, .markers)
         try await wait { finding.isLookingForMissed }
         #expect(finding.times.count == 40 && finding.missing.count == 10 && finding.times == finding.times.sorted())
         #expect(finding.missing.allSatisfy { (19.9...29.1).contains($0) })
-        finding.findsMissed = false
+        finding.missedHits = .none
         #expect(finding.times.count == 30)
         document.useFinding()
         #expect(document.markers.count == 30)
@@ -146,10 +146,46 @@ private func bursts(_ url: URL, at times: [Double], clicks: [Double] = [], secon
         // only the new ones are added to what's there
         document.findTransients(in: [snare], name: snare.name, type: snare.type?.id)
         try await wait { document.finding?.isLooking == true }
-        document.findMissed(try #require(document.finding))
+        document.findMissed(try #require(document.finding), .markers)
         try await wait { document.finding?.isLookingForMissed == true }
         document.useFinding()
         #expect(document.markers.count == 40 && document.undoLabel == "Add 10 markers")
+        document.undo()
+
+        // and their sound, out of one stem and into the other
+        @MainActor func sound(_ name: String) async throws -> [Float] {
+            let stem = document.stems.first { $0.name == name }
+            return try await Document.sound([try #require(stem?.part)]).samples
+        }
+        func size(_ samples: [Float], _ time: Double) -> Float {
+            samples[Int(time * 44_100)..<Int((time + 0.15) * 44_100)].reduce(0) { $0 + $1 * $1 }
+        }
+        let (snares, others) = (try await sound("Snare"), try await sound("Keys"))
+        let before = document.stems.map { $0.media?.id }
+        document.findTransients(in: [snare], name: snare.name, type: snare.type?.id)
+        try await wait { document.finding?.isLooking == true }
+        let moving = try #require(document.finding)
+        #expect(document.canMoveSound(of: moving))
+        document.findMissed(moving, .sound)
+        try await wait { moving.isLookingForMissed }
+        document.useFinding()
+        #expect(moving.isMoving && !moving.canBeUsed)
+        try await wait { document.isImporting }
+        #expect(document.finding == nil && document.error == nil && document.chosenMarkers.count == 10)
+        #expect(document.markers.count == 40 && document.undoLabel == "Add 10 markers and their sound")
+        let (newSnares, newOthers) = (try await sound("Snare"), try await sound("Keys"))
+        for time in 20...29 {
+            let (was, moved) = (size(others, Double(time)), size(newSnares, Double(time)))
+            #expect(size(snares, Double(time)) == 0 && moved > was / 2 && moved < was * 1.5, "\(moved) of \(was)")
+            #expect(size(newOthers, Double(time)) < was / 4)
+        }
+        // what was there is as it was, and all of it still adds up
+        #expect(abs(size(newSnares, 5) / size(snares, 5) - 1) < 0.001)
+        #expect(abs(size(newOthers, 24.5) / size(others, 24.5) - 1) < 0.01)
+        let off = newSnares.indices.map { abs(newSnares[$0] + newOthers[$0] - snares[$0] - others[$0]) }
+        #expect(off.max()! < 0.0001, "\(off.max()!)")
+        document.undo()
+        #expect(document.markers.count == 30 && document.stems.map { $0.media?.id } == before, "one step")
     }
 }
 

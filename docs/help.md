@@ -31,7 +31,7 @@ Audio is copied into the project when you import it, and video is linked to wher
 
 ### Media
 
-**Window > Media** (⇧⌘M) lists all the files the project plays: which tracks they're in, their sizes, and whether they're in the project, linked, not downloaded yet, or missing.
+**File > Media Manager** (⇧⌘M) lists all the files the project plays: which tracks they're in, their sizes, and whether they're in the project, linked, not downloaded yet, or missing.
 
 To give somebody the whole project, or take it to another Mac, click **Copy All In…** to copy the linked files into it. Right-click a file to copy only that one, or to show it in Finder.
 
@@ -97,7 +97,7 @@ Import again when something changes in CuePilot, and the tracks that came from i
 
 CuePilot doesn't have to be running if you've got a file from it. Drop it on the window:
 
-- **A `.cue` file** has all of what it was exported from, the same as above. Its audio comes too, if it's still where CuePilot had it on this Mac.
+- **A `.cue` file** has all of what it was exported from, the same as above, whether that's one item, a rundown or the whole project. Its audio comes too, if it's still where CuePilot had it on this Mac.
 - **A CSV of one mix** has the shots and their times, and nothing else.
 
 ## Stems
@@ -298,7 +298,9 @@ Right-click a stem and choose **Markers from Transients…** to add a marker whe
 
 Fades can be worked out from the sound too: how fast each hit comes up, how long it holds and how it dies away. Choose **Same for All** for a drum, which gives the lane the middle one of them, or **One for Each** where they differ, such as chords. They're drawn over the stem before you add them.
 
-Splitting a song can leave some of a drum's hits in the other stems. For a kick, a snare or a clap, tick **Missed Hits** to listen for them there: Markery looks for what sounds like the hits it has, and not like what's between them. The lines for those are dashed, and **Sensitivity** works on them too. In songs tried with hits taken out on purpose, it found about three in four, and about one in eight of what it found was something else, so look over the busy parts. It only adds markers: the stem's sound doesn't change.
+Splitting a song can leave some of a drum's hits in the other stems. For a kick, a snare or a clap, tick **Missed Hits** to listen for them there: Markery looks for what sounds like the hits it has, and not like what's between them. The lines for those are dashed, and **Sensitivity** works on them too. In songs tried with hits taken out on purpose, it found about three in four, and about one in eight of what it found was something else, so look over the busy parts.
+
+If Markery split the stem, you can tick **Move Sound** as well. **Add** then takes the missed hits out of the other stems and puts them in this one, along with their markers. The stems still add up to the same song, and undoing it puts them all back. Solo the stem afterwards: a hit that was buried in a busy part can bring a little of what was around it.
 
 If the hits change pace, such as from every two beats to every beat, tick **Split by Pace** for a lane for each.
 
@@ -512,7 +514,7 @@ To bring a project in, import its `.RPP` file as you would a track. If it's open
 
 ## CuePilot
 
-**CuePilot** in **File > Export…** makes a `.cue` file for each track, to import in CuePilot. To go the other way, see [From CuePilot](#from-cuepilot).
+**CuePilot** in **File > Export…** makes one `.cue` file to import in CuePilot, with an item for each track. Lists you've ticked all of are its rundowns, and any other tracks go in the rundown of the first list they're in. To go the other way, see [From CuePilot](#from-cuepilot).
 
 - **The beat grid** is its bars, with the sections as their parts. Verse 2 is a Verse, with its own name on its first bar. One that CuePilot has no part for is Other.
 - **A lane is a notify track.** If all its markers start with a camera, such as CAM 3 or CAM 3 - Wide, it's a mix, with the rest of the name as the shot and the marker's note as its comment. A fade in is a mix rather than a cut.
@@ -675,6 +677,7 @@ If you'd like a reply, email [support@generativenoise.com](mailto:support@genera
 | File | New Track | **⇧⌘N** |
 | File | Open | **⌘O** |
 | File | Import | **⌘I** |
+| File | Media Manager | **⇧⌘M** |
 | File | Export | **⇧⌘E** |
 | File | Sync with Reaper | **⇧⌘R** |
 | File | Sync with grandMA3 | **⇧⌘G** |

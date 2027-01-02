@@ -129,10 +129,10 @@ Worked out from Reaper 7.73's own files, and by opening ours in it:
 
 ## CuePilot, through its CueApp server
 
-- CuePilot shows a bar's part and its text together, so Verse with the text Verse 2 reads Verse Verse 2. Only the 2 goes in the text.
-- CueApp Server needs a MINI, PRO or MAX project. A SOLO one can only give a file.
 None of this is documented. It was read from CueApp's own page (`/cueapp/index.html`, version 4.3.7) and tried on one real project.
 
+- CuePilot shows a bar's part and its text together, so Verse with the text Verse 2 reads Verse Verse 2. Only the 2 goes in the text.
+- CueApp Server needs a MINI, PRO or MAX project. A SOLO one can only give a file.
 - **One address answers everything**: a POST of JSON to `/editor/ajaxMessage.php` on port 3000, with what's wanted in `mtype`. `getState` and `loadEntry` only read. `executeTransaction` writes, so Markery never sends it.
 - **`getState` answers 500 without a `state`** that has a `project`, `rundown` and `item` in it, though they can all be empty. It answers with the ids of those that are open, and where it's playing.
 - **`loadEntry` gives one thing and what's in it**: a project's rundowns, a rundown's items, an item's tracks. CueApp takes a project offline by walking all of them, and so does Markery. 225 items were 35 MB and took under three seconds, one at a time.
@@ -143,6 +143,7 @@ None of this is documented. It was read from CueApp's own page (`/cueapp/index.h
 - **A cue's id is the same in each copy of its rundown**, so it's only one of a kind inside an item.
 - **A mix is called Vision** whatever it is: its name is in `label`. A notify track's is too.
 - **A `.cue` file is JSON** (8.5.2), with an entry for the project, the rundown, the item and each of its tracks. Each entry's `content` is what the server answers, as JSON in a string. An entry's id starts with the ids of what it's in, as in `/project/rundown/item/track/`, and each part is five letters and numbers.
+- **A file of a project, a rundown or an item has the same entries.** They differ only in `EntryId`, which is the one that was exported.
 - **A bar says which part it's in by its place in the project's list** (`idxPart`), and a part's name can't have a number. A new project's list has 18, from Intro to Other. `idxSignature` is the beats less one.
 - **`TCOffset` is -10101010101010** when there's no start timecode.
 - **A media track has the recording's whole path** on the computer that added it.

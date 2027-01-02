@@ -8,7 +8,7 @@ What somebody carrying on needs that isn't in the code. `docs/requirements.md` i
 2. The help's pictures are of what `demo-project` makes, with a bass cue stack added: take them again if the window changes much. A test that draws the window draws it in the newest macOS's style, with white blobs for a toolbar, unless the test runner is marked as built for macOS 15 as the app is: `.claude/LEARNINGS.md`, under Drawing.
 3. A Lead Vocal split on its own comes out about twice as loud as it is in the Vocals it's part of (fitted on two songs, at 0.50 and 0.52): check with more, then turn it down in `markery-stems`.
 4. Try [all-in-one](https://github.com/mir-aidj/all-in-one) against Find Sections: its code and weights are MIT, and it names sections from separated stems, which we have. It would have to be converted to Core ML. SongFormer can't be used, as the MuQ weights it needs are non-commercial.
-5. Put the sound of missed hits back in the drum's stem, and take it out of the others, once it's been listened to in the demo's 20/20, where it was done by hand.
+5. Smaller copies of big videos, and perhaps audio: 1080p HEVC at a low bit rate, with a choice or two.
 
 ## Only Gareth can do
 
@@ -29,10 +29,11 @@ To test against grandMA3, run the tests with `MASON=127.0.0.1:8089`, `--filter` 
 ## Not tried yet
 
 - Missed Hits on a clap, or on a song whose split really lost hits, other than the demo's 20/20. 35 real songs had theirs taken out on purpose: 73% of snares came back with 90% of what was found right, and 68-79% of kicks with 85-88%.
+- Listening to what Move Sound does. It was measured on 29 songs each for snares and kicks, with hits hidden cleanly, and came about 12 dB nearer the original. What a split really leaves behind is likely to be rougher.
 - Updating Markery itself: a small app with the same Sparkle, key and ad-hoc signature updated, and refused an image and a feed that had been changed. The first real one is from 0.3.0 to the one after it.
 - The import and export windows by hand in the app: only the tests, and pictures drawn off screen
 - Curves in Premiere and Reaper, or sent live to a real fader: only what's written has been checked. After Effects 27 played one within 0.01% of Markery.
-- The show view, waterfall, media window, lane templates, metronome and cue sheet by hand in the app: only the tests, and pictures drawn off screen. A cue sheet hasn't been printed, and the metronome hasn't been on an output of its own.
+- The show view, waterfall, media manager, lane templates, metronome and cue sheet by hand in the app: only the tests, and pictures drawn off screen. A cue sheet hasn't been printed, and the metronome hasn't been on an output of its own.
 - Turning Music down, or pausing it: Spotify has been turned down for real, Music hasn't. A signed app with the hardened runtime needs the `com.apple.security.automation.apple-events` entitlement.
 - NDI on another computer or a real screen: only a small receiver on this Mac. A signed app will need the entitlement to load a library signed by somebody else.
 - grandMA3's macros from a real console to a Mac: only onPC on the same one, and only through MAson

@@ -19,7 +19,7 @@ import SwiftUI
     let kind: Kind
     var problem: String?
     fileprivate(set) var isLooking = true
-    @ObservationIgnored fileprivate var looking: Task<Void, Never>?
+    @ObservationIgnored var looking: Task<Void, Never>?
 
     /// The tempo, and the grid it makes.
     var tempo: FoundTempo? { didSet { map = tempo.map { TempoMap($0.tempos { "found \($0)" }) } } }
@@ -27,7 +27,7 @@ import SwiftUI
     fileprivate(set) var keys: [Keys.Match] = []
     var key: Key?
 
-    fileprivate var heard: [Transients.Part: Transients] = [:]
+    var heard: [Transients.Part: Transients] = [:]
     /// What a curve follows, and how closely.
     fileprivate var contour: Contour? { didSet { follow() } }
     /// From 0, only how loud it is, to 1, only how high.
@@ -63,9 +63,11 @@ import SwiftUI
     var sensitivity = usualSensitivity { didSet { choose() } }
     /// Where hits like the stem's own are in the other stems, once they've been
     /// listened to, and whether those are wanted too.
-    fileprivate(set) var missed: MissedHits? { didSet { choose() } }
-    var findsMissed = false { didSet { choose() } }
-    fileprivate(set) var isLookingForMissed = false
+    var missed: MissedHits? { didSet { choose() } }
+    var missedHits = MissedHitsUse.none { didSet { choose() } }
+    var isLookingForMissed = false
+    /// Their sound is being put back.
+    var isMoving = false
     /// The ones of `times` that came from there.
     private(set) var missing: Set<Double> = []
     /// The lane they'll go in, or nil for a new one.
@@ -112,7 +114,7 @@ import SwiftUI
         let chosen = heard[part]?.chosen(sensitivity: sensitivity, gap: 0.05).map(\.time) ?? []
         let own = heard[part]?.shapes(of: chosen) ?? []
         shapes = Dictionary(zip(chosen, own)) { $1 }
-        guard findsMissed, let missed else {
+        guard missedHits != .none, let missed else {
             (missing, times) = ([], chosen)
             return
         }
@@ -147,7 +149,7 @@ import SwiftUI
         }
     }
     var canBeUsed: Bool {
-        guard !isLooking else { return false }
+        guard !isLooking, !isMoving else { return false }
         return switch kind {
         case .tempo: tempo != nil || key != nil
         case .transients: !times.isEmpty
@@ -170,7 +172,7 @@ extension Document {
         edit(key == nil ? "Remove key" : "Set key", [Change(track.id).setting(.key, key?.code)])
     }
 
-    private var heard: [Stem] { stems.filter { !$0.isTimecode && $0.url != nil } }
+    var heard: [Stem] { stems.filter { !$0.isTimecode && $0.url != nil } }
     var canFind: Bool { canEdit && !isImporting && !heard.isEmpty }
 
     /// Works out the tempo, the bars and the key from the track's stems.
@@ -345,42 +347,7 @@ extension Document {
         }
     }
 
-    /// What to listen to for hits that are missing from what's being found, if
-    /// it's a drum that splitting can lose some of.
-    private func others(for finding: Finding) -> [MediaPart] {
-        guard let stem = finding.stem, !finding.isCurve, let own = stem.part, let type = stem.type?.id,
-            ["kick", "snare", "clap"].contains(type)
-        else { return [] }
-        // a voice never has them, and only a kick is lost in the lows
-        let without = ["vocals", "backing-vocals"] + (type == "kick" ? [] : ["kick", "bass"])
-        let others = heard.filter { $0.id != stem.id }
-        let parts = others.filter { !$0.isMain && !without.contains($0.type?.id ?? "") }.compactMap(\.part)
-        return parts.isEmpty ? others.filter(\.isMain).compactMap(\.part) : parts + [own]
-    }
-    func canFindMissed(_ finding: Finding) -> Bool { !others(for: finding).isEmpty }
-
-    /// Looks for hits in the other stems that sound like the ones in this one.
-    func findMissed(_ finding: Finding) {
-        finding.findsMissed = true
-        guard finding.missed == nil, !finding.isLookingForMissed else { return }
-        let parts = others(for: finding)
-        let hits = finding.heard[.all]?.chosen(sensitivity: Finding.usualSensitivity, gap: Finding.same).map(\.time)
-        finding.isLookingForMissed = true
-        finding.looking = Task {
-            let work = Task.detached(priority: .userInitiated) { () -> Result<MissedHits, Error> in
-                do { return .success(try MissedHits(in: try await Self.sound(parts), like: hits ?? [])) } catch {
-                    return .failure(error)
-                }
-            }
-            switch await work.cancellable() {
-            case .success(let missed): finding.missed = missed
-            case .failure: finding.problem = "The other stems couldn't be read."
-            }
-            finding.isLookingForMissed = false
-        }
-    }
-
-    private nonisolated static func sound(_ parts: [MediaPart]) async throws -> Sound {
+    nonisolated static func sound(_ parts: [MediaPart]) async throws -> Sound {
         Sound(try await Mixdown.read(parts.map { ($0, 1) }, rate: analysisRate), rate: Double(analysisRate))
     }
 
@@ -403,12 +370,15 @@ extension Document {
     }
 
     func cancelFinding() {
+        // it's still there, as its sound wasn't moved
+        if finding?.isMoving == true { return cancelImport() }
         finding?.looking?.cancel()
         finding = nil
     }
 
     func useFinding() {
         guard let finding, finding.canBeUsed, let track else { return }
+        if finding.missedHits == .sound, !finding.missing.isEmpty { return moveSound(of: finding, for: track) }
         self.finding = nil
         if finding.isTempo { return use(finding, for: track) }
         if finding.isSections {
@@ -421,6 +391,22 @@ extension Document {
         if case .curve(let stem) = finding.kind {
             return use(finding.curve, of: stem, in: finding.lane, for: track)
         }
+        let (place, changes, new) = markers(for: finding, in: track)
+        guard !new.isEmpty else { return }
+        edit(Self.adding(new.count), changes + new)
+        choose(new, in: place)
+    }
+
+    static func adding(_ count: Int) -> String { count == 1 ? "Add marker" : "Add \(count) markers" }
+
+    func choose(_ new: [Change], in place: String) {
+        chosenLane = place
+        chosenMarkers = Set(new.map(\.id)).intersection(markers.map(\.id))
+    }
+
+    /// The markers for what's been found that aren't there already, and any new
+    /// lanes for them.
+    func markers(for finding: Finding, in track: Item) -> (lane: String, lanes: [Change], new: [Change]) {
         var changes: [Change] = []
         let place: String
         if let lane = finding.lane, lanes.contains(where: { $0.id == lane }) {
@@ -469,10 +455,7 @@ extension Document {
                 new.append(marker)
             }
         }
-        guard !new.isEmpty else { return }
-        edit(new.count == 1 ? "Add marker" : "Add \(new.count) markers", changes + new)
-        chosenLane = place
-        chosenMarkers = Set(new.map(\.id)).intersection(markers.map(\.id))
+        return (place, changes, new)
     }
 
     /// To a hundredth, as nobody would type any closer.
@@ -508,9 +491,9 @@ struct FindingBar: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            if finding.isLooking {
+            if finding.isLooking || finding.isMoving {
                 ProgressView().controlSize(.small)
-                Text("Listening…").foregroundStyle(.secondary)
+                Text(finding.isMoving ? "Moving the sound…" : "Listening…").foregroundStyle(.secondary)
             } else {
                 if let problem = finding.problem { Label(problem, systemImage: "exclamationmark.triangle") }
                 if finding.isTempo {
@@ -619,11 +602,13 @@ struct FindingBar: View {
     @ViewBuilder private var transients: some View {
         if case .transients(_, let name, _) = finding.kind {
             Text(name).fontWeight(.semibold)
-            Picker("Listen to", selection: $finding.part) {
-                Text("Everything").tag(Transients.Part.all)
-                Text("Lows Only").tag(Transients.Part.low)
+            if document.drum(in: finding) == nil {
+                Picker("Listen to", selection: $finding.part) {
+                    Text("Everything").tag(Transients.Part.all)
+                    Text("Lows Only").tag(Transients.Part.low)
+                }
+                .labelsHidden().fixedSize().help("The lows find a kick in a mix")
             }
-            .labelsHidden().fixedSize().help("The lows find a kick in a mix")
             Slider(value: $finding.sensitivity, in: 0...0.95) {
                 Text("Sensitivity")
             }
@@ -642,11 +627,20 @@ struct FindingBar: View {
                 Toggle(
                     finding.missing.isEmpty ? "Missed Hits" : "Missed Hits (\(finding.missing.count))",
                     isOn: Binding(
-                        get: { finding.findsMissed },
-                        set: { if $0 { document.findMissed(finding) } else { finding.findsMissed = false } })
+                        get: { finding.missedHits != .none },
+                        set: { document.findMissed(finding, $0 ? .markers : .none) })
                 )
                 .toggleStyle(.checkbox).monospacedDigit().fixedSize()
                 .help("Hits that splitting left in the other stems")
+                if !finding.missing.isEmpty, document.canMoveSound(of: finding) {
+                    Toggle(
+                        "Move Sound",
+                        isOn: Binding(
+                            get: { finding.missedHits == .sound }, set: { finding.missedHits = $0 ? .sound : .markers })
+                    )
+                    .toggleStyle(.checkbox).fixedSize()
+                    .help("Take them out of the other stems and put them in this one")
+                }
                 if finding.isLookingForMissed { ProgressView().controlSize(.mini) }
             }
             if finding.paces.count > 1 {

@@ -138,15 +138,17 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSMenuItemValid
     @objc func toggleMarkers(_ sender: Any?) { project.layout.toggle(.markers) }
     @objc func showMedia(_ sender: Any?) {
         if media == nil {
+            // so that what an empty list says is in the middle of a stripe
+            let size = NSSize(width: 760, height: 454)
             let window = PlayingWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 760, height: 440),
+                contentRect: NSRect(origin: .zero, size: size),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
             let host = NSHostingController(rootView: MediaList(document: project))
             host.sizingOptions = []
             window.contentViewController = host
-            window.setContentSize(NSSize(width: 760, height: 440))
+            window.setContentSize(size)
             window.contentMinSize = NSSize(width: 520, height: 240)
-            window.title = "Media - \(project.name)"
+            window.title = "Media Manager - \(project.name)"
             window.isReleasedWhenClosed = false
             window.project = self
             window.playOrPause = { [weak project] in project?.playOrPauseTrack() }

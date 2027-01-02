@@ -56,7 +56,7 @@ enum Destination: String, CaseIterable, Identifiable {
         case .reaper:
             "A project to open in Reaper, with the stems, tempo, markers and sections."
         case .cuePilot:
-            "A file to import in CuePilot, with the bars, sections, lyrics and start timecode. Lanes are notify tracks, or mixes if all their markers start with a camera, such as CAM 3 - Wide. Audio isn't in it."
+            "One file to import in CuePilot, with each list as a rundown, and the bars, sections, lyrics and start timecode. Lanes are notify tracks, or mixes if all their markers start with a camera, such as CAM 3 - Wide. Audio isn't in it."
         case .premiere:
             "A file to import in Premiere, with the track as a sequence. Each lane has a video track, with its markers on a clear clip that fades as they do. Lyrics are in a subtitle file beside it, to import as captions."
         case .afterEffects:
@@ -121,7 +121,7 @@ extension Document {
         case .reaper:
             let paths = try copyAudio(of: sheet, beside: url)
             try Data(sheet.reaper { paths[$0.url] ?? $0.url.path }.utf8).write(to: url, options: .atomic)
-        case .cuePilot: try sheet.cuePilot().write(to: url, options: .atomic)
+        case .cuePilot: try exportCuePilot([track], choice, to: url)
         case .premiere, .afterEffects:
             let video = whole.stems.first(where: \.isVideo)?.url
             try await write(sheet, for: choice.destination, to: url, video: video)
@@ -133,6 +133,27 @@ extension Document {
         case .stems: break
         }
         return url
+    }
+
+    /// Writes them all to one CuePilot file. Each list that's all there is a
+    /// rundown, and the rest are in one for the first list they're in.
+    func exportCuePilot(_ tracks: [Item], _ choice: ExportChoice, to url: URL) throws {
+        let wanted = Set(tracks.map(\.id))
+        let groups =
+            lists.map { (id: $0.id, name: $0[.name] ?? "List", tracks: rows(in: $0).map(\.track)) }
+            + [(id: "", name: name, tracks: loose.map(\.track))]
+        let whole = groups.filter { !$0.tracks.isEmpty && wanted.isSuperset(of: $0.tracks.map(\.id)) }.map(\.id)
+        var left = wanted.subtracting(groups.filter { whole.contains($0.id) }.flatMap(\.tracks).map(\.id))
+        let rundowns = groups.compactMap { group -> CuePilot.Rundown? in
+            var tracks = group.tracks
+            if !whole.contains(group.id) { tracks = tracks.filter { left.remove($0.id) != nil } }
+            guard !tracks.isEmpty else { return nil }
+            return .init(id: group.id, name: group.name, tracks: tracks.map { choice.taking(sheet(of: $0)) })
+        }
+        guard rundowns.flatMap(\.tracks).contains(where: { !$0.parts.subtracting([.start]).isEmpty }) else {
+            throw FormatError.unreadable("There's nothing to export in those tracks.")
+        }
+        try CuePilot.write(rundowns, called: name).write(to: url, options: .atomic)
     }
 
     /// Writes several, in a new folder in this one. Tracks with nothing to
@@ -154,7 +175,6 @@ extension Document {
                     switch choice.destination {
                     case .stems: !hasSound
                     case .table: sheet.parts.isDisjoint(with: [.markers, .sections, .lyrics])
-                    case .cuePilot: sheet.parts.subtracting([.start]).isEmpty
                     default: sheet.parts.subtracting([.start]).isEmpty && sheet.stems.isEmpty
                     }
                 guard !isEmpty else {
@@ -329,11 +349,15 @@ struct ExportSheet: View {
         exporting = Task {
             defer { (exporting, done) = (nil, 0) }
             let isOne = all.count == 1
-            let isFile = isOne && choice.destination != .stems
-            guard let url = await place(choice.destination, isFile ? first[.name] ?? "Track" : nil) else { return }
+            let isCuePilot = choice.destination == .cuePilot
+            let isFile = isCuePilot || isOne && choice.destination != .stems
+            let name = isOne ? first[.name] ?? "Track" : document.name
+            guard let url = await place(choice.destination, isFile ? name : nil) else { return }
             do {
                 var empty: [String] = []
-                if isFile {
+                if isCuePilot {
+                    try document.exportCuePilot(all, choice, to: url)
+                } else if isFile {
                     try await document.export(first, choice, to: url)
                 } else {
                     let folder: URL

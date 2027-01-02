@@ -25,3 +25,37 @@ private func song(missing: Range<Double>) throws -> (sound: Sound, has: [Double]
     #expect(try MissedHits(in: Band(length: 0).sound, like: Array(repeating: 1, count: 20)).all.isEmpty)
     #expect(try MissedHits(in: Band(length: 30).sound, like: (1..<20).map(Double.init)).all.isEmpty)
 }
+
+@Test func aHitsSoundIsMovedBack() throws {
+    let beats = (0..<60).map { 0.5 + Double($0) }
+    var (snares, rest) = (Band(length: 62), Band(length: 62))
+    for beat in beats { snares.snare(beat) }
+    for beat in beats {
+        rest.note(57, at: beat - 0.25, for: 0.9)
+        rest.hat(beat + 0.5)
+    }
+    // one is in the wrong stem
+    let lost = 44_100 * 30..<44_100 * 31
+    let whole = snares.samples
+    for place in lost {
+        rest.samples[place] += whole[place]
+        snares.samples[place] = 0
+    }
+    func reader(_ samples: [Float]) -> LostSound.Reader {
+        { start, count in [(start..<start + count).map { samples.indices.contains($0) ? samples[$0] : 0 }] }
+    }
+    let sound = try LostSound(of: reader(snares.samples), like: beats.filter { $0 != 30.5 }, rate: 44_100)
+    let pieces = try sound.pieces(at: 30.5, until: nil, from: [reader(rest.samples)])
+    #expect(pieces.count == 1)
+    var off: Float = 0
+    for place in lost {
+        let at = place - pieces[0].start
+        let moved = pieces[0].channels[0].indices.contains(at) ? pieces[0].channels[0][at] : 0
+        off += (moved - whole[place]) * (moved - whole[place])
+    }
+    let all = whole[lost].reduce(0) { $0 + $1 * $1 }
+    #expect(off < all / 5, "\(off / all)")
+    // where there's nothing to take, nothing is
+    let none = try sound.pieces(at: 30.5, until: nil, from: [reader([])])
+    #expect(none[0].size == 0)
+}
