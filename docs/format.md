@@ -130,10 +130,10 @@ Markers, sections and notes have times of their own, and nothing in them says th
 A file is copied into `media`, or linked where it is with a `path`. A project can have some of each, and one that's linked can be copied in later. Markery copies audio and links video unless it's told otherwise.
 
 - **`path`** is from the folder the project is in (`../Stems/Kick.wav`), so both can be moved together. A file on another drive has its whole path, which only finds it on a computer where the drive has the same name.
-- **`file`** is where a copy is, in `media`: `Audio/Paper Lanterns/Kick 1eca9f23.wav`. It's named so that somebody watching it sync can tell what it is, and `file` is the only thing that says where it is.
+- **`file`** is where a copy is, in `media`: `Audio/Paper Lanterns/Paper Lanterns - Kick 1eca9f23.wav`. It's named so that somebody watching it sync can tell what it is, and `file` is the only thing that says where it is.
   - The first folder is `Audio`, `Video`, or `Show Records` for what was added to one. The next is the track it was first copied for.
-  - The name is the file's own and the first eight characters of its `sha256`, so two that are called the same never meet, even if they're added on different computers.
-  - What a file can't be called on a Mac or Windows is a `-`, and a long name is cut to 120 bytes.
+  - The name is the track's, unless the file's has it in already, then the file's own and the first eight characters of its `sha256`, so two that are called the same never meet, even if they're added on different computers.
+  - What a file can't be called on a Mac or Windows is a `-`, and a track or a file with a long name is cut to 120 bytes.
   - It stays where it is if the track is renamed or it's used in another, so nothing is uploaded again.
 - **A copy is used before a link**, if there are both.
 - **`sample`** is the SHA-256 of three pieces of 1,048,576 bytes: from the start, from half the size (rounded down), and the end. For a file no longer than the three, it's the SHA-256 of all of it. With `size` it tells whether a linked file has changed, and finds one that has moved, without reading a recording of a whole show from end to end.

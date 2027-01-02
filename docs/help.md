@@ -27,7 +27,7 @@ A project is one file on your Mac, ending in `.markery`. Changes are saved as yo
 
 You can keep a project in Dropbox, Google Drive or on a shared drive, and more than one person can have it open. If two people change the same thing, the later change is the one you see.
 
-Audio is copied into the project when you import it, and video is linked to where it is. You can choose for each file. If a linked file goes missing, the stem says so, and nothing is removed. Copies are kept in folders named after their tracks, so you can tell what's uploading if the project is in Dropbox or Google Drive.
+Audio is copied into the project when you import it, and video is linked to where it is. You can choose for each file. If a linked file goes missing, the stem says so, and nothing is removed. Copies are named after their tracks, in a folder for each, so you can tell what's uploading if the project is in Dropbox or Google Drive.
 
 ### Media
 

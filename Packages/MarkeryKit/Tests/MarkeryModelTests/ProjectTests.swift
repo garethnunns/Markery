@@ -272,7 +272,7 @@ private func marker(_ id: String, _ time: Int64) -> Change {
     let media = { (change: Change) in file.project[change.id]! }
     #expect(media(copied)[.name] == "Kick.WAV")
     #expect(media(linked)[.path] == "Stems/Bass.wav")
-    let place = "Audio/20-20/Kick \(media(copied)[.sha256]!.prefix(8)).wav"
+    let place = "Audio/20-20/20-20 - Kick \(media(copied)[.sha256]!.prefix(8)).wav"
     #expect(media(copied)[.file] == place)
     #expect(try file.copyMedia(kick).fields["file"] == copied.fields["file"], "it's only stored once")
 
@@ -296,11 +296,15 @@ private func marker(_ id: String, _ time: Int64) -> Change {
     let (path, hash) = (ProjectFile.path, "1eca9f2352604394")
     #expect(
         path("Kick.WAV", hash, MediaTrack(name: "Paper Lanterns", isShow: false))
-            == "Audio/Paper Lanterns/Kick 1eca9f23.wav")
-    #expect(path("Film.mov", hash, MediaTrack(name: "...", isShow: false)) == "Video/Untitled/Film 1eca9f23.mov")
+            == "Audio/Paper Lanterns/Paper Lanterns - Kick 1eca9f23.wav")
+    #expect(
+        path("paper lanterns (Snare).flac", hash, MediaTrack(name: "Paper Lanterns", isShow: false))
+            == "Audio/Paper Lanterns/paper lanterns (Snare) 1eca9f23.flac", "it says already")
+    #expect(
+        path("Film.mov", hash, MediaTrack(name: "...", isShow: false)) == "Video/Untitled/Untitled - Film 1eca9f23.mov")
     #expect(
         path("Desk: L/R?", hash, MediaTrack(name: "Night One", isShow: true))
-            == "Show Records/Night One/Desk- L-R- 1eca9f23")
+            == "Show Records/Night One/Night One - Desk- L-R- 1eca9f23")
     #expect(path("Kick.wav", hash, nil) == "Audio/Kick 1eca9f23.wav")
     let long = path(String(repeating: "é", count: 300) + ".wav", hash, nil)
     #expect(long.utf8.count < 200 && long.hasSuffix(" 1eca9f23.wav"))
