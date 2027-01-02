@@ -218,7 +218,9 @@ struct MediaList: View {
             table
             Divider()
             HStack {
-                if let done = document.imported {
+                if let shrinking = document.shrinking {
+                    ShrinkingProgress(document: document, shrinking: shrinking)
+                } else if let done = document.imported {
                     ProgressView().controlSize(.small)
                     Text("Copying, \(done) done")
                     Spacer()
@@ -241,6 +243,13 @@ struct MediaList: View {
         }
         .alert("Copy into the project?", isPresented: Binding(get: { asked != nil }, set: { if !$0 { asked = nil } })) {
             Button("Copy") { document.collect(asked ?? []) }
+            if let asked, asked.contains(where: \.item.isVideo) {
+                Button("Copy, with Video at 1080p") {
+                    let (videos, rest) = (asked.filter(\.item.isVideo), asked.filter { !$0.item.isVideo })
+                    document.collect(rest)
+                    document.shrink(videos.map(\.item), to: .large)
+                }
+            }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(question(asked ?? []))
@@ -282,6 +291,14 @@ struct MediaList: View {
                 !these.contains { $0.url != nil && $0.place != .missing })
             Button("Copy Into the Project") { asked = these.filter(\.canCollect) }
                 .disabled(!document.canEdit || document.isImporting || !these.contains(where: \.canCollect))
+            if these.contains(where: { $0.item.isVideo && $0.canCollect }) {
+                ForEach(VideoSize.allCases, id: \.self) { size in
+                    Button("Copy In at \(size.name)") {
+                        document.shrink(these.filter { $0.item.isVideo && $0.canCollect }.map(\.item), to: size)
+                    }
+                }
+                .disabled(!document.canEdit)
+            }
             Button("Find File…") {
                 if let row = these.first { choose(folder: false) { document.relink(row, to: $0) } }
             }

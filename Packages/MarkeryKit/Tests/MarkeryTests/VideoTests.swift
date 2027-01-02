@@ -7,17 +7,19 @@ import Testing
 @testable import Markery
 
 /// A silent video that gets lighter.
-func writeVideo(_ url: URL, frames: Int, rate: Int32 = 25) async throws {
+func writeVideo(_ url: URL, frames: Int, rate: Int32 = 25, size: CGSize = CGSize(width: 64, height: 64)) async throws {
     try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
     let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
     let input = AVAssetWriterInput(
         mediaType: .video,
-        outputSettings: [AVVideoCodecKey: AVVideoCodecType.jpeg, AVVideoWidthKey: 64, AVVideoHeightKey: 64])
+        outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.jpeg, AVVideoWidthKey: size.width, AVVideoHeightKey: size.height,
+        ])
     let adaptor = AVAssetWriterInputPixelBufferAdaptor(
         assetWriterInput: input,
         sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-            kCVPixelBufferWidthKey as String: 64, kCVPixelBufferHeightKey as String: 64,
+            kCVPixelBufferWidthKey as String: size.width, kCVPixelBufferHeightKey as String: size.height,
         ])
     writer.add(input)
     try #require(writer.startWriting())
@@ -159,5 +161,35 @@ func writeVideo(_ url: URL, frames: Int, rate: Int32 = 25) async throws {
             try rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: folder + "/videos.png"))
         }
         window.contentView = nil
+    }
+}
+
+@MainActor @Test func aVideoIsCopiedInSmaller() async throws {
+    try await withDocument { document, tracks in
+        let video = tracks.appending(path: "Film.mp4.mov")
+        try await writeVideo(video, frames: 50, size: CGSize(width: 2560, height: 1440))
+        let before = try Data(contentsOf: video)
+        document.offer([video])
+        try await wait { document.isScanning }
+        document.plan?.tracks[0].stems[0].smaller = .small
+        document.performImport()
+        try await wait { document.isImporting || document.shrinking != nil }
+        #expect(document.error == nil && document.undoLabel == "Copy Film.mp4.mov at 720p")
+        let media = try #require(document.project.all(.media).first)
+        #expect(media[.path] == nil && media[.file]?.hasPrefix("Video/") == true)
+        #expect(try #require(media[.size]) < before.count && (try Data(contentsOf: video)) == before)
+        let asset = AVURLAsset(url: try #require(document.url(of: media)))
+        let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
+        #expect(try await track.load(.naturalSize) == CGSize(width: 1280, height: 720))
+        #expect(abs(try await asset.load(.duration).seconds - 2) < 0.001)
+        #expect(document.mediaRows().map(\.place) == [.copied])
+        document.undo()
+        #expect(document.mediaRows().map(\.place) == [.linked] && document.mediaRows()[0].name == "Film.mp4.mov")
+
+        // from the media manager, and stopped
+        document.shrink(document.project.all(.media), to: .large)
+        #expect(document.shrinking != nil && !document.canLock)
+        document.cancelShrinking()
+        #expect(document.shrinking == nil && document.mediaRows().map(\.place) == [.linked])
     }
 }

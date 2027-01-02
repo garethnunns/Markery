@@ -127,6 +127,14 @@ Worked out from Reaper 7.73's own files, and by opening ours in it:
 - An item with no source is an empty one, and shows its `<NOTES` lines, each starting with `|`.
 - A Reaper started with its own `-cfgfile` still loads the plugins in `/Library/Application Support/REAPER`, and macOS asks about the ones it doesn't trust.
 
+## Making smaller videos
+
+- **`AVVideoQualityKey` works for HEVC** on Apple silicon, and spends what the picture needs: at 0.5 and 1080p, 10 seconds of a plain test picture was 3.7 MB, a detailed one 7.2 and a grainy one 10.2. 0.6 was more than twice that on the last two for very little. A fixed rate of 4 Mbit/s took 6.3 to 6.6 MB for all three.
+- **10 seconds of 4K50 ProRes takes about 2.3 seconds** on this Mac.
+- **Apple Lossless starts where the sound does**, where AAC in a `.mov` can start late for `ExtAudioFile`. Made from 24-bit sound, it comes back to the bit.
+- **`AVAssetWriterInput` throws an Objective-C exception**, which ends the app, if it's asked to compress more than two channels without an `AVChannelLayoutKey`. Passing the samples through needs no layout.
+- **Colour carries over by itself**: an HLG video comes out marked as HLG. An input's `mediaTimeScale` has to be set to the source's, or the times are rounded to 600ths.
+
 ## CuePilot, through its CueApp server
 
 None of this is documented. It was read from CueApp's own page (`/cueapp/index.html`, version 4.3.7) and tried on one real project.

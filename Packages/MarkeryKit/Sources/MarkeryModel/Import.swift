@@ -41,6 +41,14 @@ public struct MediaFile: Hashable, Sendable {
     }
 }
 
+/// How many lines a smaller copy of a video has, at most.
+public enum VideoSize: Int, CaseIterable, Sendable {
+    case large = 1080
+    case small = 720
+
+    public var name: String { "\(rawValue)p" }
+}
+
 /// What an import would add, worked out from the files' names and folders, to
 /// be looked over and changed before it happens.
 public struct ImportPlan: Hashable, Sendable {
@@ -52,6 +60,8 @@ public struct ImportPlan: Hashable, Sendable {
         public var stemType: String?
         /// Into the project, or linked where it is.
         public var copies: Bool
+        /// For a video that's linked, until there's a smaller copy to use instead.
+        public var smaller: VideoSize?
         public var gain = 1.0
         /// See `Field.trim`.
         public var trim: Double?
@@ -275,10 +285,13 @@ public struct ImportPlan: Hashable, Sendable {
     /// track each.
     public mutating func join() {
         guard let first = tracks.first else { return }
-        let copies = Dictionary(tracks.flatMap(\.stems).map { ($0.file, $0.copies) }) { first, _ in first }
+        let kept = Dictionary(tracks.flatMap(\.stems).map { ($0.file, $0) }) { first, _ in first }
         var track = Self.track(tracks.flatMap { $0.stems.map(\.file) }, named: first.name, own)
         track.existing = first.existing
-        for index in track.stems.indices { track.stems[index].copies = copies[track.stems[index].file] ?? true }
+        for index in track.stems.indices {
+            guard let was = kept[track.stems[index].file] else { continue }
+            (track.stems[index].copies, track.stems[index].smaller) = (was.copies, was.smaller)
+        }
         track.isShow = first.isShow
         track.start = first.start
         tracks = [track]
@@ -290,7 +303,7 @@ public struct ImportPlan: Hashable, Sendable {
         guard let place = tracks.firstIndex(where: { $0.id == id }) else { return }
         let parts = tracks[place].stems.map { stem in
             var track = Self.track(stem.file)
-            track.stems[0].copies = stem.copies
+            (track.stems[0].copies, track.stems[0].smaller) = (stem.copies, stem.smaller)
             track.start = start(of: track)
             return track
         }

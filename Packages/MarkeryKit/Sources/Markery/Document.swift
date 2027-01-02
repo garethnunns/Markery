@@ -246,6 +246,8 @@ import UniformTypeIdentifiers
     var splitAsked: Stem?
     /// The tracks to split next, one after another.
     var splitQueue: [String] = []
+    var shrinking: Shrinking?
+    var shrinkQueue: [(media: String, size: VideoSize)] = []
     /// Nil if there are no models to do it with.
     @ObservationIgnored var splitter = Document.modelSplitter
     @ObservationIgnored private var shown: String?
@@ -282,7 +284,8 @@ import UniformTypeIdentifiers
     var canLock: Bool {
         isLocked
             || (canEdit && !isImporting && !isScanning && plan == nil && !isLiningUp && !isNormalising
-                && splitting == nil && splitQueue.isEmpty && transcribing == nil && lyricQueue.isEmpty)
+                && splitting == nil && splitQueue.isEmpty && shrinking == nil && transcribing == nil
+                && lyricQueue.isEmpty)
     }
 
     func lock(_ isOn: Bool) {
@@ -295,6 +298,7 @@ import UniformTypeIdentifiers
 
     func close() {
         (splitQueue, lyricQueue) = ([], [])
+        cancelShrinking()
         cancelSplitting()
         cancelTranscribing()
         transport.close()
@@ -1158,6 +1162,10 @@ import UniformTypeIdentifiers
             where !lyricQueue.contains(track) { lyricQueue.append(track) }
             splitNext()
             transcribeNext()
+            for stem in plan.tracks.flatMap(\.stems) {
+                let media = project.all(.media).filter { linked($0) == stem.file.url.standardizedFileURL }
+                if let size = stem.smaller { shrink(media, to: size) }
+            }
             // a camera and a desk weren't started together
             if track?[.show] == true, plan.tracks.count == 1, plan.tracks[0].sheet == nil { lineUp() }
         }

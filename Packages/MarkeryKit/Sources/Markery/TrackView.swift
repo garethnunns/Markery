@@ -114,6 +114,11 @@ struct TrackView: View {
                 SplittingBar(document: document, splitting: splitting)
                 Divider()
             }
+            if let shrinking = document.shrinking {
+                ShrinkingProgress(document: document, shrinking: shrinking).controlSize(.small)
+                    .padding(.horizontal, 12).frame(height: FindingBar.height).background(.bar)
+                Divider()
+            }
             if let transcribing = document.transcribing {
                 TranscribingBar(document: document, transcribing: transcribing)
                 Divider()
@@ -129,7 +134,10 @@ struct TrackView: View {
             .frame(height: 24)
         }
         .overlay {
-            let bars = [document.finding == nil, document.splitting == nil, document.transcribing == nil].count { !$0 }
+            let bars = [
+                document.finding == nil, document.splitting == nil, document.shrinking == nil,
+                document.transcribing == nil,
+            ].count { !$0 }
             Playhead(document: document).padding(.leading, Self.headerWidth)
                 .padding(.bottom, 25 + Double(bars) * (FindingBar.height + 1))
         }
