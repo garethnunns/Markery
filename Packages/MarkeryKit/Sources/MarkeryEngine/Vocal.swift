@@ -18,9 +18,9 @@ public enum Vocal {
         _ song: MediaPart, without instrumental: MediaPart, to place: URL,
         progress: (Double) -> Void = { _ in }
     ) throws -> Double {
-        let rate = Int(try AudioFile.about(song.url).rate)
-        let whole = try Sound(song, rate)
-        let music = try Sound(instrumental, rate)
+        let rate = try StemSound.rate(of: song.url)
+        let whole = try StemSound(song, rate: rate)
+        let music = try StemSound(instrumental, rate: rate)
         let late = try lag(of: music, behind: whole)
         progress(0.1)
         let level = try level(of: whole, over: music, late: late, each: rate / 2) { progress(0.1 + $0 * 0.4) }
@@ -50,33 +50,9 @@ public enum Vocal {
         return 10 * log10(Double(most + 1e-9) / Double(mostOfAll + 1e-9))
     }
 
-    private struct Sound {
-        let file: AudioFile
-        var length: Int { Int(file.length) }
-
-        init(_ part: MediaPart, _ rate: Int) throws { file = try AudioFile(part, sampleRate: rate) }
-
-        func read(_ start: Int, _ count: Int) throws -> [[Float]] {
-            var left = [Float](repeating: 0, count: count)
-            var right = left
-            try left.withUnsafeMutableBufferPointer { left in
-                try right.withUnsafeMutableBufferPointer { right in
-                    try file.read(
-                        at: Int64(start), frames: count, left: left.baseAddress!, right: right.baseAddress!)
-                }
-            }
-            return [left, right]
-        }
-
-        func mono(_ start: Int, _ count: Int) throws -> [Float] {
-            let sides = try read(start, count)
-            return vDSP.add(sides[0], sides[1])
-        }
-    }
-
     /// How many samples later the music is in its file than in the song's, from
     /// a few seconds of each at three places.
-    private static func lag(of music: Sound, behind song: Sound) throws -> Int {
+    private static func lag(of music: StemSound, behind song: StemSound) throws -> Int {
         let count = piece * 2
         guard
             let forward = vDSP.DFT(
@@ -107,7 +83,7 @@ public enum Vocal {
     /// How much louder the music is in the song, going by the moments the two
     /// are most alike, when nobody's singing. Those have to be all but the same.
     private static func level(
-        of song: Sound, over music: Sound, late: Int, each count: Int, _ progress: (Double) -> Void
+        of song: StemSound, over music: StemSound, late: Int, each count: Int, _ progress: (Double) -> Void
     ) throws -> Float {
         var moments: [(alike: Float, level: Float, size: Float)] = []
         for start in stride(from: 0, to: max(0, song.length - count) + 1, by: count) {
@@ -126,5 +102,12 @@ public enum Vocal {
         let some = closest.prefix(max(1, closest.count / 10))
         guard let middle = some.dropFirst(some.count / 2).first, middle.alike > 0.99 else { throw DoesNotMatch() }
         return some.map(\.level).sorted()[some.count / 2]
+    }
+}
+
+extension StemSound {
+    fileprivate func mono(_ start: Int, _ count: Int) throws -> [Float] {
+        let sides = try read(start, count)
+        return vDSP.add(sides[0], sides[1])
     }
 }

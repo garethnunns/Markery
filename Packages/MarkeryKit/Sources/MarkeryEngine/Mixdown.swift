@@ -1,30 +1,6 @@
-import AVFAudio
 import Accelerate
 import Foundation
 import MarkeryModel
-
-extension MediaPart {
-    /// Writes the track's part of a file as a file of its own, that starts where
-    /// the track does. Away from the main thread, and stops if the task it's in
-    /// is cancelled.
-    public func write(to place: URL) throws {
-        let rate = Int(try AudioFile.about(url).rate)
-        let file = try AudioFile(self, sampleRate: rate)
-        let format = AVAudioFormat(standardFormatWithSampleRate: Double(rate), channels: 2)!
-        let made = try AVAudioFile(forWriting: place, settings: format.settings)
-        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 65_536) else { return }
-        var position: Int64 = 0
-        while position < file.length {
-            try Task.checkCancellation()
-            let frames = Int(min(65_536, file.length - position))
-            try file.read(
-                at: position, frames: frames, left: buffer.floatChannelData![0], right: buffer.floatChannelData![1])
-            buffer.frameLength = AVAudioFrameCount(frames)
-            try made.write(from: buffer)
-            position += Int64(frames)
-        }
-    }
-}
 
 /// Files mixed to one channel, to be analysed.
 public enum Mixdown {

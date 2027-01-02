@@ -170,8 +170,28 @@ struct MediaList: View {
     @State private var rows: [MediaRow] = []
     @State private var chosen: Set<String> = []
     @State private var filter = Filter.all
-    @State private var order = [KeyPathComparator(\MediaRow.name, comparator: .localizedStandard)]
+    @State private var order = Self.lastOrder
     @State private var asked: [MediaRow]?
+
+    private static let columns: [(name: String, order: KeyPathComparator<MediaRow>)] = [
+        ("used", .init(\.used, comparator: .localizedStandard)),
+        ("name", .init(\.name, comparator: .localizedStandard)),
+        ("size", .init(\.size)), ("where", .init(\.says)),
+    ]
+    /// As it was left, or a track at a time.
+    private static var lastOrder: [KeyPathComparator<MediaRow>] {
+        get {
+            let last = UserDefaults.standard.string(forKey: "mediaOrder") ?? "used"
+            var first = (columns.first { last.hasPrefix($0.name) } ?? columns[0]).order
+            first.order = last.hasSuffix("-") ? .reverse : .forward
+            return [first] + columns[...1].map(\.order).filter { $0.keyPath != first.keyPath }
+        }
+        set {
+            guard let first = newValue.first, let column = columns.first(where: { $0.order.keyPath == first.keyPath })
+            else { return }
+            UserDefaults.standard.set(column.name + (first.order == .reverse ? "-" : ""), forKey: "mediaOrder")
+        }
+    }
 
     private var shown: [MediaRow] {
         rows.filter { filter == .all || (filter == .linked ? $0.canCollect : $0.isLost) }.sorted(using: order)
@@ -211,6 +231,7 @@ struct MediaList: View {
             .font(.callout).padding(.horizontal, 10).frame(height: 32)
         }
         .onChange(of: document.history.count, initial: true) { read() }
+        .onChange(of: order) { Self.lastOrder = order }
         .task {
             // files come and go without the project changing
             while !Task.isCancelled {
@@ -235,11 +256,11 @@ struct MediaList: View {
 
     private var table: some View {
         Table(shown, selection: $chosen, sortOrder: $order) {
-            TableColumn("Name", value: \.name) { row in
+            TableColumn("Name", value: \.name, comparator: .localizedStandard) { row in
                 Label(row.name, systemImage: row.item.isVideo ? "film" : "waveform").help(row.url?.path ?? row.name)
             }
             .width(min: 140, ideal: 240)
-            TableColumn("Used In", value: \.used) { row in
+            TableColumn("Used In", value: \.used, comparator: .localizedStandard) { row in
                 Text(row.used).foregroundStyle(row.tracks.isEmpty ? .secondary : .primary).help(row.used)
             }
             .width(min: 80, ideal: 170)

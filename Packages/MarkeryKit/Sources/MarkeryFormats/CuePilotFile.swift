@@ -133,63 +133,33 @@ extension CuePilot {
 extension TrackSheet {
     /// A `.cue` file with this as its one item. The audio isn't in it.
     public func cuePilot(at now: Date = .now) throws -> Data {
+        try CuePilot.write([.init(id: "", name: list?.name ?? "", tracks: [self])], called: "Markery", at: now)
+    }
+
+    /// What there is of it in a file: the item, then its tracks.
+    fileprivate func entries(in rundown: String, of file: CuePilot.Writing) throws -> [[String: Any]] {
         typealias Object = [String: Any]
-        let rate = rate ?? .fps25
-        let frames = Double(rate.nominal)
-        let stamp = Int(now.timeIntervalSince1970 * 1000)
-        func text(_ object: Any) throws -> String {
-            String(
-                decoding: try JSONSerialization.data(
-                    withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes]), as: UTF8.self)
-        }
         func plain(_ text: String) -> String { CuePilot.escaped(text) }
-        /// Whole milliseconds, of the nearest frame.
-        func time(_ time: Ticks) -> Int {
-            let frame = (Double(time.value) / Double(rate.ticksPerFrame)).rounded()
-            return Int((frame * Double(rate.ticksPerFrame) / Double(Ticks.perSecond) * 1000).rounded())
-        }
-        // five letters and numbers, the same each time it's exported
-        var used: Set<String> = []
-        func id(_ seed: String) -> String {
-            let letters = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ")
-            for turn in 0... {
-                var hash: UInt64 = 0xcbf2_9ce4_8422_2325
-                for byte in "\(seed) \(turn)".utf8 { hash = (hash ^ UInt64(byte)) &* 0x100_0000_01b3 }
-                let id = String(
-                    (0..<5).map { _ in
-                        defer { hash /= 36 }
-                        return letters[Int(hash % 36)]
-                    })
-                if used.insert(id).inserted { return id }
-            }
-            return ""
-        }
-        let whole = self.id.isEmpty ? name : self.id
-        let project = "/\(id("project"))/"
-        let rundown = project + id("rundown") + "/"
-        let item = rundown + id(whole) + "/"
+        func time(_ time: Ticks) -> Int { file.time(time) }
+        // a track can be in two rundowns
+        let whole = "\(rundown) \(self.id.isEmpty ? name : self.id)"
+        let item = rundown + file.id(whole) + "/"
         let stop = time(length)
 
-        func entry(_ id: String, _ category: String, _ content: Object, _ local: Object = [:]) throws -> Object {
-            [
-                "deleted": 0, "idProject": project, "id": id, "category": category, "syncstatus": 0, "synctime": 0,
-                "edittime": stamp, "content": try text(content), "localcontent": try text(local),
-            ]
-        }
         var tracks: [(id: String, entry: Object)] = []
         func add(
             _ device: String, _ name: String, label: String = "", number: Int, auto: Bool, _ more: Object = [:],
             _ cues: (String) -> [Object]
         ) throws {
-            let track = item + id("\(whole) \(device) \(number)") + "/"
+            let track = item + file.id("\(whole) \(device) \(number)") + "/"
             let cues = cues(track).map { cue in
                 cue.merging(
-                    ["enabled": 1, "idTrack": track, "edittime": stamp, "lastedituser": "Markery", "flag": 0]
+                    ["enabled": 1, "idTrack": track, "edittime": file.stamp, "lastedituser": "Markery", "flag": 0]
                 ) { first, _ in first }
             }
             let content: Object = [
                 "Name": plain(name), "label": plain(label), "device": device, "archived": 0, "enabled": 1,
-                "tracknumber": number, "idxOscoutput": 0, "idxCueScreen": 1, "idxEndpoint": 0, "msAdded": stamp,
+                "tracknumber": number, "idxOscoutput": 0, "idxCueScreen": 1, "idxEndpoint": 0, "msAdded": file.stamp,
                 "msOffset": 0, "lockon": false, "lockedBy": "", "lastedituser": "Markery", "autoduration": auto,
                 "defaultCueDurationType": auto ? 2 : 1, "cues": cues,
             ]
@@ -197,10 +167,11 @@ extension TrackSheet {
                 "playbackon": true, "timelineon": true, "minimizeon": false, "snapOnCues": device == "bars" ? 0 : 1,
                 "countdown": 0, "trackon": false, "filestatus": 0, "volume": 100,
             ]
-            tracks.append((track, try entry(track, "track", content.merging(more) { first, _ in first }, local)))
+            tracks.append((track, try file.entry(track, "track", content.merging(more) { first, _ in first }, local)))
         }
         func cue(_ seed: String, _ start: Int, _ duration: Int, _ type: Int, _ more: Object) -> Object {
-            more.merging(["id": id(seed), "Start": start, "Duration": duration, "durationtype": type]) { first, _ in
+            more.merging(["id": file.id(seed), "Start": start, "Duration": duration, "durationtype": type]) {
+                first, _ in
                 first
             }
         }
@@ -306,21 +277,110 @@ extension TrackSheet {
         // none is a long way before midnight
         var offset = -10_101_010_101_010
         if let start {
-            let code = Timecode(at: start + Ticks(rate.ticksPerFrame / 2), rate: rate).fields
+            let code = Timecode(at: start + Ticks(file.rate.ticksPerFrame / 2), rate: file.rate).fields
             let seconds = (code.hours * 60 + code.minutes) * 60 + code.seconds
-            offset = seconds * 1000 + Int((Double(code.frames) / frames * 1000).rounded())
+            offset = seconds * 1000 + Int((Double(code.frames) / Double(file.rate.nominal) * 1000).rounded())
+        }
+        return [
+            try file.entry(
+                item, "item",
+                [
+                    "Type": 0, "Number": "", "Name": plain(name), "Description": "", "Status": "#666666",
+                    "Start": 0, "Stop": stop, "TCSource": 0, "TCOffset": offset, "Markers": [String](),
+                    "LoadMode": 0, "Notes": "", "idxTimingShow": 0, "idxAutoLoadTC": 0,
+                    "arrChildOrder": tracks.map(\.id), "lastedituser": "Markery",
+                ], ["lengthNotes": 0, "idxSyncmode": 0, "lastSelectedTrack": "", "itemSubscribeTo": 1])
+        ] + tracks.map(\.entry)
+    }
+}
+
+extension CuePilot {
+    /// A file as it's made.
+    fileprivate final class Writing {
+        typealias Object = [String: Any]
+        let rate: TimecodeRate
+        let stamp: Int
+        private var used: Set<String> = []
+        private(set) var project = ""
+
+        init(_ rate: TimecodeRate, at now: Date) {
+            self.rate = rate
+            stamp = Int(now.timeIntervalSince1970 * 1000)
+            project = "/\(id("project"))/"
+        }
+
+        static func text(_ object: Any) throws -> String {
+            String(
+                decoding: try JSONSerialization.data(
+                    withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes]), as: UTF8.self)
+        }
+
+        /// Whole milliseconds, of the nearest frame.
+        func time(_ time: Ticks) -> Int {
+            let frame = (Double(time.value) / Double(rate.ticksPerFrame)).rounded()
+            return Int((frame * Double(rate.ticksPerFrame) / Double(Ticks.perSecond) * 1000).rounded())
+        }
+
+        /// Five letters and numbers, the same each time it's exported.
+        func id(_ seed: String) -> String {
+            let letters = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+            for turn in 0... {
+                var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+                for byte in "\(seed) \(turn)".utf8 { hash = (hash ^ UInt64(byte)) &* 0x100_0000_01b3 }
+                let id = String(
+                    (0..<5).map { _ in
+                        defer { hash /= 36 }
+                        return letters[Int(hash % 36)]
+                    })
+                if used.insert(id).inserted { return id }
+            }
+            return ""
+        }
+
+        func entry(_ id: String, _ category: String, _ content: Object, _ local: Object = [:]) throws -> Object {
+            [
+                "deleted": 0, "idProject": project, "id": id, "category": category, "syncstatus": 0, "synctime": 0,
+                "edittime": stamp, "content": try Self.text(content), "localcontent": try Self.text(local),
+            ]
+        }
+    }
+
+    /// A `.cue` file with all of these in it, for CuePilot to import. The audio
+    /// isn't in it. It has one frame rate, so it's the one most of them have.
+    public static func write(_ rundowns: [Rundown], called name: String, at now: Date = .now) throws -> Data {
+        typealias Object = [String: Any]
+        let rates = rundowns.flatMap(\.tracks).map { $0.rate ?? .fps25 }
+        let rate = rates.max { one, other in rates.count { $0 == one } < rates.count { $0 == other } } ?? .fps25
+        let file = Writing(rate, at: now)
+        var (ids, inside): ([String], [Object]) = ([], [])
+        // what was exported: a track, a rundown or the lot
+        var whole = file.project
+        for (place, rundown) in rundowns.enumerated() {
+            let id = file.project + file.id("rundown \(rundown.id.isEmpty ? "\(place)" : rundown.id)") + "/"
+            let items = try rundown.tracks.map { try $0.entries(in: id, of: file) }
+            let order = items.compactMap { $0[0]["id"] as? String }
+            ids.append(id)
+            inside.append(
+                try file.entry(
+                    id, "rundown",
+                    [
+                        "Name": escaped(rundown.name.isEmpty ? "Markery" : rundown.name), "Description": "",
+                        "arrChildOrder": order, "lastedituser": "Markery",
+                    ], ["idxAutoLoadTC": 0]))
+            inside += items.flatMap(\.self)
+            if rundowns.count == 1 { whole = order.count == 1 ? order[0] : id }
         }
         let speed =
-            switch rate {
+            switch file.rate {
             case .fps24: 0
             case .fps25: 1
             case .fps2997Drop: 2
             default: 3
             }
         let about: Object = [
-            "Name": plain("Markery"), "Description": "", "idxFPS": speed, "isLocked": 0, "userAccessQR": 0,
-            "arrChildOrder": [rundown], "CameraCount": 10, "arrPresenter": [String](),
-            "arrCamera": CuePilot.cameras.enumerated().map { number, colour -> Object in
+            "Name": escaped(name), "Description": "", "idxFPS": speed, "isLocked": 0, "userAccessQR": 0,
+            "arrChildOrder": ids, "CameraCount": 10, "arrPresenter": [String](),
+            "arrCamera": cameras.enumerated().map { number, colour -> Object in
                 [
                     "id": "cam\(number)", "Channel": number, "Router": number == 0 ? -1 : number, "Color": colour,
                     "Label": "", "Default": "", "Mode": 0, "Control": 0, "DefaultPreset": 0, "arrPreset": [String](),
@@ -328,17 +388,17 @@ extension TrackSheet {
                     "RouterIn": number == 0 ? -1 : number, "Group": number == 0 ? 0 : number < 11 ? 1 : 2,
                 ]
             },
-            "arrArrangementPart": CuePilot.parts.map { ["name": plain($0.0), "color": $0.1] },
+            "arrArrangementPart": parts.map { ["name": escaped($0.0), "color": $0.1] },
             "arrPreset": [String](), "arrOscschema_custom": [String](), "arrApiSchemaCustom": [String](),
             "arrApiendpoint": [String](), "arrOscoutput": [String](), "idxCAShotDescription": 1, "idxCAComments": 1,
             "idxCAOperatorNotes": 1, "lastedituser": "Markery",
         ]
-        var first = try entry(project, "project", about)
-        first["contentname"] = plain("Markery")
+        var first = try file.entry(file.project, "project", about)
+        first["contentname"] = escaped(name)
         first["synctime"] = nil
         first["levelProject"] = 0
         (first["pcode"], first["userLevel"]) = ("", 3)
-        first["userAccess"] = try text(
+        first["userAccess"] = try Writing.text(
             [
                 "adminusers": 1, "project": 1, "rundown": 1, "item": 1,
                 "track": Dictionary(
@@ -348,34 +408,16 @@ extension TrackSheet {
                     ].map { ($0, 1) }),
             ] as Object)
         first["admincontent"] = ["levelProject": 0, "textNotes": ""] as Object
-        (first["timeCreated"], first["timeLastEdit"]) = (stamp, stamp)
+        (first["timeCreated"], first["timeLastEdit"]) = (file.stamp, file.stamp)
         (first["timeExpires"], first["isExpired"]) = (32_503_680_000_000, false)
-        let listName = list?.name ?? ""
-        let entries =
-            [
-                first,
-                try entry(
-                    rundown, "rundown",
-                    [
-                        "Name": plain(listName.isEmpty ? "Markery" : listName), "Description": "",
-                        "arrChildOrder": [item], "lastedituser": "Markery",
-                    ], ["idxAutoLoadTC": 0]),
-                try entry(
-                    item, "item",
-                    [
-                        "Type": 0, "Number": "", "Name": plain(name), "Description": "", "Status": "#666666",
-                        "Start": 0, "Stop": stop, "TCSource": 0, "TCOffset": offset, "Markers": [String](),
-                        "LoadMode": 0, "Notes": "", "idxTimingShow": 0, "idxAutoLoadTC": 0,
-                        "arrChildOrder": tracks.map(\.id), "lastedituser": "Markery",
-                    ], ["lengthNotes": 0, "idxSyncmode": 0, "lastSelectedTrack": "", "itemSubscribeTo": 1]),
-            ] + tracks.map(\.entry)
+        let entries = [first] + inside
         let written = now.formatted(
             .verbatim(
                 "\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits):\(second: .twoDigits)",
                 timeZone: .current, calendar: .init(identifier: .gregorian)))
         return try JSONSerialization.data(
             withJSONObject: [
-                "Timestamp": written, "User": "Markery", "Email": "", "EditorVersion": "8.5.2.33", "EntryId": item,
+                "Timestamp": written, "User": "Markery", "Email": "", "EditorVersion": "8.5.2.33", "EntryId": whole,
                 "EntryCount": entries.count, "Entries": entries,
             ] as Object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
     }

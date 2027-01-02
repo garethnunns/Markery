@@ -24,7 +24,7 @@ What's being built, in order. Plans change: this is the current one. [Requiremen
 | **A demo project** | Made, with three tracks by real musicians, to download from the Help menu. It comes after 0.3.0. |
 | **Curves** | Lanes that hold a line with handles, drawn or made from a stem, sent live and exported, and Temp faders in grandMA3: done |
 | **0.2 Show control** | Following timecode, MIDI and OSC cues, control by MIDI and OSC, EQ and delay for each output, more [remote control](api.md) (HTTP, MCP, sACN and Art-Net), and more than one screen: all done |
-| **0.2, more of it** | A show view and a waterfall view, show mode, a media window that collects linked files, a metronome, printed cue sheets and lane templates, and the show view and waterfall over NDI: all done |
+| **0.2, more of it** | A show view and a waterfall view, show mode, a media manager that collects linked files, a metronome, printed cue sheets and lane templates, and the show view and waterfall over NDI: all done |
 | **0.3 Analysis, on your Mac** | Lyrics, splitting stems, transients to markers, BPM and key are done already. |
 | **0.4 Video and versions** | Video, comparing versions of a track, browsing history, Premiere, After Effects, recordings of whole shows shared by their tracks, and several videos side by side: all done |
 | **0.5 Live links** | Reaper, grandMA3, Disguise and Pixera, and importing from more places. Reading timecodes from grandMA3, syncing with it and with Reaper, and importing from CuePilot and exporting to it, are done. |
